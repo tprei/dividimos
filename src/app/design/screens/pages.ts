@@ -78,7 +78,8 @@ export const PAGES: readonly PageScreens[] = [
       broken: "A file the browser cannot show",
       paid: "Who I sent the Pix to",
       received: "Who sent me the Pix",
-      settled: "Nobody owes anything that way",
+      "someone-else": "Someone I owe nothing",
+      settled: "Nobody to register it with yet",
       "check-paid": "Checking a Pix I sent",
       "check-received": "Checking a Pix I got",
       registered: "The payment is registered",
@@ -93,6 +94,7 @@ export const PAGES: readonly PageScreens[] = [
     states: { filled: "People picking items", empty: "Nobody picked anything yet", loading: "Opening the room" },
     more: {
       invite: "Inviting people right after opening it",
+      "invite-expired": "The number to join ran out after five minutes",
       review: "Reviewing the split before recording it",
       "units-pair": "Breakfast for two, items with several units",
       "units-pair-guest": "The same breakfast for someone invited",
