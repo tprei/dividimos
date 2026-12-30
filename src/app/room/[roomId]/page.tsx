@@ -7,8 +7,8 @@ const ROOM_ID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const metadata: Metadata = {
-  title: "Sala de itens | Dividimos",
-  description: "Cada um marca o que consumiu e a conta fecha sozinha.",
+  title: { absolute: "Te chamaram pra dividir uma conta" },
+  description: "Não precisa baixar nada nem criar conta.",
 };
 
 export default async function AssignmentRoomPage({

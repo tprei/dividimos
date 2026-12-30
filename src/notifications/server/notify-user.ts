@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/shared/backend/supabase-admin";
 import { openServerSecret, ServerSecretError } from "@/shared/backend/server-secrets";
 import { fromPgBytea } from "@/shared/kernel/bytes";
+import type { PushDevice } from "./push-devices";
 import { sendPushNotification, type PushPayload, type WebPushPreview } from "./send-web-push";
 import { sendFcmNotification, isFcmConfigured } from "./send-fcm";
 
@@ -17,7 +18,8 @@ export interface DispatchOutcome {
 type DeviceOutcome = "sent" | "stale" | "failed";
 
 /**
- * Send a push notification to all of a user's registered devices.
+ * Send a push notification to all of a user's registered devices, which the
+ * caller reads together with those of everyone else it notifies.
  * Routes to Web Push or FCM based on the subscription's channel.
  *
  * Every device settles independently: one rejecting provider can neither
@@ -27,22 +29,11 @@ type DeviceOutcome = "sent" | "stale" | "failed";
 export async function notifyUser(
   userId: string,
   payload: PushPayload,
+  devices: readonly PushDevice[],
   preview?: Omit<WebPushPreview, "recipientUserId">,
 ): Promise<DispatchOutcome> {
-  const admin = createAdminClient();
-
-  const { data: rows, error } = await admin
-    .from("push_subscriptions")
-    .select("id, subscription_encrypted, channel, endpoint_digest")
-    .eq("user_id", userId)
-    .order("updated_at", { ascending: false })
-    .limit(10);
-
-  if (error !== null) return { sent: 0, cleaned: 0, failed: 1 };
-  if (!rows || rows.length === 0) return { sent: 0, cleaned: 0, failed: 0 };
-
   const settled = await Promise.allSettled(
-    rows.map(async (row): Promise<DeviceOutcome> => {
+    devices.map(async (row): Promise<DeviceOutcome> => {
       const channel = (row.channel ?? "web") as SubscriptionChannel;
 
       let decrypted: string;
@@ -90,12 +81,12 @@ export async function notifyUser(
     }
     if (result.value === "sent") sent++;
     else if (result.value === "failed") failed++;
-    else staleIds.push(rows[index].id);
+    else staleIds.push(devices[index].id);
   });
 
   let cleaned = 0;
   if (staleIds.length > 0) {
-    const { error: deleteError } = await admin
+    const { error: deleteError } = await createAdminClient()
       .from("push_subscriptions")
       .delete()
       .in("id", staleIds);

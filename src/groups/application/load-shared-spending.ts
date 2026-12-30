@@ -5,7 +5,7 @@ import type { SharedSpending } from "@/ledger/domain/spending";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import { RequestError } from "@/shared/kernel/request-error";
-import { completeLedger, contentsFor, currentViewerId } from "@/ledger/application/ready-ledger";
+import { contentsFor, currentViewerId, heldLedger } from "@/ledger/application/ready-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { beginRead, coalescedRead, trackedRead } from "@/store/read-status";
 
@@ -18,7 +18,7 @@ interface GroupBills {
 async function readSharedSpending(userId: string): Promise<{ spending: SharedSpending; bills: GroupBills[] }> {
   const viewerId = await currentViewerId();
   if (userId === viewerId) throw new RequestError("invalid_argument");
-  const states = await Promise.all(acceptedGroupIds(viewerId).map(completeLedger));
+  const states = await Promise.all(acceptedGroupIds(viewerId).map(heldLedger));
   const spending = sumSharedSpending(states.map((state) => sharedSpendingBetween(state, viewerId, userId)));
   const named = new Set(spending.lastBills.map(({ id }) => id));
   const bills = await Promise.all(states.map(async (state) => {

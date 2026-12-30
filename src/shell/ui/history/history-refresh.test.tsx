@@ -107,7 +107,10 @@ async function fromTheServer<T>(answer: () => T): Promise<T> {
 
 async function serverRpc(name: unknown, args: unknown): Promise<unknown> {
   if (name === "bootstrap_ledger") return { me, groups: [sealedMetadata(GROUP)], serverTime: AT };
-  if (name === "get_ledger_portfolio_since") return { groups: [] };
+  if (name === "get_ledger_portfolio_since") {
+    const { p_known: known } = args as { p_known: { groupId: string }[] };
+    return { groups: known.map(({ groupId: id }) => ({ groupId: id, digest: "0".repeat(32), currentEpoch: 1, change: null })) };
+  }
   if (name === "get_user_blocks" || name === "list_hosted_assignment_rooms" || name === "list_my_open_assignment_rooms") return [];
   return ledgerRpc(name, args);
 }
@@ -226,7 +229,7 @@ describe("a bill that lands after Contas was read", () => {
     const more = await screen.findByRole("button", { name: "Carregar mais" });
     const older = Promise.withResolvers<CachedGroupLedger>();
     await everyReadSettles();
-    vi.mocked(loadLedger).mockReturnValueOnce(older.promise);
+    vi.mocked(readCachedLedger).mockReturnValueOnce(older.promise);
     const beforeGasoline = ledgerOf(GROUP, null, facts);
     fireEvent.click(more);
 
@@ -279,8 +282,7 @@ describe("a bill that lands after Contas was read", () => {
 
   it("does not go back to the old amount when a slow read answers after an edit", async () => {
     const opening = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(loadLedger).mockReturnValueOnce(opening.promise);
-    vi.mocked(readCachedLedger).mockReturnValueOnce(new Promise(() => undefined));
+    vi.mocked(readCachedLedger).mockReturnValueOnce(opening.promise);
     const beforeTheEdit = ledgerOf(GROUP);
     render(<HistoryContent />);
     lands(expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 4, versionNo: 2, totalCents: 1_300 }));

@@ -14,6 +14,7 @@ import {
 } from "@/test/integration-helpers";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, WireBool, WireId, type WireIssue } from "@/shared/kernel/wire";
+import { readPushDevices } from "@/notifications/server/push-devices";
 import { hashEndpoint } from "@/shared/backend/server-secrets";
 
 vi.mock("server-only", () => ({}));
@@ -85,6 +86,23 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
     expect(second.transferred).toBe(true);
     expect(await ownersOf(endpoint)).toEqual([userB.id]);
     expect(second.subscriptionId).toBe(first.subscriptionId);
+  });
+
+  it("hands the sender each person's own devices from one read, the last updated first", async () => {
+    const [ana, bia, caio] = await createTestUsers(3);
+    const endpoint = () => `https://push.example.com/${crypto.randomUUID()}`;
+    const phone = await claim(service, ana.id, endpoint());
+    const biasPhone = endpoint();
+    const { subscriptionId } = await claim(service, bia.id, biasPhone, "fcm");
+    const laptop = await claim(service, ana.id, endpoint());
+
+    const devices = await readPushDevices(service, [ana.id, bia.id, caio.id]);
+
+    expect(devices?.get(ana.id)?.map(({ id }) => id)).toEqual([laptop.subscriptionId, phone.subscriptionId]);
+    expect(devices?.get(bia.id)).toEqual([
+      { id: subscriptionId, channel: "fcm", subscription_encrypted: SEALED, endpoint_digest: hashEndpoint(biasPhone) },
+    ]);
+    expect(devices?.has(caio.id)).toBe(false);
   });
 
   it("re-claiming for the same account is not a transfer and stays one row", async () => {
