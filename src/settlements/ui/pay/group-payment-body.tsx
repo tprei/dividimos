@@ -39,7 +39,7 @@ export function GroupPaymentBody({
   onPickCounterparty,
   onPickDirection,
 }: GroupPaymentBodyProps) {
-  const { debtCents, amountCents, uncapped, setChosenCents, setAmountValid } = amount;
+  const { debtCents, amountCents, overpaying, uncapped, setChosenCents, setAmountValid } = amount;
   const isConfirming = status === "confirming";
   const formDisabled = isConfirming || refused;
 
@@ -81,22 +81,27 @@ export function GroupPaymentBody({
           onChange={setChosenCents}
           onValidityChange={setAmountValid}
           disabled={formDisabled}
-          note={debtCents === 0 ? null : guest
-            ? "Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."
-            : "O que passar da dívida vira crédito."}
+          note={debtCents === 0 ? null : "O que passar da dívida vira crédito."}
         />
       ) : debtCents > 0 ? (
-        <AmountChoice
-          key={`${otherId}:${payerIsSelf}`}
-          maxCents={debtCents}
-          valueCents={amountCents}
-          onChange={setChosenCents}
-          onValidityChange={setAmountValid}
-          tone={payerIsSelf ? "negative" : "positive"}
-          label={payerIsSelf ? "Valor do pagamento" : "Valor recebido"}
-          leftLabel={payerIsSelf ? "Depois disso, faltam" : `Depois disso, ${otherShortName} ainda deve`}
-          disabled={formDisabled}
-        />
+        <>
+          <AmountChoice
+            key={`${otherId}:${payerIsSelf}:${overpaying}`}
+            maxCents={debtCents}
+            valueCents={amountCents}
+            onChange={setChosenCents}
+            onValidityChange={setAmountValid}
+            tone={payerIsSelf ? "negative" : "positive"}
+            label={payerIsSelf ? "Valor do pagamento" : "Valor recebido"}
+            leftLabel={payerIsSelf ? "Depois disso, faltam" : `Depois disso, ${otherShortName} ainda deve`}
+            disabled={formDisabled}
+          />
+          {guest && overpaying && (
+            <p className="text-center text-sm text-muted-foreground" data-testid="group-payment-overpay-note">
+              Vai até tudo que {otherShortName} deve no grupo. Os outros acertos se ajustam sozinhos.
+            </p>
+          )}
+        </>
       ) : (
         !refused && (
           <p className="py-2 text-center text-sm text-muted-foreground" data-testid="group-payment-settled">

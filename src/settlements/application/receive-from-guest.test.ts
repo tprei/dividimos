@@ -156,13 +156,16 @@ describe("another amount from a guest whose last receipt got no answer", () => {
     expect(sentIds()).toHaveLength(1);
   });
 
-  it("waits for a first one that was allowed to pass the debt", async () => {
+  it("waits for a first one that passed what I am owed, but not once the guest owes less than it", async () => {
     await refuse(receive("guest-paid-more", { allowOverpay: true }), "network");
-    endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-paid-more", me.id, 2790));
-
+    endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-paid-more", "user-2", 3115));
     await expect(receive("guest-paid-more", { amountCents: 2790 }).result)
       .rejects.toMatchObject({ code: "guest_receipt_unresolved" });
     expect(sentIds()).toHaveLength(1);
+
+    endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-paid-more", "user-2", 2790));
+    receive("guest-paid-more", { amountCents: 2790 });
+    expect(sentIds()).toHaveLength(2);
   });
 
   it("waits for a first one that landed late while nobody could be told", async () => {

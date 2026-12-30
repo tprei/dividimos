@@ -30,7 +30,11 @@ export const PAGES: readonly PageScreens[] = [
     title: "Group",
     page: "src/app/app/groups/[id]/page.tsx",
     states: { filled: "One bill and an open room", empty: "No bills yet", loading: OPENING },
-    more: { invite: "Invite someone from recent conversations", "invite-empty": "Invite by handle with no suggestions" },
+    more: {
+      "guest-owes": "Someone without an account owes two people",
+      invite: "Invite someone from recent conversations",
+      "invite-empty": "Invite by handle with no suggestions",
+    },
     load: () => import("./pages/group"),
   },
   {

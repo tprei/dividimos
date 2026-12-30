@@ -4,6 +4,7 @@ import type {
   DecryptedSettlement,
   DecryptedSettlementVoid,
   MoneyV1,
+  SettlementMoneyV1,
 } from "./facts";
 import type { GroupLedgerState, SettlementFoldEntry } from "./fold";
 import { contributingRowsOf, expenseRows, foldKey } from "./nets";
@@ -28,7 +29,9 @@ export type FactInvalidReason =
   | "restore_participant_not_accepted"
   | "departed_member_net_change"
   | "guest_id_collision"
-  | "guest_owned_elsewhere"
+  | "guest_already_claimed"
+  | "person_listed_twice"
+  | "guest_would_be_owed"
   | "duplicate_settlement"
   | "self_settlement"
   | "settlement_author_not_party"
@@ -67,6 +70,14 @@ function guestIdsOf(money: MoneyV1): string[] {
     if (participant.kind === "guest") ids.push(participant.guestId);
   }
   return ids;
+}
+
+/** Everyone a bill lists who has an account. Whoever claimed a guest is on every bill that guest is on. */
+function accountsOn(state: GroupLedgerState, money: MoneyV1): string[] {
+  return money.participants.flatMap((participant) => {
+    const userId = participant.kind === "user" ? participant.userId : state.guestClaims.get(participant.guestId);
+    return userId === undefined ? [] : [userId];
+  });
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -119,6 +130,24 @@ function movesFormerMemberNet(
   return false;
 }
 
+/**
+ * A guest has no account, so nobody could pay them back or confirm it: the group never owes one.
+ * What would leave a guest with money to receive is refused until the payment they made is corrected.
+ */
+function leavesGuestOwed(
+  state: GroupLedgerState,
+  guestIds: readonly string[],
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>,
+): boolean {
+  return guestIds.some((guestId) => {
+    if (state.guestClaims.has(guestId)) return false;
+    const key = foldKey("guest", guestId);
+    const delta = (after.get(key) ?? 0) - (before.get(key) ?? 0);
+    return delta > 0 && (state.rawNets.get(key) ?? 0) + delta > 0;
+  });
+}
+
 export function validateExpenseVersion(
   state: GroupLedgerState,
   fact: DecryptedExpenseVersion,
@@ -145,32 +174,33 @@ export function validateExpenseVersion(
     return invalid("expense_not_created");
   }
 
-  const carriedOver = entry?.current?.participantUserIds ?? [];
+  const current = entry?.current ?? null;
+  const accountsBefore = current === null ? [] : accountsOn(state, current.money);
   for (const userId of userIds) {
-    if (carriedOver.includes(userId)) continue;
+    if (accountsBefore.includes(userId)) continue;
     const status = state.members.get(userId);
     if (status !== "accepted" && status !== "invited") return invalid("participant_not_member");
   }
 
+  const guestsBefore = current === null ? [] : guestIdsOf(current.money);
   for (const guestId of guestIds) {
     if (state.members.has(guestId)) return invalid("guest_id_collision");
-    const owner = state.guestOwners.get(guestId);
-    if (owner !== undefined && owner !== fact.expenseId) return invalid("guest_owned_elsewhere");
+    // Whoever claimed a guest goes on a bill by account. The guest only stays on a bill that already had them.
+    if (state.guestClaims.has(guestId) && !guestsBefore.includes(guestId)) return invalid("guest_already_claimed");
   }
+  const accounts = accountsOn(state, money);
+  if (new Set(accounts).size !== accounts.length) return invalid("person_listed_twice");
 
-  const current = entry?.current ?? null;
   if (entry !== undefined && current !== null) {
     const isCreator = entry.creatorId === fact.authorId;
-    if (!isCreator && !current.participantUserIds.includes(fact.authorId)) {
-      return invalid("editor_not_allowed");
-    }
+    if (!isCreator && !accountsBefore.includes(fact.authorId)) return invalid("editor_not_allowed");
     if (money.assignmentRoomId !== entry.v1AssignmentRoomId) return invalid("assignment_room_changed");
     if (entry.v1AssignmentRoomId !== null && !isCreator) return invalid("assignment_room_editor");
 
     if (current.lifecycle === "deleted") {
       if (fact.lifecycle === "deleted") return invalid("expense_deleted");
       if (fact.moneyJson !== current.moneyJson) return invalid("lifecycle_money_mismatch");
-      for (const userId of userIds) {
+      for (const userId of accounts) {
         if (!isAccepted(state, userId)) return invalid("restore_participant_not_accepted");
       }
     } else if (fact.lifecycle === "deleted" && fact.moneyJson !== current.moneyJson) {
@@ -181,6 +211,7 @@ export function validateExpenseVersion(
   const before = entry === undefined ? new Map<string, number>() : contributingRowsOf(entry);
   const after = fact.lifecycle === "active" ? expenseRows(money) : new Map<string, number>();
   if (movesFormerMemberNet(state, before, after)) return invalid("departed_member_net_change");
+  if (leavesGuestOwed(state, [...guestsBefore, ...guestIds], before, after)) return invalid("guest_would_be_owed");
 
   return ok;
 }
@@ -193,27 +224,27 @@ function displayedUserNet(state: GroupLedgerState, userId: string): number {
   return net;
 }
 
-function activeGuestExpense(state: GroupLedgerState, guestId: string) {
-  const owner = state.guestOwners.get(guestId);
-  if (owner === undefined) return null;
-  const current = state.expenses.get(owner)?.current ?? null;
-  if (current?.lifecycle !== "active") return null;
-  const listed = current.money.participants.some(
-    (participant) => participant.kind === "guest" && participant.guestId === guestId,
+/** What each active bill that lists the guest divides. */
+function activeBillsWith(state: GroupLedgerState, guestId: string): MoneyV1[] {
+  return [...state.expenses.values()].flatMap(({ current }) =>
+    current?.lifecycle === "active" && guestIdsOf(current.money).includes(guestId) ? [current.money] : [],
   );
-  return listed ? current : null;
 }
 
-/** Whether the debtor still owes, and the creditor is still owed, at least this much. */
+/**
+ * Whether a payment this big fits: the debtor still owes, and the creditor is still owed, at least this much.
+ * `allowOverpay` lifts the limit between members. A guest never pays more than they owe.
+ */
 export function debtCovers(
   state: GroupLedgerState,
   payment: Pick<DecryptedSettlement, "fromKind" | "fromId" | "toUserId">,
-  amountCents: number,
+  { amountCents, allowOverpay }: Pick<SettlementMoneyV1, "amountCents" | "allowOverpay">,
 ): boolean {
   const debtorNet =
     payment.fromKind === "user"
       ? displayedUserNet(state, payment.fromId)
       : (state.rawNets.get(foldKey("guest", payment.fromId)) ?? 0);
+  if (allowOverpay) return payment.fromKind === "user" || amountCents <= -debtorNet;
   const creditorNet = displayedUserNet(state, payment.toUserId);
   return debtorNet < 0 && creditorNet > 0 && amountCents <= Math.min(-debtorNet, creditorNet);
 }
@@ -234,13 +265,13 @@ export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettl
     if (!isAccepted(state, fact.fromId)) return invalid("settlement_participant_not_member");
   } else {
     if (fact.authorId !== fact.toUserId) return invalid("guest_settlement_author");
-    if (!state.guestOwners.has(fact.fromId)) return invalid("settlement_guest_unknown");
+    if (!state.guestLabels.has(fact.fromId)) return invalid("settlement_guest_unknown");
     if (state.guestClaims.has(fact.fromId)) return invalid("settlement_guest_claimed");
-    if (activeGuestExpense(state, fact.fromId) === null) return invalid("settlement_guest_former");
+    if (activeBillsWith(state, fact.fromId).length === 0) return invalid("settlement_guest_former");
   }
   if (!isAccepted(state, fact.toUserId)) return invalid("settlement_participant_not_member");
 
-  if (!money.allowOverpay && !debtCovers(state, fact, money.amountCents)) return invalid("settlement_overpay");
+  if (!debtCovers(state, fact, money)) return invalid("settlement_overpay");
 
   return ok;
 }
@@ -273,13 +304,11 @@ export function validateSettlementVoid(
 }
 
 export function validateGuestClaim(state: GroupLedgerState, fact: DecryptedGuestClaim): FactValidation {
-  const owner = state.guestOwners.get(fact.guestId);
-  if (owner === undefined) return invalid("claim_guest_unknown");
   if (state.guestClaims.has(fact.guestId)) return invalid("claim_guest_claimed");
   if (!isAccepted(state, fact.userId)) return invalid("claim_user_not_accepted");
-  const current = activeGuestExpense(state, fact.guestId);
-  if (current === null) return invalid("claim_guest_unknown");
-  if (current.participantUserIds.includes(fact.userId)) {
+  const bills = activeBillsWith(state, fact.guestId);
+  if (bills.length === 0) return invalid("claim_guest_unknown");
+  if (bills.some((money) => accountsOn(state, money).includes(fact.userId))) {
     return invalid("claim_user_already_participant");
   }
   return ok;

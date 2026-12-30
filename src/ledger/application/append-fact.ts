@@ -101,6 +101,9 @@ const PREFLIGHT_CODES: Partial<Record<FactInvalidReason, RequestErrorCode>> = {
   settlement_unknown: "settlement_not_found",
   settlement_guest_claimed: "guest_claimed",
   settlement_guest_former: "guest_not_receivable",
+  guest_already_claimed: "guest_claimed",
+  person_listed_twice: "duplicate_participant",
+  guest_would_be_owed: "guest_would_be_owed",
 };
 
 export function assertValid(verdict: FactValidation): void {

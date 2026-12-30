@@ -40,3 +40,4 @@ function trucoWithLeo(nets: Nets, leoCents: number): GroupSnapshot {
 export const collectSeveral = trucoWithLeo({ marina: 23_798, caio: -7_112, bia: -4_444, rafa: -7_111 }, -5_131);
 export const roomOwed = trucoWithLeo({ marina: -6_892, caio: 23_578, bia: -4_444, rafa: -7_111 }, -5_131);
 export const roomSettled = trucoWithLeo({ marina: 0, caio: 16_686, bia: -4_444, rafa: -7_111 }, -5_131);
+export const guestOwesTwo = trucoWithLeo({ marina: 5_000, caio: 3_000, bia: 0, rafa: 0 }, -8_000);

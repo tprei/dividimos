@@ -637,6 +637,26 @@ describe("guestsOf", () => {
 
     expect(guestsOf(state)).toEqual([{ id: G2, displayName: "Convidado", expenseId: active }]);
   });
+
+  it("lists a guest once, by their latest name and with the bill that changed last", () => {
+    const [breakfast, boat, dinner] = [expense(1), expense(2), expense(3)];
+    const withG1 = (displayName: string): MoneyV1 => ({
+      ...money([{ u: A }, { g: G1 }], [500, 500], [[0, 1000]]),
+      participants: [{ kind: "user", userId: A }, { kind: "guest", guestId: G1, displayName }],
+    });
+    const facts = [
+      member(A, "accepted"),
+      version(breakfast, 1, A, withG1("João")),
+      version(boat, 1, A, withG1("João")),
+      version(breakfast, 2, A, withG1("João Pedro")),
+      version(dinner, 1, A, money([{ u: A }], [1000], [[0, 1000]])),
+    ];
+
+    expect(guestsOf(foldGroupLedger(GROUP, facts))).toEqual([{ id: G1, displayName: "João Pedro", expenseId: breakfast }]);
+    const withoutBreakfast = version(breakfast, 3, A, withG1("João Pedro"), { lifecycle: "deleted" });
+    expect(guestsOf(foldGroupLedger(GROUP, [...facts, withoutBreakfast])))
+      .toEqual([{ id: G1, displayName: "João Pedro", expenseId: boat }]);
+  });
 });
 
 describe("formerGuestsOf", () => {

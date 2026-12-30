@@ -898,13 +898,14 @@ describe("DashboardContent", () => {
     expect(screen.queryByRole("button", { name: "Lembrar" })).not.toBeInTheDocument();
   });
 
-  it("records an above-cap guest receipt only after choosing the override", async () => {
+  it("records more than a guest owes me, up to all they owe in the group", async () => {
     mutations.recordSettlement.mockResolvedValue({});
     seedStore([
       snapshot({
         balances: [
-          { kind: "guest", participantId: "guest-1", netCents: -4000 },
+          { kind: "guest", participantId: "guest-1", netCents: -6000 },
           { kind: "user", participantId: me.id, netCents: 4000 },
+          { kind: "user", participantId: carol.id, netCents: 2000 },
         ],
         guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
       }),
@@ -914,22 +915,16 @@ describe("DashboardContent", () => {
     fireEvent.click(screen.getByRole("button", { name: "Recebi do convidado" }));
 
     const sheet = screen.getByRole("dialog", { name: "Registrar recebimento" });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Outro valor" }));
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Digitar outro valor/ }));
-    fireEvent.change(within(sheet).getByRole("textbox", { name: "Valor recebido" }), { target: { value: "45,00" } });
-    expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
     fireEvent.click(within(sheet).getByRole("button", { name: "Recebi a mais" }));
-    const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
-    expect(within(sheet).getByText("Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele.")).toBeVisible();
-    fireEvent.change(amount, { target: { value: "45,01" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Registrar/ }));
+    expect(within(sheet).getByText(/^Vai até tudo que Bruno deve no grupo\./)).toBeVisible();
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Registrar R\$\s60,00$/ }));
 
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
       groupId: "g1",
       operationId: expect.any(String),
       from: { kind: "guest", id: "guest-1" },
       toUserId: me.id,
-      amountCents: 4501,
+      amountCents: 6000,
       allowOverpay: true,
     }));
   });

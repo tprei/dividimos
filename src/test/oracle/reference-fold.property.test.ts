@@ -4,146 +4,28 @@ import { describe, expect, it } from "vitest";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger } from "@/ledger/domain/fold";
 import { balancesOf } from "@/ledger/domain/group-balances";
-import type {
-  DecryptedExpenseVersion,
-  DecryptedFact,
-  DecryptedGuestClaim,
-  DecryptedMembership,
-  DecryptedSettlement,
-  DecryptedSettlementVoid,
-  MoneyV1,
-  ParticipantV1,
-  SettlementMoneyV1,
-} from "@/ledger/domain/facts";
+import type { DecryptedFact, ParticipantV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 import { propertyConfig } from "@/test/property";
 import type { BalanceRow } from "@/ledger/domain/balances";
-import { referenceBalances, referenceFold, type ReferenceLedger } from "./reference-fold";
-
-const GROUP_ID = "20000000-0000-0000-0000-000000000003";
-const ROOM_ID = "70000000-0000-0000-0000-000000000001";
-const CREATED_AT = "2026-11-02T10:00:00Z";
-
-const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
-const eid = (n: number): string => `30000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
-const gid = (n: number): string => `60000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
-const sid = (n: number): string => `40000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
-
-function membershipFact(
-  seq: number,
-  userId: string,
-  change: "invited" | "accepted" | "departed",
-): DecryptedMembership {
-  return { kind: "membership", seq, groupId: GROUP_ID, userId, change, createdAt: CREATED_AT };
-}
-
-function expenseFact(
-  seq: number,
-  expenseId: string,
-  versionNo: number,
-  authorId: string,
-  lifecycle: "active" | "deleted",
-  money: MoneyV1,
-  moneyJson: string,
-  overrides?: Partial<Pick<DecryptedExpenseVersion, "schemaVersion" | "signatureValid">>,
-): DecryptedExpenseVersion {
-  return {
-    kind: "expense_version",
-    seq,
-    groupId: GROUP_ID,
-    expenseId,
-    versionNo,
-    authorId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: overrides?.schemaVersion ?? 1,
-    lifecycle,
-    participantUserIds: money.participants
-      .flatMap((participant) => (participant.kind === "user" ? [participant.userId] : []))
-      .sort(),
-    guestIds: money.participants
-      .flatMap((participant) => (participant.kind === "guest" ? [participant.guestId] : []))
-      .sort(),
-    money,
-    moneyJson,
-    signatureValid: overrides?.signatureValid ?? true,
-    createdAt: CREATED_AT,
-  };
-}
-
-function settlementFact(
-  seq: number,
-  settlementId: string,
-  fromKind: "user" | "guest",
-  fromId: string,
-  toUserId: string,
-  authorId: string,
-  money: SettlementMoneyV1,
-): DecryptedSettlement {
-  return {
-    kind: "settlement",
-    seq,
-    groupId: GROUP_ID,
-    settlementId,
-    operationId: settlementId,
-    fromKind,
-    fromId,
-    toUserId,
-    authorId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    allowOverpay: money.allowOverpay,
-    money,
-    signatureValid: true,
-    createdAt: CREATED_AT,
-  };
-}
-
-function voidFact(seq: number, settlementId: string, authorId: string): DecryptedSettlementVoid {
-  return {
-    kind: "settlement_void",
-    seq,
-    groupId: GROUP_ID,
-    settlementId,
-    authorId,
-    authorGeneration: 1,
-    signatureValid: true,
-    createdAt: CREATED_AT,
-  };
-}
-
-function claimFact(seq: number, guestId: string, userId: string): DecryptedGuestClaim {
-  return { kind: "guest_claim", seq, groupId: GROUP_ID, guestId, userId, createdAt: CREATED_AT };
-}
-
-function createRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let drawn = Math.imul(state ^ (state >>> 15), 1 | state);
-    drawn = (drawn + Math.imul(drawn ^ (drawn >>> 7), 61 | drawn)) ^ drawn;
-    return ((drawn ^ (drawn >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function pick<T>(random: () => number, items: readonly T[]): T {
-  return items[Math.floor(random() * items.length)];
-}
-
-function shuffled<T>(random: () => number, items: readonly T[]): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-function evenSplit(total: number, count: number): number[] {
-  const base = Math.floor(total / count);
-  const rest = total % count;
-  return Array.from({ length: count }, (_, index) => (index < rest ? base + 1 : base));
-}
+import {
+  GROUP_ID,
+  ROOM_ID,
+  claimFact,
+  createRandom,
+  eid,
+  evenSplit,
+  expenseFact,
+  gid,
+  membershipFact,
+  moneyOf,
+  pick,
+  settlementFact,
+  shuffled,
+  sid,
+  uid,
+  voidFact,
+} from "./random-facts";
+import { activeBillsOf, peopleOn, referenceBalances, referenceFold, type ReferenceLedger } from "./reference-fold";
 
 function isFormerMemberOf(state: ReferenceLedger, userId: string): boolean {
   const status = state.members.get(userId);
@@ -151,14 +33,14 @@ function isFormerMemberOf(state: ReferenceLedger, userId: string): boolean {
   return status === undefined || state.departedUserIds.has(userId);
 }
 
-function moneyOf(
-  participants: ParticipantV1[],
-  shares: number[],
-  payers: { participantIndex: number; amountCents: number }[],
-  totalCents: number,
-  assignmentRoomId: string | null,
-): MoneyV1 {
-  return { v: 1, expenseType: "single_amount", totalCents, participants, shares, payers, assignmentRoomId };
+/** Now and then a bill loses its guests, or gets one who is on other bills of the group. */
+function withOtherGuests(random: () => number, participants: ParticipantV1[], guestCount: number): ParticipantV1[] {
+  const roll = random();
+  if (roll < 0.15) return participants.filter(({ kind }) => kind === "user");
+  const guestId = gid(1 + Math.floor(random() * guestCount));
+  const listed = participants.some((participant) => participant.kind === "guest" && participant.guestId === guestId);
+  if (roll > 0.4 || guestCount === 0 || listed) return participants;
+  return [...participants, { kind: "guest", guestId, displayName: "Convidado" }];
 }
 
 function episodeFacts(seed: number, steps: number): DecryptedFact[] {
@@ -194,7 +76,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
           ...companions.map((userId): ParticipantV1 => ({ kind: "user", userId })),
         ];
         if (random() < 0.45) {
-          const reuse = guestCounter > 0 && random() < 0.2;
+          const reuse = guestCounter > 0 && random() < 0.5;
           guestCounter += reuse ? 0 : 1;
           const guestId = gid(reuse ? 1 + Math.floor(random() * guestCounter) : guestCounter);
           participants.push({ kind: "guest", guestId, displayName: "Convidado" });
@@ -228,7 +110,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
           authorRoll < 0.8
             ? entry.creatorId ?? memberIds[0]
             : authorRoll < 0.95
-              ? pick(random, current.participantUserIds)
+              ? pick(random, peopleOn(state, current.money))
               : pick(random, memberIds);
         const formerUserIds = new Set(memberIds.filter((userId) => isFormerMemberOf(state, userId)));
         const preservedIndexes: number[] = [];
@@ -241,13 +123,15 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
           if (claimerId !== undefined && formerUserIds.has(claimerId)) preservedIndexes.push(index);
         });
 
+        let participants = current.money.participants;
         let shares: number[];
         let payers: { participantIndex: number; amountCents: number }[];
         if (preservedIndexes.length === 0) {
+          participants = withOtherGuests(random, participants, guestCounter);
           const totalCents = 100 + Math.floor(random() * 9_900);
-          shares = evenSplit(totalCents, current.money.participants.length);
+          shares = evenSplit(totalCents, participants.length);
           payers =
-            current.money.participants.length < 2 || random() < 0.5
+            participants.length < 2 || random() < 0.5
               ? [{ participantIndex: 0, amountCents: totalCents }]
               : [
                   { participantIndex: 0, amountCents: totalCents - 1 },
@@ -288,7 +172,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
         }
 
         const nextMoney = moneyOf(
-          current.money.participants,
+          participants,
           shares,
           payers,
           shares.reduce((sum, share) => sum + share, 0),
@@ -312,7 +196,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
           authorRoll < 0.8
             ? entry.creatorId ?? memberIds[0]
             : authorRoll < 0.95
-              ? pick(random, current.participantUserIds)
+              ? pick(random, peopleOn(state, current.money))
               : pick(random, memberIds);
         facts.push(
           expenseFact(
@@ -353,13 +237,8 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
     if (guestCounter > 0 && accepted.length > 0) {
       choices.push(() => {
         const guestId = gid(1 + Math.floor(random() * guestCounter));
-        const ownerExpenseId = state.guestOwners.get(guestId);
-        const ownerCurrent =
-          ownerExpenseId === undefined ? null : (state.expenses.get(ownerExpenseId)?.current ?? null);
-        const pool =
-          random() < 0.75
-            ? accepted.filter((userId) => ownerCurrent === null || !ownerCurrent.participantUserIds.includes(userId))
-            : accepted;
+        const onTheirBills = activeBillsOf(state, guestId).flatMap((money) => peopleOn(state, money));
+        const pool = random() < 0.75 ? accepted.filter((userId) => !onTheirBills.includes(userId)) : accepted;
         if (pool.length === 0) return;
         facts.push(claimFact(++seq, guestId, pick(random, pool)));
       });
@@ -407,7 +286,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
           roll < 0.6
             ? Math.max(1, Math.floor(-guest.netCents * (0.3 + random() * 0.7)))
             : -guest.netCents + 1 + Math.floor(random() * 200);
-        const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay: false };
+        const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay: random() < 0.4 };
         facts.push(
           settlementFact(
             ++seq,
@@ -468,8 +347,13 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
   return facts;
 }
 
+/** A bill written by a newer app leaves the balances until this one is updated, so they say little meanwhile. */
+function isReadable(fact: DecryptedFact): boolean {
+  return fact.kind !== "expense_version" || fact.schemaVersion === 1;
+}
+
 describe("reference fold oracle", () => {
-  it("agrees with the fold on every prefix of a generated guest-and-user episode", () => {
+  it("agrees with the fold on every prefix of a generated guest-and-user episode, and nobody ever owes a guest", () => {
     fc.assert(
       fc.property(
         fc.record({ seed: fc.nat(0x7fffffff), steps: fc.integer({ min: 0, max: 14 }) }),
@@ -481,6 +365,9 @@ describe("reference fold oracle", () => {
             const actual = balancesOf(foldGroupLedger(GROUP_ID, prefix));
             expect(actual).toEqual(expected);
             expect(actual.reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
+            if (prefix.every(isReadable)) {
+              expect(actual.filter(({ kind, netCents }) => kind === "guest" && netCents > 0)).toEqual([]);
+            }
           }
         },
       ),

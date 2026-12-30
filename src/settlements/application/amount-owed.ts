@@ -34,3 +34,11 @@ export function selectGuestReceiptCents(
   if (!selectGroup(state, groupId)?.guests.some((guest) => guest.id === guestId)) return 0;
   return selectPairEdgeCents(state, groupId, guestId, creditorId);
 }
+
+/** Everything the guest owes in the group, whoever it is owed to: the most they can pay anyone. */
+export function selectGuestDebtCents(state: AppState, groupId: string, guestId: string): number {
+  const row = selectGroup(state, groupId)?.balances.find(
+    ({ kind, participantId }) => kind === "guest" && participantId === guestId,
+  );
+  return Math.max(0, -(row?.netCents ?? 0));
+}

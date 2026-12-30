@@ -322,20 +322,24 @@ export function groupSpendingOf(
   };
 }
 
+/** Each guest on an active bill, once however many they are on, with the bill that changed last. */
 export function guestsOf(state: GroupLedgerState): GroupGuest[] {
-  const guests: GroupGuest[] = [];
-  for (const [guestId, expenseId] of state.guestOwners) {
-    if (state.guestClaims.has(guestId)) continue;
-    const entry = state.expenses.get(expenseId);
-    const current = entry?.current ?? null;
-    if (current === null || current.lifecycle !== "active") continue;
-    const participant = current.money.participants.find(
-      (candidate) => candidate.kind === "guest" && candidate.guestId === guestId,
-    );
-    if (participant === undefined || participant.kind !== "guest") continue;
-    guests.push({ id: guestId, displayName: participant.displayName, expenseId });
+  const bills = [...state.expenses]
+    .flatMap(([expenseId, { current, versions }]) => {
+      if (current?.lifecycle !== "active") return [];
+      const written = versions.findLast(({ versionNo, valid }) => valid && versionNo === current.versionNo);
+      return [{ expenseId, participants: current.money.participants, seq: written?.seq ?? 0 }];
+    })
+    .sort((a, b) => a.seq - b.seq);
+  const guests = new Map<string, GroupGuest>();
+  for (const { expenseId, participants } of bills) {
+    for (const participant of participants) {
+      if (participant.kind === "user" || state.guestClaims.has(participant.guestId)) continue;
+      const { guestId: id, displayName } = participant;
+      guests.set(id, { id, displayName: state.guestLabels.get(id) ?? displayName, expenseId });
+    }
   }
-  return guests.sort((a, b) => (a.id < b.id ? -1 : 1));
+  return [...guests.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 export function formerGuestsOf(state: GroupLedgerState): GroupGuest[] {

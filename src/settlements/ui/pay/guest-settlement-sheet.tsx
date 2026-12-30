@@ -7,7 +7,7 @@ import {
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { onReceiptLanded, receiveFromGuest, type LandedReceipt } from "@/settlements/application/receive-from-guest";
-import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
+import { selectGuestDebtCents, selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { selectMoneyRead, type MoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
 
@@ -55,8 +55,11 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
   const liveCents = useAppStore((s) => selectGuestReceiptCents(s, groupId, guest.id, creditorId));
   const liveRefusal = liveRefusalOf(moneyRead, liveCents);
   const unread = liveRefusal === "guest_balance_unconfirmed";
-  const [readCents, setReadCents] = useState(liveCents);
-  if (!unread && readCents !== liveCents) setReadCents(liveCents);
+  const groupDebtCents = useAppStore((s) => selectGuestDebtCents(s, groupId, guest.id));
+  const [lastRead, setLastRead] = useState({ amountCents: liveCents, groupDebtCents });
+  if (!unread && (lastRead.amountCents !== liveCents || lastRead.groupDebtCents !== groupDebtCents)) {
+    setLastRead({ amountCents: liveCents, groupDebtCents });
+  }
   // The server's refusal stays authoritative until the sheet closes; the live
   // read may move under it as the snapshot refreshes.
   const serverRefusal = submission.status === "error" && submission.refused ? submission.message : null;
@@ -103,7 +106,7 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
 
   return (
     <GroupRegisterPaymentSheet
-      guestReceipt={{ ...guest, amountCents: readCents, unread, refused }}
+      guestReceipt={{ ...guest, ...lastRead, unread, refused }}
       status={status}
       errorMessage={errorMessage}
       onConfirm={handleConfirm}

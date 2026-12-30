@@ -158,7 +158,7 @@ describe("ledger-write", () => {
   });
 
   it("refuses a former guest's receipt before any write, even with overpay", async () => {
-    state.guestOwners.set(GUEST, EXPENSE);
+    state.guestLabels.set(GUEST, "Léo");
 
     await expect(
       appendSettlement({

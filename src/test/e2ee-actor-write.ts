@@ -68,6 +68,9 @@ const preflightCodes: Partial<Record<string, RequestErrorCode>> = {
   settlement_already_voided: "settlement_voided",
   settlement_unknown: "settlement_not_found",
   settlement_guest_claimed: "guest_claimed",
+  guest_already_claimed: "guest_claimed",
+  person_listed_twice: "duplicate_participant",
+  guest_would_be_owed: "guest_would_be_owed",
 };
 
 function assertValid(verdict: FactValidation) {

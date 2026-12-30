@@ -10,7 +10,7 @@ import { type FactValidation, validateGuestClaim } from "./fact-rules";
 
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
-const PROJECTION_SHA256 = "511cb7437f3daf6d35494538f045965b0641b3979323d09e8a9bd716edc050f4";
+const PROJECTION_SHA256 = "4f3ef30648335a1079ab6829aef0016c3bc00aae770892b29fa7fb2fbbd7e71a";
 
 const pad = (n: number): string => String(n).padStart(12, "0");
 const uid = (n: number): string => `00000000-0000-0000-0000-${pad(n)}`;
@@ -28,14 +28,17 @@ const EXP1 = xid(1);
 const EXP2 = xid(2);
 const EXP3 = xid(3);
 const EXP4 = xid(4);
+const EXP5 = xid(5);
 const S1 = sid(1);
 const S2 = sid(2);
 const S3 = sid(3);
 const S4 = sid(4);
 const S5 = sid(5);
 const S6 = sid(6);
-const EXPENSE_IDS = [EXP1, EXP2, EXP3, EXP4];
-const SETTLEMENT_IDS = [S1, S2, S3, S4, S5, S6];
+const S7 = sid(7);
+const S8 = sid(8);
+const EXPENSE_IDS = [EXP1, EXP2, EXP3, EXP4, EXP5];
+const SETTLEMENT_IDS = [S1, S2, S3, S4, S5, S6, S7, S8];
 
 const userKey = (id: string): string => `user:${id}`;
 const guestKey = (id: string): string => `guest:${id}`;
@@ -45,6 +48,8 @@ const MONEY_JSON = {
     '{"v":1,"expenseType":"itemized","totalCents":3000,"participants":[{"kind":"user","userId":"00000000-0000-0000-0000-000000000001"},{"kind":"user","userId":"00000000-0000-0000-0000-000000000002"},{"kind":"guest","guestId":"10000000-0000-0000-0000-000000000001","displayName":"Gil"}],"shares":[1000,1000,1000],"payers":[{"participantIndex":0,"amountCents":3000}],"assignmentRoomId":null}',
   E1_SPLIT:
     '{"v":1,"expenseType":"itemized","totalCents":3000,"participants":[{"kind":"user","userId":"00000000-0000-0000-0000-000000000001"},{"kind":"user","userId":"00000000-0000-0000-0000-000000000002"},{"kind":"guest","guestId":"10000000-0000-0000-0000-000000000001","displayName":"Gil"}],"shares":[1000,1000,1000],"payers":[{"participantIndex":0,"amountCents":2000},{"participantIndex":1,"amountCents":1000}],"assignmentRoomId":null}',
+  E1_CARLA_TWICE:
+    '{"v":1,"expenseType":"itemized","totalCents":3000,"participants":[{"kind":"user","userId":"00000000-0000-0000-0000-000000000001"},{"kind":"user","userId":"00000000-0000-0000-0000-000000000003"},{"kind":"guest","guestId":"10000000-0000-0000-0000-000000000001","displayName":"Gil"}],"shares":[1000,1000,1000],"payers":[{"participantIndex":0,"amountCents":3000}],"assignmentRoomId":null}',
   E2_EVEN:
     '{"v":1,"expenseType":"itemized","totalCents":3000,"participants":[{"kind":"user","userId":"00000000-0000-0000-0000-000000000002"},{"kind":"user","userId":"00000000-0000-0000-0000-000000000004"},{"kind":"guest","guestId":"10000000-0000-0000-0000-000000000002","displayName":"Gus"}],"shares":[1000,1000,1000],"payers":[{"participantIndex":0,"amountCents":3000}],"assignmentRoomId":null}',
   E2_UNEVEN:
@@ -170,6 +175,14 @@ const FACTS: DecryptedFact[] = [
   expense(33, EXP1, 6, ALICE, "E1_PAID"),
   expense(34, EXP3, 1, ALICE, "E3_EVE"),
   expense(35, EXP4, 1, ALICE, "E4_GUS"),
+  settlement(36, S7, "guest", GUS, BRUNO, BRUNO, 2001, true),
+  settlement(37, S8, "guest", GUS, ALICE, ALICE, 1400, false),
+  expense(38, EXP4, 2, ALICE, "E4_GUS", { deleted: true }),
+  { kind: "guest_claim", seq: 39, groupId: GROUP_ID, guestId: GUS, userId: ALICE, createdAt: stamp(39) },
+  { kind: "guest_claim", seq: 40, groupId: GROUP_ID, guestId: GUS, userId: CARLA, createdAt: stamp(40) },
+  expense(41, EXP4, 3, CARLA, "E4_GUS", { deleted: true }),
+  expense(42, EXP5, 1, ALICE, "E4_GUS"),
+  expense(43, EXP1, 7, ALICE, "E1_CARLA_TWICE"),
 ];
 
 function rotate(fact: DecryptedFact): DecryptedFact {
@@ -289,14 +302,22 @@ const TIMELINE: Step[] = [
   [32, "expense_version", "valid", null],
   [33, "expense_version", "valid", null],
   [34, "expense_version", "refused", "participant_not_member"],
-  [35, "expense_version", "refused", "guest_owned_elsewhere"],
+  [35, "expense_version", "valid", null],
+  [36, "settlement", "refused", "settlement_overpay"],
+  [37, "settlement", "valid", null],
+  [38, "expense_version", "refused", "guest_would_be_owed"],
+  [39, "guest_claim", "refused", "claim_user_already_participant"],
+  [40, "guest_claim", "valid", null],
+  [41, "expense_version", "valid", null],
+  [42, "expense_version", "refused", "guest_already_claimed"],
+  [43, "expense_version", "refused", "person_listed_twice"],
 ];
 
 const EXPENSE_HEADS: Record<string, unknown> = {
   [EXP1]: {
     creatorId: ALICE,
-    lastVersionNo: 6,
-    invalidLatest: false,
+    lastVersionNo: 7,
+    invalidLatest: true,
     current: { versionNo: 6, lifecycle: "active", authorId: ALICE },
     versions: [
       [8, 1, "active", true, null],
@@ -306,6 +327,7 @@ const EXPENSE_HEADS: Record<string, unknown> = {
       [15, 4, "active", true, null],
       [32, 5, "deleted", true, null],
       [33, 6, "active", true, null],
+      [43, 7, "active", false, "person_listed_twice"],
     ],
   },
   [EXP2]: {
@@ -328,11 +350,22 @@ const EXPENSE_HEADS: Record<string, unknown> = {
     versions: [[34, 1, "active", false, "participant_not_member"]],
   },
   [EXP4]: {
+    creatorId: ALICE,
+    lastVersionNo: 3,
+    invalidLatest: false,
+    current: { versionNo: 3, lifecycle: "deleted", authorId: CARLA },
+    versions: [
+      [35, 1, "active", true, null],
+      [38, 2, "deleted", false, "guest_would_be_owed"],
+      [41, 3, "deleted", true, null],
+    ],
+  },
+  [EXP5]: {
     creatorId: null,
     lastVersionNo: 1,
     invalidLatest: true,
     current: null,
-    versions: [[35, 1, "active", false, "guest_owned_elsewhere"]],
+    versions: [[42, 1, "active", false, "guest_already_claimed"]],
   },
 };
 
@@ -344,6 +377,8 @@ const SETTLEMENT_HEADS: unknown[][] = [
   [S4, true, null, true, 22, BRUNO, 1000],
   [S5, true, null, false, null, null, 1500],
   [S6, false, "bad_signature", false, null, null, 100],
+  [S7, false, "settlement_overpay", false, null, null, 2001],
+  [S8, true, null, false, null, null, 1400],
 ];
 
 const VOID_VERDICTS: unknown[][] = [
@@ -391,9 +426,12 @@ const NET_CHECKPOINTS: Array<[number, Record<string, number>]> = [
     },
   ],
   [33, NETS_24],
+  [35, { ...NETS_24, [userKey(ALICE)]: 2500, [guestKey(GUS)]: -2000 }],
+  [38, { ...NETS_24, [userKey(ALICE)]: 1100, [guestKey(GUS)]: -600 }],
+  [43, { ...NETS_24, [userKey(ALICE)]: 100, [guestKey(GUS)]: 400 }],
 ];
 
-describe("v7 fold golden log", () => {
+describe("fold golden log", () => {
   const run = runStepwise(FACTS);
 
   it("pins the per-fact verdict timeline", () => {
@@ -448,7 +486,7 @@ describe("v7 fold golden log", () => {
     });
     expect([...run.state.departedUserIds]).toEqual([DANI]);
     expect(Object.fromEntries(run.state.guestOwners)).toEqual({ [GIL]: EXP1, [GUS]: EXP2 });
-    expect(Object.fromEntries(run.state.guestClaims)).toEqual({ [GIL]: CARLA });
+    expect(Object.fromEntries(run.state.guestClaims)).toEqual({ [GIL]: CARLA, [GUS]: CARLA });
   });
 
   it("pins raw nets at checkpoints", () => {
@@ -461,16 +499,15 @@ describe("v7 fold golden log", () => {
 
   it("pins final signed-centavo balances", () => {
     expect(balancesOf(run.state)).toEqual([
-      { kind: "user", participantId: ALICE, netCents: 1500 },
+      { kind: "user", participantId: ALICE, netCents: 100 },
       { kind: "user", participantId: BRUNO, netCents: -500 },
-      { kind: "user", participantId: CARLA, netCents: -500 },
+      { kind: "user", participantId: CARLA, netCents: -100 },
       { kind: "user", participantId: DANI, netCents: 500 },
-      { kind: "guest", participantId: GUS, netCents: -1000 },
     ]);
   });
 
   it("folds the same log in pages", () => {
-    const pages = [FACTS.slice(0, 5), FACTS.slice(5, 19), FACTS.slice(19, 27), FACTS.slice(27, 35)];
+    const pages = [FACTS.slice(0, 5), FACTS.slice(5, 19), FACTS.slice(19, 27), FACTS.slice(27, 35), FACTS.slice(35)];
     const paged = pages.reduce((state, page) => applyFacts(state, page), emptyGroupLedgerState(GROUP_ID));
     expect(paged).toEqual(run.state);
   });

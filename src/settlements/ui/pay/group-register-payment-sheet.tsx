@@ -33,6 +33,8 @@ export interface GroupGuestReceipt {
   id: string;
   name: string;
   amountCents: number;
+  /** Everything the guest owes in the group, the most they can pay. */
+  groupDebtCents: number;
   /** The balance cannot be read: nothing can be sent yet, and what was chosen stays. */
   unread: boolean;
   refused: boolean;
@@ -102,9 +104,11 @@ export function GroupRegisterPaymentSheet({
   const isConfirming = status === "confirming";
   const refused = guestReceipt?.refused === true;
   const blocked = refused || guestReceipt?.unread === true;
+  const pairDebtCents = guestReceipt?.amountCents
+    ?? (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0);
   const amount = useGroupPaymentAmount({
-    liveDebtCents: guestReceipt?.amountCents
-      ?? (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0),
+    liveDebtCents: pairDebtCents,
+    overpayLimitCents: guestReceipt?.groupDebtCents ?? null,
     refused,
     confirming: isConfirming,
   });
@@ -125,8 +129,9 @@ export function GroupRegisterPaymentSheet({
   const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !otherId;
   const choosesPerson = counterparties.length > 1;
 
-  let overpayLabel: string;
-  if (overpaying) overpayLabel = debtCents > 0 ? `Voltar pra dívida de ${formatBRL(debtCents)}` : "Cancelar";
+  let overpayLabel: string | null;
+  if (overpaying) overpayLabel = pairDebtCents > 0 ? `Voltar pra dívida de ${formatBRL(pairDebtCents)}` : "Cancelar";
+  else if (guestReceipt && guestReceipt.groupDebtCents <= pairDebtCents) overpayLabel = null;
   else if (debtCents === 0) overpayLabel = "Registrar pagamento mesmo assim";
   else overpayLabel = payerIsSelf ? "Paguei a mais" : "Recebi a mais";
 

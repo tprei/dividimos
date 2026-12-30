@@ -28,7 +28,7 @@ export async function assertLedgerInvariants(
     positions.add(seq);
   }
   expect(state.groupId).toBe(groupId);
-  for (const [expenseId, expense] of state.expenses) {
+  for (const expense of state.expenses.values()) {
     let previousSeq = 0;
     for (const [index, version] of expense.versions.entries()) {
       expect(version.versionNo).toBe(index + 1);
@@ -42,9 +42,10 @@ export async function assertLedgerInvariants(
     const { money } = expense.current;
     expect(money.shares.reduce((sum, share) => sum + share, 0)).toBe(money.totalCents);
     expect(money.payers.reduce((sum, payer) => sum + payer.amountCents, 0)).toBe(money.totalCents);
-    for (const participant of money.participants) {
-      if (participant.kind === "guest") expect(state.guestOwners.get(participant.guestId)).toBe(expenseId);
-    }
+    if (expense.current.lifecycle === "deleted") continue;
+    const people = money.participants.map((person) =>
+      person.kind === "user" ? person.userId : (state.guestClaims.get(person.guestId) ?? person.guestId));
+    expect(new Set(people).size).toBe(people.length);
   }
   const operationIds = new Set<string>();
   for (const [settlementId, settlement] of state.settlements) {
@@ -58,14 +59,14 @@ export async function assertLedgerInvariants(
     }
   }
   for (const seq of state.voidVerdicts.keys()) recordPosition(seq);
-  for (const expenseId of state.guestOwners.values()) expect(state.expenses.has(expenseId)).toBe(true);
-  for (const guestId of state.guestClaims.keys()) expect(state.guestOwners.has(guestId)).toBe(true);
+  for (const guestId of state.guestClaims.keys()) expect(state.guestLabels.has(guestId)).toBe(true);
 
   const { balances, pairwiseEdges } = projection;
   expect(balances.reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
   const nets = new Map<string, number>();
   for (const row of balances) {
     expect(Number.isSafeInteger(row.netCents) && row.netCents !== 0).toBe(true);
+    if (row.kind === "guest") expect(row.netCents).toBeLessThan(0);
     expect(nets.has(row.participantId)).toBe(false);
     nets.set(row.participantId, row.netCents);
   }
