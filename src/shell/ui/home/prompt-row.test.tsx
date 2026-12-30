@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
 import { InstallPrompt } from "@/shell/ui/frame/install-prompt";
@@ -126,25 +126,7 @@ describe("PromptRow", () => {
     expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
   });
 
-  it("counts refusing the browser's install window as closing the prompt", async () => {
-    useBrowser("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36");
-    mocks.push.mockReturnValue(SUBSCRIBED);
-    window.__pwaInstallPrompt = Object.assign(new Event("beforeinstallprompt"), {
-      prompt: () => Promise.resolve(),
-      userChoice: Promise.resolve({ outcome: "dismissed" as const }),
-    });
-    const user = userEvent.setup();
-    const first = render(<PromptRow />);
-
-    await user.click(screen.getByRole("button", { name: "Instalar" }));
-
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument());
-    first.unmount();
-    render(<PromptRow />);
-    expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument();
-  });
-
-  it("shows one prompt at a time on a phone that could use both", () => {
+  it("keeps installation out of the notification row on mobile", () => {
     useBrowser(IPHONE);
     render(<PromptRow />);
 
@@ -152,14 +134,11 @@ describe("PromptRow", () => {
     expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument();
   });
 
-  it("offers the install guide on an iPhone, where the browser has no notifications", async () => {
+  it("leaves no duplicate install row when notifications are unavailable", () => {
     useBrowser(IPHONE);
     mocks.push.mockReturnValue({ ...NOT_ASKED, permission: "unsupported" });
-    const user = userEvent.setup();
-    render(<PromptRow />);
-
-    await user.click(screen.getByRole("button", { name: "Instalar" }));
-    expect(await screen.findByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
+    const { container } = render(<PromptRow />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it.each([
@@ -192,17 +171,6 @@ describe("PromptRow", () => {
     render(<PromptRow />);
 
     expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
-  });
-
-  it("does not ask to install right after notifications are accepted", async () => {
-    useBrowser(ANDROID);
-    const user = userEvent.setup();
-    const first = render(<PromptRow />);
-    await user.click(screen.getByRole("button", { name: "Me avise" }));
-    mocks.push.mockReturnValue(SUBSCRIBED);
-    first.rerender(<PromptRow />);
-
-    expect(screen.queryByRole("button", { name: "Instalar" })).not.toBeInTheDocument();
   });
 
   it("keeps the X for the account that tapped it, and only for that one", async () => {
