@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGroup } from "@/groups/application/load-group";
+import type * as ReadGroupModule from "@/groups/application/read-group";
 import type { Database } from "@/shared/backend/database";
 import { getSupabase, rpc } from "@/shared/backend/rpc";
 import { startNewSession } from "@/shared/backend/session";
@@ -13,6 +14,10 @@ import { startLiveUpdates } from "./live-updates";
 
 vi.mock("@/shared/backend/rpc", () => ({ getSupabase: vi.fn(), rpc: vi.fn(), rpcVoid: vi.fn() }));
 vi.mock("./start-up", () => ({ catchUpStartUp: vi.fn(async () => {}) }));
+vi.mock("@/groups/application/read-group", async (importOriginal) => ({
+  ...(await importOriginal<typeof ReadGroupModule>()),
+  moneyCaughtUp: () => true,
+}));
 
 const PORTFOLIO = "get_ledger_portfolio_since";
 const ROOMS = "list_my_open_assignment_rooms";
