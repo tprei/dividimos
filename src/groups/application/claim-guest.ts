@@ -18,7 +18,6 @@ import type { LedgerClaimCapability } from "@/groups/domain/invitation";
 import { balancesOf, guestOwedCents } from "@/ledger/domain/group-balances";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { rpc } from "@/shared/backend/rpc";
-import { todayIsoDate } from "@/shared/kernel/dates";
 import { readGroup } from "./read-group";
 import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 import { adoptInviteKeyring, inviteLinkKeyring } from "@/keys/application/share-group-key";
@@ -44,12 +43,10 @@ export type GuestClaimPreviewOutcome =
       kind: "ready";
       guestId: string;
       displayName: string;
-      expenseTitle: string;
-      shareCents: number;
       groupName: string;
       billCount: number;
-      owedCents: number;
-      countedOn: string;
+      /** Null once a bill or payment of the guest's changed after the link was made, because these would be wrong. */
+      numbers: Pick<GuestClaimPreview, "expenseTitle" | "shareCents" | "owedCents"> | null;
       groupId: string;
       currentEpoch: number;
       sealedKeyring: string;
@@ -125,9 +122,8 @@ async function claimPreviewOf(groupId: string, guestId: string): Promise<{ versi
       expenseTitle: row.content.title,
       shareCents: current.money.shares[index],
       groupName: profile.value.name,
-      billCount: guest.billCount,
       owedCents: guestOwedCents(balancesOf(state), guestId),
-      countedOn: todayIsoDate(),
+      countedAtSeq: state.lastSeq,
     },
   };
 }
@@ -188,16 +184,14 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
       scope: { groupId: capability.groupId, guestId: capability.guestId, versionNo: capability.versionNo },
       sealed: fromPgBytea(capability.sealedPreview),
     });
+    const { displayName, groupName, expenseTitle, shareCents, owedCents, countedAtSeq } = preview;
     return {
       kind: "ready",
       guestId: capability.guestId,
-      displayName: preview.displayName,
-      expenseTitle: preview.expenseTitle,
-      shareCents: preview.shareCents,
-      groupName: preview.groupName,
-      billCount: preview.billCount,
-      owedCents: preview.owedCents,
-      countedOn: preview.countedOn,
+      displayName,
+      groupName,
+      billCount: capability.billCount,
+      numbers: capability.changedAtSeq > countedAtSeq ? null : { expenseTitle, shareCents, owedCents },
       groupId: capability.groupId,
       currentEpoch: capability.currentEpoch,
       sealedKeyring: capability.sealedKeyring,
