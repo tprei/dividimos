@@ -5,6 +5,7 @@ import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { Person } from "@/people/domain/person";
+import type { PhotoOnDevice } from "@/shared/device/use-shared-image";
 import { useTypeStep } from "./use-type-step";
 import {
   TypeStepScanReview,
@@ -25,6 +26,10 @@ export interface TypeStepProps {
   opensScanner?: boolean;
   onScannerOpened?: () => void;
   onScannerLeft?: () => void;
+  /** The image another app shared. The scanner opens reading it. */
+  sharedImage?: PhotoOnDevice;
+  /** The person went back from the shared image, to where it came from. */
+  onSharedImageLeft?: () => void;
   onReviewSubmit: (result: ScannedReceipt, occurredOn: string) => void;
   onScanShare: (result: ScannedReceipt, occurredOn: string) => void;
   scanShareLabel?: string;

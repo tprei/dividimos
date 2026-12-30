@@ -5,6 +5,7 @@ import { JsonObject } from "@/shared/kernel/wire";
 
 const serverMock = createMockSupabase();
 const adminMock = createMockSupabase();
+const devicesHanded = new Map<string, unknown>();
 const mockNotifyUser = vi.fn<
   (
     userId: string,
@@ -30,10 +31,12 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 }));
 
 vi.mock("@/notifications/server/notify-user", () => ({
-  notifyUser: (userId: string, payload: unknown, preview?: unknown) =>
-    preview === undefined
+  notifyUser: (userId: string, payload: unknown, devices: unknown, preview?: unknown) => {
+    devicesHanded.set(userId, devices);
+    return preview === undefined
       ? mockNotifyUser(userId, payload)
-      : mockNotifyUser(userId, payload, preview),
+      : mockNotifyUser(userId, payload, preview);
+  },
 }));
 
 import { POST } from "./route";
@@ -157,6 +160,7 @@ describe("POST /api/notify", () => {
     serverMock.reset();
     adminMock.reset();
     mockNotifyUser.mockClear();
+    devicesHanded.clear();
     mockEnforceRateLimit.mockReset();
     mockEnforceRateLimit.mockResolvedValue(undefined);
     mockNotifyUser.mockResolvedValue({ sent: 1, cleaned: 0, failed: 0 });
@@ -906,6 +910,37 @@ describe("POST /api/notify", () => {
     const notified = mockNotifyUser.mock.calls.map((call) => call[0]);
     expect(notified).toContain("eva");
     expect(notified).not.toContain("david");
+  });
+
+  describe("devices", () => {
+    beforeEach(() => {
+      serverMock.setUser({ id: "ana" });
+      adminMock.onTable("group_events", {
+        data: { ...eventRowFor(143), kind: "expense_created", ledger_expense_id: "ledger-expense-1", subject_user_id: null },
+      });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "regular" } });
+      adminMock.onTable("group_members", { data: [memberRow("ana"), memberRow("bruno"), memberRow("carol")] });
+    });
+
+    it("reads everyone's with one query and hands each person their own", async () => {
+      const phone = { id: "phone", subscription_encrypted: "sealed", channel: "fcm", endpoint_digest: "\\xab" };
+      adminMock.onTable("push_subscriptions", { data: [{ ...phone, user_id: "carol" }] });
+
+      await POST(makeRequest({ eventId: 143 }));
+
+      expect(adminMock.findCalls("push_subscriptions", "in").map(({ args }) => args)).toEqual([["user_id", ["bruno", "carol"]]]);
+      expect(Object.fromEntries(devicesHanded)).toEqual({ bruno: [], carol: [phone] });
+    });
+
+    it("counts everyone as failed and releases the event when they cannot be read", async () => {
+      adminMock.onTable("push_subscriptions", { error: { message: "db error" } });
+
+      const res = await POST(makeRequest({ eventId: 143 }));
+
+      expect(await res.json()).toEqual({ sent: 0, cleaned: 0, failed: 2, recipients: 2, skipped: 0 });
+      expect(mockNotifyUser).not.toHaveBeenCalled();
+      expect(adminMock.findCalls("group_events", "update").at(-1)?.args[0]).toEqual({ notified_at: null });
+    });
   });
 
   describe("encrypted ledger events", () => {

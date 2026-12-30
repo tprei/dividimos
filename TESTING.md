@@ -15,6 +15,8 @@ npm run test:watch      # watch mode
 
 **What NOT to test here:** database queries, RLS policies, auth flows, multi-user interactions.
 
+A unit test also fails, even when all its assertions pass, if a component crashes while it runs or the app calls something a mock left out (`src/test/swallowed-errors.ts`). Give a mock its values through `vi.mocked(fn)`, so TypeScript checks their shape, and assert on what the person sees after the call instead of on the call alone.
+
 ## Integration Tests
 
 Test the signed ledger RPC layer against a real local Supabase instance. Verify membership and epoch authorization, optimistic concurrency, signature and sequence enforcement, and the verified per-viewer fold. The suites that test the database live in `src/test/database/`, one folder per context: `ledger`, `groups`, `keys`, `rooms`, `conversations`, `expenses`, `settlements`, `account`, `people`, and `notifications`. The suites that run client code against the database sit beside that code. SQL behavior is covered entirely by these TypeScript suites.
@@ -412,15 +414,16 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
      - Alternatively, tap **"Galeria"** ("Escolher foto"):
        - Verify native Android photo picker opens.
        - Select an existing receipt image.
-  4. **Web Browser Path**:
+  4. **iPhone Native Path**: tap **"Camera"** and take a photo, in a build that loads `https://www.dividimos.ai`. A build that loads `http://localhost:3000` does not count, because WebKit only stops an `https` page from fetching a file of the app.
+  5. **Web Browser Path**:
      - Tap **"Camera"** to invoke device camera capture (`capture="environment"`), or **"Galeria"** to trigger the file picker.
      - Select a JPEG or PNG receipt image.
-  5. Verify the captured or selected image displays under **"Dá pra ler tudo?"** with the buttons **"Processar"** and **"Trocar foto"**.
-  6. Tap **"Processar"**:
+  6. Verify the captured or selected image displays under **"Dá pra ler tudo?"** with the buttons **"Processar"** and **"Trocar foto"**.
+  7. Tap **"Processar"**:
      - Verify transition to `ScanSkeletonLoader` ("Lendo a nota…").
      - Verify image compression occurs client-side (`src/expenses/application/scan-receipt.ts`) and uploads to `/api/receipt/ocr`.
      - Go back while it reads and verify the photo check returns with the same photo.
-  7. Process a photo without a receipt:
+  8. Process a photo without a receipt:
      - Verify **"Não deu pra ler a nota"** shows the photo, the reason, **"Trocar foto"** and **"Digitar os itens"**.
      - Repeat without a connection and verify **"Tentar novamente"** sends the same photo again.
 - **Expected Observable Outcomes**:

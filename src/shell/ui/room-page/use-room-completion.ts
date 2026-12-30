@@ -31,18 +31,20 @@ export function useRoomCompletion(roomId: string, { setPageError, view }: RoomEn
   useEffect(() => {
     if (finalizedRevision === null) return;
     let active = true;
-    void loadRoomCompletion(roomId)
-      .then((value) => {
+    // Each outcome is one update, so an error never shows before its retry can start.
+    void loadRoomCompletion(roomId).then(
+      (value) => {
         if (!active) return;
         setCompletion(value);
         setError(null);
-      })
-      .catch((loadError) => {
-        if (active) setError(requestErrorMessage(loadError));
-      })
-      .finally(() => {
-        if (active) setSettledKey(key);
-      });
+        setSettledKey(key);
+      },
+      (loadError) => {
+        if (!active) return;
+        setError(requestErrorMessage(loadError));
+        setSettledKey(key);
+      },
+    );
     return () => {
       active = false;
     };
