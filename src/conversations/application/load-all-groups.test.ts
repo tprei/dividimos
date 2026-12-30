@@ -798,6 +798,37 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
       await expectOneMoreRead(3);
     });
 
+    it("leaves it to a load still under way", async () => {
+      const first = await openFirst();
+      const batch = holdBatch();
+      bootstrap("Viagem");
+      const second = loadVisibleGroups(null);
+      await batch.started;
+      first.finish();
+      await first.load;
+      expect(readInFlight(groupReadKey(id))).toBe(false);
+
+      batch.resolve({ groups: [group] });
+      await second;
+
+      expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready");
+      expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, RPC]);
+    });
+
+    it("reads it once more when the load still under way fails", async () => {
+      const first = await openFirst();
+      const batch = holdBatch();
+      bootstrap("Viagem");
+      const list = loadAllGroups();
+      await batch.started;
+      first.finish();
+      await first.load;
+      batch.reject(new Error("offline"));
+      await expect(list).rejects.toThrow("offline");
+
+      await expectOneMoreRead(2);
+    });
+
     it("reads it once more after a message arrived", async () => {
       const first = await openFirst();
       useAppStore.getState().patch((state) => mergeChatBroadcast(state, id, {

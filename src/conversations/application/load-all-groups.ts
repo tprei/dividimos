@@ -46,6 +46,7 @@ type BootstrapReads = EarlyReads & {
 };
 
 let portfolioRequestsSent = 0;
+const loadsUnderWay = new WeakMap<Session, number>();
 let runInFlight: { run: AllGroupsRun; done: Promise<void> } | null = null;
 let lastAnswered: { session: Session; sentAt: number } | null = null;
 
@@ -136,15 +137,25 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
       await readGroupFrom(groupId, group).catch(() => undefined);
     }
   });
-  if (!session.isCurrent()) return;
-  lastAnswered = { session, sentAt };
-  readGroupsLeftBehind(viewerId);
+  if (session.isCurrent()) lastAnswered = { session, sentAt };
 }
 
-/** An answer dropped because its group moved on, or because another read of it was under way, may have been the last one. */
-function readGroupsLeftBehind(viewerId: string): void {
-  const { ledgerRead } = useAppStore.getState();
-  for (const groupId of acceptedGroupIds(viewerId)) {
+async function withoutLeavingGroupsBehind(load: Promise<void>): Promise<void> {
+  const session = currentSession();
+  loadsUnderWay.set(session, (loadsUnderWay.get(session) ?? 0) + 1);
+  try {
+    await load;
+  } finally {
+    const others = (loadsUnderWay.get(session) ?? 1) - 1;
+    loadsUnderWay.set(session, others);
+    if (others === 0 && session.isCurrent()) readGroupsLeftBehind();
+  }
+}
+
+function readGroupsLeftBehind(): void {
+  const { me, ledgerRead } = useAppStore.getState();
+  if (me === null) return;
+  for (const groupId of acceptedGroupIds(me.id)) {
     const kind = ledgerRead[groupId]?.kind;
     if (kind === "locked" || kind === "error" || moneyCaughtUp(groupId) || readInFlight(groupReadKey(groupId))) continue;
     void readGroup(groupId).catch(() => undefined);
@@ -175,7 +186,7 @@ export function allGroupsRequestMark(): number {
 
 function runAllGroups(early: AllGroupsAsk | null): Promise<void> {
   const run: AllGroupsRun = { session: currentSession(), sentAt: null };
-  const done = readAllGroups(run, early).finally(() => {
+  const done = withoutLeavingGroupsBehind(readAllGroups(run, early)).finally(() => {
     if (runInFlight?.run === run) runInFlight = null;
   });
   runInFlight = { run, done };
@@ -299,11 +310,9 @@ function publishMissedMoney(error: unknown): void {
 /** Reads every group. A failure shows on each one whose money it left behind. */
 export async function loadMissingMoney(): Promise<void> {
   const session = currentSession();
-  try {
-    await loadAllGroups();
-  } catch (error) {
+  await withoutLeavingGroupsBehind(loadAllGroups().catch((error: unknown) => {
     if (session.isCurrent()) publishMissedMoney(error);
-  }
+  }));
 }
 
 /**
@@ -315,9 +324,7 @@ export async function loadMissingMoney(): Promise<void> {
  */
 export async function loadVisibleGroups(unchangedSince: number | null, early: BootstrapReads | null = null): Promise<void> {
   const session = currentSession();
-  try {
-    await readVisibleGroups(session, unchangedSince, early);
-  } catch (error) {
+  await withoutLeavingGroupsBehind(readVisibleGroups(session, unchangedSince, early).catch((error: unknown) => {
     if (session.isCurrent()) publishMissedMoney(error);
-  }
+  }));
 }
