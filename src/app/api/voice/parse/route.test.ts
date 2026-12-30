@@ -7,9 +7,7 @@ vi.mock("@/shared/backend/supabase-server", () => ({
       getUser: () => mockGetUser(),
       getClaims: async () => {
         const u = await mockGetUser();
-        return u?.data?.user
-          ? { data: { claims: { sub: u.data.user.id } }, error: null }
-          : { data: null, error: null };
+        return u?.data?.user ? { data: { claims: { sub: u.data.user.id } }, error: null } : { data: null, error: null };
       },
     },
   }),
@@ -30,10 +28,8 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 const { POST } = await import("./route");
 const { AppError } = await import("@/shared/backend/api-error");
 
-const DAILY_BUDGET_MESSAGE =
-  "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
-const ACCOUNT_DELETED_MESSAGE =
-  "Sua conta foi excluída e não pode mais usar o Dividimos.";
+const DAILY_BUDGET_MESSAGE = "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
+const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída e não pode mais usar o Dividimos.";
 
 function jsonRequest(body: Record<string, unknown>) {
   return new Request("http://localhost/api/voice/parse", {
@@ -178,9 +174,7 @@ describe("POST /api/voice/parse", () => {
   // --- Members validation ---
 
   it("returns 400 when members is not an array", async () => {
-    const res = await POST(
-      jsonRequest({ text: "pizza", members: "not-array" }),
-    );
+    const res = await POST(jsonRequest({ text: "pizza", members: "not-array" }));
 
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -242,9 +236,7 @@ describe("POST /api/voice/parse", () => {
   });
 
   it("returns 400 (not a TypeError) when a members entry is null", async () => {
-    const res = await POST(
-      jsonRequest({ text: "pizza", members: [null] }),
-    );
+    const res = await POST(jsonRequest({ text: "pizza", members: [null] }));
 
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -253,9 +245,7 @@ describe("POST /api/voice/parse", () => {
   });
 
   it("returns 400 when a members entry is a primitive", async () => {
-    const res = await POST(
-      jsonRequest({ text: "pizza", members: ["not-an-object"] }),
-    );
+    const res = await POST(jsonRequest({ text: "pizza", members: ["not-an-object"] }));
 
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -445,11 +435,7 @@ describe("POST /api/voice/parse", () => {
 
     await POST(jsonRequest({ text: "  pizza 50  ", members }));
 
-    expect(mockParseVoiceExpense).toHaveBeenCalledWith(
-      "pizza 50",
-      "test-key",
-      members,
-    );
+    expect(mockParseVoiceExpense).toHaveBeenCalledWith("pizza 50", "test-key", members);
   });
 
   it("passes undefined members when not provided", async () => {
@@ -457,11 +443,7 @@ describe("POST /api/voice/parse", () => {
 
     await POST(jsonRequest({ text: "pizza" }));
 
-    expect(mockParseVoiceExpense).toHaveBeenCalledWith(
-      "pizza",
-      "test-key",
-      undefined,
-    );
+    expect(mockParseVoiceExpense).toHaveBeenCalledWith("pizza", "test-key", undefined);
   });
 
   // --- Error handling ---
@@ -558,9 +540,7 @@ describe("POST /api/voice/parse", () => {
   });
 
   it("returns 403 and invokes the parser zero times when the account is deleted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE),
-    );
+    mockEnforceAiBudget.mockRejectedValue(new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE));
 
     const res = await POST(jsonRequest({ text: "pizza" }));
 

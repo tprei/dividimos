@@ -36,13 +36,21 @@ let latestHandleRequest = 0;
 
 const HANDLE_RULE = "3 a 30 caracteres: letras, números e sublinhados.";
 
-function handleMessages(handle: string, left: boolean, availability: HandleAvailability): Pick<ProfileField, "problem" | "hint"> {
+function handleMessages(
+  handle: string,
+  left: boolean,
+  availability: HandleAvailability,
+): Pick<ProfileField, "problem" | "hint"> {
   if (!isValidHandle(handle)) return left ? { problem: HANDLE_RULE } : { hint: HANDLE_RULE };
   switch (availability) {
-    case "taken": return { problem: "Esse @ já está em uso." };
-    case "checking": return { hint: "Verificando…" };
-    case "available": return { hint: `@${handle} está livre` };
-    case "failed": return {};
+    case "taken":
+      return { problem: "Esse @ já está em uso." };
+    case "checking":
+      return { hint: "Verificando…" };
+    case "available":
+      return { hint: `@${handle} está livre` };
+    case "failed":
+      return {};
   }
 }
 
@@ -59,20 +67,23 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const nameChanged = cleanName !== me.name;
   const handleChanged = handle !== me.handle;
   const { availability, checkNow } = useHandleAvailability({ handle, ownHandle: me.handle, meId: me.id, active: true });
-  const autosave = useAutosave<ProfileEdit>(async (edit) => {
-    if (useAppStore.getState().me?.id !== me.id) return;
-    try {
-      await updateProfile(edit);
-    } catch (error) {
-      sentName.fail(edit.name, error);
-      sentHandle.fail(edit.handle, error);
-      throw error;
-    }
-    sentName.settle(edit.name);
-    sentHandle.settle(edit.handle);
-    setTypedName((current) => (current?.trim() === edit.name ? null : current));
-    setTypedHandle((current) => (current === edit.handle ? null : current));
-  }, { unfinished: nameChanged || handleChanged });
+  const autosave = useAutosave<ProfileEdit>(
+    async (edit) => {
+      if (useAppStore.getState().me?.id !== me.id) return;
+      try {
+        await updateProfile(edit);
+      } catch (error) {
+        sentName.fail(edit.name, error);
+        sentHandle.fail(edit.handle, error);
+        throw error;
+      }
+      sentName.settle(edit.name);
+      sentHandle.settle(edit.handle);
+      setTypedName((current) => (current?.trim() === edit.name ? null : current));
+      setTypedHandle((current) => (current === edit.handle ? null : current));
+    },
+    { unfinished: nameChanged || handleChanged },
+  );
   const nameState = autosave.stateOf("name");
   const handleState = autosave.stateOf("handle");
   const checkFailed = handleChanged && availability === "failed" && handleState.status === "idle";
@@ -116,9 +127,11 @@ export function useProfileEditor(me: Me): ProfileEditor {
       sendHandle(handle);
       return;
     }
-    toast.error(status === "taken"
-      ? `@${handle} já está em uso. Seu @ não mudou.`
-      : `Não deu para verificar @${handle}. Seu @ não mudou.`);
+    toast.error(
+      status === "taken"
+        ? `@${handle} já está em uso. Seu @ não mudou.`
+        : `Não deu para verificar @${handle}. Seu @ não mudou.`,
+    );
     sendHandle("");
   };
 
@@ -132,10 +145,12 @@ export function useProfileEditor(me: Me): ProfileEditor {
   const handleShown: SaveState = checkFailed
     ? { status: "failed", message: "Não conseguimos verificar esse @ agora." }
     : handleState;
-  const handleNote = handleChanged && handleState.status !== "failed" ? handleMessages(handle, handleLeft, availability) : {};
+  const handleNote =
+    handleChanged && handleState.status !== "failed" ? handleMessages(handle, handleLeft, availability) : {};
 
   const progress = () => {
-    if (nameState.status === "failed" || handleShown.status === "failed" || handleNote.problem !== undefined) return "stuck";
+    if (nameState.status === "failed" || handleShown.status === "failed" || handleNote.problem !== undefined)
+      return "stuck";
     const saving = nameState.status === "saving" || handleState.status === "saving";
     return saving || nameChanged || handleChanged ? "waiting" : "settled";
   };

@@ -50,7 +50,9 @@ function readBackups(): Promise<AccountBackup[]> {
   const generation = useKeyStore.getState().account?.generation;
   if (inventory?.session === session && inventory.generation === generation) return inventory.read;
   const slot = {
-    session, generation, read: rpc("list_account_key_backups", {}, (raw) => decodeWire(BackupListSchema, raw)),
+    session,
+    generation,
+    read: rpc("list_account_key_backups", {}, (raw) => decodeWire(BackupListSchema, raw)),
   };
   inventory = slot;
   slot.read.catch(() => {
@@ -90,13 +92,16 @@ async function storePasskeyBackup(user: { id: string; handle: string }, session:
   const account = await validateActiveAccountBundle({ ...scope, bundle });
   if (useKeyStore.getState().account?.generation !== account.generation) throw new RequestError("stale_account_key");
   const [digest, key] = await Promise.all([
-    sha256(passkey.credentialId), derivePasskeyBackupKeyBytes(passkey.output).then(importAeadKey),
+    sha256(passkey.credentialId),
+    derivePasskeyBackupKeyBytes(passkey.output).then(importAeadKey),
   ]);
   const sealed = await aeadSeal(key, bundle, accountBackupAad(user.id, account.generation));
   assertRecoveryAccount(scope);
   try {
     await rpcVoid("store_account_key_backup", {
-      p_generation: account.generation, p_credential_id_digest: toPgBytea(digest), p_sealed_bundle: toPgBytea(sealed),
+      p_generation: account.generation,
+      p_credential_id_digest: toPgBytea(digest),
+      p_sealed_bundle: toPgBytea(sealed),
     });
   } catch (error) {
     if (error instanceof RequestError && error.code === "stale_account_key") {
@@ -115,7 +120,9 @@ export async function restorePasskeyBackup(): Promise<BackupActionResult> {
   const scope = { userId: await recoveryAccountUserId(), session };
   assertRecoveryAccount(scope);
   const [digest, backups, key] = await Promise.all([
-    sha256(passkey.credentialId), readBackups(), derivePasskeyBackupKeyBytes(passkey.output).then(importAeadKey),
+    sha256(passkey.credentialId),
+    readBackups(),
+    derivePasskeyBackupKeyBytes(passkey.output).then(importAeadKey),
   ]);
   assertRecoveryAccount(scope);
   const matches = backups.filter((backup) => equalBytes(backup.credentialIdDigest, digest));

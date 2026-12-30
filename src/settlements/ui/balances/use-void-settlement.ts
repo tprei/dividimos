@@ -19,11 +19,7 @@ export function useVoidSettlement({ groupId, settlementId }: Payment) {
     if (!settlementId || busy) return;
     setBusy(true);
     try {
-      await voidSlot.run(
-        `settlement:${settlementId}`,
-        () => newVoidIntent({ groupId, settlementId }),
-        voidSettlement,
-      );
+      await voidSlot.run(`settlement:${settlementId}`, () => newVoidIntent({ groupId, settlementId }), voidSettlement);
       toast.success("Pagamento desfeito");
       haptics.success();
       setConfirmOpen(false);

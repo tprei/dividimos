@@ -20,12 +20,18 @@ const CATCH_UP_MS = 3000;
 function failureFrom(error: unknown): PixCodeFailure {
   if (!(error instanceof PixRequestError)) return { status: "error", reason: "unavailable" };
   switch (error.status) {
-    case 400: return { status: "error", reason: "invalid" };
-    case 401: return { status: "error", reason: "session" };
-    case 403: return { status: "error", reason: "denied" };
-    case 429: return { status: "error", reason: "rate-limited" };
-    case 404: return { status: /^voce nao tem/i.test(error.message) ? "missing-key-owner" : "missing-key-recipient" };
-    default: return { status: "error", reason: "unavailable" };
+    case 400:
+      return { status: "error", reason: "invalid" };
+    case 401:
+      return { status: "error", reason: "session" };
+    case 403:
+      return { status: "error", reason: "denied" };
+    case 429:
+      return { status: "error", reason: "rate-limited" };
+    case 404:
+      return { status: /^voce nao tem/i.test(error.message) ? "missing-key-owner" : "missing-key-recipient" };
+    default:
+      return { status: "error", reason: "unavailable" };
   }
 }
 
@@ -33,13 +39,20 @@ function failureFrom(error: unknown): PixCodeFailure {
  * The Pix code for an amount that may keep changing. The key is read once when
  * the screen opens, so a new amount only rebuilds the code on the device.
  */
-export function usePixCode({ groupId, recipientUserId, amountCents, forBill }: {
+export function usePixCode({
+  groupId,
+  recipientUserId,
+  amountCents,
+  forBill,
+}: {
   groupId: string;
   recipientUserId: string;
   amountCents: number;
   forBill: boolean;
 }): { pix: PixCodeState; retry: () => void } {
-  const catchingUp = useAppStore((state) => selectMoneyRead(state, groupId) === "loading" || selectMoneyPending(state, groupId));
+  const catchingUp = useAppStore(
+    (state) => selectMoneyRead(state, groupId) === "loading" || selectMoneyPending(state, groupId),
+  );
   const [key, setKey] = useState<KeyState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -48,12 +61,15 @@ export function usePixCode({ groupId, recipientUserId, amountCents, forBill }: {
     const finish = (next: KeyState) => {
       if (!controller.signal.aborted) setKey(next);
     };
-    const timer = setTimeout(() => {
-      openPixCode({ groupId, recipientUserId, forBill, signal: controller.signal }).then(
-        (codeFor) => finish({ status: "open", codeFor }),
-        (error: unknown) => finish(failureFrom(error)),
-      );
-    }, catchingUp ? CATCH_UP_MS : 0);
+    const timer = setTimeout(
+      () => {
+        openPixCode({ groupId, recipientUserId, forBill, signal: controller.signal }).then(
+          (codeFor) => finish({ status: "open", codeFor }),
+          (error: unknown) => finish(failureFrom(error)),
+        );
+      },
+      catchingUp ? CATCH_UP_MS : 0,
+    );
     return () => {
       clearTimeout(timer);
       controller.abort();

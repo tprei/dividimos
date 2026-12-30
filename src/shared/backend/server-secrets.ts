@@ -38,8 +38,7 @@ const PUSH_WIRE_CAP = 16384;
 type ServerSecretKeyset = { active: string; keys: Record<string, Uint8Array> };
 type BoundScope = { purpose: string; fields: readonly (string | Uint8Array)[]; cap: number };
 
-const unavailable = (message: string) =>
-  new ServerSecretError("server_secret_key_unavailable", message);
+const unavailable = (message: string) => new ServerSecretError("server_secret_key_unavailable", message);
 const invalid = (message: string) => new ServerSecretError("server_secret_invalid", message);
 
 let cachedKeysetInput: string | null = null;
@@ -143,8 +142,7 @@ function assertWellFormed(value: string, what: string): void {
     const unit = value.charCodeAt(i);
     const low = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
     const lone =
-      (unit >= 0xdc00 && unit <= 0xdfff) ||
-      (unit >= 0xd800 && unit <= 0xdbff && (low < 0xdc00 || low > 0xdfff));
+      (unit >= 0xdc00 && unit <= 0xdfff) || (unit >= 0xd800 && unit <= 0xdbff && (low < 0xdc00 || low > 0xdfff));
     if (lone) throw invalid(`${what} has a lone surrogate`);
     if (unit >= 0xd800 && unit <= 0xdbff) i += 1;
   }

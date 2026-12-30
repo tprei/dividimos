@@ -23,10 +23,7 @@ export function useExpenseLoad(expenseId: string) {
     openedAtLoad.current = useKeyStore.getState().openedEpochs;
     const markAvailable = () => setUnavailableId((current) => (current === expenseId ? null : current));
     return loadExpense(expenseId).then(markAvailable, (error: unknown) => {
-      if (
-        error instanceof RequestError &&
-        (error.code === "expense_not_found" || error.code === "not_a_member")
-      ) {
+      if (error instanceof RequestError && (error.code === "expense_not_found" || error.code === "not_a_member")) {
         // Authoritative absence, not a failed read.
         setUnavailableId(expenseId);
         return;

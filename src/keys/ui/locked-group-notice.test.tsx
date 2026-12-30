@@ -12,7 +12,9 @@ describe("LockedGroupNotice", () => {
     render(<LockedGroupNotice onAsk={onAsk} />);
     expect(screen.getByRole("heading", { name: "Acesso pendente" })).toBeInTheDocument();
     expect(
-      screen.getByText("Por segurança, este aparelho ainda não tem acesso. Peça pra alguém do grupo abrir o Dividimos."),
+      screen.getByText(
+        "Por segurança, este aparelho ainda não tem acesso. Peça pra alguém do grupo abrir o Dividimos.",
+      ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pedir acesso" }));
     expect(onAsk).toHaveBeenCalledOnce();

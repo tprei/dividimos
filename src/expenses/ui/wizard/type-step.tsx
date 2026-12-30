@@ -7,12 +7,7 @@ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { Person } from "@/people/domain/person";
 import type { PhotoOnDevice } from "@/shared/device/use-shared-image";
 import { useTypeStep } from "./use-type-step";
-import {
-  TypeStepScanReview,
-  TypeStepScanner,
-  TypeStepVoice,
-  TypeStepDefault,
-} from "./type-step-branches";
+import { TypeStepScanReview, TypeStepScanner, TypeStepVoice, TypeStepDefault } from "./type-step-branches";
 
 export interface TypeStepProps {
   people: Person[];

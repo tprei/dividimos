@@ -241,7 +241,7 @@ function memberShares(
   const held = ticksById(itemShares(room, item.id));
   if (view.role === "participant" && item.splitMode === "per_unit") {
     const self = room.selfParticipantId;
-    if (self in changes) held.set(self, changes[self] ? held.get(self) ?? freeTicks(room, item) : 0);
+    if (self in changes) held.set(self, changes[self] ? (held.get(self) ?? freeTicks(room, item)) : 0);
     return inRoomOrder(room, held);
   }
   const members = activeParticipants(room)
@@ -281,9 +281,7 @@ export function applyItemEdits(view: RoomView, edits: ItemEdits): RoomView {
   }
   const participants =
     view.role === "participant"
-      ? room.participants.map((person) =>
-          person.id === room.selfParticipantId ? { ...person, done: false } : person,
-        )
+      ? room.participants.map((person) => (person.id === room.selfParticipantId ? { ...person, done: false } : person))
       : room.participants;
   return { ...view, room: { ...room, claims, participants } };
 }

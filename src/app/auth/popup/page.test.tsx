@@ -29,9 +29,7 @@ describe("google redirect return page", () => {
     render(<AuthPopupPage />);
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith(
-        `/auth/continue?next=${encodeURIComponent("/join/abc123")}`,
-      );
+      expect(mockReplace).toHaveBeenCalledWith(`/auth/continue?next=${encodeURIComponent("/join/abc123")}`);
     });
   });
 

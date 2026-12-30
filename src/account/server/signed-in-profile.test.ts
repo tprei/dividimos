@@ -23,10 +23,7 @@ function validMe(overrides: Partial<Record<string, unknown>> = {}): Record<strin
   };
 }
 
-function omit(
-  obj: Record<string, unknown>,
-  key: string,
-): Record<string, unknown> {
+function omit(obj: Record<string, unknown>, key: string): Record<string, unknown> {
   const copy: Record<string, unknown> = { ...obj };
   delete copy[key];
   return copy;
@@ -173,17 +170,14 @@ describe("resolveAuthProfile", () => {
     { label: "extra unrecognized key", row: { ...validMe(), extraField: "foo" } },
   ];
 
-  it.each(malformedRows)(
-    "reports read_failed when the RPC payload is malformed ($label)",
-    async ({ row }) => {
-      mock.setUser({ id: "user-a" });
-      mock.onRpc("get_my_profile", { data: row });
+  it.each(malformedRows)("reports read_failed when the RPC payload is malformed ($label)", async ({ row }) => {
+    mock.setUser({ id: "user-a" });
+    mock.onRpc("get_my_profile", { data: row });
 
-      const result = await resolveAuthProfile();
+    const result = await resolveAuthProfile();
 
-      expect(result).toEqual({ kind: "read_failed" });
-    },
-  );
+    expect(result).toEqual({ kind: "read_failed" });
+  });
 
   it("reports read_failed for a profile whose id belongs to a different account (account-isolation guarantee)", async () => {
     mock.setUser({ id: "user-a" });

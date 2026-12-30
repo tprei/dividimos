@@ -57,12 +57,9 @@ vi.mock("@/settlements/application/charge-someone", () => ({
   })),
 }));
 
-
 vi.mock("@/settlements/application/pix-keys", () => ({
   generateSelfPixCode: vi.fn(),
 }));
-
-
 
 describe("QuickChargeModal", () => {
   beforeEach(() => {
@@ -162,13 +159,7 @@ describe("QuickChargeModal", () => {
 
   it("confirms the charge and reports the confirmation once", async () => {
     const onConfirmed = vi.fn();
-    render(
-      <QuickChargeModal
-        anchor={null}
-        onClose={vi.fn()}
-        onChargeConfirmed={onConfirmed}
-      />,
-    );
+    render(<QuickChargeModal anchor={null} onClose={vi.fn()} onChargeConfirmed={onConfirmed} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
@@ -232,9 +223,7 @@ describe("QuickChargeModal", () => {
       confirmedAt: null,
     });
 
-    await waitFor(() =>
-      expect(cancelCharge).toHaveBeenCalledWith("charge-late"),
-    );
+    await waitFor(() => expect(cancelCharge).toHaveBeenCalledWith("charge-late"));
   });
 
   it("cancels a deferred insert when the user changes the amount", async () => {
@@ -267,9 +256,7 @@ describe("QuickChargeModal", () => {
       confirmedAt: null,
     });
 
-    await waitFor(() =>
-      expect(cancelCharge).toHaveBeenCalledWith("charge-changed"),
-    );
+    await waitFor(() => expect(cancelCharge).toHaveBeenCalledWith("charge-changed"));
   });
 
   it("shows a visible error when deferred cancellation fails", async () => {
@@ -303,9 +290,7 @@ describe("QuickChargeModal", () => {
       confirmedAt: null,
     });
 
-    expect(
-      await screen.findByText("Não foi possível cancelar a cobrança. Tente novamente."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Não foi possível cancelar a cobrança. Tente novamente.")).toBeInTheDocument();
   });
 
   it("enables confirmation only after the exact insert and does not duplicate it", async () => {
@@ -360,16 +345,12 @@ describe("QuickChargeModal", () => {
     await waitFor(() => expect(screen.getByText(/Já recebi/i)).toBeInTheDocument());
 
     fireEvent.click(screen.getByText(/Já recebi/i));
-    await waitFor(() =>
-      expect(confirmCharge).toHaveBeenCalledTimes(1),
-    );
+    await waitFor(() => expect(confirmCharge).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText(/Já recebi/i)).toBeInTheDocument());
     expect(onConfirmed).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText(/Já recebi/i));
-    await waitFor(() =>
-      expect(confirmCharge).toHaveBeenCalledTimes(2),
-    );
+    await waitFor(() => expect(confirmCharge).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
   });
 
@@ -390,9 +371,7 @@ describe("QuickChargeModal", () => {
     fireEvent.click(copyButton);
 
     await waitFor(() => {
-      expect(toastError).toHaveBeenCalledWith(
-        "Não foi possível copiar. Use o código abaixo para copiar manualmente.",
-      );
+      expect(toastError).toHaveBeenCalledWith("Não foi possível copiar. Use o código abaixo para copiar manualmente.");
     });
     expect(haptics.error).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("textbox", { name: "Código Pix copia e cola" })).toHaveValue(

@@ -13,7 +13,12 @@ import {
   withPg,
 } from "@/test/integration-helpers";
 import {
-  conversationArgs, conversationRpc, openFixtureMessage, readFixtureBootstrap, readFixtureConversation, readFixtureMetadata,
+  conversationArgs,
+  conversationRpc,
+  openFixtureMessage,
+  readFixtureBootstrap,
+  readFixtureConversation,
+  readFixtureMetadata,
   sendFixtureMessage,
 } from "@/test/chat-fixture";
 import type { SealedChatRow } from "@/groups/infrastructure/message-wire";
@@ -21,11 +26,7 @@ import type { PageCursor } from "@/shared/kernel/page";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
   if (error) {
     throw new Error(`${fn} failed: ${error.message}`);
@@ -82,26 +83,15 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
 
     const seenByAna = await conversation(anaClient, groupId);
     const openedByAna = await Promise.all(seenByAna.messages.map((message) => openFixtureMessage(ana, message)));
-    expect(openedByAna.map((message) => message.content)).toEqual([
-      "da carol",
-      "da ana",
-    ]);
+    expect(openedByAna.map((message) => message.content)).toEqual(["da carol", "da ana"]);
 
     const seenByBruno = await conversation(brunoClient, groupId);
     const openedByBruno = await Promise.all(seenByBruno.messages.map((message) => openFixtureMessage(bruno, message)));
-    expect(openedByBruno.map((message) => message.content)).toEqual([
-      "da carol",
-      "do bruno",
-      "da ana",
-    ]);
+    expect(openedByBruno.map((message) => message.content)).toEqual(["da carol", "do bruno", "da ana"]);
 
     const seenByCarol = await conversation(carolClient, groupId);
     const openedByCarol = await Promise.all(seenByCarol.messages.map((message) => openFixtureMessage(carol, message)));
-    expect(openedByCarol.map((message) => message.content)).toEqual([
-      "da carol",
-      "do bruno",
-      "da ana",
-    ]);
+    expect(openedByCarol.map((message) => message.content)).toEqual(["da carol", "do bruno", "da ana"]);
   });
 
   it("filters before pagination with equal timestamps and hidden rows across page boundaries", async () => {
@@ -113,9 +103,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
     const seeded: SeededMessage[] = [];
     const order = [bruno, ana, bruno, ana, bruno, ana];
     for (let index = 0; index < order.length; index += 1) {
-      seeded.push(
-        await seedMessage(groupId, order[index], at, index + 1),
-      );
+      seeded.push(await seedMessage(groupId, order[index], at, index + 1));
     }
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
@@ -126,20 +114,12 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
       .sort();
 
     const page1 = await conversation(anaClient, groupId, undefined, 2);
-    expect(page1.messages.map((message) => message.id)).toEqual([
-      visibleIds[2],
-      visibleIds[1],
-    ]);
+    expect(page1.messages.map((message) => message.id)).toEqual([visibleIds[2], visibleIds[1]]);
     expect(page1.messagesComplete).toBe(false);
     expect(page1.messageCursor?.id).toBe(visibleIds[1]);
     expect(page1.messageCursor).not.toBeNull();
 
-    const page2 = await conversation(
-      anaClient,
-      groupId,
-      page1.messageCursor!,
-      2,
-    );
+    const page2 = await conversation(anaClient, groupId, page1.messageCursor!, 2);
     expect(page2.messages.map((message) => message.id)).toEqual([visibleIds[0]]);
     expect(page2.messagesComplete).toBe(true);
     expect(page2.messageCursor).toBeNull();
@@ -147,18 +127,8 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
     await rpcOk(anaClient, "unblock_user", { p_user_id: bruno.id });
 
     const restoredPage1 = await conversation(anaClient, groupId, undefined, 2);
-    const restoredPage2 = await conversation(
-      anaClient,
-      groupId,
-      restoredPage1.messageCursor!,
-      2,
-    );
-    const restoredPage3 = await conversation(
-      anaClient,
-      groupId,
-      restoredPage2.messageCursor!,
-      2,
-    );
+    const restoredPage2 = await conversation(anaClient, groupId, restoredPage1.messageCursor!, 2);
+    const restoredPage3 = await conversation(anaClient, groupId, restoredPage2.messageCursor!, 2);
     const restoredIds = [
       ...restoredPage1.messages.map((message) => message.id),
       ...restoredPage2.messages.map((message) => message.id),
@@ -209,10 +179,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
 
     const seen = await conversation(anaClient, groupId);
     const openedByAna = await Promise.all(seen.messages.map((message) => openFixtureMessage(ana, message)));
-    expect(openedByAna.map((message) => message.content)).toEqual([
-      "segunda",
-      "primeira",
-    ]);
+    expect(openedByAna.map((message) => message.content)).toEqual(["segunda", "primeira"]);
   });
 
   it("chooses the latest visible preview and ignores hidden chat-only activity ordering", async () => {
@@ -228,21 +195,16 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
     const eventAt = new Date("2026-09-21T10:00:00Z");
     const visibleAt = new Date("2026-09-21T10:30:00Z");
     await withPg(async (client) => {
-      await client.query("update public.groups set created_at = $2 where id = $1", [
-        groupId,
-        groupAt,
-      ]);
-      await client.query(
-        "update public.group_events set created_at = $2 where group_id = $1",
-        [groupId, eventAt],
-      );
+      await client.query("update public.groups set created_at = $2 where id = $1", [groupId, groupAt]);
+      await client.query("update public.group_events set created_at = $2 where group_id = $1", [groupId, eventAt]);
     });
     await send(ana, groupId, "visível");
     await withPg(async (client) => {
-      await client.query(
-        "update public.chat_messages set created_at = $2 where group_id = $1 and sender_id = $3",
-        [groupId, visibleAt, ana.id],
-      );
+      await client.query("update public.chat_messages set created_at = $2 where group_id = $1 and sender_id = $3", [
+        groupId,
+        visibleAt,
+        ana.id,
+      ]);
     });
     const hiddenAt = new Date("2026-09-21T11:00:00Z");
     await seedMessage(groupId, bruno, hiddenAt, 900);
@@ -281,7 +243,9 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — finance and inv
     expect(await events()).toEqual(eventsBefore);
     expect((await anaActor.history(meal.expenseId)).chainValid).toBe(true);
     expect(await readFixtureMetadata(anaActor.client, groupId)).toMatchObject({
-      lastMessage: null, unreadCount: 0, lastEventId: settled.eventId,
+      lastMessage: null,
+      unreadCount: 0,
+      lastEventId: settled.eventId,
     });
   });
 
@@ -293,7 +257,9 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — finance and inv
     await send(bruno, groupId, "espiou não");
 
     const invite = await rpcOk<{ groupId: string }>(
-      anaClient, "create_group", await createGroupArgs(ana, "Grupo só convite", [dave.id]),
+      anaClient,
+      "create_group",
+      await createGroupArgs(ana, "Grupo só convite", [dave.id]),
     );
     const daveClient = authenticateAs(dave);
 
@@ -305,11 +271,9 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — finance and inv
     const boot = await readFixtureBootstrap(daveClient);
     expect(boot.groups.find(({ group }) => group.id === invite.groupId)).toEqual(invited);
 
-    expect(
-      await expectRpcError(
-        Promise.resolve(conversationRpc(daveClient, conversationArgs(groupId))),
-      ),
-    ).toBe("not_a_member");
+    expect(await expectRpcError(Promise.resolve(conversationRpc(daveClient, conversationArgs(groupId))))).toBe(
+      "not_a_member",
+    );
   });
 });
 

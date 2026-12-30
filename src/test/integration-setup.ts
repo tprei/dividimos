@@ -70,11 +70,9 @@ if (!hasRequiredEnv) {
 }
 
 export const adminClient = hasRequiredEnv
-  ? createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } },
-    )
+  ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
   : null;
 
 const testUserIds = new Set<string>();
@@ -99,9 +97,8 @@ beforeAll(async () => {
     } catch (error) {
       await client.end();
       throw new Error(
-        `[integration-setup] Database not ready: ${
-          error instanceof Error ? error.message : error
-        }. ` + "Ensure `supabase start` is running.",
+        `[integration-setup] Database not ready: ${error instanceof Error ? error.message : error}. ` +
+          "Ensure `supabase start` is running.",
       );
     }
     try {
@@ -127,22 +124,10 @@ afterAll(async () => {
     await pgClient.connect();
     try {
       await pgClient.query("BEGIN");
-      await pgClient.query(
-        "DELETE FROM public.groups WHERE creator_id = ANY($1::uuid[])",
-        [userIds],
-      );
-      await pgClient.query(
-        "DELETE FROM public.vendor_charges WHERE user_id = ANY($1::uuid[])",
-        [userIds],
-      );
-      await pgClient.query(
-        "DELETE FROM public.push_subscriptions WHERE user_id = ANY($1::uuid[])",
-        [userIds],
-      );
-      await pgClient.query(
-        "DELETE FROM public.users WHERE id = ANY($1::uuid[])",
-        [userIds],
-      );
+      await pgClient.query("DELETE FROM public.groups WHERE creator_id = ANY($1::uuid[])", [userIds]);
+      await pgClient.query("DELETE FROM public.vendor_charges WHERE user_id = ANY($1::uuid[])", [userIds]);
+      await pgClient.query("DELETE FROM public.push_subscriptions WHERE user_id = ANY($1::uuid[])", [userIds]);
+      await pgClient.query("DELETE FROM public.users WHERE id = ANY($1::uuid[])", [userIds]);
       await pgClient.query("COMMIT");
     } catch (error) {
       await pgClient.query("ROLLBACK").catch(() => {});
@@ -154,18 +139,13 @@ afterAll(async () => {
       await pgClient.end();
     }
   } else {
-    console.error(
-      "[integration-setup] SUPABASE_DB_URL is not set; skipping database cleanup.",
-    );
+    console.error("[integration-setup] SUPABASE_DB_URL is not set; skipping database cleanup.");
   }
 
   for (const userId of userIds) {
     const { error: authError } = await adminClient!.auth.admin.deleteUser(userId);
     if (authError) {
-      console.error(
-        `[integration-setup] Failed to clean up auth user ${userId}:`,
-        authError.message,
-      );
+      console.error(`[integration-setup] Failed to clean up auth user ${userId}:`, authError.message);
     }
   }
 

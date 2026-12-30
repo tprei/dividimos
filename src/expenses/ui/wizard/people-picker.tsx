@@ -56,7 +56,10 @@ export function PeoplePicker({
     >
       <div className="sticky top-0 z-10 bg-background pb-1 pt-1">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
           <Input
             ref={inputRef}
             type="text"
@@ -73,20 +76,24 @@ export function PeoplePicker({
               setQuery(event.target.value);
               setShowAllSuggestions(false);
             }}
-            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" })}
+            onFocus={(event) =>
+              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" })
+            }
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventDefault();
               if (handleQuery.kind === "explicit") {
                 const knownExact = knownPeople.find((profile) => profile.handle.toLowerCase() === handleQuery.handle);
                 if (knownExact) addPerson(knownExact);
-                else if (foundProfile !== null && foundProfile.handle.toLowerCase() === handleQuery.handle) addPerson(foundProfile);
+                else if (foundProfile !== null && foundProfile.handle.toLowerCase() === handleQuery.handle)
+                  addPerson(foundProfile);
                 else if (lookup.status === "not_found" && showGuest) addGuest();
                 return;
               }
               const firstLocal = localMatches.find((profile) => profile.id !== me.id && !selected.has(profile.id));
               if (firstLocal) addPerson(firstLocal);
-              else if (foundProfile !== null && foundProfile.id !== me.id && !selected.has(foundProfile.id)) addPerson(foundProfile);
+              else if (foundProfile !== null && foundProfile.id !== me.id && !selected.has(foundProfile.id))
+                addPerson(foundProfile);
               else if (showGuest) addGuest();
             }}
             className="scroll-my-3 pl-9"

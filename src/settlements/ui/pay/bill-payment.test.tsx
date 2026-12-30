@@ -115,7 +115,13 @@ interface Seed {
   groupMembers?: GroupMember[];
 }
 
-function show({ participants = caioPaid, balances = [], status = "active", read = READY, groupMembers = members }: Seed) {
+function show({
+  participants = caioPaid,
+  balances = [],
+  status = "active",
+  read = READY,
+  groupMembers = members,
+}: Seed) {
   useAppStore.setState({
     me,
     expenseDetails: { "exp-1": detail(participants, status) },
@@ -132,7 +138,12 @@ const owedByBoth = [balance(me.id, 15000), balance("caio", -5000), balance("bia"
 /** What the store shows once these payments of the bill count against what was open before them. */
 function countBillPayments(counted: [id: string, cents: number][], openBefore = 10000) {
   const payments = counted.map(([id, amountCents]) => ({
-    id, expenseId: "exp-1", fromId: me.id, toUserId: "caio", amountCents, createdAt: "2026-09-02T10:00:00Z",
+    id,
+    expenseId: "exp-1",
+    fromId: me.id,
+    toUserId: "caio",
+    amountCents,
+    createdAt: "2026-09-02T10:00:00Z",
   }));
   const open = openBefore - counted.reduce((sum, [, amountCents]) => sum + amountCents, 0);
   useAppStore.setState({
@@ -185,14 +196,16 @@ describe("BillPayment", () => {
     expect(within(dialog).getByRole("button", { name: /^Tudo R\$\s42,00$/ })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
 
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith({
-      groupId: "g1",
-      operationId: expect.any(String),
-      from: { kind: "user", id: "user-1" },
-      toUserId: "caio",
-      amountCents: 4200,
-      billId: "exp-1",
-    }));
+    await waitFor(() =>
+      expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith({
+        groupId: "g1",
+        operationId: expect.any(String),
+        from: { kind: "user", id: "user-1" },
+        toUserId: "caio",
+        amountCents: 4200,
+        billId: "exp-1",
+      }),
+    );
   });
 
   it.each([
@@ -224,23 +237,26 @@ describe("BillPayment", () => {
   it.each([
     ["all of it", /Tudo/, 4200],
     ["half of it", /^Metade/, 2100],
-  ])("does not call its own payment of %s a change when the answer is lost, and retries it for the same bill", async (_what, choice, cents) => {
-    loseAnswerOf(cents);
-    const dialog = await openPayment();
-    fireEvent.click(within(dialog).getByRole("button", { name: choice }));
-    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+  ])(
+    "does not call its own payment of %s a change when the answer is lost, and retries it for the same bill",
+    async (_what, choice, cents) => {
+      loseAnswerOf(cents);
+      const dialog = await openPayment();
+      fireEvent.click(within(dialog).getByRole("button", { name: choice }));
+      fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(screen.queryByText("Esta conta mudou")).toBeNull();
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(screen.queryByText("Esta conta mudou")).toBeNull();
 
-    act(() => countBillPayments([]));
-    fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
+      act(() => countBillPayments([]));
+      fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
 
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledTimes(2));
-    const [[first], [second]] = mocks.recordSettlement.mock.calls;
-    expect(first).toMatchObject({ billId: "exp-1", amountCents: cents });
-    expect(second).toEqual(first);
-  });
+      await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledTimes(2));
+      const [[first], [second]] = mocks.recordSettlement.mock.calls;
+      expect(first).toMatchObject({ billId: "exp-1", amountCents: cents });
+      expect(second).toEqual(first);
+    },
+  );
 
   it("notices a payment from another device after its own send was rolled back", async () => {
     mocks.recordSettlement.mockRejectedValue(new RequestError("network"));
@@ -300,9 +316,9 @@ describe("BillPayment", () => {
 
     fireEvent.click(await within(dialog).findByRole("button", { name: /^Copiar Pix de/ }));
 
-    await waitFor(() => expect(useAppStore.getState().copiedPix).toMatchObject([
-      { billExpenseId: "exp-1", countedIds: ["first-half"] },
-    ]));
+    await waitFor(() =>
+      expect(useAppStore.getState().copiedPix).toMatchObject([{ billExpenseId: "exp-1", countedIds: ["first-half"] }]),
+    );
   });
 
   it("keeps an open dialog from sending while the balance cannot be read, then lets it", async () => {
@@ -351,19 +367,27 @@ describe("BillPayment", () => {
           g1: snapshot("g1", {
             members,
             balances: owesCaio(4000),
-            payments: [{
-              id: "for-bill-b", expenseId: "bill-b", fromId: me.id, toUserId: "caio",
-              amountCents: 2000, createdAt: "2026-09-02T10:00:00Z",
-            }],
+            payments: [
+              {
+                id: "for-bill-b",
+                expenseId: "bill-b",
+                fromId: me.id,
+                toUserId: "caio",
+                amountCents: 2000,
+                createdAt: "2026-09-02T10:00:00Z",
+              },
+            ],
           }),
         },
       });
     });
     fireEvent.click(within(dialog).getByRole("button", { name: /Já paguei de outro jeito/ }));
 
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ billId: "exp-1", amountCents: 2100 }),
-    ));
+    await waitFor(() =>
+      expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ billId: "exp-1", amountCents: 2100 }),
+      ),
+    );
   });
 
   it("asks for the other half after the first and reads paid after the second", () => {
@@ -373,7 +397,12 @@ describe("BillPayment", () => {
     expect(screen.getByRole("button", { name: /^Pagar R\$\s21,00 pra Caio$/ })).toBeInTheDocument();
     expect(screen.getByText(/^Você já pagou R\$\s21,00 de R\$\s42,00$/)).toBeInTheDocument();
 
-    act(() => countBillPayments([["first-half", 2100], ["second-half", 2100]]));
+    act(() =>
+      countBillPayments([
+        ["first-half", 2100],
+        ["second-half", 2100],
+      ]),
+    );
     expect(screen.getByText("Você já pagou sua parte")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -385,11 +414,24 @@ describe("BillPayment", () => {
       paid: [["caio", 4200]] as const,
       line: "Caio já pagou",
     },
-    { who: "several debtors", participants: iPaid, paid: [["caio", 4444], ["bia", 7112]] as const, line: "Todo mundo já pagou" },
+    {
+      who: "several debtors",
+      participants: iPaid,
+      paid: [
+        ["caio", 4444],
+        ["bia", 7112],
+      ] as const,
+      line: "Todo mundo já pagou",
+    },
   ])("tells the creditor that $who paid", ({ participants, paid, line }) => {
     show({ participants });
     const payments = paid.map(([fromId, amountCents]) => ({
-      id: fromId, expenseId: "exp-1", fromId, toUserId: me.id, amountCents, createdAt: "2026-09-02T10:00:00Z",
+      id: fromId,
+      expenseId: "exp-1",
+      fromId,
+      toUserId: me.id,
+      amountCents,
+      createdAt: "2026-09-02T10:00:00Z",
     }));
     act(() => {
       useAppStore.setState({ groups: { g1: snapshot("g1", { members, payments }) } });
@@ -402,7 +444,11 @@ describe("BillPayment", () => {
     ["less than the bill part is open", caioPaid, owesCaio(3000)],
     [
       "two people paid the bill",
-      [person("caio", "Caio Lima", 5000, 3000), person("bia", "Bia Ramos", 4000, 3000), person(me.id, me.name, 0, 3000)],
+      [
+        person("caio", "Caio Lima", 5000, 3000),
+        person("bia", "Bia Ramos", 4000, 3000),
+        person(me.id, me.name, 0, 3000),
+      ],
       owesCaio(3000),
     ],
   ])("links to the group instead of charging when %s", (_why, participants, balances) => {
@@ -428,14 +474,16 @@ describe("BillPayment", () => {
     expect(within(dialog).getByRole("button", { name: /^Tudo R\$\s44,44$/ })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(dialog).getByRole("button", { name: "Já recebi" }));
 
-    await waitFor(() => expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith({
-      groupId: "g1",
-      operationId: expect.any(String),
-      from: { kind: "user", id: "caio" },
-      toUserId: "user-1",
-      amountCents: 4444,
-      billId: "exp-1",
-    }));
+    await waitFor(() =>
+      expect(mocks.recordSettlement).toHaveBeenCalledExactlyOnceWith({
+        groupId: "g1",
+        operationId: expect.any(String),
+        from: { kind: "user", id: "caio" },
+        toUserId: "user-1",
+        amountCents: 4444,
+        billId: "exp-1",
+      }),
+    );
   });
 
   it.each([
@@ -448,9 +496,15 @@ describe("BillPayment", () => {
 
   it.each([
     ["nobody who owes me can be charged", { participants: iPaid, groupMembers: members.slice(0, 1) }],
-    ["I paid exactly my part", { participants: [person(me.id, me.name, 4200, 4200), person("caio", "Caio Lima", 4200, 4200)] }],
+    [
+      "I paid exactly my part",
+      { participants: [person(me.id, me.name, 4200, 4200), person("caio", "Caio Lima", 4200, 4200)] },
+    ],
     ["the bill was deleted", { status: "deleted" as const, balances: owesCaio(4200) }],
-    ["I am not on the bill", { participants: [person("caio", "Caio Lima", 8400, 4200), person("bia", "Bia Ramos", 0, 4200)] }],
+    [
+      "I am not on the bill",
+      { participants: [person("caio", "Caio Lima", 8400, 4200), person("bia", "Bia Ramos", 0, 4200)] },
+    ],
   ])("shows nothing when %s", (_why, seed) => {
     const { container } = show(seed);
     expect(container).toBeEmptyDOMElement();
@@ -477,7 +531,12 @@ describe("BillPayment", () => {
           members,
           balances: owesCaio(10000),
           payments: payments.map(([id, amountCents]) => ({
-            id, expenseId: "exp-1", fromId: me.id, toUserId: "caio", amountCents, createdAt: "2026-09-02T10:00:00Z",
+            id,
+            expenseId: "exp-1",
+            fromId: me.id,
+            toUserId: "caio",
+            amountCents,
+            createdAt: "2026-09-02T10:00:00Z",
           })),
           expenseVersions: { "exp-1": versionNo },
         }),

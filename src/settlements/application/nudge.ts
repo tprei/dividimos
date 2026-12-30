@@ -7,11 +7,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { type NotifyOutcome, dispatchNotification } from "@/notifications/application/announce-event";
 import { useAppStore } from "@/store/app-store";
 
-export type NudgeDelivery =
-  | "delivered"
-  | "suppressed"
-  | "unavailable"
-  | "failed";
+export type NudgeDelivery = "delivered" | "suppressed" | "unavailable" | "failed";
 
 export interface NudgeResult {
   ack: MutationAck;

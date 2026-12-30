@@ -16,10 +16,7 @@ import {
 
 type DirectoryKey = { userId: string; generation: number };
 
-async function visibleKeys(
-  caller: TestUser,
-  userIds: string[],
-): Promise<Array<[string, number]>> {
+async function visibleKeys(caller: TestUser, userIds: string[]): Promise<Array<[string, number]>> {
   const rows = await rpcOk<DirectoryKey[]>(authenticateAs(caller), "get_account_keys", {
     p_user_ids: userIds,
   });
@@ -28,10 +25,7 @@ async function visibleKeys(
 
 async function departGroup(groupId: string, userId: string): Promise<void> {
   await withPg((db) =>
-    db.query("delete from public.group_members where group_id = $1 and user_id = $2", [
-      groupId,
-      userId,
-    ]),
+    db.query("delete from public.group_members where group_id = $1 and user_id = $2", [groupId, userId]),
   );
 }
 
@@ -99,8 +93,8 @@ describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", 
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
-    await expect(
-      expectRpcError(anon.rpc("get_account_keys", { p_user_ids: [someone.id] })),
-    ).resolves.toMatch(/permission denied/i);
+    await expect(expectRpcError(anon.rpc("get_account_keys", { p_user_ids: [someone.id] }))).resolves.toMatch(
+      /permission denied/i,
+    );
   });
 });

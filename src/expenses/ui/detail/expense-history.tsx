@@ -13,12 +13,7 @@ interface ExpenseHistoryProps {
   showHeading?: boolean;
 }
 
-export function ExpenseHistory({
-  versions,
-  nameOf,
-  avatarUrlOf,
-  showHeading = true,
-}: ExpenseHistoryProps) {
+export function ExpenseHistory({ versions, nameOf, avatarUrlOf, showHeading = true }: ExpenseHistoryProps) {
   const ordered = [...versions].sort((a, b) => b.versionNo - a.versionNo);
 
   return (
@@ -34,7 +29,9 @@ export function ExpenseHistory({
               <div className="min-w-0 flex-1 self-center text-sm">
                 <p>{first}</p>
                 {rest.map((sentence) => (
-                  <p key={sentence} className="text-muted-foreground">{sentence}</p>
+                  <p key={sentence} className="text-muted-foreground">
+                    {sentence}
+                  </p>
                 ))}
               </div>
               <time dateTime={v.createdAt} className="shrink-0 text-xs leading-5 text-muted-foreground">

@@ -30,13 +30,30 @@ export const autosaveFieldExamples: ExampleSet = {
       title: "Invalid, refused and hinted",
       render: () => (
         <div className="grid w-full max-w-sm gap-4">
-          <AutosaveField label="Handle" htmlFor="autosave-invalid" state={{ status: "idle" }} problem="Esse @ já está em uso." onRetry={noop}>
+          <AutosaveField
+            label="Handle"
+            htmlFor="autosave-invalid"
+            state={{ status: "idle" }}
+            problem="Esse @ já está em uso."
+            onRetry={noop}
+          >
             <Input id="autosave-invalid" defaultValue="lara" aria-invalid />
           </AutosaveField>
-          <AutosaveField label="Nome" htmlFor="autosave-failed" state={{ status: "failed", message: "Sem conexão. Confira a internet e tente de novo." }} onRetry={noop}>
+          <AutosaveField
+            label="Nome"
+            htmlFor="autosave-failed"
+            state={{ status: "failed", message: "Sem conexão. Confira a internet e tente de novo." }}
+            onRetry={noop}
+          >
             <Input id="autosave-failed" defaultValue="Lara Souza" />
           </AutosaveField>
-          <AutosaveField label="Handle" htmlFor="autosave-hint" state={{ status: "idle" }} hint="@larasouza está livre" onRetry={noop}>
+          <AutosaveField
+            label="Handle"
+            htmlFor="autosave-hint"
+            state={{ status: "idle" }}
+            hint="@larasouza está livre"
+            onRetry={noop}
+          >
             <Input id="autosave-hint" defaultValue="larasouza" />
           </AutosaveField>
         </div>

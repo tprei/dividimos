@@ -94,7 +94,10 @@ describe("the plus button of the nav bar", () => {
   it.each([
     ["the finger moves away", () => fireEvent.pointerMove(window, { ...ON_BUTTON, clientY: 788 })],
     ["the browser takes the touch", () => fireEvent.pointerCancel(window, ON_BUTTON)],
-    ["a second finger lands", () => fireEvent.pointerDown(document.body, { ...FAR_AWAY, pointerId: 2, isPrimary: false })],
+    [
+      "a second finger lands",
+      () => fireEvent.pointerDown(document.body, { ...FAR_AWAY, pointerId: 2, isPrimary: false }),
+    ],
   ])("does not open when %s before the time", (_reason, interrupt) => {
     const button = renderNav();
     fireEvent.pointerDown(button, ON_BUTTON);

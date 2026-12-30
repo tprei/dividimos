@@ -86,7 +86,10 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
           <Button
             variant="outline"
             className="flex-1 gap-2"
-            onClick={() => { haptics.tap(); router.push(`/app/bill/new?groupId=${groupId}`); }}
+            onClick={() => {
+              haptics.tap();
+              router.push(`/app/bill/new?groupId=${groupId}`);
+            }}
           >
             <Plus className="h-4 w-4" />
             Nova conta
@@ -120,20 +123,20 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
               onResult={handleVoiceResult}
               onError={handleVoiceError}
               onRecordStart={handleVoiceRecordStart}
-              review={voiceResult && user ? (
-                <VoiceReview
-                  result={voiceResult}
-                  me={user}
-                  people={modalMembers}
-                  inGroup
-                  onConfirm={handleVoiceConfirm}
-                  onCancel={handleVoiceCancel}
-                />
-              ) : undefined}
+              review={
+                voiceResult && user ? (
+                  <VoiceReview
+                    result={voiceResult}
+                    me={user}
+                    people={modalMembers}
+                    inGroup
+                    onConfirm={handleVoiceConfirm}
+                    onCancel={handleVoiceCancel}
+                  />
+                ) : undefined
+              }
             />
-            {voiceError && !voiceResult && (
-              <p className="text-center text-sm text-destructive">{voiceError}</p>
-            )}
+            {voiceError && !voiceResult && <p className="text-center text-sm text-destructive">{voiceError}</p>}
           </div>
         )}
 
@@ -159,7 +162,11 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
                       className={deleted ? "text-muted-foreground" : undefined}
                       leading={<DateTile date={expense.occurredOn} />}
                       amount={<Money cents={expense.totalCents} size="sm" />}
-                      note={deleted ? undefined : <MyPart shareCents={expense.myShareCents} paidCents={expense.myPaidCents} />}
+                      note={
+                        deleted ? undefined : (
+                          <MyPart shareCents={expense.myShareCents} paidCents={expense.myPaidCents} />
+                        )
+                      }
                     />
                   );
                 })}

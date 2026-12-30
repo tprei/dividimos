@@ -1,10 +1,4 @@
-import {
-  AT,
-  EXPENSE,
-  GROUP,
-  ledgerOf,
-  resetLedgerRefreshTest,
-} from "@/test/encrypted-ledger-refresh-test-support";
+import { AT, EXPENSE, GROUP, ledgerOf, resetLedgerRefreshTest } from "@/test/encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/app-store";
 import { expensePageReadKey } from "@/store/read-keys";
@@ -50,7 +44,12 @@ describe("expense pages", () => {
     const page = loadMoreExpenses(GROUP);
     await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledTimes(1));
     const newer = "c0000000-0000-4000-8000-000000000099";
-    const replaced = { ids: [newer], cursor: { createdAt: "2027-01-01T00:00:00.000Z", id: newer }, complete: false, total: null };
+    const replaced = {
+      ids: [newer],
+      cursor: { createdAt: "2027-01-01T00:00:00.000Z", id: newer },
+      complete: false,
+      total: null,
+    };
     useAppStore.setState({ expenseLists: { [GROUP]: replaced } });
     pending.resolve(ledgerOf(GROUP));
     await page;

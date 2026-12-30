@@ -41,7 +41,13 @@ export function ConversationPageClient({ counterpartyId }: { counterpartyId: str
       <InviteScreen
         face={
           <InviteFace>
-            <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} isBot={person.isBot} className="size-22 text-3xl" />
+            <UserAvatar
+              id={person.id}
+              name={person.name}
+              avatarUrl={person.avatarUrl}
+              isBot={person.isBot}
+              className="size-22 text-3xl"
+            />
           </InviteFace>
         }
         title={person.name}

@@ -13,7 +13,9 @@ export function SecurityPlaceholder() {
             <Skeleton className="h-4 w-36" />
           </div>
         </div>
-        <div className="border-t p-4"><Skeleton className="h-11 rounded-panel" /></div>
+        <div className="border-t p-4">
+          <Skeleton className="h-11 rounded-panel" />
+        </div>
       </div>
       <h3 className="mt-5 mb-2 text-sm font-semibold text-muted-foreground">Aparelhos conectados</h3>
       <Skeleton className="h-14.5 rounded-2xl" />

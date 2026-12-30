@@ -92,7 +92,13 @@ function useLitInView(openGroupId: string | null) {
   return rail;
 }
 
-function PersonAmount({ person, faces, lit, whenLanded, onRemove }: {
+function PersonAmount({
+  person,
+  faces,
+  lit,
+  whenLanded,
+  onRemove,
+}: {
   person: RailPerson;
   faces: RoomPeople;
   lit: boolean;
@@ -172,7 +178,14 @@ function PersonAmount({ person, faces, lit, whenLanded, onRemove }: {
   );
 }
 
-function PersonCell({ person, faces, lit, whenLanded, onToggle, onRemove }: {
+function PersonCell({
+  person,
+  faces,
+  lit,
+  whenLanded,
+  onToggle,
+  onRemove,
+}: {
   person: RailPerson;
   faces: RoomPeople;
   lit: boolean;
@@ -216,8 +229,19 @@ function PersonCell({ person, faces, lit, whenLanded, onToggle, onRemove }: {
 }
 
 export function PeopleRail(props: PeopleRailProps) {
-  const { people, faces, target, sentence, openGroupId, nudges, onUndo, onToggle, onToggleEveryone, onRemove, whenLanded } =
-    props;
+  const {
+    people,
+    faces,
+    target,
+    sentence,
+    openGroupId,
+    nudges,
+    onUndo,
+    onToggle,
+    onToggleEveryone,
+    onRemove,
+    whenLanded,
+  } = props;
   const nudged = useNudge<HTMLDivElement>(nudges);
   const rail = useLitInView(openGroupId);
   const everyone = target.length === people.length;
@@ -250,7 +274,13 @@ export function PeopleRail(props: PeopleRailProps) {
           </div>
           {people.length >= FEWEST_PEOPLE_FOR_EVERYONE && (
             <div className="relative min-w-16 grow basis-0 before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-2 before:bg-linear-to-r before:from-transparent before:to-background">
-              <button type="button" aria-label="Todos" aria-pressed={everyone} onClick={onToggleEveryone} className={TOGGLE}>
+              <button
+                type="button"
+                aria-label="Todos"
+                aria-pressed={everyone}
+                onClick={onToggleEveryone}
+                className={TOGGLE}
+              >
                 <span className={litFace(everyone)}>
                   <EveryoneFace className="size-12" />
                 </span>

@@ -15,11 +15,7 @@ function retryPage(destination: string) {
   return <AccountLoadError retryUrl={`/auth/continue?next=${encodeURIComponent(destination)}`} />;
 }
 
-export default async function ContinuePage({
-  searchParams,
-}: {
-  searchParams: ContinueSearchParams;
-}) {
+export default async function ContinuePage({ searchParams }: { searchParams: ContinueSearchParams }) {
   const { next } = await searchParams;
   const destination = safeRedirect(typeof next === "string" ? next : undefined);
 

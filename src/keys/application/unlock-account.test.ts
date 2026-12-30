@@ -4,10 +4,7 @@ import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { utf8 } from "@/shared/kernel/bytes";
 import { deviceLabel } from "@/keys/domain/device-label";
 import { loadAccount, saveAccountBundle, validateAccountBundle } from "@/keys/infrastructure/key-storage";
-import {
-  loadPendingDeviceHandover,
-  savePendingDeviceHandover,
-} from "../infrastructure/device-handover-storage";
+import { loadPendingDeviceHandover, savePendingDeviceHandover } from "../infrastructure/device-handover-storage";
 import { wipeKeystore } from "../infrastructure/key-database";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { detectE2eeSupport } from "@/keys/infrastructure/browser-support";
@@ -34,7 +31,11 @@ async function stageHandover(): Promise<Generated> {
     deviceId: DEVICE_ID,
     expectedGeneration: 1,
     successorBundle: accountBundleBytes(
-      ME, 2, successor.identity.privatePkcs8, successor.encryption.privatePkcs8, new Uint8Array(32).fill(7),
+      ME,
+      2,
+      successor.identity.privatePkcs8,
+      successor.encryption.privatePkcs8,
+      new Uint8Array(32).fill(7),
     ),
   });
   return successor;
@@ -95,11 +96,7 @@ describe("keys", () => {
 
     expect(useKeyStore.getState().status).toBe("needs_unlock");
     expect(useKeyStore.getState().account).toBeNull();
-    expect(rpc).not.toHaveBeenCalledWith(
-      "register_account_keys",
-      expect.anything(),
-      expect.any(Function),
-    );
+    expect(rpc).not.toHaveBeenCalledWith("register_account_keys", expect.anything(), expect.any(Function));
   });
 
   it("settles a read on the shell's key check once, and leaves a locked device alone", async () => {
@@ -117,7 +114,11 @@ describe("keys", () => {
 
   it("lets a read continue when the key check fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    respondWith({ get_account_keys: () => { throw new RequestError("network"); } });
+    respondWith({
+      get_account_keys: () => {
+        throw new RequestError("network");
+      },
+    });
 
     await expect(settleAccountKeys()).resolves.toBeUndefined();
 
@@ -157,8 +158,16 @@ describe("keys", () => {
       [ME, 1, keys.identity, different.encryption],
     ] as const) {
       respondWith({ get_account_keys: () => [row] });
-      const bundle = accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8, VENDOR_SEED);
-      await expect(restoreAccountBundle({ userId: ME, bundle, session: currentSession() })).rejects.toMatchObject({ code: "stale_account_key" });
+      const bundle = accountBundleBytes(
+        userId,
+        generation,
+        identity.privatePkcs8,
+        encryption.privatePkcs8,
+        VENDOR_SEED,
+      );
+      await expect(restoreAccountBundle({ userId: ME, bundle, session: currentSession() })).rejects.toMatchObject({
+        code: "stale_account_key",
+      });
       expect(rpcVoid).not.toHaveBeenCalled();
       expect(await loadAccount(ME)).toBeNull();
     }
@@ -251,7 +260,9 @@ describe("keys", () => {
 
     expect(successor.generation).toBe(2);
     expect(await aeadOpen(successor.vendorDataKey, vendorSealed, utf8("vendor"))).toEqual(utf8("vendor seal"));
-    await expect(aeadOpen(successor.selfDataKey, selfSealed, utf8("self"))).rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(aeadOpen(successor.selfDataKey, selfSealed, utf8("self"))).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
   });
 
   it("gives a minted generation its own vendor data seed, so the previous vendor key cannot open its seals", async () => {
@@ -272,7 +283,9 @@ describe("keys", () => {
     await unlockAccountKeys(ME);
     const minted = useKeyStore.getState().account!;
 
-    await expect(aeadOpen(minted.vendorDataKey, sealed, utf8("vendor"))).rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(aeadOpen(minted.vendorDataKey, sealed, utf8("vendor"))).rejects.toMatchObject({
+      code: "decrypt_failed",
+    });
   });
 
   it("lets a write on a cold load wait for the session's keys instead of failing", async () => {
@@ -306,7 +319,13 @@ describe("keys", () => {
     await saveAccountBundle({
       userId: OTHER,
       generation: 1,
-      bundle: accountBundleBytes(OTHER, 1, theirs.identity.privatePkcs8, theirs.encryption.privatePkcs8, new Uint8Array(32).fill(9)),
+      bundle: accountBundleBytes(
+        OTHER,
+        1,
+        theirs.identity.privatePkcs8,
+        theirs.encryption.privatePkcs8,
+        new Uint8Array(32).fill(9),
+      ),
     });
     const stale = await loadAccount(OTHER);
     if (!stale) throw new Error("expected the other account to load");

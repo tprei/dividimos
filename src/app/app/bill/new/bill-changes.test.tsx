@@ -32,7 +32,9 @@ vi.mock("@/expenses/application/save-expense", () => ({
   expenseGroupId: vi.fn(async () => "g1"),
 }));
 vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({ run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send) }),
+  createWriteSlot: () => ({
+    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
+  }),
   newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({
@@ -297,11 +299,26 @@ describe("who is in a bill", () => {
 
 describe("a receipt handed out item by item", () => {
   const RECEIPT: readonly [name: string, units: number, unitPriceCents: number][] = [
-    ["Casquinha de siri", 3, 2819], ["Vinagrete", 3, 9579], ["Chopp", 1, 3965], ["Suco de cajá", 1, 6949],
-    ["Pudim", 1, 9690], ["Lula à dorê", 2, 9855], ["Arroz de coco", 1, 3219], ["Cachaça", 1, 6270],
-    ["Café", 1, 8940], ["Salada", 1, 4055], ["Guaraná", 2, 1579], ["Moqueca", 1, 4069],
-    ["Pirão", 1, 5359], ["Pastel de queijo", 1, 3230], ["Cocada", 1, 6369], ["Água de coco", 3, 1195],
-    ["Sacola", 3, 2139], ["Bobó de camarão", 1, 4385], ["Caipirinha", 2, 8130], ["Farofa", 1, 5819],
+    ["Casquinha de siri", 3, 2819],
+    ["Vinagrete", 3, 9579],
+    ["Chopp", 1, 3965],
+    ["Suco de cajá", 1, 6949],
+    ["Pudim", 1, 9690],
+    ["Lula à dorê", 2, 9855],
+    ["Arroz de coco", 1, 3219],
+    ["Cachaça", 1, 6270],
+    ["Café", 1, 8940],
+    ["Salada", 1, 4055],
+    ["Guaraná", 2, 1579],
+    ["Moqueca", 1, 4069],
+    ["Pirão", 1, 5359],
+    ["Pastel de queijo", 1, 3230],
+    ["Cocada", 1, 6369],
+    ["Água de coco", 3, 1195],
+    ["Sacola", 3, 2139],
+    ["Bobó de camarão", 1, 4385],
+    ["Caipirinha", 2, 8130],
+    ["Farofa", 1, 5819],
   ];
 
   it("shows a person the service fee of their own items while the others wait for an owner", async () => {
@@ -408,7 +425,10 @@ describe("a guest whose part was claimed", () => {
         makeUserParticipant(0, shares[0], totalCents, { ...alice.user, avatarUrl: null }),
         makeUserParticipant(1, shares[1], 0, { ...bob.user, avatarUrl: null }),
         {
-          participantIndex: 2, kind: "guest", shareCents: shares[2], paidCents: 0,
+          participantIndex: 2,
+          kind: "guest",
+          shareCents: shares[2],
+          paidCents: 0,
           user: claimedBy === null ? null : carla.user,
           guest: { id: "guest-ceci", displayName: "Ceci", claimedBy, claimLinkGeneration: 1 },
         },
@@ -419,24 +439,32 @@ describe("a guest whose part was claimed", () => {
 
   function claim() {
     const group = useAppStore.getState().groups.g1;
-    useAppStore.setState({ groups: { g1: { ...group, members: [alice, bob, carla], formerGuests: [claimedByCarla] } } });
+    useAppStore.setState({
+      groups: { g1: { ...group, members: [alice, bob, carla], formerGuests: [claimedByCarla] } },
+    });
   }
 
   function byItems(claimedBy: string | null) {
-    recordedWithGuest({
-      expenseType: "itemized",
-      payload: {
-        items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 9000, totalPriceCents: 9000 }],
-        itemAssignments: [0, 1, 2].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 3000 })),
-        participants,
-        shares: [3000, 3000, 3000],
-        payers: [{ participantIndex: 0, amountCents: 9000 }],
+    recordedWithGuest(
+      {
+        expenseType: "itemized",
+        payload: {
+          items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 9000, totalPriceCents: 9000 }],
+          itemAssignments: [0, 1, 2].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 3000 })),
+          participants,
+          shares: [3000, 3000, 3000],
+          payers: [{ participantIndex: 0, amountCents: 9000 }],
+        },
       },
-    }, [3000, 3000, 3000], claimedBy);
+      [3000, 3000, 3000],
+      claimedBy,
+    );
   }
 
   const inBill = () =>
-    within(screen.getByRole("list", { name: "Quem participou" })).getAllByRole("button").map((face) => face.textContent);
+    within(screen.getByRole("list", { name: "Quem participou" }))
+      .getAllByRole("button")
+      .map((face) => face.textContent);
 
   it("is one person in the edit, taken out and put back as the member", async () => {
     byItems("user-3");
@@ -478,17 +506,21 @@ describe("a guest whose part was claimed", () => {
   });
 
   it("gives the member the guest's exact part when they are added by name", async () => {
-    recordedWithGuest({
-      expenseType: "single_amount",
-      payload: {
-        items: [],
-        itemAssignments: null,
-        participants,
-        shares: [5000, 2500, 1500],
-        payers: [{ participantIndex: 0, amountCents: 9000 }],
-        splitMethod: "fixed",
+    recordedWithGuest(
+      {
+        expenseType: "single_amount",
+        payload: {
+          items: [],
+          itemAssignments: null,
+          participants,
+          shares: [5000, 2500, 1500],
+          payers: [{ participantIndex: 0, amountCents: 9000 }],
+          splitMethod: "fixed",
+        },
       },
-    }, [5000, 2500, 1500], "user-3");
+      [5000, 2500, 1500],
+      "user-3",
+    );
     claim();
     const user = userEvent.setup();
     render(<NewBillPage />);
@@ -510,17 +542,21 @@ describe("a guest whose part was claimed", () => {
   });
 
   it("hands over the fee part of a guest who had no item", async () => {
-    recordedWithGuest({
-      expenseType: "itemized",
-      fixedFeeCents: 3000,
-      payload: {
-        items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 4000, totalPriceCents: 4000 }],
-        itemAssignments: [0, 1].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 2000 })),
-        participants,
-        shares: [3000, 3000, 1000],
-        payers: [{ participantIndex: 0, amountCents: 7000 }],
+    recordedWithGuest(
+      {
+        expenseType: "itemized",
+        fixedFeeCents: 3000,
+        payload: {
+          items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 4000, totalPriceCents: 4000 }],
+          itemAssignments: [0, 1].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 2000 })),
+          participants,
+          shares: [3000, 3000, 1000],
+          payers: [{ participantIndex: 0, amountCents: 7000 }],
+        },
       },
-    }, [3000, 3000, 1000], "user-3");
+      [3000, 3000, 1000],
+      "user-3",
+    );
     claim();
     const user = userEvent.setup();
     render(<NewBillPage />);
@@ -650,7 +686,9 @@ describe("money that must not move", () => {
     const user = userEvent.setup();
     render(<NewBillPage />);
     await user.click(await screen.findByRole("button", { name: /^Divide/ }));
-    expect(screen.getAllByRole("textbox", { name: /^Percentual que/ }).map((box) => box.getAttribute("value"))).toEqual(percents);
+    expect(screen.getAllByRole("textbox", { name: /^Percentual que/ }).map((box) => box.getAttribute("value"))).toEqual(
+      percents,
+    );
 
     await user.click(button(/^Mudar Churrasco,/));
     await user.tripleClick(textbox("Valor total"));
@@ -747,7 +785,9 @@ describe("money that must not move", () => {
 
   it("shows the price an item has now, not the one typed on another screen", () => {
     savedDraft("itemized", "Pizza", "g1");
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });
     const [item] = useDraftStore.getState().items;
     const screens = renderHook(() => {
       const store = useDraftStore();
@@ -767,10 +807,12 @@ describe("an edit opened over what the phone keeps", () => {
     screen.findByRole("button", { name: new RegExp(`^Mudar Churrasco, .*R\\$\\s${total}$`) });
   const editQuestion = () => screen.findByRole("heading", { name: "Descartar a edição de «Churrasco»?" });
 
-  function record(bill: Omit<Parameters<typeof recorded>[0], "shares" | "paid"> & {
-    shares: readonly number[];
-    paid: readonly number[];
-  }) {
+  function record(
+    bill: Omit<Parameters<typeof recorded>[0], "shares" | "paid"> & {
+      shares: readonly number[];
+      paid: readonly number[];
+    },
+  ) {
     recorded({ ...bill, shares: [...bill.shares], paid: [...bill.paid] });
   }
 
@@ -861,7 +903,10 @@ describe("an edit opened over what the phone keeps", () => {
           payers: [{ participantIndex: 0, amountCents: 6000 }],
         },
       },
-      participants: [makeUserParticipant(0, 4650, 6000, { ...alice.user, avatarUrl: null }), makeGuestParticipant(1, 1350)],
+      participants: [
+        makeUserParticipant(0, 4650, 6000, { ...alice.user, avatarUrl: null }),
+        makeGuestParticipant(1, 1350),
+      ],
     });
     useAppStore.setState({ expenseDetails: { "exp-1": detail } });
   }
@@ -894,7 +939,11 @@ describe("an edit opened over what the phone keeps", () => {
     await user.click(button("Manter rascunho"));
 
     expect(await screen.findByRole("heading", { name: "Editar conta" })).toBeInTheDocument();
-    expect(useDraftStore.getState().items.map(({ description }) => description)).toEqual(["Picanha", "Refri", "Farofa"]);
+    expect(useDraftStore.getState().items.map(({ description }) => description)).toEqual([
+      "Picanha",
+      "Refri",
+      "Farofa",
+    ]);
   });
 
   it("goes back to the bill with the draft of another one untouched", async () => {
@@ -957,7 +1006,9 @@ describe("an edit opened over what the phone keeps", () => {
 describe("a saved draft or a bill that cannot open yet", () => {
   it("shows the new total of the draft left over when a price or the service fee in it changes", async () => {
     savedDraft("itemized", "Boteco", "g1");
-    useDraftStore.getState().addItem({ description: "Chopp", quantity: 1000, unitPriceCents: 1000, totalPriceCents: 1000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Chopp", quantity: 1000, unitPriceCents: 1000, totalPriceCents: 1000 });
     render(<NewBillPage />);
     const banner = await screen.findByRole("status", { name: "Rascunho Boteco" });
     expect(banner).toHaveTextContent(/R\$\s11,00/);

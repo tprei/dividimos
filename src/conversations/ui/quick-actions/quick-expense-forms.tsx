@@ -16,7 +16,15 @@ export function quickExpenseItems({ startCharge, startSplit }: QuickExpenses): C
 }
 
 export function QuickExpenseForms({ quick }: { quick: QuickExpenses }) {
-  const { me, others: [first, ...rest], people, scope, charge, split, chargeAnchor } = quick;
+  const {
+    me,
+    others: [first, ...rest],
+    people,
+    scope,
+    charge,
+    split,
+    chargeAnchor,
+  } = quick;
   if (!first) return null;
   return (
     <>

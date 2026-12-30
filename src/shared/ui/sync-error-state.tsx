@@ -34,7 +34,13 @@ export function SyncErrorState({
 }: SyncErrorStateProps) {
   return (
     <StateMessage
-      art={miniature ? <MessageMiniature kind={miniature} /> : <BrandMark from="logo" state="offline" className="size-14" />}
+      art={
+        miniature ? (
+          <MessageMiniature kind={miniature} />
+        ) : (
+          <BrandMark from="logo" state="offline" className="size-14" />
+        )
+      }
       title={title}
       message={message}
       alert

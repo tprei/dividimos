@@ -69,7 +69,9 @@ function InvitePersonRow({ person, label, pending, disabled, onInvite }: InviteP
     <div className="flex items-center gap-x-3 gap-y-1 py-1.5 pr-3 pl-4 large-text:max-[440px]:flex-wrap">
       <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="sm" isBot={person.isBot} />
       <div className="min-w-0 flex-1 large-text:max-[440px]:basis-2/3">
-        <p title={person.name} className="line-clamp-2 text-base leading-5 font-semibold wrap-anywhere">{person.name}</p>
+        <p title={person.name} className="line-clamp-2 text-base leading-5 font-semibold wrap-anywhere">
+          {person.name}
+        </p>
         <p className="text-xs leading-4 text-muted-foreground wrap-anywhere">@{person.handle}</p>
       </div>
       <InviteButton
@@ -85,9 +87,8 @@ function InvitePersonRow({ person, label, pending, disabled, onInvite }: InviteP
 
 export function GroupInvitePanel({ groupId, members, onClose, onInvited }: GroupInvitePanelProps) {
   const picker = useGroupInvitePicker({ groupId, members, onInvited });
-  const {
-    query, setQuery, people, hasMore, showMore, lookup, retry, implicitHandle, unavailable, invitingId, invite,
-  } = picker;
+  const { query, setQuery, people, hasMore, showMore, lookup, retry, implicitHandle, unavailable, invitingId, invite } =
+    picker;
   const { keyboardOpen } = useAppViewport();
   const reduceMotion = useReducedMotion();
   const panelRef = useRef<HTMLElement>(null);
@@ -126,7 +127,10 @@ export function GroupInvitePanel({ groupId, members, onClose, onInvited }: Group
     <motion.section
       ref={panelRef}
       aria-label="Convidar pro grupo"
-      variants={reduceMotion ? fade : popIn} initial="hidden" animate="visible" exit="exit"
+      variants={reduceMotion ? fade : popIn}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         if (query === "") onClose();
@@ -135,8 +139,18 @@ export function GroupInvitePanel({ groupId, members, onClose, onInvited }: Group
       className="scroll-mt-[calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px))+0.75rem)]"
     >
       <SectionCard>
-        <form role="search" className="relative p-3" onSubmit={(event) => { event.preventDefault(); submitSearch(); }}>
-          <Search className="pointer-events-none absolute top-1/2 left-6 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <form
+          role="search"
+          className="relative p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitSearch();
+          }}
+        >
+          <Search
+            className="pointer-events-none absolute top-1/2 left-6 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
           <Input
             ref={inputRef}
             aria-label="Buscar pessoas"
@@ -151,7 +165,11 @@ export function GroupInvitePanel({ groupId, members, onClose, onInvited }: Group
             className="pr-12 pl-9"
           />
           {query !== "" && (
-            <IconButton aria-label="Limpar busca" onClick={clearQuery} className="absolute top-3 right-3 text-muted-foreground">
+            <IconButton
+              aria-label="Limpar busca"
+              onClick={clearQuery}
+              className="absolute top-3 right-3 text-muted-foreground"
+            >
               <X aria-hidden="true" />
             </IconButton>
           )}
@@ -174,25 +192,66 @@ export function GroupInvitePanel({ groupId, members, onClose, onInvited }: Group
                       label={labels.get(person.id) ?? person.name}
                       pending={invitingId === person.id}
                       disabled={invitingId !== null}
-                      onInvite={() => { haptics.tap(); void invite(person); }}
+                      onInvite={() => {
+                        haptics.tap();
+                        void invite(person);
+                      }}
                     />
                   </li>
                 ))}
               </ul>
             </div>
           )}
-          <div className={cn("flex flex-wrap items-center justify-between gap-x-3", notice !== null && "min-h-14 border-t border-border px-4 py-1.5")}>
-            <div role="status" aria-label={lookup.status === "loading" ? `Buscando @${lookup.handle}` : undefined} className="min-w-0 flex-1 basis-40">
-              {lookup.status === "loading" && <div className="border-t border-border px-2 py-1"><ContactRowSkeleton /></div>}
+          <div
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-x-3",
+              notice !== null && "min-h-14 border-t border-border px-4 py-1.5",
+            )}
+          >
+            <div
+              role="status"
+              aria-label={lookup.status === "loading" ? `Buscando @${lookup.handle}` : undefined}
+              className="min-w-0 flex-1 basis-40"
+            >
+              {lookup.status === "loading" && (
+                <div className="border-t border-border px-2 py-1">
+                  <ContactRowSkeleton />
+                </div>
+              )}
               {found !== null && <span className="sr-only">Perfil encontrado</span>}
               {notice !== null && (
-                <p className={cn("py-2 text-sm wrap-anywhere", failed ? "text-destructive-text" : "text-muted-foreground")}>{notice}</p>
+                <p
+                  className={cn(
+                    "py-2 text-sm wrap-anywhere",
+                    failed ? "text-destructive-text" : "text-muted-foreground",
+                  )}
+                >
+                  {notice}
+                </p>
               )}
             </div>
-            {failed && <Button variant="outline" size="sm" onClick={() => { focusResults(); retry(); }}>Tentar de novo</Button>}
+            {failed && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  focusResults();
+                  retry();
+                }}
+              >
+                Tentar de novo
+              </Button>
+            )}
           </div>
           {implicitHandle !== null && (
-            <Button variant="ghost" className={LIST_ACTION_CLASS} onClick={() => { focusResults(); setQuery(`@${implicitHandle}`); }}>
+            <Button
+              variant="ghost"
+              className={LIST_ACTION_CLASS}
+              onClick={() => {
+                focusResults();
+                setQuery(`@${implicitHandle}`);
+              }}
+            >
               <Search aria-hidden="true" />
               <span className="min-w-0 wrap-anywhere">Buscar @{implicitHandle}</span>
             </Button>

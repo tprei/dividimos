@@ -39,8 +39,21 @@ export const screenHeaderExamples: ExampleSet = {
       frame: "screen",
       render: () => (
         <InstallContext value={{ browser: "android", pending: false, start: async () => undefined }}>
-          <ScreenHeaderActionsContext value={<IconButton aria-label="Notificações"><Bell /></IconButton>}>
-            <ScreenHeader title="Grupos" action={<IconButton aria-label="Novo grupo"><Plus /></IconButton>} />
+          <ScreenHeaderActionsContext
+            value={
+              <IconButton aria-label="Notificações">
+                <Bell />
+              </IconButton>
+            }
+          >
+            <ScreenHeader
+              title="Grupos"
+              action={
+                <IconButton aria-label="Novo grupo">
+                  <Plus />
+                </IconButton>
+              }
+            />
           </ScreenHeaderActionsContext>
         </InstallContext>
       ),

@@ -7,7 +7,10 @@ import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 async function fixture({ human = false, departed = false } = {}) {
   if (!adminClient) throw new Error("retirement requires a local service client");
   const [creator, member] = await createTestUsers(2);
-  const markBots = await adminClient.from("users").update({ is_bot: true }).in("id", human ? [creator.id] : [creator.id, member.id]);
+  const markBots = await adminClient
+    .from("users")
+    .update({ is_bot: true })
+    .in("id", human ? [creator.id] : [creator.id, member.id]);
   expect(markBots.error).toBeNull();
   const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Jornada dos bots teste" });
   const [owner, peer] = await Promise.all([createE2eeActor(creator), createE2eeActor(member)]);
@@ -26,17 +29,26 @@ describe.skipIf(!isIntegrationTestReady)("retire closed bot groups", () => {
     const { admin, groupId, owner, peer, close } = await fixture();
     const charge = lunchExpense(groupId, [owner.userId, peer.userId]);
     await owner.createExpense(charge);
-    await peer.recordSettlement(payment({
-      groupId, fromId: peer.userId, toUserId: owner.userId, amountCents: charge.payload.shares[1],
-    }));
+    await peer.recordSettlement(
+      payment({
+        groupId,
+        fromId: peer.userId,
+        toUserId: owner.userId,
+        amountCents: charge.payload.shares[1],
+      }),
+    );
     await expectActorsAgree([owner, peer], groupId, { balances: [], pairwiseEdges: [] });
     const args = await close();
     expect(await admin.rpc("retire_closed_bot_group", args)).toMatchObject({ data: true, error: null });
-    const { rows } = await withPg((db) => db.query(
-      `SELECT id FROM public.groups WHERE id = $1
+    const { rows } = await withPg((db) =>
+      db.query(
+        `SELECT id FROM public.groups WHERE id = $1
        UNION ALL SELECT group_id FROM public.ledger_membership_facts WHERE group_id = $1
        UNION ALL SELECT group_id FROM public.ledger_expense_versions WHERE group_id = $1
-       UNION ALL SELECT group_id FROM public.ledger_settlements WHERE group_id = $1`, [groupId]));
+       UNION ALL SELECT group_id FROM public.ledger_settlements WHERE group_id = $1`,
+        [groupId],
+      ),
+    );
     expect(rows).toEqual([]);
   });
 
@@ -48,9 +60,12 @@ describe.skipIf(!isIntegrationTestReady)("retire closed bot groups", () => {
   it("rejects a stale revision and denies authenticated callers", async () => {
     const { admin, owner, close } = await fixture();
     const args = await close();
-    expect(await admin.rpc("retire_closed_bot_group", {
-      ...args, p_expected_ledger_version: args.p_expected_ledger_version - 1,
-    })).toMatchObject({ data: false, error: null });
+    expect(
+      await admin.rpc("retire_closed_bot_group", {
+        ...args,
+        p_expected_ledger_version: args.p_expected_ledger_version - 1,
+      }),
+    ).toMatchObject({ data: false, error: null });
     expect(await expectRpcError(owner.client.rpc("retire_closed_bot_group", args))).toMatch(/permission denied/i);
     expect(await admin.rpc("retire_closed_bot_group", args)).toMatchObject({ data: true, error: null });
   });

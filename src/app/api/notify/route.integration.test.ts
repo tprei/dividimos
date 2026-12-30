@@ -55,9 +55,7 @@ const AUTH_COOKIE_NAME = `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).ho
 /** exp claim of the real access token — the session's true expiry second. */
 function accessTokenExpiry(accessToken: string): number {
   const payloadSegment = accessToken.split(".")[1];
-  const payload = JSON.parse(
-    Buffer.from(payloadSegment, "base64url").toString("utf8"),
-  ) as { exp?: unknown };
+  const payload = JSON.parse(Buffer.from(payloadSegment, "base64url").toString("utf8")) as { exp?: unknown };
   if (typeof payload.exp !== "number") {
     throw new Error("access token carries no exp claim");
   }
@@ -89,11 +87,7 @@ function notifyRequest(eventId: number): Request {
 }
 
 async function claimState(eventId: number): Promise<string | null> {
-  const { data, error } = await adminClient!
-    .from("group_events")
-    .select("notified_at")
-    .eq("id", eventId)
-    .single();
+  const { data, error } = await adminClient!.from("group_events").select("notified_at").eq("id", eventId).single();
   if (error) throw new Error(`claim read failed: ${error.message}`);
   return data.notified_at;
 }
@@ -163,7 +157,10 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch claim boundary", () =>
     expect(body.sent).toBe(1);
     expect(notifyUserMock).toHaveBeenCalledTimes(1);
     expect(notifyUserMock).toHaveBeenCalledWith(member.id, {
-      title: "Dividimos", body: "Nova atividade em um grupo", url: `/app/bill/${claimedExpenseId}`, tag: `event-${claimedEventId}`,
+      title: "Dividimos",
+      body: "Nova atividade em um grupo",
+      url: `/app/bill/${claimedExpenseId}`,
+      tag: `event-${claimedEventId}`,
     });
 
     // Single state transition: the claim is held after exactly one dispatch.
@@ -172,9 +169,9 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch claim boundary", () =>
 
   it("releases the claim when delivery fails, so a retry can claim again", async () => {
     const groupId = await createKeyedGroup({ owner: actor, accepted: [member] });
-    const ack = await (await createE2eeActor(actor)).createExpense(
-      splitExpense(groupId, [actor.id, member.id], [2500, 2500]),
-    );
+    const ack = await (
+      await createE2eeActor(actor)
+    ).createExpense(splitExpense(groupId, [actor.id, member.id], [2500, 2500]));
     const eventId = storedEvent(ack.eventId);
     expect(await claimState(eventId)).toBeNull();
 
@@ -230,10 +227,20 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch for signed ledger appe
     const [owner, debtor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
     await owner.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
     const settlementId = crypto.randomUUID();
-    const eventId = storedEvent((await debtor.recordSettlement({
-      groupId, settlementId, operationId: settlementId, fromKind: "user", fromId: bruno.id, toUserId: ana.id,
-      amountCents: 800, allowOverpay: false,
-    })).eventId);
+    const eventId = storedEvent(
+      (
+        await debtor.recordSettlement({
+          groupId,
+          settlementId,
+          operationId: settlementId,
+          fromKind: "user",
+          fromId: bruno.id,
+          toUserId: ana.id,
+          amountCents: 800,
+          allowOverpay: false,
+        })
+      ).eventId,
+    );
     actAs(bruno);
     notifyUserMock.mockResolvedValue({ sent: 0, cleaned: 0, failed: 1 });
 
@@ -259,7 +266,12 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
   it("pushes generic invite copy for a group invitation without group or actor names", async () => {
     const [ana, bruno] = await createTestUsers(2, { name: "Pessoa Secreta" });
     const owner = await createE2eeActor(ana);
-    const ack = await rpcDecoded(owner.client, "create_group", await createGroupArgs(ana, "Viagem Secreta", [bruno.id]), decodeMutationAck);
+    const ack = await rpcDecoded(
+      owner.client,
+      "create_group",
+      await createGroupArgs(ana, "Viagem Secreta", [bruno.id]),
+      decodeMutationAck,
+    );
     const eventId = storedEvent(ack.eventId);
     actAs(ana);
 
@@ -268,7 +280,15 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
     expect(notifyUserMock.mock.calls).toEqual([
-      [bruno.id, { title: "Dividimos", body: "Você recebeu um convite", url: `/app/groups/${ack.groupId}`, tag: `event-${eventId}` }],
+      [
+        bruno.id,
+        {
+          title: "Dividimos",
+          body: "Você recebeu um convite",
+          url: `/app/groups/${ack.groupId}`,
+          tag: `event-${eventId}`,
+        },
+      ],
     ]);
   });
 
@@ -282,7 +302,15 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
     const inviteRes = await POST(notifyRequest(inviteEventId));
     expect(inviteRes.status).toBe(200);
     expect(notifyUserMock.mock.calls).toEqual([
-      [bruno.id, { title: "Dividimos", body: "Você recebeu um convite", url: `/app/conversations/${ana.id}`, tag: `event-${inviteEventId}` }],
+      [
+        bruno.id,
+        {
+          title: "Dividimos",
+          body: "Você recebeu um convite",
+          url: `/app/conversations/${ana.id}`,
+          tag: `event-${inviteEventId}`,
+        },
+      ],
     ]);
 
     await acceptInvitation(bruno, dm.groupId);
@@ -293,7 +321,15 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
     const expenseRes = await POST(notifyRequest(expenseEventId));
     expect(expenseRes.status).toBe(200);
     expect(notifyUserMock.mock.calls).toEqual([
-      [bruno.id, { title: "Dividimos", body: "Nova atividade em uma conversa", url: `/app/bill/${meal.expenseId}`, tag: `event-${expenseEventId}` }],
+      [
+        bruno.id,
+        {
+          title: "Dividimos",
+          body: "Nova atividade em uma conversa",
+          url: `/app/bill/${meal.expenseId}`,
+          tag: `event-${expenseEventId}`,
+        },
+      ],
     ]);
   });
 
@@ -301,7 +337,12 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
     const [ana, bruno] = await createTestUsers(2, { name: "Membro Secreto" });
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Churrasco Privado" });
     const owner = await createE2eeActor(ana);
-    const nudge = await rpcDecoded(owner.client, "send_nudge", { p_group_id: groupId, p_user_id: bruno.id }, decodeMutationAck);
+    const nudge = await rpcDecoded(
+      owner.client,
+      "send_nudge",
+      { p_group_id: groupId, p_user_id: bruno.id },
+      decodeMutationAck,
+    );
     const nudgeEventId = storedEvent(nudge.eventId);
     actAs(ana);
 
@@ -314,17 +355,44 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
     notifyUserMock.mockClear();
     const room = await prepareActorKeyedRoom(owner, {
       groupTarget: { kind: "existing", groupId },
-      header: { title: "Jantar Confidencial", occurredOn: "2026-11-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 100, discountCents: 0 },
-      items: [{ description: "Picanha", quantityMilliunits: 1_000, unitPriceCents: 9_500, totalPriceCents: 9_500, splitMode: "per_unit" }],
+      header: {
+        title: "Jantar Confidencial",
+        occurredOn: "2026-11-26",
+        serviceFeeBasisPoints: 1_000,
+        fixedFeeCents: 100,
+        discountCents: 0,
+      },
+      items: [
+        {
+          description: "Picanha",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 9_500,
+          totalPriceCents: 9_500,
+          splitMode: "per_unit",
+        },
+      ],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     });
     await room.send();
-    const announced = await rpcDecoded(owner.client, "announce_assignment_room", { p_room_id: room.roomId }, decodeAnnounceRoomResult);
+    const announced = await rpcDecoded(
+      owner.client,
+      "announce_assignment_room",
+      { p_room_id: room.roomId },
+      decodeAnnounceRoomResult,
+    );
 
     const roomRes = await POST(notifyRequest(announced.eventId));
     expect(roomRes.status).toBe(200);
     expect(notifyUserMock.mock.calls).toEqual([
-      [bruno.id, { title: "Dividimos", body: "Divisão de itens disponível", url: `/app/groups/${groupId}`, tag: `event-${announced.eventId}` }],
+      [
+        bruno.id,
+        {
+          title: "Dividimos",
+          body: "Divisão de itens disponível",
+          url: `/app/groups/${groupId}`,
+          tag: `event-${announced.eventId}`,
+        },
+      ],
     ]);
   });
 });
@@ -351,7 +419,15 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch for archived accepted 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
     expect(notifyUserMock.mock.calls).toEqual([
-      [bruno.id, { title: "Dividimos", body: "Nova atividade em um grupo", url: `/app/bill/${meal.expenseId}`, tag: `event-${eventId}` }],
+      [
+        bruno.id,
+        {
+          title: "Dividimos",
+          body: "Nova atividade em um grupo",
+          url: `/app/bill/${meal.expenseId}`,
+          tag: `event-${eventId}`,
+        },
+      ],
     ]);
     expect(await archivedAtOf(groupId, bruno.id)).toBe(archivedAt);
   });
@@ -361,7 +437,12 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch for archived accepted 
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
     await archiveAs(bruno, groupId);
     const owner = await createE2eeActor(ana);
-    const nudge = await rpcDecoded(owner.client, "send_nudge", { p_group_id: groupId, p_user_id: bruno.id }, decodeMutationAck);
+    const nudge = await rpcDecoded(
+      owner.client,
+      "send_nudge",
+      { p_group_id: groupId, p_user_id: bruno.id },
+      decodeMutationAck,
+    );
     const eventId = storedEvent(nudge.eventId);
     actAs(ana);
 
@@ -427,7 +508,12 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch for archived accepted 
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const owner = await createE2eeActor(ana);
-    const nudge = await rpcDecoded(owner.client, "send_nudge", { p_group_id: groupId, p_user_id: bruno.id }, decodeMutationAck);
+    const nudge = await rpcDecoded(
+      owner.client,
+      "send_nudge",
+      { p_group_id: groupId, p_user_id: bruno.id },
+      decodeMutationAck,
+    );
     const eventId = storedEvent(nudge.eventId);
     const { error } = await owner.client.rpc("remove_member", { p_group_id: groupId, p_user_id: bruno.id });
     if (error) throw new Error(`remove_member failed: ${error.message}`);

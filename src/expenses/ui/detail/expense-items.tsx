@@ -28,9 +28,7 @@ interface ExpenseItemsProps {
 
 type ItemPerson = AvatarStackPerson & { label: string; amountCents: number };
 
-function buildBreakdownLabel(
-  consumers: Array<{ label: string; amountCents: number }>,
-): string {
+function buildBreakdownLabel(consumers: Array<{ label: string; amountCents: number }>): string {
   if (consumers.length === 0) return "";
   if (consumers.length === 1) {
     return `Para ${consumers[0].label}, ${formatBRL(consumers[0].amountCents)}`;
@@ -38,9 +36,7 @@ function buildBreakdownLabel(
   const allEqual = consumers.every((c) => c.amountCents === consumers[0].amountCents);
   const names = consumers.map((c) => c.label);
   const namesText =
-    names.length === 2
-      ? `${names[0]} e ${names[1]}`
-      : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+    names.length === 2 ? `${names[0]} e ${names[1]}` : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
   if (allEqual) {
     return `Dividido entre ${namesText}, ${formatBRL(consumers[0].amountCents)} cada`;
   }
@@ -60,13 +56,16 @@ export function ExpenseItems({
   showHeading = true,
 }: ExpenseItemsProps) {
   const showItemIcons = items.some((item) => isItemIcon(item.icon));
-  const names = displayNames([...new Set(itemAssignments?.map((assignment) => assignment.participantIndex))].map((index) => ({
-    id: participantId(index), name: participantName(index), isGuest: participantIsGuest(index),
-  })), { style: "short" });
+  const names = displayNames(
+    [...new Set(itemAssignments?.map((assignment) => assignment.participantIndex))].map((index) => ({
+      id: participantId(index),
+      name: participantName(index),
+      isGuest: participantIsGuest(index),
+    })),
+    { style: "short" },
+  );
 
-  const serviceFeeCents = serviceFeeBasisPoints > 0
-    ? attributeServiceFee(items, serviceFeeBasisPoints)
-    : null;
+  const serviceFeeCents = serviceFeeBasisPoints > 0 ? attributeServiceFee(items, serviceFeeBasisPoints) : null;
 
   return (
     <section className={showHeading ? "mt-6" : undefined}>
@@ -93,7 +92,10 @@ export function ExpenseItems({
             return (
               <li key={`${item.description}-${itemIndex}`} className="px-3 py-2.5">
                 <div className="flex items-center justify-between gap-3">
-                  <p title={item.description} className="flex min-w-0 items-center gap-2 text-base leading-5 font-semibold">
+                  <p
+                    title={item.description}
+                    className="flex min-w-0 items-center gap-2 text-base leading-5 font-semibold"
+                  >
                     {showItemIcons && <ItemIcon icon={item.icon} />}
                     <span className="truncate">{item.description}</span>
                   </p>

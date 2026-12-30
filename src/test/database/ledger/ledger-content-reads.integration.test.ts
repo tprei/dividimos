@@ -9,13 +9,7 @@ import {
   ZERO_PREV_HASH,
 } from "@/test/rpc-ledger-facts-test-support";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import {
-  authenticateAs,
-  createTestUsers,
-  expectRpcError,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { authenticateAs, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
@@ -65,16 +59,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         "append_expense_version",
         versionArgs(groupId, { participants }),
       );
-      await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { participants }),
-      );
-      await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { participants }),
-      );
+      await rpcOk<AppendVersionResult>(aliceClient, "append_expense_version", versionArgs(groupId, { participants }));
+      await rpcOk<AppendVersionResult>(aliceClient, "append_expense_version", versionArgs(groupId, { participants }));
       await rpcOk<AppendVersionResult>(
         aliceClient,
         "append_expense_version",
@@ -96,13 +82,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       });
       expect(pageOne).toHaveLength(2);
 
-      const orderedIds = await withPg(async (db) =>
-        (
-          await db.query<{ id: string }>(
-            "select id from public.ledger_expenses where group_id = $1 order by created_at desc, id desc",
-            [groupId],
-          )
-        ).rows,
+      const orderedIds = await withPg(
+        async (db) =>
+          (
+            await db.query<{ id: string }>(
+              "select id from public.ledger_expenses where group_id = $1 order by created_at desc, id desc",
+              [groupId],
+            )
+          ).rows,
       );
       expect(pageOne.map((row) => row.expenseId)).toEqual(orderedIds.slice(0, 2).map((row) => row.id));
 
@@ -162,19 +149,16 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         (row) => row.groupId === ownGroup || row.groupId === participationGroup || row.groupId === otherGroup,
       );
       const mineIds = new Set(inScope.map((row) => row.expenseId));
-      const allIds = await withPg(async (db) =>
-        (
-          await db.query<{ id: string; group_id: string }>(
-            "select e.id::text, e.group_id::text from public.ledger_expenses e where e.group_id in ($1, $2, $3)",
-            [ownGroup, participationGroup, otherGroup],
-          )
-        ).rows,
+      const allIds = await withPg(
+        async (db) =>
+          (
+            await db.query<{ id: string; group_id: string }>(
+              "select e.id::text, e.group_id::text from public.ledger_expenses e where e.group_id in ($1, $2, $3)",
+              [ownGroup, participationGroup, otherGroup],
+            )
+          ).rows,
       );
-      const expected = new Set(
-        allIds
-          .filter((row) => row.group_id !== otherGroup)
-          .map((row) => row.id),
-      );
+      const expected = new Set(allIds.filter((row) => row.group_id !== otherGroup).map((row) => row.id));
       expect(mineIds).toEqual(expected);
       expect(mine.every((row) => typeof row.groupId === "string")).toBe(true);
     });
@@ -185,11 +169,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const client = authenticateAs(owner);
       const participants = sortedIds([owner.id, peer.id]);
       for (let i = 0; i < 3; i += 1) {
-        await rpcOk<AppendVersionResult>(
-          client,
-          "append_expense_version",
-          versionArgs(groupId, { participants }),
-        );
+        await rpcOk<AppendVersionResult>(client, "append_expense_version", versionArgs(groupId, { participants }));
       }
 
       const pageOne = await rpcOk<ContentRow[]>(client, "get_my_expense_contents", {
@@ -200,14 +180,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const ownOne = pageOne.filter((row) => row.groupId === groupId);
       expect(ownOne).toHaveLength(2);
 
-      const orderedIds = await withPg(async (db) =>
-        (
-          await db.query<{ id: string }>(
-            "select id::text as id from public.ledger_expenses where group_id = $1 " +
-              "order by created_at desc, id desc",
-            [groupId],
-          )
-        ).rows,
+      const orderedIds = await withPg(
+        async (db) =>
+          (
+            await db.query<{ id: string }>(
+              "select id::text as id from public.ledger_expenses where group_id = $1 " +
+                "order by created_at desc, id desc",
+              [groupId],
+            )
+          ).rows,
       );
       expect(ownOne.map((row) => row.expenseId)).toEqual(orderedIds.slice(0, 2).map((row) => row.id));
 
@@ -238,10 +219,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(before.some((row) => row.groupId === groupId)).toBe(true);
 
       await withPg(async (db) => {
-        await db.query("delete from public.group_members where group_id = $1 and user_id = $2", [
-          groupId,
-          alice.id,
-        ]);
+        await db.query("delete from public.group_members where group_id = $1 and user_id = $2", [groupId, alice.id]);
       });
 
       const after = await rpcOk<ContentRow[]>(aliceClient, "get_my_expense_contents", {
@@ -289,17 +267,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(history.every((row) => row.seq > 0)).toBe(true);
 
       await expect(
-        expectRpcError(
-          Promise.resolve(
-            carlaClient.rpc("get_expense_history", { p_expense_id: expenseId }),
-          ),
-        ),
+        expectRpcError(Promise.resolve(carlaClient.rpc("get_expense_history", { p_expense_id: expenseId }))),
       ).resolves.toBe("not_a_member");
 
       await expect(
-        expectRpcError(
-          Promise.resolve(aliceClient.rpc("get_expense_history", { p_expense_id: randomUUID() })),
-        ),
+        expectRpcError(Promise.resolve(aliceClient.rpc("get_expense_history", { p_expense_id: randomUUID() }))),
       ).resolves.toBe("not_a_member");
     });
   });

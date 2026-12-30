@@ -202,10 +202,7 @@ describe("GroupsListContent", () => {
 
     expect(screen.getByText("Viagem")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Viagem/ })).toHaveTextContent("2 pessoas");
-    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveAttribute(
-      "href",
-      "/app/groups/g1",
-    );
+    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveAttribute("href", "/app/groups/g1");
   });
 
   it("shows a locked group without its balance or expense count", () => {
@@ -316,24 +313,22 @@ describe("GroupsListContent", () => {
     seed([
       snapshot("g1", {
         group: { name: "Bots da casa" },
-        members: [
-          member("user-1", "Alice", "accepted"),
-          member("bot-1", "Ana", "accepted", null, true),
-        ],
+        members: [member("user-1", "Alice", "accepted"), member("bot-1", "Ana", "accepted", null, true)],
       }),
       snapshot("g2", {
         group: { name: "Viagem" },
-        members: [
-          member("user-1", "Alice", "accepted"),
-          member("user-9", "Bruno", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "accepted"), member("user-9", "Bruno", "accepted")],
       }),
     ]);
 
     render(<GroupsListContent />);
 
-    expect(screen.getByRole("link", { name: /Bots da casa/ }).querySelector('[aria-label="Grupo de bots"]')).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Viagem/ }).querySelector('[aria-label="Grupo de bots"]')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Bots da casa/ }).querySelector('[aria-label="Grupo de bots"]'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Viagem/ }).querySelector('[aria-label="Grupo de bots"]'),
+    ).not.toBeInTheDocument();
   });
 
   it("identifies a payable balance without relying on color", () => {
@@ -359,10 +354,7 @@ describe("GroupsListContent", () => {
       }),
       snapshot("pending", {
         group: { name: "Ainda não" },
-        members: [
-          member("user-1", "Alice", "invited", "user-2"),
-          member("user-2", "Carol", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
       }),
       snapshot("joined", {
         group: { name: "Grupo aceito" },
@@ -388,10 +380,7 @@ describe("GroupsListContent", () => {
           dmUserA: "user-1",
           dmUserB: "user-2",
         },
-        members: [
-          member("user-1", "Alice", "invited", "user-2"),
-          member("user-2", "Carol Souza", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol Souza", "accepted")],
       }),
     ]);
 
@@ -405,17 +394,11 @@ describe("GroupsListContent", () => {
   it("removes an invitation only after the accepted snapshot lands", async () => {
     const invitedSnapshot = snapshot("g2", {
       group: { name: "Casa nova" },
-      members: [
-        member("user-1", "Alice", "invited", "user-2"),
-        member("user-2", "Carol", "accepted"),
-      ],
+      members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
     });
     const acceptedSnapshot = snapshot("g2", {
       group: { name: "Casa nova", ledgerVersion: 2 },
-      members: [
-        member("user-1", "Alice", "accepted"),
-        member("user-2", "Carol", "accepted"),
-      ],
+      members: [member("user-1", "Alice", "accepted"), member("user-2", "Carol", "accepted")],
     });
     seed([invitedSnapshot]);
 
@@ -434,9 +417,7 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Aceitar convite para Casa nova" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Aceitar convite para Casa nova" }));
     await waitFor(() => {
       expect(acceptInvitation).toHaveBeenCalledWith("g2");
     });
@@ -458,19 +439,14 @@ describe("GroupsListContent", () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
-        members: [
-          member("user-1", "Alice", "invited", "user-2"),
-          member("user-2", "Carol", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
       }),
     ]);
     vi.mocked(acceptInvitation).mockRejectedValueOnce(new RequestError("network"));
 
     render(<GroupsListContent />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Aceitar convite para Casa nova" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Aceitar convite para Casa nova" }));
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(expect.any(String));
@@ -483,10 +459,7 @@ describe("GroupsListContent", () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
-        members: [
-          member("user-1", "Alice", "invited", "user-2"),
-          member("user-2", "Carol", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
       }),
     ]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(0);
@@ -497,9 +470,7 @@ describe("GroupsListContent", () => {
     });
 
     render(<GroupsListContent />);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Recusar convite para Casa nova" }));
     const question = await screen.findByRole("alertdialog", { name: "Recusar o convite pra Casa nova?" });
     expect(declineInvitation).not.toHaveBeenCalled();
     await userEvent.click(within(question).getByRole("button", { name: "Recusar convite" }));
@@ -514,19 +485,14 @@ describe("GroupsListContent", () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
-        members: [
-          member("user-1", "Alice", "invited", "user-2"),
-          member("user-2", "Carol", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
       }),
     ]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(0);
     vi.mocked(declineInvitation).mockReturnValueOnce(new Promise<never>(() => {}));
 
     render(<GroupsListContent />);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Recusar convite para Casa nova" }));
 
     const question = await screen.findByRole("alertdialog");
     await userEvent.click(within(question).getByRole("button", { name: "Recusar convite" }));
@@ -543,10 +509,7 @@ describe("GroupsListContent", () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
-        members: [
-          member("user-1", "Alice", "invited", "user-2"),
-          member("user-2", "Carol", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
       }),
     ]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(net);
@@ -558,9 +521,7 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
     expect(screen.queryByText(warning, { exact: false })).toBeNull();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Recusar convite para Casa nova" }));
     expect(await screen.findByText(warning, { exact: false })).toBeInTheDocument();
     expect(declineInvitation).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Recusar convite" }));
@@ -575,18 +536,13 @@ describe("GroupsListContent", () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
-        members: [
-          member("user-1", "Alice", "invited", "user-2"),
-          member("user-2", "Carol", "accepted"),
-        ],
+        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
       }),
     ]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(-250);
 
     render(<GroupsListContent />);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Recusar convite para Casa nova" }));
     await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
 
     await waitFor(() => {
@@ -611,10 +567,7 @@ describe("GroupsListContent", () => {
     render(<GroupsListContent />);
 
     await userEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
-    await userEvent.type(
-      screen.getByRole("textbox", { name: "Nome do grupo" }),
-      "Viagem pra praia",
-    );
+    await userEvent.type(screen.getByRole("textbox", { name: "Nome do grupo" }), "Viagem pra praia");
     await userEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
 
     await waitFor(() => {
@@ -635,10 +588,7 @@ describe("GroupsListContent", () => {
     render(<GroupsListContent />);
 
     await userEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
-    await userEvent.type(
-      screen.getByRole("textbox", { name: "Nome do grupo" }),
-      "Viagem pra praia",
-    );
+    await userEvent.type(screen.getByRole("textbox", { name: "Nome do grupo" }), "Viagem pra praia");
     await userEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
 
     expect(await screen.findByRole("button", { name: "Criando…" })).toBeDisabled();
@@ -676,16 +626,11 @@ describe("GroupsListContent", () => {
     render(<GroupsListContent />);
 
     await userEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
-    await userEvent.type(
-      screen.getByRole("textbox", { name: "Nome do grupo" }),
-      "X",
-    );
+    await userEvent.type(screen.getByRole("textbox", { name: "Nome do grupo" }), "X");
     await userEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
 
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        "O nome precisa ter de 1 a 80 caracteres.",
-      );
+      expect(toast.error).toHaveBeenCalledWith("O nome precisa ter de 1 a 80 caracteres.");
       expect(useKeyStore.getState().backupOfferGroupId).toBeNull();
     });
   });

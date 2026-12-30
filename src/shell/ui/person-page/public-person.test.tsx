@@ -28,12 +28,23 @@ vi.mock("@/account/application/block-person", () => blocks);
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 
 const profile: UserProfileWithKey = {
-  id: "user-123", handle: "bruno", name: "Bruno Alves", avatarUrl: null, isBot: false, key: null,
+  id: "user-123",
+  handle: "bruno",
+  name: "Bruno Alves",
+  avatarUrl: null,
+  isBot: false,
+  key: null,
 };
 
 const me: Me = {
-  id: "user-1", handle: "ana", name: "Ana Costa", avatarUrl: null, isBot: false,
-  email: "ana@test.com", onboarded: true, notificationPreferences: {},
+  id: "user-1",
+  handle: "ana",
+  name: "Ana Costa",
+  avatarUrl: null,
+  isBot: false,
+  email: "ana@test.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
 function renderPerson(): UserEvent {

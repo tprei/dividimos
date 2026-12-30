@@ -64,13 +64,17 @@ function createSWEnv(origin = "https://dividimos.app") {
     registration,
     Response: class {
       ok = true;
-      clone() { return this; }
+      clone() {
+        return this;
+      }
     },
     Request: class {
       url: string;
       method = "GET";
       mode = "cors";
-      constructor(url: string) { this.url = url; }
+      constructor(url: string) {
+        this.url = url;
+      }
     },
     URL,
     Promise,
@@ -81,10 +85,15 @@ function createSWEnv(origin = "https://dividimos.app") {
   };
   env.self = env;
 
-  return { env, listeners, registration, clients: env.clients as {
-    matchAll: ReturnType<typeof vi.fn>;
-    openWindow: ReturnType<typeof vi.fn>;
-  }};
+  return {
+    env,
+    listeners,
+    registration,
+    clients: env.clients as {
+      matchAll: ReturnType<typeof vi.fn>;
+      openWindow: ReturnType<typeof vi.fn>;
+    },
+  };
 }
 
 function loadSW(env: Record<string, unknown>) {
@@ -98,7 +107,9 @@ function loadSW(env: Record<string, unknown>) {
 function makeExtendableEvent() {
   const promises: Promise<unknown>[] = [];
   return {
-    waitUntil: (p: Promise<unknown>) => { promises.push(p); },
+    waitUntil: (p: Promise<unknown>) => {
+      promises.push(p);
+    },
     _promises: promises,
   };
 }
@@ -142,7 +153,9 @@ describe("Service Worker — push events", () => {
 
     it("shows nothing when the payload is undecodable or not an object", async () => {
       const jsonParsers = [
-        () => { throw new Error("not json"); },
+        () => {
+          throw new Error("not json");
+        },
         () => "Plain text message",
         () => 42,
         () => null,
@@ -464,9 +477,7 @@ describe("Service Worker — push events", () => {
       await vi.advanceTimersByTimeAsync(1500);
 
       expect(mockClient.focus).toHaveBeenCalled();
-      expect(mockClient.navigate).toHaveBeenCalledWith(
-        "https://dividimos.app/app/groups/123",
-      );
+      expect(mockClient.navigate).toHaveBeenCalledWith("https://dividimos.app/app/groups/123");
       await Promise.all(event._promises);
     });
 

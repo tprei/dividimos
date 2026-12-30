@@ -18,7 +18,15 @@ export interface GroupInviteScreenProps {
 }
 
 /** An invite to a group the person has not answered yet, shown in place of the group and of its chat. */
-export function GroupInviteScreen({ snapshot, meId, pending, onAccept, onDecline, onBack, declineDialog }: GroupInviteScreenProps) {
+export function GroupInviteScreen({
+  snapshot,
+  meId,
+  pending,
+  onAccept,
+  onDecline,
+  onBack,
+  declineDialog,
+}: GroupInviteScreenProps) {
   const { title, inviter } = invitationOf(snapshot, meId);
   return (
     <>
@@ -29,7 +37,15 @@ export function GroupInviteScreen({ snapshot, meId, pending, onAccept, onDecline
           </InviteFace>
         }
         title={title}
-        from={inviter ? <><bdi>{inviter.name}</bdi> te convidou pro grupo.</> : "Te convidaram pro grupo."}
+        from={
+          inviter ? (
+            <>
+              <bdi>{inviter.name}</bdi> te convidou pro grupo.
+            </>
+          ) : (
+            "Te convidaram pro grupo."
+          )
+        }
         actions={<InviteAnswer wide pending={pending} onAccept={onAccept} onDecline={onDecline} />}
         onBack={onBack}
       />

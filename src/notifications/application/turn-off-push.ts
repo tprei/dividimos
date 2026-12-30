@@ -1,8 +1,4 @@
-import {
-  isNativePlatform,
-  unregisterNativePushToken,
-  unregisterNativePushTokenLocally,
-} from "./native-push";
+import { isNativePlatform, unregisterNativePushToken, unregisterNativePushTokenLocally } from "./native-push";
 import { serviceWorkerReady } from "@/notifications/infrastructure/service-worker";
 import { useAppStore } from "@/store/app-store";
 
@@ -14,9 +10,7 @@ import { useAppStore } from "@/store/app-store";
  */
 const pendingDetachEndpoints = new Map<string, string>();
 
-export async function detachLocalPushForSignOut(
-  accountId: string | null,
-): Promise<void> {
+export async function detachLocalPushForSignOut(accountId: string | null): Promise<void> {
   if (isNativePlatform()) {
     await Promise.allSettled([unregisterNativePushTokenLocally()]);
     return;
@@ -28,9 +22,7 @@ export async function detachLocalPushForSignOut(
   const registration = registrationResult[0];
   if (registration.status !== "fulfilled") return;
 
-  const subscriptionResult = await Promise.allSettled([
-    registration.value.pushManager.getSubscription(),
-  ]);
+  const subscriptionResult = await Promise.allSettled([registration.value.pushManager.getSubscription()]);
   const subscription = subscriptionResult[0];
   if (subscription.status !== "fulfilled" || subscription.value === null) return;
 

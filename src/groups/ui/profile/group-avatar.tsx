@@ -19,7 +19,14 @@ type GroupAvatarSize = keyof typeof sizeClasses;
 
 function GroupInitials({ name, size }: { name: string; size: GroupAvatarSize }) {
   return (
-    <div role="img" aria-label={name} className={cn("flex shrink-0 items-center justify-center rounded-group-mark border border-primary/25 bg-primary/15 font-bold text-primary-text", sizeClasses[size])}>
+    <div
+      role="img"
+      aria-label={name}
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-group-mark border border-primary/25 bg-primary/15 font-bold text-primary-text",
+        sizeClasses[size],
+      )}
+    >
       {initialsOf(name)}
     </div>
   );
@@ -39,10 +46,22 @@ function PhotoAvatar({
   eager: boolean;
 }) {
   const groupPhoto = useGroupPhotoUrl(groupId, photoId);
-  return <GroupAvatarImage name={name} src={groupPhoto.status === "ready" ? groupPhoto.url : null} size={size} eager={eager} />;
+  return (
+    <GroupAvatarImage
+      name={name}
+      src={groupPhoto.status === "ready" ? groupPhoto.url : null}
+      size={size}
+      eager={eager}
+    />
+  );
 }
 
-export function GroupAvatarImage({ name, src, size = "md", eager = false }: {
+export function GroupAvatarImage({
+  name,
+  src,
+  size = "md",
+  eager = false,
+}: {
   name: string;
   src: string | null;
   size?: GroupAvatarSize;

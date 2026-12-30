@@ -23,20 +23,11 @@ function ciphertext(): string {
   return toPgBytea(crypto.getRandomValues(new Uint8Array(100)));
 }
 
-async function rpcErrorCode(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<string> {
+async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
-async function insertRoom(room: {
-  id: string;
-  hostId: string;
-  participantId: string;
-  ordinal: number;
-}): Promise<void> {
+async function insertRoom(room: { id: string; hostId: string; participantId: string; ordinal: number }): Promise<void> {
   await withPg(async (pg) => {
     await pg.query(
       "insert into public.assignment_rooms (id, host_user_id, group_target, header_ct, summary_ct) values ($1, $2, $3::jsonb, $4, $5)",
@@ -71,10 +62,9 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
     [alice, deleted] = await createTestUsers(2);
     deletedCreate = await createGroupArgs(deleted, "Grupo novo");
     await withPg(async (pg) => {
-      const result = await pg.query(
-        "update public.users set deleted_at = now() where id = $1 returning id",
-        [deleted.id],
-      );
+      const result = await pg.query("update public.users set deleted_at = now() where id = $1 returning id", [
+        deleted.id,
+      ]);
       if (result.rowCount !== 1) throw new Error("failed to mark user deleted");
     });
   });
@@ -82,9 +72,7 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
   it("blocks profile, onboarding, bootstrap, and group creation for a deleted identity", async () => {
     const authed = authenticateAs(deleted);
 
-    await expect(
-      rpcErrorCode(authed, "update_profile", { p_name: "Novo nome" }),
-    ).resolves.toBe("account_deleted");
+    await expect(rpcErrorCode(authed, "update_profile", { p_name: "Novo nome" })).resolves.toBe("account_deleted");
 
     await expect(
       rpcErrorCode(authed, "complete_onboarding", {
@@ -94,11 +82,13 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
       }),
     ).resolves.toBe("account_deleted");
 
-    await expect(
-      rpcErrorCode(authed, "bootstrap_ledger", { p_chat_version: 1 }),
-    ).resolves.toBe("account_deleted");
+    await expect(rpcErrorCode(authed, "bootstrap_ledger", { p_chat_version: 1 })).resolves.toBe("account_deleted");
 
-    await expectMembershipDenied(() => authed.rpc("create_group", deletedCreate), "account_deleted", deletedCreate.p_group_id);
+    await expectMembershipDenied(
+      () => authed.rpc("create_group", deletedCreate),
+      "account_deleted",
+      deletedCreate.p_group_id,
+    );
   });
 
   it("does not change ordinary unauthenticated and membership denial codes", async () => {
@@ -117,7 +107,10 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
     await expectMembershipDenied(() => anon.rpc("create_group", args), /permission denied/i, args.p_group_id);
 
     await expect(
-      rpcErrorCode(authenticateAs(alice), "get_group_ledger_metadata", { p_group_id: crypto.randomUUID(), p_chat_version: 1 }),
+      rpcErrorCode(authenticateAs(alice), "get_group_ledger_metadata", {
+        p_group_id: crypto.randomUUID(),
+        p_chat_version: 1,
+      }),
     ).resolves.toBe("not_a_member");
   });
 
@@ -175,16 +168,15 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
 
     await withPg(async (pg) => {
       await expect(
-        pg.query(
-          "update public.assignment_room_participants set person_ct = $2 where id = $1",
-          [activeParticipant, ciphertext()],
-        ),
+        pg.query("update public.assignment_room_participants set person_ct = $2 where id = $1", [
+          activeParticipant,
+          ciphertext(),
+        ]),
       ).rejects.toThrow(/assignment_room_participant_identity_immutable/);
       await expect(
-        pg.query(
-          "update public.assignment_room_participants set removed_at = now() where id = $1",
-          [activeParticipant],
-        ),
+        pg.query("update public.assignment_room_participants set removed_at = now() where id = $1", [
+          activeParticipant,
+        ]),
       ).rejects.toThrow(/assignment_room_participant_identity_immutable/);
       await expect(
         pg.query(
@@ -213,28 +205,25 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
 
     await withPg(async (pg) => {
       await expect(
-        pg.query(
-          "update public.assignment_room_participants set person_ct = $2 where id = $1",
-          [deletedParticipant, ciphertext()],
-        ),
+        pg.query("update public.assignment_room_participants set person_ct = $2 where id = $1", [
+          deletedParticipant,
+          ciphertext(),
+        ]),
       ).rejects.toThrow(/assignment_room_participant_identity_immutable/);
       await expect(
-        pg.query(
-          "update public.assignment_room_participants set user_id = $2 where id = $1",
-          [deletedParticipant, alice.id],
-        ),
+        pg.query("update public.assignment_room_participants set user_id = $2 where id = $1", [
+          deletedParticipant,
+          alice.id,
+        ]),
       ).rejects.toThrow(/assignment_room_participant_identity_immutable/);
       await expect(
-        pg.query(
-          "update public.assignment_room_items set draft_ct = $2 where room_id = $1",
-          [deletedRoom, ciphertext()],
-        ),
+        pg.query("update public.assignment_room_items set draft_ct = $2 where room_id = $1", [
+          deletedRoom,
+          ciphertext(),
+        ]),
       ).rejects.toThrow(/assignment_room_item_identity_immutable/);
       await expect(
-        pg.query(
-          "update public.assignment_rooms set header_ct = $2 where id = $1",
-          [deletedRoom, ciphertext()],
-        ),
+        pg.query("update public.assignment_rooms set header_ct = $2 where id = $1", [deletedRoom, ciphertext()]),
       ).rejects.toThrow(/assignment_room_identity_immutable/);
     });
   });

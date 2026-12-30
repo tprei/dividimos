@@ -24,9 +24,7 @@ vi.mock("@capacitor/browser", () => ({
 }));
 
 vi.mock("@/shared/device/native-version", async () => {
-  const actual = await vi.importActual<typeof NativeVersionModule>(
-    "@/shared/device/native-version",
-  );
+  const actual = await vi.importActual<typeof NativeVersionModule>("@/shared/device/native-version");
   return { ...actual, MINIMUM_NATIVE_BUILDS: minimums };
 });
 
@@ -191,20 +189,12 @@ describe("NativeVersionGate", () => {
     await waitFor(() => expect(open).toHaveBeenCalledWith({ url: PLAY_STORE_URL }));
 
     resolveOpen?.();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Atualizar na Play Store" }),
-      ).toBeEnabled(),
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar na Play Store" })).toBeEnabled());
     const openedStatus = screen.getByRole("status");
-    expect(openedStatus).toHaveTextContent(
-      "Depois de instalar a atualização, abra o Dividimos de novo.",
-    );
+    expect(openedStatus).toHaveTextContent("Depois de instalar a atualização, abra o Dividimos de novo.");
     expect(screen.getByRole("heading", { name: UPDATE_HEADING })).toBeInTheDocument();
     expect(screen.queryByText("Conteúdo da rota: rota")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Atualizar na Play Store" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Atualizar na Play Store" })).toBeEnabled();
   });
 
   it("keeps the update action retryable after the store fails to open", async () => {

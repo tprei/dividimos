@@ -148,9 +148,22 @@ export function fakeLedger(entry: GroupLedgerState, blockedAtSeq: number | null 
 
 export function confirmedSettlement(): SettlementFoldEntry {
   return {
-    seq: 8, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user",
-    fromId: ME, toUserId: OTHER, authorId: ME, amountCents: 500, allowOverpay: false, createdAt: CREATED_AT,
-    valid: true, reason: null, voided: false, voidSeq: null, voidedAt: null, voidedBy: null,
+    seq: 8,
+    settlementId: SETTLEMENT,
+    operationId: OPERATION,
+    fromKind: "user",
+    fromId: ME,
+    toUserId: OTHER,
+    authorId: ME,
+    amountCents: 500,
+    allowOverpay: false,
+    createdAt: CREATED_AT,
+    valid: true,
+    reason: null,
+    voided: false,
+    voidSeq: null,
+    voidedAt: null,
+    voidedBy: null,
   };
 }
 
@@ -159,13 +172,33 @@ export async function confirmedLedger(_groupId: string, seq: number): Promise<Ca
   folded.lastSeq = seq;
   if (seq === 7) {
     const { p_version_no: versionNo, p_lifecycle: lifecycle, p_version_hash: hash } = lastCallArgs();
-    if (typeof versionNo !== "number" || typeof hash !== "string" || (lifecycle !== "active" && lifecycle !== "deleted")) {
+    if (
+      typeof versionNo !== "number" ||
+      typeof hash !== "string" ||
+      (lifecycle !== "active" && lifecycle !== "deleted")
+    ) {
       throw new Error("Missing expense slot");
     }
     folded.expenses.set(EXPENSE, {
-      creatorId: ME, createdAt: CREATED_AT, v1AssignmentRoomId: null, lastVersionNo: versionNo, current: null,
-      invalidLatest: false, unsupported: false,
-      versions: [{ seq, versionNo, lifecycle, valid: true, reason: null, authorId: ME, versionHash: fromPgBytea(hash), money: null }],
+      creatorId: ME,
+      createdAt: CREATED_AT,
+      v1AssignmentRoomId: null,
+      lastVersionNo: versionNo,
+      current: null,
+      invalidLatest: false,
+      unsupported: false,
+      versions: [
+        {
+          seq,
+          versionNo,
+          lifecycle,
+          valid: true,
+          reason: null,
+          authorId: ME,
+          versionHash: fromPgBytea(hash),
+          money: null,
+        },
+      ],
     });
   } else if (seq === 8) {
     folded.settlements.set(SETTLEMENT, confirmedSettlement());

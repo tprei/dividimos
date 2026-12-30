@@ -51,7 +51,9 @@ export function Logo({ size = "md", showText = true, animated = false }: LogoPro
       </svg>
       {showText && (
         <span className={`${s.text} font-bold tracking-tight`}>
-          <span className={`inline-block ${animated ? "logo-split-left" : ""}`}>divid</span><span className={`inline-block ${animated ? "logo-split-right" : ""}`}>imos</span><span className="text-primary">.ai</span>
+          <span className={`inline-block ${animated ? "logo-split-left" : ""}`}>divid</span>
+          <span className={`inline-block ${animated ? "logo-split-right" : ""}`}>imos</span>
+          <span className="text-primary">.ai</span>
         </span>
       )}
     </div>

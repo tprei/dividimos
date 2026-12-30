@@ -32,7 +32,6 @@ import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
 import { startNewSession } from "@/shared/backend/session";
 
-
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
@@ -63,8 +62,7 @@ vi.mock("@/groups/application/group-profile", async (importOriginal) => ({
 }));
 
 const AT = "2026-11-26T10:00:00.000Z";
-const uuid = (kind: number, n: number): string =>
-  `${kind}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const uuid = (kind: number, n: number): string => `${kind}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const ME_ID = uuid(1, 1);
 const OTHER_ID = uuid(1, 2);
@@ -76,11 +74,20 @@ const ME: Me = { ...ME_PROFILE, email: "eu@example.com", onboarded: true, notifi
 const SECOND: Me = { ...ME, ...SECOND_PROFILE, email: "outro@example.com" };
 type WireFact = Record<string, unknown> & { seq: number };
 type StoredVersion = Record<string, unknown> & {
-  seq: number; expenseId: string; versionNo: number; contentCt: string;
+  seq: number;
+  expenseId: string;
+  versionNo: number;
+  contentCt: string;
 };
 type StoredSettlement = {
-  id: string; operationId: string; seq: number; fromKind: "user" | "guest";
-  fromId: string; toUserId: string; authorId: string; voidSeq: number | null;
+  id: string;
+  operationId: string;
+  seq: number;
+  fromKind: "user" | "guest";
+  fromId: string;
+  toUserId: string;
+  authorId: string;
+  voidSeq: number | null;
 };
 
 type Server = {
@@ -124,7 +131,10 @@ function payloadFor(totalCents: number): ExpensePayload {
   const half = Math.floor(totalCents / 2);
   return {
     items: [],
-    participants: [{ kind: "user", userId: ME_ID }, { kind: "user", userId: OTHER_ID }],
+    participants: [
+      { kind: "user", userId: ME_ID },
+      { kind: "user", userId: OTHER_ID },
+    ],
     shares: [totalCents - half, half],
     payers: [{ participantIndex: 0, amountCents: totalCents }],
     itemAssignments: null,
@@ -133,8 +143,14 @@ function payloadFor(totalCents: number): ExpensePayload {
 
 function headerFor(totalCents: number): ExpenseHeader {
   return {
-    occurredOn: "2026-11-26", title: `Conta ${totalCents}`, merchantName: null, expenseType: "single_amount",
-    totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
+    occurredOn: "2026-11-26",
+    title: `Conta ${totalCents}`,
+    merchantName: null,
+    expenseType: "single_amount",
+    totalCents,
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    discountCents: 0,
   };
 }
 
@@ -150,17 +166,32 @@ function metadataOf(server: Server, viewerId: string = ME_ID): SealedGroupLedger
   const profiles = [viewerId === SECOND_ID ? SECOND_PROFILE : ME_PROFILE, peerProfileOf(server, viewerId)];
   return {
     group: {
-      id: server.groupId, kind: "group", creatorId: profiles[0].id, dmUserA: null, dmUserB: null,
-      ledgerVersion: server.lastSeq, createdAt: AT,
+      id: server.groupId,
+      kind: "group",
+      creatorId: profiles[0].id,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: server.lastSeq,
+      createdAt: AT,
     },
     profile: { epoch: 1, revision: 1, ct: "\\x0102" },
     dmCounterparty: null,
     dmState: "normal",
     members: profiles.map((user) => ({
-      groupId: server.groupId, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
+      groupId: server.groupId,
+      userId: user.id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
+      user,
     })),
-    lastEventId: server.eventSeq, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-    financialHistorySharedAt: AT, formerMembers: [],
+    lastEventId: server.eventSeq,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: AT,
+    archivedAt: null,
+    financialHistorySharedAt: AT,
+    formerMembers: [],
   };
 }
 
@@ -170,12 +201,22 @@ function sha256Hex(pgBytea: string): string {
 
 function wireFromSealedExpense(sealed: SealedExpenseVersion): { fact: WireFact; stored: StoredVersion } {
   const fields = {
-    seq: sealed.seq, groupId: sealed.groupId, expenseId: sealed.expenseId, versionNo: sealed.versionNo,
-    authorId: sealed.authorId, authorGeneration: sealed.authorGeneration, epoch: sealed.epoch,
-    schemaVersion: sealed.schemaVersion, lifecycle: sealed.lifecycle, participantUserIds: sealed.participantUserIds,
+    seq: sealed.seq,
+    groupId: sealed.groupId,
+    expenseId: sealed.expenseId,
+    versionNo: sealed.versionNo,
+    authorId: sealed.authorId,
+    authorGeneration: sealed.authorGeneration,
+    epoch: sealed.epoch,
+    schemaVersion: sealed.schemaVersion,
+    lifecycle: sealed.lifecycle,
+    participantUserIds: sealed.participantUserIds,
     guestIds: sealed.guestIds,
-    moneyCt: toPgBytea(sealed.moneyCt), contentHash: toPgBytea(sealed.contentHash),
-    prevHash: toPgBytea(sealed.prevHash), signature: toPgBytea(sealed.signature), createdAt: sealed.createdAt,
+    moneyCt: toPgBytea(sealed.moneyCt),
+    contentHash: toPgBytea(sealed.contentHash),
+    prevHash: toPgBytea(sealed.prevHash),
+    signature: toPgBytea(sealed.signature),
+    createdAt: sealed.createdAt,
   };
   return {
     fact: { kind: "expense_version", ...fields },
@@ -184,29 +225,60 @@ function wireFromSealedExpense(sealed: SealedExpenseVersion): { fact: WireFact; 
 }
 
 async function sealPeerExpense(input: {
-  server: Server; expenseId: string; totalCents: number; authorId: string; peerId?: string;
+  server: Server;
+  expenseId: string;
+  totalCents: number;
+  authorId: string;
+  peerId?: string;
 }): Promise<void> {
   const { server, expenseId, totalCents, authorId } = input;
   const peerId = input.peerId ?? (authorId === ME_ID ? OTHER_ID : ME_ID);
   const author = accountOf(authorId);
   const half = Math.floor(totalCents / 2);
   const money: MoneyV1 = {
-    v: 1, expenseType: "single_amount", totalCents,
-    participants: [{ kind: "user", userId: authorId }, { kind: "user", userId: peerId }],
-    shares: [totalCents - half, half], payers: [{ participantIndex: 0, amountCents: totalCents }],
+    v: 1,
+    expenseType: "single_amount",
+    totalCents,
+    participants: [
+      { kind: "user", userId: authorId },
+      { kind: "user", userId: peerId },
+    ],
+    shares: [totalCents - half, half],
+    payers: [{ participantIndex: 0, amountCents: totalCents }],
     assignmentRoomId: null,
   };
   const content: ContentV1 = {
-    v: 1, title: `Conta ${totalCents}`, merchantName: null, occurredOn: "2026-11-26",
-    serviceFeeBasisPoints: 0, fixedFeeCents: 0, items: [], itemAssignments: null, splitMethod: null,
+    v: 1,
+    title: `Conta ${totalCents}`,
+    merchantName: null,
+    occurredOn: "2026-11-26",
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    items: [],
+    itemAssignments: null,
+    splitMethod: null,
   };
   const sealed = await sealExpenseVersion({
     metadata: {
-      kind: "expense_version", seq: 0, groupId: server.groupId, expenseId, versionNo: 1, authorId,
-      authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-      participantUserIds: [authorId, peerId].sort(), guestIds: [], createdAt: AT,
+      kind: "expense_version",
+      seq: 0,
+      groupId: server.groupId,
+      expenseId,
+      versionNo: 1,
+      authorId,
+      authorGeneration: 1,
+      epoch: 1,
+      schemaVersion: 1,
+      lifecycle: "active",
+      participantUserIds: [authorId, peerId].sort(),
+      guestIds: [],
+      createdAt: AT,
     },
-    money, content, epochKey: epochSecret, signingKey: author.signingKey, prevHash: new Uint8Array(32),
+    money,
+    content,
+    epochKey: epochSecret,
+    signingKey: author.signingKey,
+    prevHash: new Uint8Array(32),
   });
   const seq = (server.lastSeq += 1);
   server.eventSeq += 1;
@@ -216,43 +288,82 @@ async function sealPeerExpense(input: {
 }
 
 async function sealPeerSettlement(input: {
-  server: Server; settlementId: string; amountCents: number; authorId: string;
+  server: Server;
+  settlementId: string;
+  amountCents: number;
+  authorId: string;
 }): Promise<void> {
   const { server, settlementId, amountCents, authorId } = input;
   const author = accountOf(authorId);
   const sealed = await sealSettlement({
     metadata: {
-      kind: "settlement", seq: 0, groupId: server.groupId, settlementId, operationId: settlementId,
-      fromKind: "user", fromId: OTHER_ID, toUserId: ME_ID, authorId, authorGeneration: 1, epoch: 1,
-      schemaVersion: 1, createdAt: AT,
+      kind: "settlement",
+      seq: 0,
+      groupId: server.groupId,
+      settlementId,
+      operationId: settlementId,
+      fromKind: "user",
+      fromId: OTHER_ID,
+      toUserId: ME_ID,
+      authorId,
+      authorGeneration: 1,
+      epoch: 1,
+      schemaVersion: 1,
+      createdAt: AT,
     },
-    money: { v: 1, amountCents, allowOverpay: false }, epochKey: epochSecret, signingKey: author.signingKey,
+    money: { v: 1, amountCents, allowOverpay: false },
+    epochKey: epochSecret,
+    signingKey: author.signingKey,
   });
   const seq = (server.lastSeq += 1);
   server.eventSeq += 1;
   server.facts.push({
-    ...sealed, seq, allowOverpay: false, bill: null, moneyCt: toPgBytea(sealed.moneyCt), signature: toPgBytea(sealed.signature),
+    ...sealed,
+    seq,
+    allowOverpay: false,
+    bill: null,
+    moneyCt: toPgBytea(sealed.moneyCt),
+    signature: toPgBytea(sealed.signature),
   });
   server.settlements.set(settlementId, {
-    id: settlementId, operationId: settlementId, seq, fromKind: "user", fromId: OTHER_ID,
-    toUserId: ME_ID, authorId, voidSeq: null,
+    id: settlementId,
+    operationId: settlementId,
+    seq,
+    fromKind: "user",
+    fromId: OTHER_ID,
+    toUserId: ME_ID,
+    authorId,
+    voidSeq: null,
   });
 }
 
 async function seedServer(input: {
-  groupId: string; expenseId: string; settlementId?: string; memberIds?: readonly [string, string];
+  groupId: string;
+  expenseId: string;
+  settlementId?: string;
+  memberIds?: readonly [string, string];
 }): Promise<Server> {
   const [firstId, secondId] = input.memberIds ?? [ME_ID, OTHER_ID];
   const server: Server = {
-    groupId: input.groupId, lastSeq: 2, eventSeq: 2,
+    groupId: input.groupId,
+    lastSeq: 2,
+    eventSeq: 2,
     facts: [
       { kind: "membership", seq: 1, groupId: input.groupId, userId: firstId, change: "accepted", createdAt: AT },
       { kind: "membership", seq: 2, groupId: input.groupId, userId: secondId, change: "accepted", createdAt: AT },
     ],
-    expenses: new Map(), settlements: new Map(), rejectIds: new Set(),
+    expenses: new Map(),
+    settlements: new Map(),
+    rejectIds: new Set(),
     committedEvents: new Set(),
   };
-  await sealPeerExpense({ server, expenseId: input.expenseId, totalCents: 10_000, authorId: firstId, peerId: secondId });
+  await sealPeerExpense({
+    server,
+    expenseId: input.expenseId,
+    totalCents: 10_000,
+    authorId: firstId,
+    peerId: secondId,
+  });
   if (input.settlementId !== undefined) {
     await sealPeerSettlement({ server, settlementId: input.settlementId, amountCents: 2_000, authorId: secondId });
   }
@@ -305,13 +416,22 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
       server.committedEvents.add(eventId);
       const contentCt = args.p_content_ct as string;
       const fields = {
-        seq, groupId: server.groupId, expenseId, versionNo, authorId: actorId,
-        authorGeneration: args.p_author_generation as number, epoch: args.p_epoch as number,
-        schemaVersion: args.p_schema_version as number, lifecycle,
-        participantUserIds: args.p_participant_user_ids as string[], moneyCt: args.p_money_ct as string,
+        seq,
+        groupId: server.groupId,
+        expenseId,
+        versionNo,
+        authorId: actorId,
+        authorGeneration: args.p_author_generation as number,
+        epoch: args.p_epoch as number,
+        schemaVersion: args.p_schema_version as number,
+        lifecycle,
+        participantUserIds: args.p_participant_user_ids as string[],
+        moneyCt: args.p_money_ct as string,
         guestIds: args.p_guest_ids,
-        contentHash: sha256Hex(contentCt), prevHash: args.p_prev_hash as string,
-        signature: args.p_signature as string, createdAt: AT,
+        contentHash: sha256Hex(contentCt),
+        prevHash: args.p_prev_hash as string,
+        signature: args.p_signature as string,
+        createdAt: AT,
       };
       server.facts.push({ kind: "expense_version", ...fields });
       const stored: StoredVersion = { ...fields, contentCt };
@@ -341,13 +461,33 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
       const fromId = args.p_from_id as string;
       const toUserId = args.p_to_user_id as string;
       server.facts.push({
-        kind: "settlement", seq, groupId: server.groupId, settlementId, operationId, fromKind, fromId, toUserId,
-        authorId: actorId, authorGeneration: args.p_author_generation as number, epoch: args.p_epoch as number,
-        schemaVersion: args.p_schema_version as number, moneyCt: args.p_money_ct as string,
-        signature: args.p_signature as string, allowOverpay: args.p_allow_overpay === true, bill: null, createdAt: AT,
+        kind: "settlement",
+        seq,
+        groupId: server.groupId,
+        settlementId,
+        operationId,
+        fromKind,
+        fromId,
+        toUserId,
+        authorId: actorId,
+        authorGeneration: args.p_author_generation as number,
+        epoch: args.p_epoch as number,
+        schemaVersion: args.p_schema_version as number,
+        moneyCt: args.p_money_ct as string,
+        signature: args.p_signature as string,
+        allowOverpay: args.p_allow_overpay === true,
+        bill: null,
+        createdAt: AT,
       });
       server.settlements.set(settlementId, {
-        id: settlementId, operationId, seq, fromKind, fromId, toUserId, authorId: actorId, voidSeq: null,
+        id: settlementId,
+        operationId,
+        seq,
+        fromKind,
+        fromId,
+        toUserId,
+        authorId: actorId,
+        voidSeq: null,
       });
       return { settlementId, ledgerVersion: seq, eventId };
     }
@@ -362,8 +502,14 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
       server.committedEvents.add(eventId);
       existing.voidSeq = seq;
       server.facts.push({
-        kind: "settlement_void", seq, groupId: server.groupId, settlementId, authorId: actorId,
-        authorGeneration: args.p_author_generation as number, signature: args.p_signature as string, createdAt: AT,
+        kind: "settlement_void",
+        seq,
+        groupId: server.groupId,
+        settlementId,
+        authorId: actorId,
+        authorGeneration: args.p_author_generation as number,
+        signature: args.p_signature as string,
+        createdAt: AT,
       });
       return { ledgerVersion: seq, eventId };
     }
@@ -427,12 +573,16 @@ function bindServer(
 }
 
 function awaitProjectionRefreshes() {
-  return Promise.allSettled(projectionRefresh.mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
+  return Promise.allSettled(
+    projectionRefresh.mock.results.flatMap((result) => (result.type === "return" ? [result.value] : [])),
+  );
 }
 
 async function setupMutationRaceKeys(): Promise<void> {
   epochSecret = await importAeadKey(generateSymmetricKeyBytes());
-  const entries = await Promise.all([ME_ID, OTHER_ID, SECOND_ID].map(async (id) => [id, await makeAccount(id)] as const));
+  const entries = await Promise.all(
+    [ME_ID, OTHER_ID, SECOND_ID].map(async (id) => [id, await makeAccount(id)] as const),
+  );
   accounts = new Map(entries);
 }
 
@@ -451,17 +601,27 @@ async function resetMutationRace(): Promise<void> {
     ids.flatMap((userId) => {
       const account = accounts.get(userId);
       if (account === undefined) return [];
-      return [{
-        userId, generation: 1, identityPublicKey: toPgBytea(account.identityPublicRaw),
-        encryptionPublicKey: toPgBytea(account.encryptionPublicRaw), endorsement: null, createdAt: AT, supersededAt: null,
-      }];
+      return [
+        {
+          userId,
+          generation: 1,
+          identityPublicKey: toPgBytea(account.identityPublicRaw),
+          encryptionPublicKey: toPgBytea(account.encryptionPublicRaw),
+          endorsement: null,
+          createdAt: AT,
+          supersededAt: null,
+        },
+      ];
     }),
   );
-  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => {
-    const parsed = JSON.parse(init.body) as { eventId: number };
-    notified.push(parsed.eventId);
-    return new Response(null, { status: 204 });
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init: { body: string }) => {
+      const parsed = JSON.parse(init.body) as { eventId: number };
+      notified.push(parsed.eventId);
+      return new Response(null, { status: 204 });
+    }),
+  );
 }
 
 function cleanupMutationRace(): void {

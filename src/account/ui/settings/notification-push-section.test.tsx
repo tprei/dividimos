@@ -20,7 +20,18 @@ const SUBSCRIBED: UsePushNotificationsReturn = {
 
 beforeEach(() => {
   localStorage.clear();
-  useAppStore.setState({ me: { id: "u1", name: "Ana", handle: "ana", email: "ana@test.com", avatarUrl: null, isBot: false, onboarded: true, notificationPreferences: {} } });
+  useAppStore.setState({
+    me: {
+      id: "u1",
+      name: "Ana",
+      handle: "ana",
+      email: "ana@test.com",
+      avatarUrl: null,
+      isBot: false,
+      onboarded: true,
+      notificationPreferences: {},
+    },
+  });
   vi.useFakeTimers({ toFake: ["Date"], now: 1_800_000_000_000 });
 });
 

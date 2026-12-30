@@ -17,15 +17,8 @@ type Props = {
 export function DashboardHeader({ screenRefresh, headerActions, hint }: Props) {
   return (
     <HomeHeader installHint={hint}>
-      {screenRefresh && (
-        <RefreshButton refreshing={screenRefresh.refreshing} onRefresh={screenRefresh.refresh} />
-      )}
-      <IconButton
-        nativeButton={false}
-        role="link"
-        render={<Link href="/app/search" />}
-        aria-label="Buscar"
-      >
+      {screenRefresh && <RefreshButton refreshing={screenRefresh.refreshing} onRefresh={screenRefresh.refresh} />}
+      <IconButton nativeButton={false} role="link" render={<Link href="/app/search" />} aria-label="Buscar">
         <Search className="size-5" aria-hidden="true" />
       </IconButton>
       {headerActions}

@@ -30,11 +30,7 @@ describe("BalanceBars", () => {
       />,
     );
 
-    expect(sentences()).toEqual([
-      "Bruno recebe R$ 50,00",
-      "Caio paga R$ 20,00",
-      "Você paga R$ 30,00",
-    ]);
+    expect(sentences()).toEqual(["Bruno recebe R$ 50,00", "Caio paga R$ 20,00", "Você paga R$ 30,00"]);
   });
 
   it("leaves out whoever is settled", () => {

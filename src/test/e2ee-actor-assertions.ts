@@ -17,8 +17,10 @@ export async function expectActorsAgree(
   const json = JSON.stringify(projection);
   for (const peer of peers) expect(JSON.stringify(peer.projection(groupId)), peer.userId).toBe(json);
   if (expected !== undefined) {
-    const model = "balances" in expected
-      ? expected : { balances: projectBalances(expected), pairwiseEdges: projectPairwiseEdges(expected) };
+    const model =
+      "balances" in expected
+        ? expected
+        : { balances: projectBalances(expected), pairwiseEdges: projectPairwiseEdges(expected) };
     expect(projection.balances).toEqual(model.balances);
     expect(projection.pairwiseEdges).toEqual(model.pairwiseEdges);
   }

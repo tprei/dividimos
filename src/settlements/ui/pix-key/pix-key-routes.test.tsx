@@ -55,151 +55,154 @@ beforeEach(() => {
   useAppStore.getState().reset();
 });
 
-describe.each(["insertText", "insertCompositionText", "insertReplacementText", "insertFromPaste"])("a key inserted as %s", (inputType) => {
-  const append = (text: string) => fireEvent.input(field(), { target: { value: field().value + text }, inputType });
-  const replace = (text: string) => fireEvent.input(field(), { target: { value: text }, inputType });
+describe.each(["insertText", "insertCompositionText", "insertReplacementText", "insertFromPaste"])(
+  "a key inserted as %s",
+  (inputType) => {
+    const append = (text: string) => fireEvent.input(field(), { target: { value: field().value + text }, inputType });
+    const replace = (text: string) => fireEvent.input(field(), { target: { value: text }, inputType });
 
-  it.each([
-    ["a CPF with Telefone tapped", "529.982.247-25", CPF],
-    ["a random key with Telefone tapped", RANDOM, { v: 1, type: "random", key: RANDOM }],
-  ])("saves %s", async (_, text, pix) => {
-    const user = open();
-    await user.click(radio("Telefone"));
-    append(text);
+    it.each([
+      ["a CPF with Telefone tapped", "529.982.247-25", CPF],
+      ["a random key with Telefone tapped", RANDOM, { v: 1, type: "random", key: RANDOM }],
+    ])("saves %s", async (_, text, pix) => {
+      const user = open();
+      await user.click(radio("Telefone"));
+      append(text);
 
-    await expectSaved(user, pix);
-  });
+      await expectSaved(user, pix);
+    });
 
-  it("saves a CPF inserted into a dialog that opened on a saved phone", async () => {
-    const user = open("phone");
-    append("529.982.247-25");
+    it("saves a CPF inserted into a dialog that opened on a saved phone", async () => {
+      const user = open("phone");
+      append("529.982.247-25");
 
-    await expectSaved(user, CPF);
-  });
+      await expectSaved(user, CPF);
+    });
 
-  it("saves the CPF when ten of its digits are inserted and the last one typed", async () => {
-    const user = open();
-    await user.click(radio("CPF"));
-    append("1198765437");
-    expectUnsavable();
-    await user.type(field(), "4");
+    it("saves the CPF when ten of its digits are inserted and the last one typed", async () => {
+      const user = open();
+      await user.click(radio("CPF"));
+      append("1198765437");
+      expectUnsavable();
+      await user.type(field(), "4");
 
-    await expectSaved(user, AMBIGUOUS_CPF);
-  });
+      await expectSaved(user, AMBIGUOUS_CPF);
+    });
 
-  it("never saves a phone when the middle of a CPF is inserted", async () => {
-    const user = open();
-    await user.click(radio("CPF"));
-    await user.type(field(), "119876");
-    append("543");
-    append("7");
-    append("4");
+    it("never saves a phone when the middle of a CPF is inserted", async () => {
+      const user = open();
+      await user.click(radio("CPF"));
+      await user.type(field(), "119876");
+      append("543");
+      append("7");
+      append("4");
 
-    expect(radio("CPF")).toBeChecked();
-    expect(field()).toHaveValue("119.876.543-74");
-    await expectSaved(user, AMBIGUOUS_CPF);
-  });
+      expect(radio("CPF")).toBeChecked();
+      expect(field()).toHaveValue("119.876.543-74");
+      await expectSaved(user, AMBIGUOUS_CPF);
+    });
 
-  it("keeps a CPF missing its leading zero in the field, unsavable", async () => {
-    const user = open();
-    await user.click(radio("CPF"));
-    append("1234567890");
+    it("keeps a CPF missing its leading zero in the field, unsavable", async () => {
+      const user = open();
+      await user.click(radio("CPF"));
+      append("1234567890");
 
-    expect(radio("CPF")).toBeChecked();
-    expect(field()).toHaveValue("1234567890");
-    expect(screen.getByRole("alert")).toHaveTextContent("CPF inválido. Confira os números.");
-    expectUnsavable();
-  });
+      expect(radio("CPF")).toBeChecked();
+      expect(field()).toHaveValue("1234567890");
+      expect(screen.getByRole("alert")).toHaveTextContent("CPF inválido. Confira os números.");
+      expectUnsavable();
+    });
 
-  it("does not answer the open question with one more key", async () => {
-    const user = open("phone");
-    append("11987654374");
-    await user.type(field(), "4");
+    it("does not answer the open question with one more key", async () => {
+      const user = open("phone");
+      append("11987654374");
+      await user.type(field(), "4");
 
-    expect(field()).toHaveValue("119876543744");
-    expectUnsavable();
-  });
+      expect(field()).toHaveValue("119876543744");
+      expectUnsavable();
+    });
 
-  it("saves a CPF inserted over a typed phone", async () => {
-    const user = open();
-    await user.click(radio("Telefone"));
-    await user.type(field(), "11999998888");
-    replace("529.982.247-25");
+    it("saves a CPF inserted over a typed phone", async () => {
+      const user = open();
+      await user.click(radio("Telefone"));
+      await user.type(field(), "11999998888");
+      replace("529.982.247-25");
 
-    expect(radio("CPF")).toBeChecked();
-    await expectSaved(user, CPF);
-  });
+      expect(radio("CPF")).toBeChecked();
+      await expectSaved(user, CPF);
+    });
 
-  it("asks before saving a bare number into a dialog that opened on a saved CPF", () => {
-    open("cpf");
-    append("11987654374");
+    it("asks before saving a bare number into a dialog that opened on a saved CPF", () => {
+      open("cpf");
+      append("11987654374");
 
-    expect(question()).toBeInTheDocument();
-    expectUnsavable();
-  });
+      expect(question()).toBeInTheDocument();
+      expectUnsavable();
+    });
 
-  it("saves a phone with a separated DDD into a dialog that opened on a saved CPF", async () => {
-    const user = open("cpf");
-    append("11 98765-4374");
+    it("saves a phone with a separated DDD into a dialog that opened on a saved CPF", async () => {
+      const user = open("cpf");
+      append("11 98765-4374");
 
-    await expectSaved(user, AMBIGUOUS_PHONE);
-  });
+      await expectSaved(user, AMBIGUOUS_PHONE);
+    });
 
-  it("asks about ten bare digits in a dialog that opened on a saved phone", () => {
-    open("phone");
-    append("1234567890");
+    it("asks about ten bare digits in a dialog that opened on a saved phone", () => {
+      open("phone");
+      append("1234567890");
 
-    expect(question()).toBeInTheDocument();
-    expect(field()).toHaveValue("1234567890");
-    expectUnsavable();
-  });
+      expect(question()).toBeInTheDocument();
+      expect(field()).toHaveValue("1234567890");
+      expectUnsavable();
+    });
 
-  it("asks again after digits are deleted and retyped while the question is open", async () => {
-    const user = open("phone");
-    append("11987654374");
-    await user.type(field(), "{Backspace}{Backspace}");
-    expect(field()).toHaveValue("119876543");
-    expectUnsavable();
-    await user.type(field(), "74");
+    it("asks again after digits are deleted and retyped while the question is open", async () => {
+      const user = open("phone");
+      append("11987654374");
+      await user.type(field(), "{Backspace}{Backspace}");
+      expect(field()).toHaveValue("119876543");
+      expectUnsavable();
+      await user.type(field(), "74");
 
-    expect(field()).toHaveValue("11987654374");
-    expect(question()).toBeInTheDocument();
-    expectUnsavable();
-  });
+      expect(field()).toHaveValue("11987654374");
+      expect(question()).toBeInTheDocument();
+      expectUnsavable();
+    });
 
-  it.each([
-    ["Telefone", "529.982.247-25"],
-    ["CPF", "ana@test.com"],
-  ])("asks about a bare number once a clear key replaced the tapped %s", async (tapped, clear) => {
-    const user = open();
-    await user.click(radio(tapped));
-    append(clear);
-    replace("11987654374");
+    it.each([
+      ["Telefone", "529.982.247-25"],
+      ["CPF", "ana@test.com"],
+    ])("asks about a bare number once a clear key replaced the tapped %s", async (tapped, clear) => {
+      const user = open();
+      await user.click(radio(tapped));
+      append(clear);
+      replace("11987654374");
 
-    expect(question()).toBeInTheDocument();
-    expectUnsavable();
-  });
+      expect(question()).toBeInTheDocument();
+      expectUnsavable();
+    });
 
-  it("asks when a mistyped end turns an inserted CPF into a possible phone", async () => {
-    const user = open("cpf");
-    append("529982247");
-    await user.type(field(), "24");
+    it("asks when a mistyped end turns an inserted CPF into a possible phone", async () => {
+      const user = open("cpf");
+      append("529982247");
+      await user.type(field(), "24");
 
-    expect(field()).toHaveValue("52998224724");
-    expect(question()).toBeInTheDocument();
-    expectUnsavable();
-  });
+      expect(field()).toHaveValue("52998224724");
+      expect(question()).toBeInTheDocument();
+      expectUnsavable();
+    });
 
-  it("keeps the tapped type after the field is cleared", async () => {
-    const user = open();
-    await user.click(radio("CPF"));
-    append("1234567890");
-    await user.clear(field());
-    append("11987654374");
+    it("keeps the tapped type after the field is cleared", async () => {
+      const user = open();
+      await user.click(radio("CPF"));
+      append("1234567890");
+      await user.clear(field());
+      append("11987654374");
 
-    await expectSaved(user, AMBIGUOUS_CPF);
-  });
-});
+      await expectSaved(user, AMBIGUOUS_CPF);
+    });
+  },
+);
 
 describe("a dialog that opened on a saved key, typed into without tapping", () => {
   it.each([

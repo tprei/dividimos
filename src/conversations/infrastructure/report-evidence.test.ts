@@ -5,7 +5,10 @@ import { chatTextCommitment, openChat, sealChat } from "@/groups/infrastructure/
 import { type ChatScope } from "@/groups/domain/message";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
-import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/infrastructure/report-evidence";
+import {
+  verifyReportMessageEvidence,
+  type LiveReportChatBinding,
+} from "@/conversations/infrastructure/report-evidence";
 
 const SCOPE: ChatScope = {
   groupId: "0f1e2d3c-4b5a-4968-8778-6a5b4c3d2e1f",
@@ -68,23 +71,27 @@ describe("verifyReportMessageEvidence", () => {
       { authorSignature: swapByte(binding.authorSignature) },
     ];
     for (const change of changes) {
-      await expect(verifyReportMessageEvidence({ ...input, binding: { ...binding, ...change } }))
-        .rejects.toThrow(INVALID_ARGUMENT);
+      await expect(verifyReportMessageEvidence({ ...input, binding: { ...binding, ...change } })).rejects.toThrow(
+        INVALID_ARGUMENT,
+      );
     }
     await expect(verifyReportMessageEvidence({ ...input, targetUserId: OTHER_ID })).rejects.toThrow(INVALID_ARGUMENT);
-    await expect(verifyReportMessageEvidence({ ...input, authorPublicRaw: differentAuthor.publicRaw }))
-      .rejects.toThrow(INVALID_ARGUMENT);
+    await expect(verifyReportMessageEvidence({ ...input, authorPublicRaw: differentAuthor.publicRaw })).rejects.toThrow(
+      INVALID_ARGUMENT,
+    );
   });
 
   it("rejects a matching but unsigned substituted commitment", async () => {
     const input = await fixture();
     const text = "forged snapshot";
     const commitment = toPgBytea(await chatTextCommitment(SCOPE, fromBase64Url(input.evidence.salt), text));
-    await expect(verifyReportMessageEvidence({
-      ...input,
-      binding: { ...input.binding, commitment },
-      evidence: { ...input.evidence, text },
-    })).rejects.toThrow(INVALID_ARGUMENT);
+    await expect(
+      verifyReportMessageEvidence({
+        ...input,
+        binding: { ...input.binding, commitment },
+        evidence: { ...input.evidence, text },
+      }),
+    ).rejects.toThrow(INVALID_ARGUMENT);
   });
 
   it("rejects substitutions of committed text or salt even with a valid signature", async () => {
@@ -118,8 +125,9 @@ describe("verifyReportMessageEvidence", () => {
       { ...binding, commitment: binding.commitment.slice(0, -2) },
       { ...binding, authorSignature: null },
     ]) {
-      await expect(verifyReportMessageEvidence({ ...input, binding: bad as LiveReportChatBinding }))
-        .rejects.toThrow(INVALID_WIRE);
+      await expect(verifyReportMessageEvidence({ ...input, binding: bad as LiveReportChatBinding })).rejects.toThrow(
+        INVALID_WIRE,
+      );
     }
   });
 

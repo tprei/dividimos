@@ -29,9 +29,7 @@ beforeEach(() => {
   });
   vi.stubGlobal(
     "fetch",
-    vi.fn(() =>
-      Promise.resolve({ ok: true, blob: () => Promise.resolve(fakeBlob) }),
-    ),
+    vi.fn(() => Promise.resolve({ ok: true, blob: () => Promise.resolve(fakeBlob) })),
   );
 });
 
@@ -103,18 +101,14 @@ describe("pickNativeGalleryPhoto", () => {
 
     expect(file).toBeInstanceOf(File);
     expect(file.name).toBe("photo.jpeg");
-    expect(mockGetPhoto).toHaveBeenCalledWith(
-      expect.objectContaining({ source: "PHOTOS" }),
-    );
+    expect(mockGetPhoto).toHaveBeenCalledWith(expect.objectContaining({ source: "PHOTOS" }));
   });
 
   it("calls getPhoto with Photos source", async () => {
     const { pickNativeGalleryPhoto } = await import("./camera");
     await pickNativeGalleryPhoto();
 
-    expect(mockGetPhoto).toHaveBeenCalledWith(
-      expect.objectContaining({ source: "PHOTOS" }),
-    );
+    expect(mockGetPhoto).toHaveBeenCalledWith(expect.objectContaining({ source: "PHOTOS" }));
   });
 });
 
@@ -135,14 +129,20 @@ describe("capture outcomes", () => {
   });
 
   it("reports an unreadable photo instead of pretending it was cancelled", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false, blob: () => Promise.resolve(fakeBlob) })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve({ ok: false, blob: () => Promise.resolve(fakeBlob) })),
+    );
 
     const { takeNativePhoto } = await import("./camera");
     expect((await takeNativePhoto()).kind).toBe("error");
   });
 
   it("says in Portuguese that the photo was not read when the WebView refuses it", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Load failed"))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("Load failed"))),
+    );
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const { takeNativePhoto } = await import("./camera");

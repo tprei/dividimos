@@ -4,8 +4,14 @@ import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedChatRow, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import { JsonObject } from "@/shared/kernel/wire";
-import { decodeSealedGroupLedgerMetadata, decodeSealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
-import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/conversations/infrastructure/conversation-wire";
+import {
+  decodeSealedGroupLedgerMetadata,
+  decodeSealedLedgerBootstrap,
+} from "@/groups/infrastructure/group-metadata-wire";
+import {
+  decodeSealedLedgerConversation,
+  type SealedLedgerConversation,
+} from "@/conversations/infrastructure/conversation-wire";
 import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import { conversationArgs } from "@/test/chat-fixture";
 import type { ActorChat } from "@/test/e2ee-actor-chat";
@@ -58,7 +64,12 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
 
   async function freshKeyedGroup(owner: TestUser, accepted: readonly TestUser[]): Promise<string> {
     const groupId = crypto.randomUUID();
-    const args = await createGroupArgs(owner, "Leituras seladas", accepted.map((member) => member.id), groupId);
+    const args = await createGroupArgs(
+      owner,
+      "Leituras seladas",
+      accepted.map((member) => member.id),
+      groupId,
+    );
     await rpcDecoded(clientOf(owner), "create_group", args, decodeMutationAck);
     await Promise.all(accepted.map((member) => acceptInvitation(member, groupId)));
     return groupId;
@@ -84,27 +95,38 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     expect(error).toBeNull();
   }
 
-  async function call(user: TestUser, fn: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  async function call(
+    user: TestUser,
+    fn: string,
+    args: Record<string, unknown> = {},
+  ): Promise<Record<string, unknown>> {
     const { data, error } = await clientOf(user).rpc(fn, args);
     if (error !== null) throw new Error(`${fn}: ${error.message}`);
     return record(data, fn);
   }
 
-  const page = async (user: TestUser, groupId: string, limit: number, cursors = FIRST): Promise<SealedLedgerConversation> =>
+  const page = async (
+    user: TestUser,
+    groupId: string,
+    limit: number,
+    cursors = FIRST,
+  ): Promise<SealedLedgerConversation> =>
     actorRpcValue(
       await clientOf(user).rpc("get_ledger_conversation", pageArgs(groupId, limit, cursors)),
       decodeSealedLedgerConversation,
     );
-  const metadata = async (user: TestUser, groupId: string) => actorRpcValue(
-    await clientOf(user).rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }),
-    decodeSealedGroupLedgerMetadata,
-  );
-  const bootstrap = async (user: TestUser) => actorRpcValue(
-    await clientOf(user).rpc("bootstrap_ledger", { p_chat_version: 1 }), decodeSealedLedgerBootstrap,
-  );
-  const directory = async (viewer: TestUser, subject: TestUser) => actorRpcValue(
-    await clientOf(viewer).rpc("get_account_keys", { p_user_ids: [subject.id] }), decodeDirectoryKeyRows,
-  ).map(({ userId, generation }) => ({ userId, generation }));
+  const metadata = async (user: TestUser, groupId: string) =>
+    actorRpcValue(
+      await clientOf(user).rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }),
+      decodeSealedGroupLedgerMetadata,
+    );
+  const bootstrap = async (user: TestUser) =>
+    actorRpcValue(await clientOf(user).rpc("bootstrap_ledger", { p_chat_version: 1 }), decodeSealedLedgerBootstrap);
+  const directory = async (viewer: TestUser, subject: TestUser) =>
+    actorRpcValue(
+      await clientOf(viewer).rpc("get_account_keys", { p_user_ids: [subject.id] }),
+      decodeDirectoryKeyRows,
+    ).map(({ userId, generation }) => ({ userId, generation }));
 
   it("pages tied messages and structural events on independent cursors with exact completion flags", async () => {
     const [alice, bob, carol] = await createTestUsers(3);
@@ -119,11 +141,20 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     });
 
     const whole = await page(bob, groupId, 100);
-    expect(whole.messages.map(({ id }) => id)).toEqual(sent.map(({ id }) => id).sort().reverse());
+    expect(whole.messages.map(({ id }) => id)).toEqual(
+      sent
+        .map(({ id }) => id)
+        .sort()
+        .reverse(),
+    );
     expect(new Set(whole.messages.map(({ createdAt }) => createdAt)).size).toBe(1);
     expect(whole.messages.every((row) => !row.erased && !("content" in row))).toBe(true);
-    expect([whole.messagesComplete, whole.messageCursor, whole.eventsComplete, whole.eventCursor])
-      .toEqual([true, null, true, null]);
+    expect([whole.messagesComplete, whole.messageCursor, whole.eventsComplete, whole.eventCursor]).toEqual([
+      true,
+      null,
+      true,
+      null,
+    ]);
     expect(whole.events.length).toBeGreaterThan(2);
     expect(new Set(whole.events.map(({ createdAt }) => createdAt)).size).toBe(1);
     expect(whole.events.map(({ id }) => id)).toEqual(whole.events.map(({ id }) => id).sort((a, b) => b - a));
@@ -133,8 +164,10 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
 
     const first = await page(bob, groupId, 2);
     expect(first.messages).toEqual(whole.messages.slice(0, 2));
-    expect([first.messagesComplete, first.messageCursor])
-      .toEqual([false, { createdAt: first.messages[1]!.createdAt, id: first.messages[1]!.id }]);
+    expect([first.messagesComplete, first.messageCursor]).toEqual([
+      false,
+      { createdAt: first.messages[1]!.createdAt, id: first.messages[1]!.id },
+    ]);
     expect(first.events).toEqual(whole.events.slice(0, 2));
     expect(first.eventsComplete).toBe(false);
     expect(first.eventCursor?.id).toBe(String(first.events[1]!.id));
@@ -154,8 +187,11 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     let eventCursor = first.eventCursor;
     while (eventCursor !== null) {
       const next = await page(bob, groupId, 2, { message: null, event: eventCursor });
-      expect([next.messages, next.messageCursor, next.messagesComplete])
-        .toEqual([first.messages, first.messageCursor, false]);
+      expect([next.messages, next.messageCursor, next.messagesComplete]).toEqual([
+        first.messages,
+        first.messageCursor,
+        false,
+      ]);
       expect(next.eventsComplete).toBe(next.eventCursor === null);
       events.push(...next.events);
       eventCursor = next.eventCursor;
@@ -176,14 +212,17 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     }
     const own = await send(alice, groupId, "minha");
     texts.set(own.id, "minha");
-    await withPg((db) => db.query("update public.chat_messages set created_at = $2 where group_id = $1", [groupId, TIE_AT]));
+    await withPg((db) =>
+      db.query("update public.chat_messages set created_at = $2 where group_id = $1", [groupId, TIE_AT]),
+    );
     const bobIds = fromBob.map(({ id }) => id).sort();
     const middle = bobIds[1]!;
 
     await ok(alice, "mark_read", { p_group_id: groupId, p_last_read_message_id: middle });
     await ok(alice, "mark_read", { p_group_id: groupId, p_last_read_message_id: bobIds[0]! });
-    expect(await expectRpcError(clientOf(alice).rpc("mark_read", { p_group_id: groupId, p_last_read_message_id: own.id })))
-      .toBe("invalid_argument");
+    expect(
+      await expectRpcError(clientOf(alice).rpc("mark_read", { p_group_id: groupId, p_last_read_message_id: own.id })),
+    ).toBe("invalid_argument");
 
     const read = await page(alice, groupId, 100);
     const newest = read.messages[0]!;
@@ -214,15 +253,19 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     expect([invitedMeta.lastMessage, invitedMeta.unreadCount, invitedMeta.lastActivityAt]).toEqual([null, 0, null]);
     expect(invitedMeta.members.map(({ userId }) => userId).sort()).toEqual([alice.id, carol.id].sort());
     expect((await bootstrap(carol)).groups).toEqual([invitedMeta]);
-    expect(await expectRpcError(clientOf(carol).rpc("get_ledger_conversation", pageArgs(groupId, 10, FIRST))))
-      .toBe("not_a_member");
-    expect(await expectRpcError(clientOf(carol).rpc("mark_read", { p_group_id: groupId, p_last_read_message_id: middle })))
-      .toBe("not_a_member");
+    expect(await expectRpcError(clientOf(carol).rpc("get_ledger_conversation", pageArgs(groupId, 10, FIRST)))).toBe(
+      "not_a_member",
+    );
+    expect(
+      await expectRpcError(clientOf(carol).rpc("mark_read", { p_group_id: groupId, p_last_read_message_id: middle })),
+    ).toBe("not_a_member");
 
-    expect(await expectRpcError(clientOf(dave).rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 })))
-      .toBe("not_a_member");
-    expect(await expectRpcError(clientOf(dave).rpc("get_ledger_conversation", pageArgs(groupId, 10, FIRST))))
-      .toBe("not_a_member");
+    expect(
+      await expectRpcError(clientOf(dave).rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 })),
+    ).toBe("not_a_member");
+    expect(await expectRpcError(clientOf(dave).rpc("get_ledger_conversation", pageArgs(groupId, 10, FIRST)))).toBe(
+      "not_a_member",
+    );
     expect((await bootstrap(dave)).groups).toEqual([]);
 
     const refused: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
@@ -250,12 +293,28 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     await ok(carol, "block_user", { p_user_id: dan.id });
 
     const room = await openActorRoom(await createE2eeActor(alice), {
-      hostName: alice.name, groupTarget: { kind: "existing", groupId },
-      header: { title: "Conta do grupo", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500, splitMode: "per_unit" }],
+      hostName: alice.name,
+      groupTarget: { kind: "existing", groupId },
+      header: {
+        title: "Conta do grupo",
+        occurredOn: "2026-11-27",
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
+      items: [
+        {
+          description: "Pizza",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 4_500,
+          totalPriceCents: 4_500,
+          splitMode: "per_unit",
+        },
+      ],
     });
     actorRpcValue(
-      await clientOf(alice).rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceRoomResult,
+      await clientOf(alice).rpc("announce_assignment_room", { p_room_id: room.roomId }),
+      decodeAnnounceRoomResult,
     );
 
     const danKey = [{ userId: dan.id, generation: (await chatOf(dan)).publicKey().generation }];
@@ -280,8 +339,9 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     const aliceFirst = await page(alice, groupId, 3);
     expect(aliceFirst.messages).toEqual([fromBob[1], fromBob[0], historical]);
     expect([aliceFirst.messagesComplete, aliceFirst.messageCursor]).toEqual([true, null]);
-    expect((await page(carol, groupId, 100)).messages.map(({ id }) => id))
-      .toEqual([...fromBob, ...fromCarol].map(({ id }) => id).reverse());
+    expect((await page(carol, groupId, 100)).messages.map(({ id }) => id)).toEqual(
+      [...fromBob, ...fromCarol].map(({ id }) => id).reverse(),
+    );
 
     const aliceMeta = await metadata(alice, groupId);
     expect([aliceMeta.lastMessage, aliceMeta.unreadCount]).toEqual([fromBob[1], 3]);

@@ -3,11 +3,7 @@ import { brandExpenseCents, ZERO_EXPENSE_CENTS, type ExpenseCents } from "@/shar
 import { fixedFeeParts } from "@/shared/kernel/fixed-fee";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { participantKeyOf, type AllocationPeople } from "./allocation-people";
-import type {
-  ExpenseAllocationInput,
-  ExpenseAllocationIssue,
-  ExpenseItemAssignmentInput,
-} from "./allocation-summary";
+import type { ExpenseAllocationInput, ExpenseAllocationIssue, ExpenseItemAssignmentInput } from "./allocation-summary";
 
 type Money = ExpenseAllocationInput["money"];
 type DetailedAssignments = Extract<ExpenseItemAssignmentInput, { kind: "detailed" }>;

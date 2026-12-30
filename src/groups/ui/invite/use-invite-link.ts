@@ -60,12 +60,20 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
     const findOrCreate = async () => {
       const saved = linkState === "opening" ? await savedInviteLink(groupId) : null;
       if (saved || !active) return saved;
-      return createInviteLink(groupId, new Date(Date.now() + LINK_LIFETIME_MS).toISOString(), null, () => { sent = true; });
+      return createInviteLink(groupId, new Date(Date.now() + LINK_LIFETIME_MS).toISOString(), null, () => {
+        sent = true;
+      });
     };
     findOrCreate()
       .then((found) => {
         if (!active || !found || ownerId === null || useAppStore.getState().me?.id !== ownerId) return;
-        setLink({ token: found.token, linkKey: found.linkKey, sealedAt: found.sealedAt, expiresAt: found.expiresAt, ownerId });
+        setLink({
+          token: found.token,
+          linkKey: found.linkKey,
+          sealedAt: found.sealedAt,
+          expiresAt: found.expiresAt,
+          ownerId,
+        });
         serverLinkRef.current = "live";
         setLinkState("ready");
       })
@@ -88,8 +96,10 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
     };
   }, [open, groupId, linkState, ownerId]);
 
-  const usable = link !== null && link.ownerId === ownerId
-    && isCurrentSeal(link.sealedAt, groupEpoch === undefined ? {} : { [groupId]: groupEpoch });
+  const usable =
+    link !== null &&
+    link.ownerId === ownerId &&
+    isCurrentSeal(link.sealedAt, groupEpoch === undefined ? {} : { [groupId]: groupEpoch });
 
   const deactivate = useCallback(async () => {
     const owner = ownerId;
@@ -134,9 +144,22 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
   } else if (linkState === "opening") {
     share = { status: "loading" };
   } else {
-    share = { status: "missing", note: missingNote(linkState), creating, disabled: deactivating, onCreate: linkState === "failed" ? reopen : regenerate };
+    share = {
+      status: "missing",
+      note: missingNote(linkState),
+      creating,
+      disabled: deactivating,
+      onCreate: linkState === "failed" ? reopen : regenerate,
+    };
   }
 
   const expiresAt = usable ? link.expiresAt : null;
-  return { link: share, expiresAt, unconfirmed: linkState === "unconfirmed" || linkState === "unanswered", deactivating, deactivate, regenerate };
+  return {
+    link: share,
+    expiresAt,
+    unconfirmed: linkState === "unconfirmed" || linkState === "unanswered",
+    deactivating,
+    deactivate,
+    regenerate,
+  };
 }

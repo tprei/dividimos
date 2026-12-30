@@ -5,10 +5,7 @@ import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { authenticateAs, withPg, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { anonymousClient, setupLedgerFactUsers } from "@/test/rpc-ledger-facts-test-support";
-import {
-  settlementArgs,
-  type SettlementResult,
-} from "@/test/rpc-ledger-settlement-test-support";
+import { settlementArgs, type SettlementResult } from "@/test/rpc-ledger-settlement-test-support";
 
 type Fact = { kind: string; settlementId?: string; bill?: { ct: string; signature: string } | null };
 type LedgerPage = { facts: Fact[] };
@@ -50,13 +47,14 @@ function settlementsOf(page: LedgerPage): Fact[] {
 }
 
 async function storedLink(settlementId: string) {
-  return withPg(async (db) =>
-    (
-      await db.query<{ bill_ct: string | null; bill_signature: string | null }>(
-        "select bill_ct::text, bill_signature::text from public.ledger_settlements where id = $1",
-        [settlementId],
-      )
-    ).rows[0],
+  return withPg(
+    async (db) =>
+      (
+        await db.query<{ bill_ct: string | null; bill_signature: string | null }>(
+          "select bill_ct::text, bill_signature::text from public.ledger_settlements where id = $1",
+          [settlementId],
+        )
+      ).rows[0],
   );
 }
 
@@ -73,8 +71,7 @@ describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
 
   const newGroup = () => createAcceptedGroupBySql(alice, [bruno]);
 
-  const unlinkedArgs = (groupId: string) =>
-    settlementArgs(groupId, { fromId: bruno.id, toUserId: alice.id });
+  const unlinkedArgs = (groupId: string) => settlementArgs(groupId, { fromId: bruno.id, toUserId: alice.id });
 
   const linkedArgs = (groupId: string) => ({
     ...unlinkedArgs(groupId),
@@ -159,9 +156,7 @@ describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
     });
 
     const [oldFacts, versionedFacts] = [old, versioned].map((portfolio) =>
-      portfolio.groups
-        .filter((group) => group.groupId === groupId)
-        .flatMap((group) => settlementsOf(group.ledger)),
+      portfolio.groups.filter((group) => group.groupId === groupId).flatMap((group) => settlementsOf(group.ledger)),
     );
     expect(oldFacts.map((fact) => "bill" in fact)).toEqual([false, false]);
     expect(versionedFacts.map((fact) => fact.bill)).toEqual([
@@ -180,9 +175,9 @@ describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
     ];
 
     for (const override of refused) {
-      expect(
-        await rpcErrorCode(brunoClient, "append_settlement", { ...linkedArgs(groupId), ...override }),
-      ).toBe("invalid_argument");
+      expect(await rpcErrorCode(brunoClient, "append_settlement", { ...linkedArgs(groupId), ...override })).toBe(
+        "invalid_argument",
+      );
     }
   });
 
@@ -200,9 +195,9 @@ describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
     const outsider = authenticateAs(dora);
 
     expect(await rpcErrorCode(outsider, "append_settlement", linkedArgs(groupId))).toBe("not_a_member");
-    expect(
-      await rpcErrorCode(outsider, "get_ledger_since", { ...ledgerArgs(groupId), p_fact_version: 2 }),
-    ).toBe("not_a_member");
+    expect(await rpcErrorCode(outsider, "get_ledger_since", { ...ledgerArgs(groupId), p_fact_version: 2 })).toBe(
+      "not_a_member",
+    );
   });
 
   it.each(["with another link", "without a link"])(
@@ -216,9 +211,7 @@ describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
         p_operation_id: original.p_operation_id,
       };
       const again =
-        retry === "with another link"
-          ? { ...identity, p_bill_ct: hex(86), p_bill_signature: hex(64) }
-          : identity;
+        retry === "with another link" ? { ...identity, p_bill_ct: hex(86), p_bill_signature: hex(64) } : identity;
 
       const replay = await rpcOk<SettlementResult>(brunoClient, "append_settlement", again);
 

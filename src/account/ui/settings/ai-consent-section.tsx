@@ -18,7 +18,9 @@ export function AiConsentSection({ granted, onRevoke }: AiConsentSectionProps): 
         <div className="flex gap-3">
           <Sparkles aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
           <div className="min-w-0 space-y-0.5">
-            <p className="text-base leading-5 font-semibold">{granted ? "Uso de IA permitido" : "Uso de IA não permitido"}</p>
+            <p className="text-base leading-5 font-semibold">
+              {granted ? "Uso de IA permitido" : "Uso de IA não permitido"}
+            </p>
             <p className="text-sm leading-5 text-muted-foreground">
               {granted
                 ? "Notas, voz e texto podem ser enviados para os serviços informados na sua permissão."
@@ -26,7 +28,11 @@ export function AiConsentSection({ granted, onRevoke }: AiConsentSectionProps): 
             </p>
           </div>
         </div>
-        {granted && <Button variant="outline" className="w-full" onClick={(event) => onRevoke(event.currentTarget)}>Revogar permissão</Button>}
+        {granted && (
+          <Button variant="outline" className="w-full" onClick={(event) => onRevoke(event.currentTarget)}>
+            Revogar permissão
+          </Button>
+        )}
       </SectionCard>
     </section>
   );

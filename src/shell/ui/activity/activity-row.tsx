@@ -63,7 +63,12 @@ function Faces({ people, badge }: { people: readonly GroupPerson[]; badge: Badge
     <span aria-hidden="true" className="relative flex size-8 shrink-0">
       {front && <GroupPersonAvatar person={front} />}
       {badge && (
-        <span className={cn("absolute -right-1.5 -bottom-1.5 flex size-5 items-center justify-center rounded-full ring-2 ring-card", badge.className)}>
+        <span
+          className={cn(
+            "absolute -right-1.5 -bottom-1.5 flex size-5 items-center justify-center rounded-full ring-2 ring-card",
+            badge.className,
+          )}
+        >
           <badge.icon className="size-3" />
         </span>
       )}
@@ -71,7 +76,16 @@ function Faces({ people, badge }: { people: readonly GroupPerson[]; badge: Badge
   );
 }
 
-function PaymentRow({ event, payment, names, groupId, copy, faces, voided, undoable }: {
+function PaymentRow({
+  event,
+  payment,
+  names,
+  groupId,
+  copy,
+  faces,
+  voided,
+  undoable,
+}: {
   event: GroupEvent;
   payment: EventPayment;
   names: { payer: string; receiver: string };
@@ -84,7 +98,13 @@ function PaymentRow({ event, payment, names, groupId, copy, faces, voided, undoa
   const { payer, toUserId, amountCents } = payment;
   const mine = toUserId === copy.viewerId || (payer.kind === "user" && payer.id === copy.viewerId);
   const detail = usePaymentDetail({
-    groupId, settlementId: event.settlementId, meId: copy.viewerId, payer, toUserId, amountCents, voided: voided || !undoable,
+    groupId,
+    settlementId: event.settlementId,
+    meId: copy.viewerId,
+    payer,
+    toUserId,
+    amountCents,
+    voided: voided || !undoable,
   });
   let outcome: string | undefined;
   if (voided) outcome = "Desfeito";
@@ -131,14 +151,22 @@ function BillLines({ event, copy }: { event: GroupEvent; copy: EventCopyContext 
     <EventLines
       title={event.expenseTitle ?? "Conta"}
       struck={deleted}
-      amount={bill && (
-        <>
-          {old !== null && !deleted && (
-            <s className="font-normal text-muted-foreground"><Money cents={old} size="sm" className="font-normal" /></s>
-          )}{" "}
-          <Money cents={bill.totalCents} size="sm" className={deleted ? "text-muted-foreground line-through" : undefined} />
-        </>
-      )}
+      amount={
+        bill && (
+          <>
+            {old !== null && !deleted && (
+              <s className="font-normal text-muted-foreground">
+                <Money cents={old} size="sm" className="font-normal" />
+              </s>
+            )}{" "}
+            <Money
+              cents={bill.totalCents}
+              size="sm"
+              className={deleted ? "text-muted-foreground line-through" : undefined}
+            />
+          </>
+        )
+      }
       detail={billLine(event, copy)}
       note={bill && !deleted && <MyPart shareCents={bill.myShareCents} paidCents={bill.myPaidCents} size="sm" />}
     />
@@ -148,7 +176,12 @@ function BillLines({ event, copy }: { event: GroupEvent; copy: EventCopyContext 
 /** One thing that happened: what it was, the money in it, and the viewer's part. */
 export function ActivityRow({ events, groupHref, copy, personOf, voided, undoable }: ActivityRowProps) {
   const [event] = events;
-  const faces = <Faces people={facesOf(events, personOf)} badge={voided ? { icon: HandCoins, className: GONE } : BADGES[event.kind]} />;
+  const faces = (
+    <Faces
+      people={facesOf(events, personOf)}
+      badge={voided ? { icon: HandCoins, className: GONE } : BADGES[event.kind]}
+    />
+  );
   const payment = event.kind === "settlement_recorded" ? paymentOf(event) : null;
   const names = payment && paymentNames(event, copy);
   if (payment && names) {
@@ -172,7 +205,9 @@ export function ActivityRow({ events, groupHref, copy, personOf, voided, undoabl
     <>
       {faces}
       <span className="min-w-0 flex-1">
-        {isBill ? <BillLines event={event} copy={copy} /> : (
+        {isBill ? (
+          <BillLines event={event} copy={copy} />
+        ) : (
           <span className="block text-sm leading-5 wrap-break-word text-muted-foreground">
             <span className="font-semibold text-foreground">{lead}</span> {rest}
           </span>
@@ -182,7 +217,11 @@ export function ActivityRow({ events, groupHref, copy, personOf, voided, undoabl
   );
   if (!isBill && event.kind !== "assignment_room_opened") return <div className={cn(ROW, "min-h-13")}>{content}</div>;
   return (
-    <Link href={isBill ? `/app/bill/${event.expenseId}` : groupHref} className={cn(ROW, "min-h-13", TAPPABLE)} onClick={() => haptics.tap()}>
+    <Link
+      href={isBill ? `/app/bill/${event.expenseId}` : groupHref}
+      className={cn(ROW, "min-h-13", TAPPABLE)}
+      onClick={() => haptics.tap()}
+    >
       {content}
     </Link>
   );

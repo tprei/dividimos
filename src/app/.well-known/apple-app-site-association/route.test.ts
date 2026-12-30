@@ -18,12 +18,7 @@ describe("GET /.well-known/apple-app-site-association", () => {
         details: [
           {
             appIDs: ["A1B2C3D4E5.ai.dividimos.app"],
-            components: [
-              { "/": "/join/*" },
-              { "/": "/claim" },
-              { "/": "/u/*" },
-              { "/": "/room/*" },
-            ],
+            components: [{ "/": "/join/*" }, { "/": "/claim" }, { "/": "/u/*" }, { "/": "/room/*" }],
           },
         ],
       },

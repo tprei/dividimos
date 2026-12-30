@@ -31,17 +31,14 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={springs.snappy}>
-      <StateMessage
-        art={<MessageMiniature kind={miniature} />}
-        title={title}
-        message={description}
-      >
-        {children ?? (actionLabel && onAction && (
-          <Button onClick={onAction}>
-            {ActionIcon && <ActionIcon aria-hidden="true" />}
-            {actionLabel}
-          </Button>
-        ))}
+      <StateMessage art={<MessageMiniature kind={miniature} />} title={title} message={description}>
+        {children ??
+          (actionLabel && onAction && (
+            <Button onClick={onAction}>
+              {ActionIcon && <ActionIcon aria-hidden="true" />}
+              {actionLabel}
+            </Button>
+          ))}
       </StateMessage>
     </motion.div>
   );

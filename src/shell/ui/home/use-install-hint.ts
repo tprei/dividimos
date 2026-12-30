@@ -63,8 +63,9 @@ export function useInstallVisit(enabled: boolean): Visit | null {
 
 function hasSharedExpense({ groupOrder, groups, myExpenses, expenses }: AppState): boolean {
   const listed = myExpenses.ids.flatMap((id) => expenses[id] ?? []);
-  return [...groupOrder.flatMap((id) => groups[id]?.recentExpenses ?? []), ...listed]
-    .some((bill) => bill.status === "active" && bill.participantCount > 1);
+  return [...groupOrder.flatMap((id) => groups[id]?.recentExpenses ?? []), ...listed].some(
+    (bill) => bill.status === "active" && bill.participantCount > 1,
+  );
 }
 
 interface HintChance {

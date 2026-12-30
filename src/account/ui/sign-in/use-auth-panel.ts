@@ -20,19 +20,11 @@ export function useAuthPanel({ supabase }: UseAuthPanelOptions) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeRedirect(searchParams.get("next"));
-  const {
-    signInError,
-    setSignInError,
-    isGoogleLoading,
-    isAppleLoading,
-    handleAppleSignIn,
-    handleGoogleSignIn,
-  } = useSignInActions({ next, supabase });
+  const { signInError, setSignInError, isGoogleLoading, isAppleLoading, handleAppleSignIn, handleGoogleSignIn } =
+    useSignInActions({ next, supabase });
   const appleRef = useRef<HTMLButtonElement>(null);
   const appleSignInAvailable = useClientOnly(isAppleSignInAvailable);
-  const googleUnavailable = useClientOnly(
-    () => isNativePlatform() && !isNativeGoogleSignInAvailable(),
-  );
+  const googleUnavailable = useClientOnly(() => isNativePlatform() && !isNativeGoogleSignInAvailable());
   const error = searchParams.get("error");
   const [dismissedError, setDismissedError] = useState(false);
   const googleRef = useRef<HTMLButtonElement>(null);

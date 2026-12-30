@@ -21,7 +21,14 @@ beforeEach(() => {
 });
 
 function joined(...userIds: string[]): DecryptedFact[] {
-  return userIds.map((userId) => ({ kind: "membership", seq: ++seq, groupId: GROUP, userId, change: "accepted", createdAt: AT }));
+  return userIds.map((userId) => ({
+    kind: "membership",
+    seq: ++seq,
+    groupId: GROUP,
+    userId,
+    change: "accepted",
+    createdAt: AT,
+  }));
 }
 
 function bill(payerId: string, shares: Record<string, number>): MoneyV1 {
@@ -31,7 +38,9 @@ function bill(payerId: string, shares: Record<string, number>): MoneyV1 {
     v: 1,
     expenseType: "single_amount",
     totalCents,
-    participants: ids.map((id) => (id === GIL ? { kind: "guest", guestId: id, displayName: "Gil" } : { kind: "user", userId: id })),
+    participants: ids.map((id) =>
+      id === GIL ? { kind: "guest", guestId: id, displayName: "Gil" } : { kind: "user", userId: id },
+    ),
     shares: Object.values(shares),
     payers: [{ participantIndex: ids.indexOf(payerId), amountCents: totalCents }],
     assignmentRoomId: null,
@@ -87,7 +96,14 @@ function paid(id: string, fromId: string, toUserId: string, amountCents: number,
 
 function undone(settlementId: string, authorId: string): DecryptedFact {
   return {
-    kind: "settlement_void", seq: ++seq, groupId: GROUP, settlementId, authorId, authorGeneration: 1, signatureValid: true, createdAt: AT,
+    kind: "settlement_void",
+    seq: ++seq,
+    groupId: GROUP,
+    settlementId,
+    authorId,
+    authorGeneration: 1,
+    signatureValid: true,
+    createdAt: AT,
   };
 }
 
@@ -100,10 +116,20 @@ describe("billMoneyOf", () => {
     ]);
 
     expect(billMoneyOf(state, DINNER, 1, BIA)).toEqual({
-      totalCents: 1000, previousTotalCents: null, myShareCents: 500, myPaidCents: 0, payerIds: [ANA], change: null,
+      totalCents: 1000,
+      previousTotalCents: null,
+      myShareCents: 500,
+      myPaidCents: 0,
+      payerIds: [ANA],
+      change: null,
     });
     expect(billMoneyOf(state, DINNER, 2, ANA)).toEqual({
-      totalCents: 1600, previousTotalCents: 1000, myShareCents: 900, myPaidCents: 1600, payerIds: [ANA], change: "total",
+      totalCents: 1600,
+      previousTotalCents: 1000,
+      myShareCents: 900,
+      myPaidCents: 1600,
+      payerIds: [ANA],
+      change: "total",
     });
   });
 
@@ -154,7 +180,10 @@ describe("paymentOutcomesOf", () => {
       paid(P2, CAIO, ANA, 1000),
     ]);
 
-    expect([...paymentOutcomesOf(state)]).toEqual([[P1, "pair"], [P2, "group"]]);
+    expect([...paymentOutcomesOf(state)]).toEqual([
+      [P1, "pair"],
+      [P2, "group"],
+    ]);
   });
 
   it("leaves out a payment that still left a debt", () => {

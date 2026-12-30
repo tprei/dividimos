@@ -39,24 +39,68 @@ export function ExpenseActionsMenu({
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverContent anchor={menuAnchor.current} align="end">
         <PopoverTitle>Opções da conta</PopoverTitle>
-        <Button variant="ghost" className="w-full justify-start" onClick={() => {
-          onOpenChange(false);
-          void shareLink({
-            title: detail.current.title,
-            text: `Olha a conta "${detail.current.title}" no Dividimos:`,
-            url: window.location.href,
-          }).then(async (outcome) => {
-            if (outcome === "unsupported") {
-              if (await copyText(window.location.href)) {
-                haptics.success();
-                toast.success("Link copiado");
-              } else toast.error("Não deu pra copiar o link.");
-            }
-          }).catch(() => toast.error("Não deu pra compartilhar a conta."));
-        }}><Share2 className="size-4" />Compartilhar conta</Button>
-        {!isDeleted && unclaimedGuest && <Button variant="ghost" className="w-full justify-start" onClick={() => { onOpenChange(false); onInvite(unclaimedGuest.participantIndex); }}><UserPlus className="size-4" />Convidar participante</Button>}
-        {canManage && !isDeleted && <Button variant="ghost" className="w-full justify-start text-destructive-text" onClick={() => { onOpenChange(false); onDelete(); }}><Trash2 className="size-4" />Excluir conta</Button>}
-        {assignmentRoom && <Button variant="ghost" className="w-full justify-start" pending={opening} pendingLabel="Abrindo…" onClick={() => openRoom(assignmentRoom)}><Receipt className="size-4" />Ver sala</Button>}
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            onOpenChange(false);
+            void shareLink({
+              title: detail.current.title,
+              text: `Olha a conta "${detail.current.title}" no Dividimos:`,
+              url: window.location.href,
+            })
+              .then(async (outcome) => {
+                if (outcome === "unsupported") {
+                  if (await copyText(window.location.href)) {
+                    haptics.success();
+                    toast.success("Link copiado");
+                  } else toast.error("Não deu pra copiar o link.");
+                }
+              })
+              .catch(() => toast.error("Não deu pra compartilhar a conta."));
+          }}
+        >
+          <Share2 className="size-4" />
+          Compartilhar conta
+        </Button>
+        {!isDeleted && unclaimedGuest && (
+          <Button
+            variant="ghost"
+            className="w-full justify-start"
+            onClick={() => {
+              onOpenChange(false);
+              onInvite(unclaimedGuest.participantIndex);
+            }}
+          >
+            <UserPlus className="size-4" />
+            Convidar participante
+          </Button>
+        )}
+        {canManage && !isDeleted && (
+          <Button
+            variant="ghost"
+            className="w-full justify-start text-destructive-text"
+            onClick={() => {
+              onOpenChange(false);
+              onDelete();
+            }}
+          >
+            <Trash2 className="size-4" />
+            Excluir conta
+          </Button>
+        )}
+        {assignmentRoom && (
+          <Button
+            variant="ghost"
+            className="w-full justify-start"
+            pending={opening}
+            pendingLabel="Abrindo…"
+            onClick={() => openRoom(assignmentRoom)}
+          >
+            <Receipt className="size-4" />
+            Ver sala
+          </Button>
+        )}
       </PopoverContent>
     </Popover>
   );

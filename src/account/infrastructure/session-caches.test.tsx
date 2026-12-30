@@ -27,7 +27,10 @@ describe("clearSessionCaches", () => {
 
     await vi.waitFor(() => {
       expect(deleted).toEqual([
-        "dividimos-shared-image", "dividimos-avatars-v8", "dividimos-shell-v8", "dividimos-shell-v7",
+        "dividimos-shared-image",
+        "dividimos-avatars-v8",
+        "dividimos-shell-v8",
+        "dividimos-shell-v7",
       ]);
     });
   });

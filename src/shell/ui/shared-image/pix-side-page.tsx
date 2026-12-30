@@ -37,7 +37,15 @@ export interface PixSidePageProps extends NonNullable<ShareStep> {
 
 /** Only the side that was picked, so there is nobody from the other one to tap by mistake. */
 export function PixSidePage({
-  mode, someoneElse, me, proofUrl, onSwap, onSomeoneElse, onBack, onRegistered, onClose,
+  mode,
+  someoneElse,
+  me,
+  proofUrl,
+  onSwap,
+  onSomeoneElse,
+  onBack,
+  onRegistered,
+  onClose,
 }: PixSidePageProps) {
   const [checked, setChecked] = useState<Checked | null>(null);
   const [registered, setRegistered] = useState(false);
@@ -55,7 +63,11 @@ export function PixSidePage({
     <div className="flex min-h-full flex-col">
       <ShareHeader title="Comprovante de transferência" onBack={onBack} onClose={onClose} />
       <div className={cn("flex items-center justify-between gap-2 px-4 pt-5", !paid && "flex-row-reverse")}>
-        <h2 data-question tabIndex={-1} className={cn("text-2xl leading-8 font-bold tracking-tight outline-none", !paid && "text-right")}>
+        <h2
+          data-question
+          tabIndex={-1}
+          className={cn("text-2xl leading-8 font-bold tracking-tight outline-none", !paid && "text-right")}
+        >
           {title} <span className="block">{link}…</span>
         </h2>
         <motion.span layoutId={`pix-art-${mode}`} className="shrink-0">
@@ -68,16 +80,18 @@ export function PixSidePage({
           people={people}
           someoneElse={someoneElse}
           onSomeoneElse={onSomeoneElse}
-          onDebt={(debt) => check({
-            groupId: debt.groupId,
-            person: {
-              id: debt.counterpartyId,
-              name: people.names.get(debt.counterpartyId) ?? debt.counterpartyName,
-              avatarUrl: debt.counterpartyAvatarUrl,
-              handle: debt.counterpartyHandle ?? "",
-            },
-            guest: debt.counterpartyKind === "guest",
-          })}
+          onDebt={(debt) =>
+            check({
+              groupId: debt.groupId,
+              person: {
+                id: debt.counterpartyId,
+                name: people.names.get(debt.counterpartyId) ?? debt.counterpartyName,
+                avatarUrl: debt.counterpartyAvatarUrl,
+                handle: debt.counterpartyHandle ?? "",
+              },
+              guest: debt.counterpartyKind === "guest",
+            })
+          }
           onOther={({ groupId, person }) => check({ groupId, person, guest: false })}
         />
       </div>

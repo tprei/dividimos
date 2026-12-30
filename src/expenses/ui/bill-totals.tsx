@@ -59,12 +59,16 @@ function ServiceFeeLine({ text, invalid, cents, onChange }: BillServiceFee) {
             aria-describedby={invalid ? errorId : undefined}
             className="-my-2 h-11 w-11 bg-transparent text-right text-base tabular-nums outline-none fine-only:text-sm"
           />
-          <span aria-hidden="true" className="text-muted-foreground">%</span>
+          <span aria-hidden="true" className="text-muted-foreground">
+            %
+          </span>
         </span>
         <Money cents={cents} size="sm" className="ml-auto min-w-16 shrink-0 text-right" />
       </div>
       {invalid && (
-        <p id={errorId} role="alert" className="pb-2 text-destructive-text">Use um número de 0 a 100.</p>
+        <p id={errorId} role="alert" className="pb-2 text-destructive-text">
+          Use um número de 0 a 100.
+        </p>
       )}
     </>
   );

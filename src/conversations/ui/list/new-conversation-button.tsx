@@ -4,12 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/shared/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useMe } from "@/people/ui/use-me";
 import { findPersonByHandle } from "@/groups/application/find-person";
 import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
@@ -95,11 +90,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
           </DialogHeader>
           {/* The handle field stays outside the scroller so it remains visible
               above the keyboard while results scroll underneath it. */}
-          <HandleSearchField
-            value={handleInput}
-            onValueChange={setHandleInput}
-            searching={searching}
-          />
+          <HandleSearchField value={handleInput} onValueChange={setHandleInput} searching={searching} />
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {showSearchSection && (
@@ -118,25 +109,26 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
               />
             )}
 
-            {(knownContacts.length > 0) && (
-              <KnownContactsList
-                contacts={knownContacts}
-                creatingId={creatingId}
-                onSelect={handleSelect}
-              />
+            {knownContacts.length > 0 && (
+              <KnownContactsList contacts={knownContacts} creatingId={creatingId} onSelect={handleSelect} />
             )}
 
             {knownContacts.length === 0 && !showSearchSection && (
               <div className="mt-4 py-4 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Busque por @handle para iniciar uma conversa
-                </p>
+                <p className="text-sm text-muted-foreground">Busque por @handle para iniciar uma conversa</p>
               </div>
             )}
           </div>
 
           <div className="mt-4 shrink-0">
-            <Button variant="outline" className="w-full" onClick={() => { setOpen(false); setShareOpen(true); }}>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                setOpen(false);
+                setShareOpen(true);
+              }}
+            >
               Compartilhar meu perfil
             </Button>
           </div>

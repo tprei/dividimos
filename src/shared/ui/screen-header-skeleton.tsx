@@ -11,13 +11,7 @@ export function ScreenHeaderSkeleton({ onBack }: { onBack?: () => void }) {
 
   return (
     <header className="flex min-h-14 items-center gap-2 px-4 py-1.5 compact:py-1">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Voltar"
-        className="-ml-2"
-        onClick={goBack}
-      >
+      <Button variant="ghost" size="icon" aria-label="Voltar" className="-ml-2" onClick={goBack}>
         <ArrowLeft className="size-5" />
       </Button>
       <span className="flex size-11 shrink-0 items-center justify-center">

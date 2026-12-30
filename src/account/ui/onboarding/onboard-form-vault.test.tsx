@@ -107,9 +107,7 @@ describe("OnboardVaultForm", () => {
     await submitEmailKey(user);
 
     expect(
-      await screen.findByText(
-        "Desbloqueie sua conta neste aparelho para salvar a chave Pix, ou pule esta etapa.",
-      ),
+      await screen.findByText("Desbloqueie sua conta neste aparelho para salvar a chave Pix, ou pule esta etapa."),
     ).toBeInTheDocument();
     expect(nav.replace).not.toHaveBeenCalled();
 
@@ -149,9 +147,7 @@ describe("OnboardVaultForm", () => {
     await user.type(screen.getByRole("textbox", { name: "Chave" }), "123");
     await user.click(screen.getByRole("button", { name: /Começar a usar/i }));
 
-    expect(
-      await screen.findByText("Chave Pix inválida para o tipo selecionado"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Chave Pix inválida para o tipo selecionado")).toBeInTheDocument();
     expect(keyed).not.toHaveBeenCalled();
     expect(nav.replace).not.toHaveBeenCalled();
   });

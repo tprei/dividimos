@@ -3,11 +3,7 @@
 import { Minus, Plus } from "lucide-react";
 import type { MouseEvent } from "react";
 import { haptics } from "@/shared/device/haptics";
-import {
-  formatExpenseQuantity,
-  MAX_EXPENSE_QUANTITY_MILLIUNITS,
-  type ExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { formatExpenseQuantity, MAX_EXPENSE_QUANTITY_MILLIUNITS, type ExpenseQuantity } from "@/shared/kernel/quantity";
 
 const ONE_UNIT = 1000;
 

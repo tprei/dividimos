@@ -40,10 +40,9 @@ export const SealedGroupLedgerMetadataSchema = z
     z.refine((metadata) => metadata.dmCounterparty === null || metadata.group.kind === "dm", {
       path: ["dmCounterparty"],
     }),
-    z.refine(
-      (metadata) => metadata.lastMessage === null || metadata.lastMessage.groupId === metadata.group.id,
-      { path: ["lastMessage", "groupId"] },
-    ),
+    z.refine((metadata) => metadata.lastMessage === null || metadata.lastMessage.groupId === metadata.group.id, {
+      path: ["lastMessage", "groupId"],
+    }),
   ) satisfies z.ZodMiniType<SealedGroupLedgerMetadata>;
 
 const SealedLedgerBootstrapSchema = z.strictObject({

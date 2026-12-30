@@ -183,9 +183,7 @@ describe("projectPairwiseEdges", () => {
       settlement("s1", B, A, 1200),
     ];
 
-    expect(projectPairwiseEdges(facts)).toEqual([
-      { fromKind: "user", fromId: A, toId: B, amountCents: 200 },
-    ]);
+    expect(projectPairwiseEdges(facts)).toEqual([{ fromKind: "user", fromId: A, toId: B, amountCents: 200 }]);
   });
 });
 
@@ -257,9 +255,7 @@ describe("ledger model invariants", () => {
         const transfers = projectTransfers(uniqueFacts);
         expect(transfers.every((transfer) => transfer.amountCents > 0)).toBe(true);
         expect(netsFromEdges(transfers)).toEqual(netsFromBalances(balances));
-        expect(netsFromEdges(projectPairwiseEdges(uniqueFacts))).toEqual(
-          netsFromBalances(balances),
-        );
+        expect(netsFromEdges(projectPairwiseEdges(uniqueFacts))).toEqual(netsFromBalances(balances));
       }),
       propertyConfig(200),
     );

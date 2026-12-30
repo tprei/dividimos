@@ -32,7 +32,13 @@ export interface FindPersonProps {
 
 /** Finds someone known, adds a guest by name or looks up an exact @, with contacts and QR one tap away. */
 export function FindPerson({
-  me, selectedIds, showSuggestions, hasContactPicker, onPickContacts, onAddPerson, onAddGuest,
+  me,
+  selectedIds,
+  showSuggestions,
+  hasContactPicker,
+  onPickContacts,
+  onAddPerson,
+  onAddGuest,
 }: FindPersonProps) {
   const [scanning, setScanning] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -102,7 +108,9 @@ export function OtherPerson({ onBack, ...find }: FindPersonProps & { onBack: () 
         <Button type="button" variant="ghost" size="icon" aria-label="Voltar" className="-ml-2" onClick={onBack}>
           <ArrowLeft className="size-5" />
         </Button>
-        <h2 tabIndex={-1} data-question className="text-xl leading-7 font-bold outline-none">Outra pessoa</h2>
+        <h2 tabIndex={-1} data-question className="text-xl leading-7 font-bold outline-none">
+          Outra pessoa
+        </h2>
       </div>
       <FindPerson {...find} />
     </div>

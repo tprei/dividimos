@@ -51,7 +51,10 @@ vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: vi.fn(),
   knownCurrentEpoch: vi.fn(),
 }));
-vi.mock("@/keys/application/unlock-account", () => ({ sessionUserId: vi.fn(), settleAccountKeys: vi.fn(async () => {}) }));
+vi.mock("@/keys/application/unlock-account", () => ({
+  sessionUserId: vi.fn(),
+  settleAccountKeys: vi.fn(async () => {}),
+}));
 vi.mock("@/ledger/application/load-ledger", () => ({
   loadContentVersions: vi.fn(),
   loadExpenseHistory: vi.fn(),
@@ -86,13 +89,23 @@ export const GUEST = "40000000-0000-4000-8000-000000000001";
 export const GROUP = groupId(1);
 
 export const me: Me = {
-  id: ME_ID, handle: "ana", name: "Ana", avatarUrl: null, isBot: false, email: "ana@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: ME_ID,
+  handle: "ana",
+  name: "Ana",
+  avatarUrl: null,
+  isBot: false,
+  email: "ana@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
 function member(userId: string, status: MemberStatus, id: string): GroupMember {
   return {
-    groupId: id, userId, status, invitedBy: null, acceptedAt: status === "accepted" ? AT : null,
+    groupId: id,
+    userId,
+    status,
+    invitedBy: null,
+    acceptedAt: status === "accepted" ? AT : null,
     user: { id: userId, handle: userId.slice(-4), name: userId.slice(-4), avatarUrl: null, isBot: false },
   };
 }
@@ -102,7 +115,16 @@ export function metadata(
   input: { status?: MemberStatus; lastActivityAt?: string } = {},
 ): OpenedGroupMetadata {
   return {
-    group: { id, kind: "group", name: "Viagem", creatorId: PEER, dmUserA: null, dmUserB: null, ledgerVersion: 5, createdAt: AT },
+    group: {
+      id,
+      kind: "group",
+      name: "Viagem",
+      creatorId: PEER,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 5,
+      createdAt: AT,
+    },
     dmCounterparty: null,
     dmState: "normal",
     members: [member(ME_ID, input.status ?? "accepted", id), member(PEER, "accepted", id)],
@@ -139,18 +161,42 @@ export function sealedMetadata(
 }
 
 export function expenseVersion(input: {
-  groupId: string; expenseId: string; seq: number; versionNo: number; totalCents: number; createdAt?: string;
+  groupId: string;
+  expenseId: string;
+  seq: number;
+  versionNo: number;
+  totalCents: number;
+  createdAt?: string;
 }): DecryptedExpenseVersion {
   const half = input.totalCents / 2;
   const money: MoneyV1 = {
-    v: 1, expenseType: "single_amount", totalCents: input.totalCents,
-    participants: [{ kind: "user", userId: ME_ID }, { kind: "user", userId: PEER }],
-    shares: [half, half], payers: [{ participantIndex: 0, amountCents: input.totalCents }], assignmentRoomId: null,
+    v: 1,
+    expenseType: "single_amount",
+    totalCents: input.totalCents,
+    participants: [
+      { kind: "user", userId: ME_ID },
+      { kind: "user", userId: PEER },
+    ],
+    shares: [half, half],
+    payers: [{ participantIndex: 0, amountCents: input.totalCents }],
+    assignmentRoomId: null,
   };
   return {
-    kind: "expense_version", seq: input.seq, groupId: input.groupId, expenseId: input.expenseId, versionNo: input.versionNo,
-    authorId: ME_ID, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-    participantUserIds: [ME_ID, PEER].sort(), guestIds: [], money, moneyJson: encodeMoneyV1(money), signatureValid: true,
+    kind: "expense_version",
+    seq: input.seq,
+    groupId: input.groupId,
+    expenseId: input.expenseId,
+    versionNo: input.versionNo,
+    authorId: ME_ID,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    lifecycle: "active",
+    participantUserIds: [ME_ID, PEER].sort(),
+    guestIds: [],
+    money,
+    moneyJson: encodeMoneyV1(money),
+    signatureValid: true,
     createdAt: input.createdAt ?? AT,
   };
 }
@@ -172,8 +218,15 @@ export function ledgerOf(
 
 export function content(title: string): ContentV1 {
   return {
-    v: 1, title, merchantName: null, occurredOn: "2026-11-01", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
-    items: [], itemAssignments: null, splitMethod: "equal",
+    v: 1,
+    title,
+    merchantName: null,
+    occurredOn: "2026-11-01",
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    items: [],
+    itemAssignments: null,
+    splitMethod: "equal",
   };
 }
 
@@ -204,10 +257,14 @@ export async function ledgerRpc(name: unknown, args: unknown): Promise<unknown> 
   }
   const asked = z.object({ p_known: z.array(z.object({ groupId: WireString })) }).safeParse(args);
   if (asked.success) {
-    return { groups: asked.data.p_known.map(({ groupId: id }) => ({
-      groupId: id, digest: id.replaceAll("-", ""), currentEpoch: 1,
-      change: { metadata: sealedMetadata(id), ledger: { facts: [], ledgerVersion: 5, hasMore: false }, contents: [] },
-    })) };
+    return {
+      groups: asked.data.p_known.map(({ groupId: id }) => ({
+        groupId: id,
+        digest: id.replaceAll("-", ""),
+        currentEpoch: 1,
+        change: { metadata: sealedMetadata(id), ledger: { facts: [], ledgerVersion: 5, hasMore: false }, contents: [] },
+      })),
+    };
   }
   const parsed = z.object({ p_group_id: WireString }).safeParse(args);
   if (!parsed.success) throw new RequestError("invalid_argument");

@@ -9,9 +9,7 @@ function withMotionProvider(tree: ReactElement) {
   return <MotionProvider>{tree}</MotionProvider>;
 }
 
-export async function collectReducedMotionHydrationErrors(
-  renderTree: () => ReactElement,
-): Promise<string[]> {
+export async function collectReducedMotionHydrationErrors(renderTree: () => ReactElement): Promise<string[]> {
   vi.mocked(useReducedMotion).mockReturnValue(null);
   const serverHtml = renderToString(withMotionProvider(renderTree()));
 

@@ -126,9 +126,7 @@ describe("encodeFields", () => {
 
   it("encodes boundary integers as u64 big-endian", () => {
     expect(toHex(encodeFields("x", [0]))).toBe("78" + "0200000008" + "0000000000000000");
-    expect(toHex(encodeFields("x", [Number.MAX_SAFE_INTEGER]))).toBe(
-      "78" + "0200000008001fffffffffffff",
-    );
+    expect(toHex(encodeFields("x", [Number.MAX_SAFE_INTEGER]))).toBe("78" + "0200000008001fffffffffffff");
   });
 
   it("keeps different field splits distinct even when contents concatenate equally", () => {

@@ -47,7 +47,11 @@ export function PersonMenu({ person, meId, conversation, block }: PersonMenuProp
         <Ellipsis className="size-5" />
       </HeroChromeButton>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverContent anchor={anchor} align="end" className="w-64 max-w-[calc(var(--app-viewport-width)-24px)] gap-0 p-1.5">
+        <PopoverContent
+          anchor={anchor}
+          align="end"
+          className="w-64 max-w-[calc(var(--app-viewport-width)-24px)] gap-0 p-1.5"
+        >
           <PopoverTitle className="sr-only">Mais opções</PopoverTitle>
           {conversation && (
             <ConversationArchiveButton snapshot={conversation} meId={meId} onDone={() => setOpen(false)} />
@@ -71,7 +75,9 @@ export function PersonMenu({ person, meId, conversation, block }: PersonMenuProp
           )}
           {block.read.status === "error" && (
             <div className="flex items-center justify-between gap-2 pl-4">
-              <p role="alert" className="min-w-0 text-sm text-destructive-text">{block.read.message}</p>
+              <p role="alert" className="min-w-0 text-sm text-destructive-text">
+                {block.read.message}
+              </p>
               <Button variant="ghost" className="shrink-0" onClick={block.reload}>
                 Tentar de novo
               </Button>

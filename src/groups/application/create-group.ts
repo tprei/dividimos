@@ -82,10 +82,12 @@ export async function createGroup(name: string, formId: string): Promise<Mutatio
     creation.formId = formId;
     let isStored = false;
     try {
-      const ack = await creations.send(creation, (markStored) => storeGroup(creation, () => {
-        isStored = true;
-        markStored();
-      }));
+      const ack = await creations.send(creation, (markStored) =>
+        storeGroup(creation, () => {
+          isStored = true;
+          markStored();
+        }),
+      );
       notify(ack.eventId);
       return ack;
     } catch (error) {

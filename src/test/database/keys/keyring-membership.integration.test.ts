@@ -46,10 +46,10 @@ async function currentEpoch(groupId: string): Promise<number | null> {
 
 async function wrapCount(groupId: string, recipientId: string): Promise<number> {
   const result = await withPg((db) =>
-    db.query<{ count: string }>(
-      "select count(*) from public.keyring_wraps where group_id = $1 and recipient_id = $2",
-      [groupId, recipientId],
-    ),
+    db.query<{ count: string }>("select count(*) from public.keyring_wraps where group_id = $1 and recipient_id = $2", [
+      groupId,
+      recipientId,
+    ]),
   );
   return Number(result.rows[0].count);
 }
@@ -78,10 +78,9 @@ async function rotationRequiredAt(groupId: string): Promise<string | null> {
 
 async function keyringBroadcasts(topic: string): Promise<number> {
   const result = await withPg((db) =>
-    db.query<{ count: string }>(
-      "select count(*) from realtime.messages where topic = $1 and event = 'keyring'",
-      [topic],
-    ),
+    db.query<{ count: string }>("select count(*) from realtime.messages where topic = $1 and event = 'keyring'", [
+      topic,
+    ]),
   );
   return Number(result.rows[0].count);
 }
@@ -89,17 +88,25 @@ async function keyringBroadcasts(topic: string): Promise<number> {
 type Budget = "keyring.departure" | "keyring.decline";
 
 async function seedBudget(bucket: Budget, userId: string, count: number, ageSeconds = 0): Promise<void> {
-  await withPg((db) => db.query(`
+  await withPg((db) =>
+    db.query(
+      `
     INSERT INTO public.rate_limit_counters (bucket, subject, window_start, count)
     VALUES ($1, $2, now() - make_interval(secs => $4), $3)
     ON CONFLICT (bucket, subject) DO UPDATE SET count = excluded.count, window_start = excluded.window_start
-  `, [bucket, userId, count, ageSeconds]));
+  `,
+      [bucket, userId, count, ageSeconds],
+    ),
+  );
 }
 
 async function budgetSpent(bucket: Budget, userId: string): Promise<number | null> {
-  const { rows } = await withPg((db) => db.query<{ count: number }>(
-    "SELECT count FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2", [bucket, userId],
-  ));
+  const { rows } = await withPg((db) =>
+    db.query<{ count: number }>("SELECT count FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2", [
+      bucket,
+      userId,
+    ]),
+  );
   return rows[0]?.count ?? null;
 }
 
@@ -117,7 +124,9 @@ type MembershipSnapshot = {
 };
 
 async function membershipSnapshot(groupId: string, userId: string): Promise<MembershipSnapshot> {
-  const { rows } = await withPg((db) => db.query<MembershipSnapshot>(`
+  const { rows } = await withPg((db) =>
+    db.query<MembershipSnapshot>(
+      `
     SELECT
       (SELECT status FROM public.group_members WHERE group_id = $1 AND user_id = $2) AS status,
       (SELECT count(*)::int FROM public.keyring_wraps WHERE group_id = $1 AND recipient_id = $2) AS wraps,
@@ -133,7 +142,10 @@ async function membershipSnapshot(groupId: string, userId: string): Promise<Memb
        JOIN public.ledger_guests g ON g.id = t.guest_id
        WHERE g.group_id = $1 AND t.revoked_at IS NULL) AS "liveClaimTokens"
     FROM public.groups WHERE id = $1
-  `, [groupId, userId]));
+  `,
+      [groupId, userId],
+    ),
+  );
   return rows[0];
 }
 
@@ -342,7 +354,11 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
     it("stores the link-sealed keyring and hands it to anyone holding the token", async () => {
       const [ana] = await createTestUsers(1);
       const groupId = await createKeyedGroup({ owner: ana, accepted: [], name: "Com link" });
-      const link = await rpcOk<{ token: string }>(authenticateAs(ana), "create_invite_link", rawLinkArgs(groupId, sealed));
+      const link = await rpcOk<{ token: string }>(
+        authenticateAs(ana),
+        "create_invite_link",
+        rawLinkArgs(groupId, sealed),
+      );
       const preview = await rpcOk<Record<string, unknown>>(anonClient(), "preview_invite_link", {
         p_token: link.token,
         p_preview_version: 1,
@@ -383,9 +399,9 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
     it("denies an outsider", async () => {
       const [ana, outsider] = await createTestUsers(2);
       const groupId = await createKeyedGroup({ owner: ana, accepted: [], name: "Fechado" });
-      expect(
-        await rpcErrorCode(authenticateAs(outsider), "create_invite_link", rawLinkArgs(groupId, sealed)),
-      ).toBe("not_a_member");
+      expect(await rpcErrorCode(authenticateAs(outsider), "create_invite_link", rawLinkArgs(groupId, sealed))).toBe(
+        "not_a_member",
+      );
     });
 
     it("refuses a new link while the group waits for a new epoch", async () => {
@@ -474,7 +490,8 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
 
       await expectP0001(client.rpc("leave_group", { p_group_id: second }), "departure_rate_limited");
       const [after, stillSpent] = await Promise.all([
-        membershipSnapshot(second, bruno.id), budgetSpent("keyring.departure", bruno.id),
+        membershipSnapshot(second, bruno.id),
+        budgetSpent("keyring.departure", bruno.id),
       ]);
       expect(after).toEqual(before);
       expect(stillSpent).toBe(12);
@@ -488,11 +505,16 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
         seedBudget("keyring.departure", saturatedOwner.id, 12),
       ]);
       const before = await membershipSnapshot(first, target.id);
-      await expectP0001(authenticateAs(saturatedOwner).rpc("remove_member", {
-        p_group_id: first, p_user_id: target.id,
-      }), "departure_rate_limited");
+      await expectP0001(
+        authenticateAs(saturatedOwner).rpc("remove_member", {
+          p_group_id: first,
+          p_user_id: target.id,
+        }),
+        "departure_rate_limited",
+      );
       const [unchanged, targetSpent] = await Promise.all([
-        membershipSnapshot(first, target.id), budgetSpent("keyring.departure", target.id),
+        membershipSnapshot(first, target.id),
+        budgetSpent("keyring.departure", target.id),
       ]);
       expect(unchanged).toEqual(before);
       expect(unchanged).toMatchObject({ status: "accepted", excluded: false, wraps: 1, flagged: false });
@@ -501,7 +523,8 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       await seedBudget("keyring.departure", target.id, 12);
       await rpcOk(authenticateAs(freshOwner), "remove_member", { p_group_id: second, p_user_id: target.id });
       const [ownerSpent, stillSpent, removed] = await Promise.all([
-        budgetSpent("keyring.departure", freshOwner.id), budgetSpent("keyring.departure", target.id),
+        budgetSpent("keyring.departure", freshOwner.id),
+        budgetSpent("keyring.departure", target.id),
         membershipSnapshot(second, target.id),
       ]);
       expect([ownerSpent, stillSpent]).toEqual([1, 12]);
@@ -521,12 +544,15 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       expect(await budgetSpent("keyring.departure", actor.id)).toBe(11);
       await rpcOk(client, "remove_member", { p_group_id: second, p_user_id: target.id });
       expect(await budgetSpent("keyring.departure", actor.id)).toBe(12);
-      await expectP0001(client.rpc("remove_member", { p_group_id: third, p_user_id: otherTarget.id }),
-        "departure_rate_limited");
+      await expectP0001(
+        client.rpc("remove_member", { p_group_id: third, p_user_id: otherTarget.id }),
+        "departure_rate_limited",
+      );
 
       await rpcOk(authenticateAs(otherMember), "leave_group", { p_group_id: third });
       const [spent, otherSpent] = await Promise.all([
-        budgetSpent("keyring.departure", actor.id), budgetSpent("keyring.departure", otherMember.id),
+        budgetSpent("keyring.departure", actor.id),
+        budgetSpent("keyring.departure", otherMember.id),
       ]);
       expect([spent, otherSpent]).toEqual([12, 1]);
     });
@@ -562,8 +588,10 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
         createKeyedGroup({ owner: ana, accepted: [bruno] }),
         createKeyedGroup({ owner: carla, accepted: [] }),
         dmArgs(ana, bruno.id).then((args) => rpcOk<{ groupId: string }>(owner, "get_or_create_dm", args)),
-        seedBudget("keyring.departure", ana.id, 12), seedBudget("keyring.decline", ana.id, 12),
-        seedBudget("keyring.departure", bruno.id, 12), seedBudget("keyring.decline", bruno.id, 12),
+        seedBudget("keyring.departure", ana.id, 12),
+        seedBudget("keyring.decline", ana.id, 12),
+        seedBudget("keyring.departure", bruno.id, 12),
+        seedBudget("keyring.decline", bruno.id, 12),
       ]);
       const unknownGroup = crypto.randomUUID();
       await Promise.all([
@@ -579,10 +607,14 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
         expectP0001(owner.rpc("leave_group", { p_group_id: unknownGroup }), "group_not_found"),
         expectP0001(owner.rpc("remove_member", { p_group_id: unknownGroup, p_user_id: bruno.id }), "group_not_found"),
       ]);
-      expect(await Promise.all([
-        budgetSpent("keyring.departure", ana.id), budgetSpent("keyring.decline", ana.id),
-        budgetSpent("keyring.departure", bruno.id), budgetSpent("keyring.decline", bruno.id),
-      ])).toEqual([12, 12, 12, 12]);
+      expect(
+        await Promise.all([
+          budgetSpent("keyring.departure", ana.id),
+          budgetSpent("keyring.decline", ana.id),
+          budgetSpent("keyring.departure", bruno.id),
+          budgetSpent("keyring.decline", bruno.id),
+        ]),
+      ).toEqual([12, 12, 12, 12]);
     });
 
     it("still lets a user at the departure limit decline and block", async () => {
@@ -597,8 +629,10 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       await rpcOk(client, "decline_invitation", { p_group_id: declined });
       await rpcOk(client, "block_user", { p_user_id: ana.id });
       const [declinedFlag, droppedInvitation, departure, decline] = await Promise.all([
-        rotationRequiredAt(declined), membershipSnapshot(dropped, dora.id),
-        budgetSpent("keyring.departure", dora.id), budgetSpent("keyring.decline", dora.id),
+        rotationRequiredAt(declined),
+        membershipSnapshot(dropped, dora.id),
+        budgetSpent("keyring.departure", dora.id),
+        budgetSpent("keyring.decline", dora.id),
       ]);
       expect(declinedFlag).not.toBeNull();
       expect(droppedInvitation).toMatchObject({ status: null, wraps: 0, flagged: true });
@@ -626,17 +660,28 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
         }
       };
 
-      const { result, contention } = await forceLockContentionRace(databaseUrl, {
-        lockSql: "select 1 from public.rate_limit_counters where bucket = 'keyring.departure' and subject = $1 for update",
-        lockParams: [bruno.id], queryContains: ["leave_group"], expectedRacers: 2,
-      }, () => Promise.allSettled(groups.map(leave)));
+      const { result, contention } = await forceLockContentionRace(
+        databaseUrl,
+        {
+          lockSql:
+            "select 1 from public.rate_limit_counters where bucket = 'keyring.departure' and subject = $1 for update",
+          lockParams: [bruno.id],
+          queryContains: ["leave_group"],
+          expectedRacers: 2,
+        },
+        () => Promise.allSettled(groups.map(leave)),
+      );
 
       expect(contention.observed).toBe(true);
       expect(result.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
       const loser = result.findIndex(({ status }) => status === "rejected");
-      expect(result[loser]).toMatchObject({ status: "rejected", reason: { code: "P0001", message: "departure_rate_limited" } });
+      expect(result[loser]).toMatchObject({
+        status: "rejected",
+        reason: { code: "P0001", message: "departure_rate_limited" },
+      });
       const [spent, unchanged, winner] = await Promise.all([
-        budgetSpent("keyring.departure", bruno.id), membershipSnapshot(groups[loser], bruno.id),
+        budgetSpent("keyring.departure", bruno.id),
+        membershipSnapshot(groups[loser], bruno.id),
         membershipSnapshot(groups[1 - loser], bruno.id),
       ]);
       expect(spent).toBe(12);
@@ -660,19 +705,23 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       expect(await membershipSnapshot(invited, dora.id)).toEqual(before);
 
       await rpcOk(client, "leave_group", { p_group_id: joined });
-      expect(await Promise.all([
-        budgetSpent("keyring.departure", dora.id), budgetSpent("keyring.decline", dora.id),
-      ])).toEqual([1, 12]);
+      expect(
+        await Promise.all([budgetSpent("keyring.departure", dora.id), budgetSpent("keyring.decline", dora.id)]),
+      ).toEqual([1, 12]);
     });
 
     it("allows the last decline and doesn't charge declines of an already-flagged group", async () => {
       const [ana, dora, eva] = await createTestUsers(3);
       const [groupId] = await Promise.all([
         createKeyedGroup({ owner: ana, accepted: [], invited: [dora, eva] }),
-        seedBudget("keyring.decline", dora.id, 11), seedBudget("keyring.decline", eva.id, 12),
+        seedBudget("keyring.decline", dora.id, 11),
+        seedBudget("keyring.decline", eva.id, 12),
       ]);
       await rpcOk(authenticateAs(dora), "decline_invitation", { p_group_id: groupId });
-      const [spent, flagged] = await Promise.all([budgetSpent("keyring.decline", dora.id), rotationRequiredAt(groupId)]);
+      const [spent, flagged] = await Promise.all([
+        budgetSpent("keyring.decline", dora.id),
+        rotationRequiredAt(groupId),
+      ]);
       expect(spent).toBe(12);
       expect(flagged).not.toBeNull();
 
@@ -696,8 +745,10 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       const blocks = await rpcOk<{ id: string }[]>(client, "block_user", { p_user_id: ana.id });
       expect(blocks.map(({ id }) => id)).toContain(ana.id);
       const [dropped, unchanged, decline, departure] = await Promise.all([
-        membershipSnapshot(first, bruno.id), membershipSnapshot(second, bruno.id),
-        budgetSpent("keyring.decline", bruno.id), budgetSpent("keyring.departure", bruno.id),
+        membershipSnapshot(first, bruno.id),
+        membershipSnapshot(second, bruno.id),
+        budgetSpent("keyring.decline", bruno.id),
+        budgetSpent("keyring.departure", bruno.id),
       ]);
       expect(dropped).toMatchObject({ status: null, wraps: 0, flagged: true });
       expect(unchanged).toEqual(retained);
@@ -723,7 +774,8 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
 
       await rpcOk(client, "block_user", { p_user_id: ana.id });
       const [after, spent] = await Promise.all([
-        membershipSnapshot(groupId, bruno.id), budgetSpent("keyring.decline", bruno.id),
+        membershipSnapshot(groupId, bruno.id),
+        budgetSpent("keyring.decline", bruno.id),
       ]);
       expect(after).toEqual(before);
       expect(after).toMatchObject({ status: "invited", wraps: 1, flagged: false });
@@ -760,9 +812,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       expect(
         await rpcErrorCode(client, "invite_member", { p_group_id: keyed, p_user_id: bruno.id, p_wraps: null }),
       ).toBe("invalid_argument");
-      expect(
-        await rpcErrorCode(client, "create_invite_link", rawLinkArgs(keyed, null)),
-      ).toBe("invalid_argument");
+      expect(await rpcErrorCode(client, "create_invite_link", rawLinkArgs(keyed, null))).toBe("invalid_argument");
     });
 
     it("turn away a link joiner without keys from a keyringed group", async () => {

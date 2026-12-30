@@ -119,7 +119,9 @@ describe("RoomCompany", () => {
   });
 
   it("promises no notice when nobody else accepted any of the groups", () => {
-    renderCompany({ groups: groups.map((group) => ({ ...group, members: [namedMember("caio", "invited", "Caio Nunes")] })) });
+    renderCompany({
+      groups: groups.map((group) => ({ ...group, members: [namedMember("caio", "invited", "Caio Nunes")] })),
+    });
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
   });
 

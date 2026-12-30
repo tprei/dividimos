@@ -15,10 +15,7 @@ export const ActiveAccountKeySchema = z.strictObject(
   ACTIVE_ACCOUNT_KEY_SHAPE,
 ) satisfies z.ZodMiniType<ActiveAccountKey>;
 
-export function decodeActiveAccountKey(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ActiveAccountKey, WireIssue> {
+export function decodeActiveAccountKey(raw: unknown, path: Path = []): ValidationResult<ActiveAccountKey, WireIssue> {
   return decodeWire(ActiveAccountKeySchema, raw, path);
 }
 

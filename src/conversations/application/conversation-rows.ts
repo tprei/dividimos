@@ -53,9 +53,7 @@ let conversationSectionsCache: ConversationSectionsCache | null = null;
  * conversation rebuilds only that row and a write that touches neither keeps
  * the whole section identities.
  */
-export function selectConversationListSections(
-  state: AppState,
-): ConversationListSections {
+export function selectConversationListSections(state: AppState): ConversationListSections {
   const meId = state.me?.id ?? null;
   if (meId === null) return EMPTY_CONVERSATION_SECTIONS;
   const cache = conversationSectionsCache;
@@ -79,8 +77,7 @@ export function selectConversationListSections(
   for (const groupId of state.groupOrder) {
     const snapshot = state.groups[groupId];
     if (snapshot === undefined) continue;
-    const reusable =
-      cache !== null && cache.meId === meId ? cache.entries.get(groupId) : undefined;
+    const reusable = cache !== null && cache.meId === meId ? cache.entries.get(groupId) : undefined;
     const moneyReady = selectMoneyRead(state, groupId) === "ready";
     const entry =
       reusable && reusable.snapshot === snapshot && reusable.moneyReady === moneyReady

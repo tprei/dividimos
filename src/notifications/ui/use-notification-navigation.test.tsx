@@ -81,10 +81,7 @@ describe("useNotificationNavigation", () => {
 
     const port = new MessagePort();
     const postMessage = vi.spyOn(port, "postMessage");
-    serviceWorker.receive(
-      { type: "notification-navigate", url: BILL_PATH },
-      [port],
-    );
+    serviceWorker.receive({ type: "notification-navigate", url: BILL_PATH }, [port]);
 
     expect(postMessage).toHaveBeenCalledWith("ack");
     expect(mockPush).toHaveBeenCalledWith(BILL_PATH);

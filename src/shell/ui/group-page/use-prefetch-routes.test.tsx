@@ -48,10 +48,9 @@ describe("usePrefetchRoutes", () => {
   });
 
   it("does not prefetch the same route twice", () => {
-    const { rerender } = renderHook(
-      ({ routes }) => usePrefetchRoutes(routes),
-      { initialProps: { routes: ["/app/groups/1"] } },
-    );
+    const { rerender } = renderHook(({ routes }) => usePrefetchRoutes(routes), {
+      initialProps: { routes: ["/app/groups/1"] },
+    });
 
     vi.runAllTimers();
     expect(mockPrefetch).toHaveBeenCalledTimes(1);
@@ -72,9 +71,7 @@ describe("usePrefetchRoutes", () => {
   });
 
   it("staggers prefetch calls with 100ms intervals", () => {
-    renderHook(() =>
-      usePrefetchRoutes(["/a", "/b", "/c"]),
-    );
+    renderHook(() => usePrefetchRoutes(["/a", "/b", "/c"]));
 
     vi.advanceTimersByTime(0);
     expect(mockPrefetch).toHaveBeenCalledTimes(1);
@@ -87,9 +84,7 @@ describe("usePrefetchRoutes", () => {
   });
 
   it("cleans up timers on unmount", () => {
-    const { unmount } = renderHook(() =>
-      usePrefetchRoutes(["/a", "/b", "/c"]),
-    );
+    const { unmount } = renderHook(() => usePrefetchRoutes(["/a", "/b", "/c"]));
 
     vi.advanceTimersByTime(0);
     expect(mockPrefetch).toHaveBeenCalledTimes(1);

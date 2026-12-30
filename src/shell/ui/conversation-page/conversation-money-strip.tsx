@@ -41,9 +41,9 @@ function Balance(props: ConversationMoneyStripProps) {
       owedLabel={`${firstNameOf(person.name)} te deve`}
       debts={debtRows}
       action={<DebtPayButton meId={meId} debts={debtRows} ready={ready} />}
-      unread={ready ? null : (
-        <MoneyReadState status={moneyRead} variant="inline" retrying={retrying} onRetry={onRetry} />
-      )}
+      unread={
+        ready ? null : <MoneyReadState status={moneyRead} variant="inline" retrying={retrying} onRetry={onRetry} />
+      }
       className={ready ? undefined : "min-h-13.5"}
     />
   );

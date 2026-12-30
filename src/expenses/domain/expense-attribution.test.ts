@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  attributeItem,
-  attributePayers,
-  attributeServiceFee,
-  shareBasisPoints,
-} from "./expense-attribution";
+import { attributeItem, attributePayers, attributeServiceFee, shareBasisPoints } from "./expense-attribution";
 import type { ExpenseItemAssignmentPayload } from "@/ledger/domain/expense-record";
 
-function assignment(
-  itemIndex: number,
-  participantIndex: number,
-  amountCents: number,
-): ExpenseItemAssignmentPayload {
+function assignment(itemIndex: number, participantIndex: number, amountCents: number): ExpenseItemAssignmentPayload {
   return { itemIndex, participantIndex, amountCents };
 }
 
@@ -30,10 +21,7 @@ describe("shareBasisPoints", () => {
 
 describe("attributeItem", () => {
   it("sums exact consumers to an unassignedCents of zero", () => {
-    const result = attributeItem(0, 12000, [
-      assignment(0, 0, 7000),
-      assignment(0, 1, 5000),
-    ]);
+    const result = attributeItem(0, 12000, [assignment(0, 0, 7000), assignment(0, 1, 5000)]);
 
     expect(result.consumers).toHaveLength(2);
     expect(result.assignedCents).toBe(12000);
@@ -55,10 +43,7 @@ describe("attributeItem", () => {
   });
 
   it("reports negative cents when assignments exceed the item total", () => {
-    const result = attributeItem(0, 1000, [
-      assignment(0, 0, 700),
-      assignment(0, 1, 500),
-    ]);
+    const result = attributeItem(0, 1000, [assignment(0, 0, 700), assignment(0, 1, 500)]);
 
     expect(result.assignedCents).toBe(1200);
     expect(result.unassignedCents).toBe(-200);
@@ -77,11 +62,7 @@ describe("attributeItem", () => {
   });
 
   it("sorts consumers by cents descending with participantIndex as the tiebreak", () => {
-    const result = attributeItem(0, 9000, [
-      assignment(0, 2, 1000),
-      assignment(0, 0, 4000),
-      assignment(0, 1, 4000),
-    ]);
+    const result = attributeItem(0, 9000, [assignment(0, 2, 1000), assignment(0, 0, 4000), assignment(0, 1, 4000)]);
 
     expect(result.consumers.map((c) => c.participantIndex)).toEqual([0, 1, 2]);
   });
@@ -115,9 +96,7 @@ describe("attributePayers", () => {
       3000,
     );
 
-    expect(result).toEqual([
-      { participantIndex: 1, amountCents: 3000, basisPoints: 10000 },
-    ]);
+    expect(result).toEqual([{ participantIndex: 1, amountCents: 3000, basisPoints: 10000 }]);
   });
 
   it("sorts payers by cents descending with participantIndex as the tiebreak", () => {

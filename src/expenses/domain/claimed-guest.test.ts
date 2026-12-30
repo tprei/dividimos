@@ -19,7 +19,10 @@ describe("a guest counted twice", () => {
   });
 
   it("is not the second guest of somebody whose account took the place of the first", () => {
-    const claims = new Map([["guest-rutinha", rute.id], [miguinho.id, rute.id]]);
+    const claims = new Map([
+      ["guest-rutinha", rute.id],
+      [miguinho.id, rute.id],
+    ]);
     expect(guestCountedTwice(bill, [me.id], claims)).toBeUndefined();
   });
 
@@ -31,59 +34,91 @@ describe("a guest counted twice", () => {
 describe("handing over a guest's place", () => {
   it("counts them once when the parts are even, whatever the control shows", () => {
     const third = (userId: string, value: number, computedAmountCents: number): DraftSplit => ({
-      userId, splitType: "percentage", value, computedAmountCents,
+      userId,
+      splitType: "percentage",
+      value,
+      computedAmountCents,
     });
-    const change = handOverGuestPlace({
-      ...emptyDraft(),
-      totalAmountInput: 6_450,
-      participants: [me, rute],
-      guests: [miguinho],
-      billSplits: [third(me.id, 33.34, 2_151), third(rute.id, 33.33, 2_150), third(miguinho.id, 33.33, 2_149)],
-    }, miguinho.id, rute);
+    const change = handOverGuestPlace(
+      {
+        ...emptyDraft(),
+        totalAmountInput: 6_450,
+        participants: [me, rute],
+        guests: [miguinho],
+        billSplits: [third(me.id, 33.34, 2_151), third(rute.id, 33.33, 2_150), third(miguinho.id, 33.33, 2_149)],
+      },
+      miguinho.id,
+      rute,
+    );
 
-    expect(change.billSplits?.map(({ userId, computedAmountCents }) => [userId, computedAmountCents]))
-      .toEqual([[me.id, 3_225], [rute.id, 3_225]]);
+    expect(change.billSplits?.map(({ userId, computedAmountCents }) => [userId, computedAmountCents])).toEqual([
+      [me.id, 3_225],
+      [rute.id, 3_225],
+    ]);
   });
 
   const percent = (userId: string, value: number, computedAmountCents: number): DraftSplit => ({
-    userId, splitType: "percentage", value, computedAmountCents,
+    userId,
+    splitType: "percentage",
+    value,
+    computedAmountCents,
   });
   const claimedByRute = (totalAmountInput: number, billSplits: DraftSplit[]) =>
-    handOverGuestPlace({
-      ...emptyDraft(), totalAmountInput, participants: [me, rute], guests: [miguinho], billSplits,
-    }, miguinho.id, rute).billSplits;
+    handOverGuestPlace(
+      {
+        ...emptyDraft(),
+        totalAmountInput,
+        participants: [me, rute],
+        guests: [miguinho],
+        billSplits,
+      },
+      miguinho.id,
+      rute,
+    ).billSplits;
 
   it("keeps everybody else's share when the percentages differ by one point", () => {
-    expect(claimedByRute(30_000, [
-      percent(me.id, 33, 9_900), percent(miguinho.id, 33, 9_900), percent(rute.id, 34, 10_200),
-    ])).toEqual([percent(me.id, 33, 9_900), percent(rute.id, 67, 20_100)]);
+    expect(
+      claimedByRute(30_000, [percent(me.id, 33, 9_900), percent(miguinho.id, 33, 9_900), percent(rute.id, 34, 10_200)]),
+    ).toEqual([percent(me.id, 33, 9_900), percent(rute.id, 67, 20_100)]);
   });
 
   it("keeps those percentages while the total is blank", () => {
-    expect(claimedByRute(0, [
-      percent(me.id, 33, 0), percent(miguinho.id, 33, 0), percent(rute.id, 34, 0),
-    ])).toEqual([percent(me.id, 33, 0), percent(rute.id, 67, 0)]);
+    expect(claimedByRute(0, [percent(me.id, 33, 0), percent(miguinho.id, 33, 0), percent(rute.id, 34, 0)])).toEqual([
+      percent(me.id, 33, 0),
+      percent(rute.id, 67, 0),
+    ]);
   });
 
   it("still divides evenly when only the leftover cent made one percentage bigger", () => {
-    expect(claimedByRute(100, [
-      percent(me.id, 34, 34), percent(miguinho.id, 33, 33), percent(rute.id, 33, 33),
-    ])?.map(({ userId, computedAmountCents }) => [userId, computedAmountCents]))
-      .toEqual([[me.id, 50], [rute.id, 50]]);
+    expect(
+      claimedByRute(100, [percent(me.id, 34, 34), percent(miguinho.id, 33, 33), percent(rute.id, 33, 33)])?.map(
+        ({ userId, computedAmountCents }) => [userId, computedAmountCents],
+      ),
+    ).toEqual([
+      [me.id, 50],
+      [rute.id, 50],
+    ]);
   });
 
   const typed = (userId: string, cents: number): DraftSplit => ({
-    userId, splitType: "fixed", value: cents, computedAmountCents: cents,
+    userId,
+    splitType: "fixed",
+    value: cents,
+    computedAmountCents: cents,
   });
 
   it("adds up amounts typed for both, so nobody else's amount moves", () => {
-    const change = handOverGuestPlace({
-      ...emptyDraft(),
-      totalAmountInput: 6_450,
-      participants: [me, rute],
-      guests: [miguinho],
-      billSplits: [typed(me.id, 3_070), typed(rute.id, 730), typed(miguinho.id, 2_650)],
-    }, miguinho.id, rute);
+    const change = handOverGuestPlace(
+      {
+        ...emptyDraft(),
+        totalAmountInput: 6_450,
+        participants: [me, rute],
+        guests: [miguinho],
+        billSplits: [typed(me.id, 3_070), typed(rute.id, 730), typed(miguinho.id, 2_650)],
+      },
+      miguinho.id,
+      rute,
+    );
 
     expect(change.participants).toEqual([me, rute]);
     expect(change.guests).toEqual([]);

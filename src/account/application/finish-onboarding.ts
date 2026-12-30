@@ -33,11 +33,7 @@ export async function completeOnboarding(input: {
     ct = toPgBytea(await sealOwnPix(account, input.pix));
   }
   session.assertCurrent();
-  const ack = await rpc(
-    "complete_onboarding",
-    { p_handle: handle, p_name: name, p_pix_ct: ct },
-    decodeOnboardingAck,
-  );
+  const ack = await rpc("complete_onboarding", { p_handle: handle, p_name: name, p_pix_ct: ct }, decodeOnboardingAck);
   session.assertCurrent();
   return ack;
 }

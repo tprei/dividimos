@@ -17,11 +17,7 @@ function retryPage(destination: string) {
   return <AccountLoadError retryUrl={`/auth/onboard?next=${encodeURIComponent(destination)}`} />;
 }
 
-export default async function OnboardPage({
-  searchParams,
-}: {
-  searchParams: OnboardSearchParams;
-}) {
+export default async function OnboardPage({ searchParams }: { searchParams: OnboardSearchParams }) {
   const { next } = await searchParams;
   const destination = safeRedirect(typeof next === "string" ? next : undefined);
 

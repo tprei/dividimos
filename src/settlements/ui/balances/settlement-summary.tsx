@@ -51,9 +51,7 @@ export function SettlementSummary({ settlement, group }: SettlementSummaryProps)
         >
           {status.label}
         </span>
-        <p className="text-xs text-muted-foreground">
-          Registrado em {fullDate(settlement.createdAt)}
-        </p>
+        <p className="text-xs text-muted-foreground">Registrado em {fullDate(settlement.createdAt)}</p>
         {settlement.voidedAt && (
           <p className="text-xs text-muted-foreground" data-testid="settlement-detail-voided-at">
             Desfeito em {fullDate(settlement.voidedAt)}

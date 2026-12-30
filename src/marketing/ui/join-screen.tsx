@@ -27,10 +27,16 @@ export function JoinScreen({ titleRef, onJoin }: JoinScreenProps) {
     <div className={cn("flex flex-1 flex-col", styles.join)}>
       <i className={styles.beach} />
       <form noValidate onSubmit={join} className="flex flex-1 flex-col px-4 pt-2 pb-8">
-        <h3 ref={titleRef} tabIndex={-1} className="text-center text-2xl leading-8 font-bold tracking-tight text-balance outline-none">
+        <h3
+          ref={titleRef}
+          tabIndex={-1}
+          className="text-center text-2xl leading-8 font-bold tracking-tight text-balance outline-none"
+        >
           Te chamaram pra dividir uma conta
         </h3>
-        <p className="mt-1 text-center text-base text-pretty text-muted-foreground">Cada um marca o que consumiu, no próprio celular.</p>
+        <p className="mt-1 text-center text-base text-pretty text-muted-foreground">
+          Cada um marca o que consumiu, no próprio celular.
+        </p>
         <div className="mt-6 space-y-2">
           <Label htmlFor={id}>Seu nome</Label>
           <input

@@ -5,7 +5,13 @@ import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createE2eeActor, createTestUsers, requireGroupRotation, withPg } from "@/test/integration-helpers";
+import {
+  authenticateAs,
+  createE2eeActor,
+  createTestUsers,
+  requireGroupRotation,
+  withPg,
+} from "@/test/integration-helpers";
 import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
 
 describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
@@ -78,9 +84,7 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       const group = await db.query<{
         current_epoch: number;
         rotation_required_at: string | null;
-      }>("select current_epoch, rotation_required_at::text from public.groups where id = $1", [
-        groupId,
-      ]);
+      }>("select current_epoch, rotation_required_at::text from public.groups where id = $1", [groupId]);
       const links = await db.query<{ is_active: boolean }>(
         "select is_active from public.group_invite_links where group_id = $1",
         [groupId],
@@ -191,23 +195,18 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       ...epochProofArgs(next.proof),
     };
 
-    await expect(
-      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", args),
-    ).resolves.toBe("invalid_operation");
+    await expect(rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", args)).resolves.toBe("invalid_operation");
 
     const after = await withPg(async (db) => {
-      const group = await db.query<{ current_epoch: number }>(
-        "select current_epoch from public.groups where id = $1",
-        [groupId],
-      );
-      const proofs = await db.query<{ epoch: number }>(
-        "select epoch from public.group_epochs where group_id = $1",
-        [groupId],
-      );
-      const wraps = await db.query<{ epoch: number }>(
-        "select epoch from public.keyring_wraps where group_id = $1",
-        [groupId],
-      );
+      const group = await db.query<{ current_epoch: number }>("select current_epoch from public.groups where id = $1", [
+        groupId,
+      ]);
+      const proofs = await db.query<{ epoch: number }>("select epoch from public.group_epochs where group_id = $1", [
+        groupId,
+      ]);
+      const wraps = await db.query<{ epoch: number }>("select epoch from public.keyring_wraps where group_id = $1", [
+        groupId,
+      ]);
       return { current_epoch: group.rows[0].current_epoch, proofs: proofs.rows, wraps: wraps.rows };
     });
     expect(after).toEqual({ current_epoch: 1, proofs: [{ epoch: 1 }], wraps: [{ epoch: 1 }, { epoch: 1 }] });
@@ -216,9 +215,7 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
     await expect(
       rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", { ...args, p_expected_epoch: 5 }),
     ).resolves.toBe("stale_epoch");
-    await expect(
-      rpcErrorCode(authenticateAs(outsider), "rotate_group_epoch", args),
-    ).resolves.toBe("not_a_member");
+    await expect(rpcErrorCode(authenticateAs(outsider), "rotate_group_epoch", args)).resolves.toBe("not_a_member");
   });
 
   it("accepts wraps to a member's active generation on rotate, then flags a newer one as pending", async () => {

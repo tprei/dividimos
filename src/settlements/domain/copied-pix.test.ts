@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { copiedBillScope, debtAwaitingPix, stillWorthAsking, withCopy, withoutCopy, type CopiedPix } from "./copied-pix";
+import {
+  copiedBillScope,
+  debtAwaitingPix,
+  stillWorthAsking,
+  withCopy,
+  withoutCopy,
+  type CopiedPix,
+} from "./copied-pix";
 import type { DebtRow } from "@/groups/domain/debts";
 import { balance, member, READY, snapshot } from "@/test/store-fixtures";
 
@@ -58,8 +65,8 @@ describe("debtAwaitingPix", () => {
     expect(debtAwaitingPix([debt("caio")], [copy("caio")], "me", groups, {})).toBeNull();
     const before = { ...paid, createdAt: new Date(NOW - 2 * 3_600_000).toISOString() };
     expect(
-      debtAwaitingPix([debt("caio")], [copy("caio")], "me", { g1: snapshot("g1", { settlements: [before] }) }, {})
-        ?.copy.counterpartyId,
+      debtAwaitingPix([debt("caio")], [copy("caio")], "me", { g1: snapshot("g1", { settlements: [before] }) }, {})?.copy
+        .counterpartyId,
     ).toBe("caio");
   });
 });
@@ -69,7 +76,14 @@ describe("a copy made from a bill", () => {
   const billB = { ...copy("caio"), billExpenseId: "bill-b" };
 
   function paid(expenseId: string | null) {
-    return { id: `p-${expenseId}`, expenseId, fromId: "me", toUserId: "caio", amountCents: 4200, createdAt: new Date(NOW).toISOString() };
+    return {
+      id: `p-${expenseId}`,
+      expenseId,
+      fromId: "me",
+      toUserId: "caio",
+      amountCents: 4200,
+      createdAt: new Date(NOW).toISOString(),
+    };
   }
 
   it.each([
@@ -104,10 +118,16 @@ describe("a copy made from a bill", () => {
   it("asks nothing more of the bill once a payment answers it, and names that payment", () => {
     const opened = { ...billA, cents: 4200 };
     expect(copiedBillScope(opened, "me", [paid("bill-b")])).toEqual({
-      expenseId: "bill-a", cents: 4200, copiedCents: 4200, counted: [],
+      expenseId: "bill-a",
+      cents: 4200,
+      copiedCents: 4200,
+      counted: [],
     });
     expect(copiedBillScope(opened, "me", [paid(null)])).toEqual({
-      expenseId: "bill-a", cents: 0, copiedCents: 4200, counted: [{ id: "p-null", cents: 4200 }],
+      expenseId: "bill-a",
+      cents: 0,
+      copiedCents: 4200,
+      counted: [{ id: "p-null", cents: 4200 }],
     });
   });
 });

@@ -1,19 +1,9 @@
 "use client";
 
-import {
-  hasNativePushConsent,
-  setNativePushConsent,
-} from "@/notifications/infrastructure/push-consent";
+import { hasNativePushConsent, setNativePushConsent } from "@/notifications/infrastructure/push-consent";
 import { PushFailure } from "@/shared/kernel/push-failure";
-import {
-  registerNativePushToken,
-  unregisterNativePushToken,
-} from "./native-push";
-import type {
-  PushAttempt,
-  PushPermission,
-  PushStateWriter,
-} from "./push-state";
+import { registerNativePushToken, unregisterNativePushToken } from "./native-push";
+import type { PushAttempt, PushPermission, PushStateWriter } from "./push-state";
 
 /**
  * Map Capacitor's PermissionState to our PushPermission type.
@@ -30,18 +20,10 @@ export async function reconcileNativePush(
   state: PushStateWriter,
   accountId: string | null,
 ): Promise<void> {
-  const {
-    isCurrent,
-    setPermission,
-    setIsSubscribed,
-    setIsInitializing,
-    setError,
-  } = state;
+  const { isCurrent, setPermission, setIsSubscribed, setIsInitializing, setError } = state;
   try {
     // Native-only plugin: loaded on demand so web bundles never include it.
-    const { PushNotifications } = await import(
-      "@capacitor/push-notifications"
-    );
+    const { PushNotifications } = await import("@capacitor/push-notifications");
     const result = await PushNotifications.checkPermissions();
     if (!isCurrent(attempt)) return;
     const mapped = mapNativePermission(result.receive);
@@ -75,21 +57,13 @@ export async function subscribeNativePush(
   state: PushStateWriter,
   accountId: string | null,
 ): Promise<void> {
-  const {
-    isCurrent,
-    setPermission,
-    setIsSubscribed,
-    setIsLoading,
-    setError,
-  } = state;
+  const { isCurrent, setPermission, setIsSubscribed, setIsLoading, setError } = state;
   try {
     // Without a signed-in account there is no owner for the token, so
     // nothing is requested, registered, or uploaded.
     if (accountId === null) return;
     // Native-only plugin: loaded on demand so web bundles never include it.
-    const { PushNotifications } = await import(
-      "@capacitor/push-notifications"
-    );
+    const { PushNotifications } = await import("@capacitor/push-notifications");
     const result = await PushNotifications.requestPermissions();
     if (!isCurrent(attempt)) return;
     const mapped = mapNativePermission(result.receive);

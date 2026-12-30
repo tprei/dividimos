@@ -17,10 +17,7 @@ export type SendOutcome = { ok: true } | { ok: false; message: string };
 
 /** unresolved: the send is unknown or superseded; the draft stays until retried. */
 export type DraftConfirmOutcome =
-  | { expenseId: string }
-  | { openedWizard: true }
-  | { error: string }
-  | { unresolved: true };
+  { expenseId: string } | { openedWizard: true } | { error: string } | { unresolved: true };
 
 interface ChatAiInputProps {
   groupId: string;
@@ -39,11 +36,36 @@ interface ChatAiInputProps {
 export function ChatAiInput(props: ChatAiInputProps) {
   const { groupId, members, onSend, pendingDraft, disabled = false, menu = [] } = props;
   const {
-    isAiMode, text, setText, inputRef, declineToNormal, parse, isParsing, error,
-    draftView, hasDraft, confirmStatus, confirmError, isPending,
-    handleSparkleToggle, leaveAiMode, handleConfirm, handleEdit,
-    sending, setSending, sendError, setSendError, sendingRef, editGenerationRef,
-    requestConsent, dialogProps, confirm, confirmation, messageIdFor, draftEdited, draftSent,
+    isAiMode,
+    text,
+    setText,
+    inputRef,
+    declineToNormal,
+    parse,
+    isParsing,
+    error,
+    draftView,
+    hasDraft,
+    confirmStatus,
+    confirmError,
+    isPending,
+    handleSparkleToggle,
+    leaveAiMode,
+    handleConfirm,
+    handleEdit,
+    sending,
+    setSending,
+    sendError,
+    setSendError,
+    sendingRef,
+    editGenerationRef,
+    requestConsent,
+    dialogProps,
+    confirm,
+    confirmation,
+    messageIdFor,
+    draftEdited,
+    draftSent,
   } = useChatAiInput(props);
 
   const handleSubmit = useCallback(async () => {
@@ -53,13 +75,10 @@ export function ChatAiInput(props: ChatAiInputProps) {
     if (!trimmed) return;
 
     if (isAiMode) {
-      requestConsent(
-        async () => {
-          await parse(trimmed, members);
-          setText("");
-        },
-        declineToNormal,
-      );
+      requestConsent(async () => {
+        await parse(trimmed, members);
+        setText("");
+      }, declineToNormal);
       return;
     }
 
@@ -82,10 +101,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
       }
       draftSent();
       const fieldHoldsSent = (inputRef.current?.value ?? "").trim() === trimmed;
-      if (
-        (editGenerationRef.current === submittedGeneration || fieldHoldsSent) &&
-        submittedGroupId === groupId
-      ) {
+      if ((editGenerationRef.current === submittedGeneration || fieldHoldsSent) && submittedGroupId === groupId) {
         setText("");
         if (inputRef.current) inputRef.current.value = "";
       }
@@ -95,7 +111,24 @@ export function ChatAiInput(props: ChatAiInputProps) {
       sendingRef.current = false;
       setSending(false);
     }
-  }, [text, isAiMode, parse, members, onSend, groupId, requestConsent, declineToNormal, messageIdFor, draftSent, setText, setSending, setSendError, sendingRef, editGenerationRef, inputRef]);
+  }, [
+    text,
+    isAiMode,
+    parse,
+    members,
+    onSend,
+    groupId,
+    requestConsent,
+    declineToNormal,
+    messageIdFor,
+    draftSent,
+    setText,
+    setSending,
+    setSendError,
+    sendingRef,
+    editGenerationRef,
+    inputRef,
+  ]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {

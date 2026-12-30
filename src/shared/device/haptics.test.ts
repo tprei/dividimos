@@ -62,9 +62,7 @@ describe("haptics", () => {
   });
 
   it("silently swallows errors from Haptics API", async () => {
-    vi.mocked(Haptics.impact).mockRejectedValueOnce(
-      new Error("not available"),
-    );
+    vi.mocked(Haptics.impact).mockRejectedValueOnce(new Error("not available"));
     expect(() => haptics.tap()).not.toThrow();
     await new Promise((r) => setTimeout(r, 10));
   });

@@ -103,9 +103,7 @@ function takeUnits(items: readonly RoomItem[], target: PickTarget): Pick {
 }
 
 function stepsChange(item: RoomItem, adds: boolean, shares: readonly AssignmentItemShare[]): Pick {
-  const steps = Object.fromEntries(
-    shares.map(({ participantId, ticks }) => [participantId, adds ? ticks : -ticks]),
-  );
+  const steps = Object.fromEntries(shares.map(({ participantId, ticks }) => [participantId, adds ? ticks : -ticks]));
   return { kind: "change", adds, changes: [{ itemId: item.id, edit: { kind: "units", steps } }] };
 }
 
@@ -145,7 +143,11 @@ export function canTakeFromTally(room: RoomSnapshot, item: RoomItem, target: Pic
 
 export function takeFromTally(room: RoomSnapshot, item: RoomItem, target: PickTarget): Pick {
   if (target.length === 0) return NOBODY_LIT;
-  return stepsChange(item, false, partsInTally(room, item, target).filter(({ ticks }) => ticks > 0));
+  return stepsChange(
+    item,
+    false,
+    partsInTally(room, item, target).filter(({ ticks }) => ticks > 0),
+  );
 }
 
 export function pickLine(view: RoomView, line: RoomLine, target: PickTarget): Pick {
@@ -166,7 +168,11 @@ function heldOnlyBy(room: RoomSnapshot, item: RoomItem, target: PickTarget): boo
   return itemShares(room, item.id).length === target.length && holdsAll(room, item, target);
 }
 
-function tallySharedOnlyBy(room: RoomSnapshot, line: Extract<RoomLine, { kind: "tally" }>, target: PickTarget): boolean {
+function tallySharedOnlyBy(
+  room: RoomSnapshot,
+  line: Extract<RoomLine, { kind: "tally" }>,
+  target: PickTarget,
+): boolean {
   const ticks = itemShares(room, line.item.id).map((share) => share.ticks);
   return heldOnlyBy(room, line.item, target) && Math.max(...ticks) - Math.min(...ticks) <= line.units;
 }

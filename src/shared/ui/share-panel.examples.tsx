@@ -125,7 +125,11 @@ export const sharePanelExamples: ExampleSet = {
             codeLabel="QR code do convite de Duda"
             face={<Face initials="DU" />}
             name="Duda"
-            detail={<>Parte de <Money cents={6000} size="sm" /></>}
+            detail={
+              <>
+                Parte de <Money cents={6000} size="sm" />
+              </>
+            }
             message='Sua parte em "Churrasco" deu R$ 60,00. Confirma aqui:'
             onWhatsApp={() => {}}
           />
@@ -139,11 +143,20 @@ export const sharePanelExamples: ExampleSet = {
       render: () => (
         <Shown title="Convidar Duda">
           <SharePanel
-            link={{ status: "missing", note: "Quem abrir o link assume a parte de Duda.", creating: true, onCreate: () => {} }}
+            link={{
+              status: "missing",
+              note: "Quem abrir o link assume a parte de Duda.",
+              creating: true,
+              onCreate: () => {},
+            }}
             codeLabel="QR code do convite de Duda"
             face={<Face initials="DU" />}
             name="Duda"
-            detail={<>Parte de <Money cents={6000} size="sm" /></>}
+            detail={
+              <>
+                Parte de <Money cents={6000} size="sm" />
+              </>
+            }
             message='Sua parte em "Churrasco" deu R$ 60,00. Confirma aqui:'
             onWhatsApp={() => {}}
           />

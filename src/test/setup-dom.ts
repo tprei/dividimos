@@ -14,9 +14,20 @@ vi.mock("framer-motion", async () => {
   const actual = await vi.importActual<typeof import("framer-motion")>("framer-motion");
 
   const motionPropNames = new Set([
-    "initial", "animate", "exit", "transition", "variants",
-    "whileTap", "whileHover", "whileFocus", "whileDrag", "whileInView",
-    "layout", "layoutId", "onAnimationStart", "onAnimationComplete",
+    "initial",
+    "animate",
+    "exit",
+    "transition",
+    "variants",
+    "whileTap",
+    "whileHover",
+    "whileFocus",
+    "whileDrag",
+    "whileInView",
+    "layout",
+    "layoutId",
+    "onAnimationStart",
+    "onAnimationComplete",
   ]);
 
   const motionStubs = new Map<string, React.ComponentType<Record<string, unknown>>>();

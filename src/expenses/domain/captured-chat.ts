@@ -29,25 +29,22 @@ export type CanonicalChatAllocation = Readonly<{
   shareAmountCents: ExpenseCents;
 }>;
 
-export type DecodedChatExpense<M extends UntrustedParsedExpenseMoney> =
-  Readonly<{
-    source: "chat";
-    title: string;
-    merchantName: string | null;
-    participants: readonly SourceParticipantMatch[];
-    payerHandle: string | null;
-    confidence: "high" | "medium" | "low";
-    money: M;
-  }> &
-    (
-      | Readonly<{ splitType: "equal"; allocations: readonly [] }>
-      | Readonly<{
-          splitType: "custom";
-          allocations:
-            | readonly []
-            | readonly [CanonicalChatAllocation, CanonicalChatAllocation];
-        }>
-    );
+export type DecodedChatExpense<M extends UntrustedParsedExpenseMoney> = Readonly<{
+  source: "chat";
+  title: string;
+  merchantName: string | null;
+  participants: readonly SourceParticipantMatch[];
+  payerHandle: string | null;
+  confidence: "high" | "medium" | "low";
+  money: M;
+}> &
+  (
+    | Readonly<{ splitType: "equal"; allocations: readonly [] }>
+    | Readonly<{
+        splitType: "custom";
+        allocations: readonly [] | readonly [CanonicalChatAllocation, CanonicalChatAllocation];
+      }>
+  );
 
 const CHAT_ROOT_KEYS = [
   "title",
@@ -73,10 +70,7 @@ const ALLOCATION_KEYS = ["participantHandle", "shareAmountCents"] as const;
 function decodeChatAllocations(
   rawAllocations: unknown,
   splitType: "equal" | "custom",
-): ValidationResult<
-  readonly [] | readonly [CanonicalChatAllocation, CanonicalChatAllocation],
-  ExpenseDecodeIssue
-> {
+): ValidationResult<readonly [] | readonly [CanonicalChatAllocation, CanonicalChatAllocation], ExpenseDecodeIssue> {
   if (splitType === "equal") {
     if (!Array.isArray(rawAllocations) || rawAllocations.length !== 0) {
       return { ok: false, issue: contractIssue("chat", "allocations") };

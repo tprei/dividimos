@@ -21,7 +21,8 @@ function recordedSplits(
   consumers: readonly { userId: string; shareCents: number }[],
   method: DivisionMethod,
 ): DraftSplit[] {
-  const percentages = method === "percentage" ? percentagesOfParts(consumers.map(({ shareCents }) => shareCents)) : null;
+  const percentages =
+    method === "percentage" ? percentagesOfParts(consumers.map(({ shareCents }) => shareCents)) : null;
   return consumers.map(({ userId, shareCents }, index) => {
     let value = shareCents;
     if (method === "equal") value = 100 / consumers.length;
@@ -43,15 +44,12 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
     const ref = payload.participants[participant.participantIndex];
     if (participant.kind === "user") {
       const userId = ref?.kind === "user" ? ref.userId : "";
-      const profile =
-        participant.user ?? memberOf(members, userId)?.user ?? null;
+      const profile = participant.user ?? memberOf(members, userId)?.user ?? null;
       participants.push(profile ?? { id: userId, handle: "", name: "Alguém", avatarUrl: null, isBot: false });
       localIdByIndex.set(participant.participantIndex, profile?.id ?? userId);
     } else {
-      const guestId =
-        participant.guest?.id ?? (ref?.kind === "guest" ? ref.guestId : null);
-      const displayName =
-        participant.guest?.displayName ?? (ref?.kind === "guest" ? ref.displayName : "Convidado");
+      const guestId = participant.guest?.id ?? (ref?.kind === "guest" ? ref.guestId : null);
+      const displayName = participant.guest?.displayName ?? (ref?.kind === "guest" ? ref.displayName : "Convidado");
       if (!guestId) continue;
       guests.push({ id: guestId, name: displayName, remoteId: guestId });
       localIdByIndex.set(participant.participantIndex, guestId);
@@ -95,14 +93,16 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
         const item = items[row.itemIndex];
         const userId = localIdByIndex.get(row.participantIndex);
         if (!item || !userId) return [];
-        return [{
-          id: newDraftId(),
-          itemId: item.id,
-          userId,
-          splitType: "fixed" as const,
-          value: row.amountCents,
-          computedAmountCents: row.amountCents,
-        }];
+        return [
+          {
+            id: newDraftId(),
+            itemId: item.id,
+            userId,
+            splitType: "fixed" as const,
+            value: row.amountCents,
+            computedAmountCents: row.amountCents,
+          },
+        ];
       });
     } else if (personIds.length > 0) {
       splits = items.flatMap((item) => equalItemSplits(item, personIds, centsAbove(items, item.id)));

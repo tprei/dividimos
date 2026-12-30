@@ -13,12 +13,7 @@ import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/shared/ker
 import { brandExpenseCents } from "@/shared/kernel/cents";
 
 interface AddItemFormProps {
-  onAdd: (item: {
-    description: string;
-    quantity: number;
-    unitPriceCents: number;
-    totalPriceCents: number;
-  }) => void;
+  onAdd: (item: { description: string; quantity: number; unitPriceCents: number; totalPriceCents: number }) => void;
   /** Null while there is nothing to go back to. */
   onCancel: (() => void) | null;
   autoFocus: boolean;
@@ -42,10 +37,7 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
     e.preventDefault();
     if (!description.trim() || !hasPrice) return;
 
-    const total = computeExpenseLineTotalCents(
-      quantity as ExpenseQuantity,
-      brandExpenseCents(priceCents),
-    );
+    const total = computeExpenseLineTotalCents(quantity as ExpenseQuantity, brandExpenseCents(priceCents));
     if (!total.ok) return;
 
     onAdd({
@@ -103,7 +95,9 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
       <div className="flex flex-wrap items-center gap-2">
         <QuantityStepper quantity={quantity} onChange={setQuantity} itemName={null} />
         <label className="flex h-11 min-w-24 flex-1 items-center gap-1 rounded-panel border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-          <span aria-hidden="true" className="text-base leading-6 text-muted-foreground fine-only:text-sm">R$</span>
+          <span aria-hidden="true" className="text-base leading-6 text-muted-foreground fine-only:text-sm">
+            R$
+          </span>
           <CurrencyInput
             ref={priceRef}
             valueCents={priceCents}
@@ -123,7 +117,9 @@ export function AddItemForm({ onAdd, onCancel, autoFocus }: AddItemFormProps) {
         </Button>
       </div>
       {!priceValid && (
-        <p role="alert" className="px-1 text-sm text-destructive-text">{AMOUNT_HINT}</p>
+        <p role="alert" className="px-1 text-sm text-destructive-text">
+          {AMOUNT_HINT}
+        </p>
       )}
     </motion.form>
   );

@@ -30,9 +30,7 @@ describe("hmacSha256", () => {
   it("matches RFC 4231 test case 2", async () => {
     const key = new TextEncoder().encode("Jefe");
     const data = new TextEncoder().encode("what do ya want for nothing?");
-    expect(toHex(await hmacSha256(key, data))).toBe(
-      "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
-    );
+    expect(toHex(await hmacSha256(key, data))).toBe("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
   });
 
   it("accepts an empty key", async () => {
@@ -48,9 +46,7 @@ describe("hkdfSha256", () => {
     const info = fromPgBytea("\\xf0f1f2f3f4f5f6f7f8f9");
     const okm = await hkdfSha256({ ikm, salt, info, length: 42 });
     expect(toHex(okm)).toBe(
-      "3cb25f25faacd57a90434f64d0362f2a" +
-        "2d2d0a90cf1a5a4c5db02d56ecc4c5bf" +
-        "34007208d5b887185865",
+      "3cb25f25faacd57a90434f64d0362f2a" + "2d2d0a90cf1a5a4c5db02d56ecc4c5bf" + "34007208d5b887185865",
     );
   });
 
@@ -58,9 +54,7 @@ describe("hkdfSha256", () => {
     const ikm = new Uint8Array(22).fill(0x0b);
     const okm = await hkdfSha256({ ikm, salt: new Uint8Array(0), info: new Uint8Array(0), length: 42 });
     expect(toHex(okm)).toBe(
-      "8da4e775a563c18f715f802a063c5a31" +
-        "b8a11f5c5ee1879ec3454e5f3c738d2d" +
-        "9d201395faa4b61a96c8",
+      "8da4e775a563c18f715f802a063c5a31" + "b8a11f5c5ee1879ec3454e5f3c738d2d" + "9d201395faa4b61a96c8",
     );
   });
 

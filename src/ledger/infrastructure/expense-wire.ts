@@ -56,10 +56,6 @@ export const ExpensePayloadSchema = z.pipe(
   z.transform(({ splitMethod, ...payload }) => ({ ...payload, splitMethod: splitMethod ?? null })),
 ) satisfies z.ZodMiniType<ExpensePayload>;
 
-export function decodeExpensePayload(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ExpensePayload, WireIssue> {
+export function decodeExpensePayload(raw: unknown, path: Path = []): ValidationResult<ExpensePayload, WireIssue> {
   return decodeWire(ExpensePayloadSchema, raw, path);
 }
-

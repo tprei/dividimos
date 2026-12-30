@@ -46,8 +46,12 @@ export function othersForPix({ groups, meId, blockedIds, listed }: OthersForPix)
     if (!isAcceptedMember(members, meId) || dmState === "declined") continue;
     const people = otherAcceptedMembers(members, meId)
       .map(({ user }) => ({ groupId: group.id, person: user }))
-      .filter(({ groupId, person }) =>
-        !person.isBot && !blockedIds.has(person.id) && !listed.some((pair) => samePair(pair, { groupId, counterpartyId: person.id })))
+      .filter(
+        ({ groupId, person }) =>
+          !person.isBot &&
+          !blockedIds.has(person.id) &&
+          !listed.some((pair) => samePair(pair, { groupId, counterpartyId: person.id })),
+      )
       .sort((a, b) => a.person.name.localeCompare(b.person.name, "pt-BR"));
     if (people.length === 0) continue;
     if (group.kind === "dm") conversations.people.push(...people);

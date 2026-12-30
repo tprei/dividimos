@@ -48,9 +48,27 @@ export interface BillFormProps {
 
 /** With whom, and the bill to check. It stays mounted, so moving between screens loses nothing. */
 export function BillForm({
-  me, view, openLine, onOpenLine, groups, groupsPending, billGroup, isEditing, submitting, pendingSave,
-  blockedReason, hasContactPicker, onPickContacts, onGo, onAnswered, onFindPerson, onPersonFound,
-  onRestartDivision, onSwitchType, onDiscardRequest, onSave,
+  me,
+  view,
+  openLine,
+  onOpenLine,
+  groups,
+  groupsPending,
+  billGroup,
+  isEditing,
+  submitting,
+  pendingSave,
+  blockedReason,
+  hasContactPicker,
+  onPickContacts,
+  onGo,
+  onAnswered,
+  onFindPerson,
+  onPersonFound,
+  onRestartDivision,
+  onSwitchType,
+  onDiscardRequest,
+  onSave,
 }: BillFormProps) {
   const form = useBillForm({ meId: me.id, billGroup, outsideReason: blockedReason });
   const whom = useWithWhom({ me, billGroup, onRestartDivision, onAnswered });
@@ -88,7 +106,9 @@ export function BillForm({
             onOpen={() => onGo("what")}
           />
         </SectionCard>
-        <h2 tabIndex={-1} data-question className="px-1 text-xl leading-7 font-bold outline-none">Com quem?</h2>
+        <h2 tabIndex={-1} data-question className="px-1 text-xl leading-7 font-bold outline-none">
+          Com quem?
+        </h2>
         {startsAlone ? (
           <FindPerson {...find} />
         ) : (

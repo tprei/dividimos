@@ -20,11 +20,7 @@ const KEY_CUTS = [
   "V146l-8 11-8-11v-4l9-6-9-6v-10l6-4-6-4V65.7",
 ];
 
-const STEPS: readonly DemoStep[] = [
-  { wait: 1800 },
-  { tap: "Diego" },
-  { wait: 6500 },
-];
+const STEPS: readonly DemoStep[] = [{ wait: 1800 }, { tap: "Diego" }, { wait: 6500 }];
 
 interface RingState {
   gone: readonly string[];
@@ -43,7 +39,9 @@ function Faces({ people }: { people: readonly SamplePerson[] }) {
 }
 
 function names(people: readonly SamplePerson[]): string {
-  return new Intl.ListFormat("pt-BR").format(people.map(({ id, firstName }) => (id === RING_VIEWER.id ? "você" : firstName)));
+  return new Intl.ListFormat("pt-BR").format(
+    people.map(({ id, firstName }) => (id === RING_VIEWER.id ? "você" : firstName)),
+  );
 }
 
 interface PapersProps {
@@ -94,7 +92,9 @@ function Ring({ playing }: { playing: boolean }) {
     setRing({
       gone: back ? gone.filter((other) => other !== id) : [...gone, id],
       changes: back ? changes : changes + 1,
-      last: back ? `${firstName} voltou e ganhou a chave.` : `${firstName} saiu e a chave trocou. A próxima conta só abre pra quem ficou.`,
+      last: back
+        ? `${firstName} voltou e ganhou a chave.`
+        : `${firstName} saiu e a chave trocou. A próxima conta só abre pra quem ficou.`,
     });
   };
 
@@ -130,7 +130,12 @@ function Ring({ playing }: { playing: boolean }) {
       <p role="status" className="sr-only">
         {!playing && last}
       </p>
-      <Papers key={`${changes}-${gone.length}`} bill={LOCKED_BILLS[changes % LOCKED_BILLS.length]} inside={inside} outside={outside} />
+      <Papers
+        key={`${changes}-${gone.length}`}
+        bill={LOCKED_BILLS[changes % LOCKED_BILLS.length]}
+        inside={inside}
+        outside={outside}
+      />
     </>
   );
 }

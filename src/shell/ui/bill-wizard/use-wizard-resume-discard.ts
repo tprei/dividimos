@@ -27,14 +27,15 @@ export function useWizardResumeDiscard({ me, store, pendingSave, flow, resumeDra
     resumeDraft();
   }
 
-  const handleBannerDiscardRequest = () => dispatch({
-    type: "ask",
-    dialog: {
-      kind: "discard",
-      reason: isSavedEdit(useDraftStore.getState().expense) ? "saved-edit" : "banner-discard",
-      onDiscard: () => discardDraft(dispatch),
-    },
-  });
+  const handleBannerDiscardRequest = () =>
+    dispatch({
+      type: "ask",
+      dialog: {
+        kind: "discard",
+        reason: isSavedEdit(useDraftStore.getState().expense) ? "saved-edit" : "banner-discard",
+        onDiscard: () => discardDraft(dispatch),
+      },
+    });
   const handlePendingDiscardRequest = () =>
     dispatch({
       type: "ask",

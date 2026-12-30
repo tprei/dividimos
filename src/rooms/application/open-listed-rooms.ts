@@ -18,9 +18,7 @@ export function openListedSummaries(rows: readonly SealedRoomSummary[]): Promise
   return Promise.all(rows.map((row) => openRoom(row)));
 }
 
-export function openListedRooms(
-  rows: readonly (SealedRoomSummary & { joined: boolean })[],
-): Promise<OpenRoom[]> {
+export function openListedRooms(rows: readonly (SealedRoomSummary & { joined: boolean })[]): Promise<OpenRoom[]> {
   const openRoom = responseRoomOpener();
   return Promise.all(rows.map(async (row) => ({ ...(await openRoom(row)), joined: row.joined })));
 }

@@ -74,7 +74,9 @@ export function ReceiptItemEditor({
       <div className="flex flex-wrap gap-2">
         <QuantityStepper quantity={quantity} onChange={onQuantityChange} itemName={itemLabel} />
         <label className="flex h-11 min-w-32 flex-1 items-center gap-1 rounded-panel border border-input bg-card px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-3 has-aria-invalid:ring-destructive/20">
-          <span aria-hidden="true" className="text-base leading-6 text-muted-foreground">R$</span>
+          <span aria-hidden="true" className="text-base leading-6 text-muted-foreground">
+            R$
+          </span>
           <input
             ref={amountRef}
             id={`${id}-amount`}
@@ -104,7 +106,9 @@ export function ReceiptItemEditor({
           <Trash2 aria-hidden="true" />
           Remover
         </Button>
-        <Button type="submit" variant="outline" className="ml-auto min-w-28 bg-card">Pronto</Button>
+        <Button type="submit" variant="outline" className="ml-auto min-w-28 bg-card">
+          Pronto
+        </Button>
       </div>
     </form>
   );

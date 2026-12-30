@@ -154,7 +154,10 @@ export function withSplitPeople(balance: SplitBalance, ids: readonly string[]): 
 
 export function splitBalanceAtTotal(balance: SplitBalance, total: number): SplitBalance {
   if (balance.total === total) return balance;
-  const scaled = allocateByWeights(total, balance.ids.map((id) => balance.shares[id]));
+  const scaled = allocateByWeights(
+    total,
+    balance.ids.map((id) => balance.shares[id]),
+  );
   if (!scaled.ok) return { ...evenSplitBalance(total, balance.ids), setByUser: balance.setByUser };
   const shares: Record<string, number> = {};
   balance.ids.forEach((id, index) => {

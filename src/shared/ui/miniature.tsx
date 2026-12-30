@@ -91,11 +91,7 @@ export function Miniature({ kind, sound, className }: MiniatureProps) {
   const soundOnImpact = useImpactSound(sound);
   const Piece = PIECES[kind];
   return (
-    <span
-      aria-hidden="true"
-      onAnimationStart={soundOnImpact}
-      className={cn(styles.miniature, className)}
-    >
+    <span aria-hidden="true" onAnimationStart={soundOnImpact} className={cn(styles.miniature, className)}>
       <Piece />
     </span>
   );

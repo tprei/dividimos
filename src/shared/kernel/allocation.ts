@@ -54,9 +54,7 @@ export function allocateByWeights(
       );
     }
   }
-  const zeroVector = Object.freeze(
-    weights.map(() => ZERO_EXPENSE_CENTS),
-  ) as readonly ExpenseCents[];
+  const zeroVector = Object.freeze(weights.map(() => ZERO_EXPENSE_CENTS)) as readonly ExpenseCents[];
   if (totalResult.value === 0) {
     return { ok: true, value: zeroVector };
   }
@@ -81,13 +79,7 @@ export function allocateByWeights(
   const toDistribute = Number(totalBig - baseSum);
   const order = remainders
     .map((remainder, index) => ({ remainder, index }))
-    .sort((a, b) =>
-      a.remainder === b.remainder
-        ? a.index - b.index
-        : a.remainder > b.remainder
-          ? -1
-          : 1,
-    );
+    .sort((a, b) => (a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1));
   const result: number[] = bases.map((b) => Number(b));
   for (let k = 0; k < toDistribute; k++) {
     result[order[k].index] += 1;

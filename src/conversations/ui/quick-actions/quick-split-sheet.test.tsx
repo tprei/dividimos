@@ -21,9 +21,12 @@ function renderSheet(overrides: Partial<QuickSplitSheetProps> = {}) {
 
 const amount = () => screen.getByRole("textbox", { name: "Valor total" });
 const save = () => screen.getByTestId("quick-split-confirm");
-const payer = (name: string) => within(screen.getByRole("radiogroup", { name: "Quem pagou?" })).getByRole("radio", { name });
-const rows = () => within(screen.getByRole("list", { name: "Quem consumiu" })).getAllByRole("listitem")
-  .map((row) => (row.textContent ?? "").replace(/\u00a0/g, " "));
+const payer = (name: string) =>
+  within(screen.getByRole("radiogroup", { name: "Quem pagou?" })).getByRole("radio", { name });
+const rows = () =>
+  within(screen.getByRole("list", { name: "Quem consumiu" }))
+    .getAllByRole("listitem")
+    .map((row) => (row.textContent ?? "").replace(/\u00a0/g, " "));
 
 function fillForm(title: string, total: string) {
   fireEvent.change(screen.getByTestId("quick-split-title"), { target: { value: title } });
@@ -36,13 +39,21 @@ describe("QuickSplitSheet", () => {
     expect(save()).toBeDisabled();
     fillForm("Pizza", "100,00");
     expect(rows()).toEqual([
-      expect.stringContaining("VocêR$ 33,34"), expect.stringContaining("BiaR$ 33,33"), expect.stringContaining("CaioR$ 33,33"),
+      expect.stringContaining("VocêR$ 33,34"),
+      expect.stringContaining("BiaR$ 33,33"),
+      expect.stringContaining("CaioR$ 33,33"),
     ]);
     await user.click(save());
-    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      title: "Pizza", totalCents: 10000, payerId: "ana", mode: "equal", included: ["ana", "bia", "caio"],
-      centsById: { ana: 3334, bia: 3333, caio: 3333 },
-    }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: "Pizza",
+        totalCents: 10000,
+        payerId: "ana",
+        mode: "equal",
+        included: ["ana", "bia", "caio"],
+        centsById: { ana: 3334, bia: 3333, caio: 3333 },
+      }),
+    );
   });
 
   it("leaves someone out and lets a person who consumed nothing pay", async () => {
@@ -51,9 +62,13 @@ describe("QuickSplitSheet", () => {
     await user.click(screen.getByRole("button", { name: /Você/, pressed: true }));
     await user.click(payer("Bia Ramos"));
     await user.click(save());
-    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      payerId: "bia", included: ["bia", "caio"], centsById: { bia: 1500, caio: 1500 },
-    }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        payerId: "bia",
+        included: ["bia", "caio"],
+        centsById: { bia: 1500, caio: 1500 },
+      }),
+    );
   });
 
   it("does not split a bill between the payer and nobody else", async () => {
@@ -71,30 +86,42 @@ describe("QuickSplitSheet", () => {
     const { user, onConfirm } = renderSheet({ people: two });
     fillForm("Almoço", "90,00");
     await user.click(screen.getByRole("radio", { name: "%" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Percentual que Ana Souza consumiu" }), { target: { value: "12,5" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Percentual que Ana Souza consumiu" }), {
+      target: { value: "12,5" },
+    });
     expect(screen.getByRole("textbox", { name: "Percentual que Bia Ramos consumiu" })).toHaveValue("87,50");
     await user.click(save());
-    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      mode: "percentage", centsById: { ana: 1125, bia: 7875 },
-    }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        mode: "percentage",
+        centsById: { ana: 1125, bia: 7875 },
+      }),
+    );
   });
 
   it("gives what is left to the others when one value is typed", async () => {
     const { user, onConfirm } = renderSheet({ people: two });
     fillForm("Uber", "30,00");
     await user.click(screen.getByRole("radio", { name: "Valores" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor que Ana Souza consumiu" }), { target: { value: "20,00" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor que Ana Souza consumiu" }), {
+      target: { value: "20,00" },
+    });
     await user.click(save());
-    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      mode: "fixed", centsById: { ana: 2000, bia: 1000 },
-    }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        mode: "fixed",
+        centsById: { ana: 2000, bia: 1000 },
+      }),
+    );
   });
 
   it("never gives one person more than the total", async () => {
     const { user, onConfirm } = renderSheet({ people: two });
     fillForm("Uber", "30,00");
     await user.click(screen.getByRole("radio", { name: "Valores" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor que Ana Souza consumiu" }), { target: { value: "40,00" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor que Ana Souza consumiu" }), {
+      target: { value: "40,00" },
+    });
     await user.click(save());
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ centsById: { ana: 3000, bia: 0 } }));
   });
@@ -150,17 +177,28 @@ describe("QuickSplitSheet", () => {
 
   it("locks what was sent while nobody knows if it arrived, and lets it be sent again", async () => {
     const frozen = {
-      title: "Pizza", totalCents: 10000, payerId: "bia", mode: "fixed" as const, included: ["ana", "caio"],
-      basisPointsById: { ana: 7000, caio: 3000 }, centsById: { ana: 7000, caio: 3000 },
+      title: "Pizza",
+      totalCents: 10000,
+      payerId: "bia",
+      mode: "fixed" as const,
+      included: ["ana", "caio"],
+      basisPointsById: { ana: 7000, caio: 3000 },
+      centsById: { ana: 7000, caio: 3000 },
     };
     const { user, onConfirm } = renderSheet({ status: "unknown", frozen });
     expect(screen.getByTestId("quick-split-unknown")).toHaveTextContent("Não sabemos se foi salvo");
     expect(screen.getByTestId("quick-split-title")).toBeDisabled();
     expect(payer("Bia Ramos")).toBeChecked();
     await user.click(save());
-    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      title: "Pizza", totalCents: 10000, payerId: "bia", mode: "fixed", included: ["ana", "caio"],
-      centsById: { ana: 7000, caio: 3000 },
-    }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: "Pizza",
+        totalCents: 10000,
+        payerId: "bia",
+        mode: "fixed",
+        included: ["ana", "caio"],
+        centsById: { ana: 7000, caio: 3000 },
+      }),
+    );
   });
 });

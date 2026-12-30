@@ -31,7 +31,11 @@ export function centsText(cents: number): string {
 }
 
 /** `centsBefore`, the sum of the lines above, says who takes the leftover cents: see `splitEvenly`. */
-export function equalDivision(participantIds: readonly string[], cents: number, centsBefore = 0): ItemDivisionValue | null {
+export function equalDivision(
+  participantIds: readonly string[],
+  cents: number,
+  centsBefore = 0,
+): ItemDivisionValue | null {
   const shares = allocateEvenly(cents, participantIds.length, centsBefore);
   if (!shares.ok) return null;
   return {
@@ -56,8 +60,7 @@ export function isDivisionValid(value: ItemDivisionValue, cents: number): boolea
         Number.isInteger(share.basisPoints) &&
         share.basisPoints >= 0 &&
         share.basisPoints <= FULL_PERCENT_BASIS_POINTS,
-    ) &&
-    value.shares.reduce((sum, share) => sum + (share.basisPoints ?? 0), 0) === FULL_PERCENT_BASIS_POINTS
+    ) && value.shares.reduce((sum, share) => sum + (share.basisPoints ?? 0), 0) === FULL_PERCENT_BASIS_POINTS
   );
 }
 

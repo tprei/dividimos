@@ -35,11 +35,13 @@ export function InvitationRow({ invitation, pending, disabled, onAccept, onDecli
         title={title}
         subtitle={subtitle}
         className="w-auto min-w-0 flex-1 basis-64"
-        leading={isDm ? (
-          <UserAvatar id={inviter?.id ?? groupId} name={title} avatarUrl={inviter?.avatarUrl} />
-        ) : (
-          <GroupAvatar name={title} groupId={groupId} avatar={avatar} />
-        )}
+        leading={
+          isDm ? (
+            <UserAvatar id={inviter?.id ?? groupId} name={title} avatarUrl={inviter?.avatarUrl} />
+          ) : (
+            <GroupAvatar name={title} groupId={groupId} avatar={avatar} />
+          )
+        }
       />
       <div className="py-1.5 pr-3">
         <InviteAnswer

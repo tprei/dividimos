@@ -9,7 +9,11 @@ const pizza = fixtureItem("pizza", 0);
 const water = fixtureItem("agua", 1);
 const chopp = fixtureItem("chopp", 0, { quantityMilliunits: 12_000, splitMode: "per_unit" });
 
-function screenOf(items: RoomItem[], claims: RoomClaim[], as: (room: ReturnType<typeof fixtureRoom>) => RoomView = hostRoomView) {
+function screenOf(
+  items: RoomItem[],
+  claims: RoomClaim[],
+  as: (room: ReturnType<typeof fixtureRoom>) => RoomView = hostRoomView,
+) {
   return { view: as(fixtureRoom({ items, claims })), edits: {} };
 }
 

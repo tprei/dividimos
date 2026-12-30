@@ -61,8 +61,7 @@ const RECEIPT_SCHEMA = {
           },
           totalCents: {
             type: "integer",
-            description:
-              "Preço total do item em centavos (quantity * unitPrice)",
+            description: "Preço total do item em centavos (quantity * unitPrice)",
           },
           icon: {
             type: "string",
@@ -97,13 +96,7 @@ const RECEIPT_SCHEMA = {
       description: "Valor total da nota em centavos",
     },
   },
-  required: [
-    "merchant",
-    "items",
-    "printedSubtotalCents",
-    "adjustments",
-    "totalCents",
-  ],
+  required: ["merchant", "items", "printedSubtotalCents", "adjustments", "totalCents"],
 } as const;
 
 const SYSTEM_PROMPT = `Você lê contas brasileiras: notas fiscais (NFC-e / cupom fiscal), conferências de mesa e resumos de pedido de apps de entrega. O texto pode estar em português ou inglês.
@@ -144,12 +137,14 @@ function readAdjustments(raw: unknown): ReceiptAdjustment[] {
     const amount = parseExpenseCents(row.data.amountCents, "positive");
     if (!amount.ok) return [];
     const percent = parseServiceFeeBasisPoints(row.data.percentBasisPoints);
-    return [{
-      label: label.trim(),
-      kind,
-      amountCents: amount.value,
-      percentBasisPoints: percent.ok ? percent.value : 0,
-    }];
+    return [
+      {
+        label: label.trim(),
+        kind,
+        amountCents: amount.value,
+        percentBasisPoints: percent.ok ? percent.value : 0,
+      },
+    ];
   });
 }
 
@@ -226,9 +221,7 @@ export async function parseReceiptImage(
       continue;
     }
     const printedUnit = parseExpenseCents(r.unitPriceCents, "positive");
-    const printedLine = printedUnit.ok
-      ? computeExpenseLineTotalCents(quantity.value, printedUnit.value)
-      : null;
+    const printedLine = printedUnit.ok ? computeExpenseLineTotalCents(quantity.value, printedUnit.value) : null;
     if (printedUnit.ok && printedLine?.ok && printedLine.value === lineTotal.value) {
       items.push({
         description,

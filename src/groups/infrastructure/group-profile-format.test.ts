@@ -31,13 +31,20 @@ const INVITE_FIELDS = [GROUP_ID, EPOCH, REVISION];
 const aeadKey = async (): Promise<CryptoKey> => importAeadKey(generateSymmetricKeyBytes());
 
 async function expectCode(run: () => Promise<unknown>, code: CryptoErrorCode): Promise<void> {
-  const error = await run().then(() => undefined, (caught: unknown) => caught);
+  const error = await run().then(
+    () => undefined,
+    (caught: unknown) => caught,
+  );
   expect(error).toBeInstanceOf(CryptoError);
   expect((error as CryptoError).code).toBe(code);
 }
 
-const forge = (k: CryptoKey, fields: readonly (string | number)[], plaintext: Uint8Array, label = "group-profile"): Promise<Uint8Array> =>
-  aeadSeal(k, plaintext, encodeFields(label, fields));
+const forge = (
+  k: CryptoKey,
+  fields: readonly (string | number)[],
+  plaintext: Uint8Array,
+  label = "group-profile",
+): Promise<Uint8Array> => aeadSeal(k, plaintext, encodeFields(label, fields));
 
 const profileVariants = (): GroupProfileV1[] => [
   { v: 1, name: "Churrasco", avatar: { kind: "initials" } },
@@ -51,17 +58,48 @@ const inviteVariants = (): InviteProfileV1[] => [
   { v: 1, name: "Convida", avatar: { kind: "photo", jpeg: toBase64Url(JPEG) } },
 ];
 
-const sealProfile = (k: CryptoKey, value: GroupProfileV1, groupId = GROUP_ID, epoch = EPOCH, revision = REVISION): Promise<Uint8Array> =>
-  sealGroupProfile({ groupId, epoch, revision, key: k, value });
-const openProfile = (k: CryptoKey, ct: Uint8Array, groupId = GROUP_ID, epoch = EPOCH, revision = REVISION): Promise<GroupProfileV1> =>
-  openGroupProfile({ groupId, epoch, revision, key: k, ct });
-const sealPhoto = (k: CryptoKey, bytes: Uint8Array, groupId = GROUP_ID, epoch = EPOCH, photoId = PHOTO_ID): Promise<Uint8Array> =>
-  sealGroupPhoto({ groupId, epoch, photoId, key: k, bytes });
-const openPhoto = (k: CryptoKey, ct: Uint8Array, groupId = GROUP_ID, epoch = EPOCH, photoId = PHOTO_ID): Promise<Uint8Array> =>
-  openGroupPhoto({ groupId, epoch, photoId, key: k, ct });
-const sealInvite = (k: CryptoKey, value: InviteProfileV1, groupId = GROUP_ID, epoch = EPOCH, revision = REVISION): Promise<Uint8Array> =>
-  sealInviteProfile({ groupId, profileEpoch: epoch, profileRevision: revision, key: k, value });
-const openInvite = (k: CryptoKey, ct: Uint8Array, groupId = GROUP_ID, epoch = EPOCH, revision = REVISION): Promise<InviteProfileV1> =>
+const sealProfile = (
+  k: CryptoKey,
+  value: GroupProfileV1,
+  groupId = GROUP_ID,
+  epoch = EPOCH,
+  revision = REVISION,
+): Promise<Uint8Array> => sealGroupProfile({ groupId, epoch, revision, key: k, value });
+const openProfile = (
+  k: CryptoKey,
+  ct: Uint8Array,
+  groupId = GROUP_ID,
+  epoch = EPOCH,
+  revision = REVISION,
+): Promise<GroupProfileV1> => openGroupProfile({ groupId, epoch, revision, key: k, ct });
+const sealPhoto = (
+  k: CryptoKey,
+  bytes: Uint8Array,
+  groupId = GROUP_ID,
+  epoch = EPOCH,
+  photoId = PHOTO_ID,
+): Promise<Uint8Array> => sealGroupPhoto({ groupId, epoch, photoId, key: k, bytes });
+const openPhoto = (
+  k: CryptoKey,
+  ct: Uint8Array,
+  groupId = GROUP_ID,
+  epoch = EPOCH,
+  photoId = PHOTO_ID,
+): Promise<Uint8Array> => openGroupPhoto({ groupId, epoch, photoId, key: k, ct });
+const sealInvite = (
+  k: CryptoKey,
+  value: InviteProfileV1,
+  groupId = GROUP_ID,
+  epoch = EPOCH,
+  revision = REVISION,
+): Promise<Uint8Array> => sealInviteProfile({ groupId, profileEpoch: epoch, profileRevision: revision, key: k, value });
+const openInvite = (
+  k: CryptoKey,
+  ct: Uint8Array,
+  groupId = GROUP_ID,
+  epoch = EPOCH,
+  revision = REVISION,
+): Promise<InviteProfileV1> =>
   openInviteProfile({ groupId, profileEpoch: epoch, profileRevision: revision, key: k, ct });
 
 describe("group profile", () => {
@@ -78,8 +116,12 @@ describe("group profile", () => {
     const k = await aeadKey();
     const [initials, emoji, photo] = profileVariants();
     const aad = encodeFields("group-profile", PROFILE_FIELDS);
-    expect(fromUtf8(await aeadOpen(k, await sealProfile(k, initials), aad))).toBe('{"v":1,"name":"Churrasco","avatar":{"kind":"initials"}}');
-    expect(fromUtf8(await aeadOpen(k, await sealProfile(k, emoji), aad))).toBe('{"v":1,"name":"Praia","avatar":{"kind":"emoji","emoji":"🏖️"}}');
+    expect(fromUtf8(await aeadOpen(k, await sealProfile(k, initials), aad))).toBe(
+      '{"v":1,"name":"Churrasco","avatar":{"kind":"initials"}}',
+    );
+    expect(fromUtf8(await aeadOpen(k, await sealProfile(k, emoji), aad))).toBe(
+      '{"v":1,"name":"Praia","avatar":{"kind":"emoji","emoji":"🏖️"}}',
+    );
     expect(fromUtf8(await aeadOpen(k, await sealProfile(k, photo), aad))).toBe(
       `{"v":1,"name":"Churrasco","avatar":{"kind":"photo","photoId":"${PHOTO_ID}"}}`,
     );
@@ -115,7 +157,10 @@ describe("group profile", () => {
     await expectCode(() => openProfile(k, ct, OTHER_GROUP_ID, EPOCH, REVISION), "decrypt_failed");
     await expectCode(() => openProfile(k, ct, GROUP_ID, EPOCH + 1, REVISION), "decrypt_failed");
     await expectCode(() => openProfile(k, ct, GROUP_ID, EPOCH, REVISION + 1), "decrypt_failed");
-    await expectCode(async () => openGroupProfile({ groupId: GROUP_ID, epoch: EPOCH, revision: REVISION, key: await aeadKey(), ct }), "decrypt_failed");
+    await expectCode(
+      async () => openGroupProfile({ groupId: GROUP_ID, epoch: EPOCH, revision: REVISION, key: await aeadKey(), ct }),
+      "decrypt_failed",
+    );
     await expectCode(() => openProfile(k, inviteCt), "decrypt_failed");
   });
 
@@ -158,7 +203,9 @@ describe("group profile", () => {
   it("accepts irregular whitespace because only key order is canonical", async () => {
     const k = await aeadKey();
     const value = { v: 1, name: "Churrasco", avatar: { kind: "initials" } };
-    await expect(openProfile(k, await forge(k, PROFILE_FIELDS, utf8(JSON.stringify(value, null, 2))))).resolves.toEqual(value);
+    await expect(openProfile(k, await forge(k, PROFILE_FIELDS, utf8(JSON.stringify(value, null, 2))))).resolves.toEqual(
+      value,
+    );
   });
 });
 
@@ -183,7 +230,10 @@ describe("group photo", () => {
     await expectCode(() => sealPhoto(k, Uint8Array.of(0xff, 0xd8)), "malformed");
     await expectCode(() => sealPhoto(k, new Uint8Array(0)), "malformed");
     await expectCode(async () => openPhoto(k, await forge(k, PHOTO_FIELDS, PNG, "group-photo")), "malformed");
-    await expectCode(async () => openPhoto(k, await forge(k, PHOTO_FIELDS, utf8('{"v":1}'), "group-photo")), "malformed");
+    await expectCode(
+      async () => openPhoto(k, await forge(k, PHOTO_FIELDS, utf8('{"v":1}'), "group-photo")),
+      "malformed",
+    );
   });
 
   it("rejects group, epoch, photo id, key and label swaps", async () => {
@@ -193,7 +243,10 @@ describe("group photo", () => {
     await expectCode(() => openPhoto(k, ct, OTHER_GROUP_ID, EPOCH, PHOTO_ID), "decrypt_failed");
     await expectCode(() => openPhoto(k, ct, GROUP_ID, EPOCH + 1, PHOTO_ID), "decrypt_failed");
     await expectCode(() => openPhoto(k, ct, GROUP_ID, EPOCH, OTHER_PHOTO_ID), "decrypt_failed");
-    await expectCode(async () => openGroupPhoto({ groupId: GROUP_ID, epoch: EPOCH, photoId: PHOTO_ID, key: await aeadKey(), ct }), "decrypt_failed");
+    await expectCode(
+      async () => openGroupPhoto({ groupId: GROUP_ID, epoch: EPOCH, photoId: PHOTO_ID, key: await aeadKey(), ct }),
+      "decrypt_failed",
+    );
     await expectCode(() => openPhoto(k, profileCt), "decrypt_failed");
     await expectCode(() => openProfile(k, ct), "decrypt_failed");
   });
@@ -227,9 +280,15 @@ describe("invite profile snapshot", () => {
       await expectCode(() => sealJpeg(jpeg), "malformed");
     }
     const forgedPhotoId = utf8('{"v":1,"name":"x","avatar":{"kind":"photo","photoId":"nope"}}');
-    await expectCode(async () => openInvite(k, await forge(k, INVITE_FIELDS, forgedPhotoId, "invite-group-profile")), "malformed");
+    await expectCode(
+      async () => openInvite(k, await forge(k, INVITE_FIELDS, forgedPhotoId, "invite-group-profile")),
+      "malformed",
+    );
     const longName = utf8(`{"v":1,"name":"${"a".repeat(4000)}","avatar":{"kind":"initials"}}`);
-    await expectCode(async () => openInvite(k, await forge(k, INVITE_FIELDS, longName, "invite-group-profile")), "malformed");
+    await expectCode(
+      async () => openInvite(k, await forge(k, INVITE_FIELDS, longName, "invite-group-profile")),
+      "malformed",
+    );
   });
 
   it("rejects profile epoch, revision and group swaps", async () => {

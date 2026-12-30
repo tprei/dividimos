@@ -12,7 +12,10 @@ import {
 
 /** What the lines above an item add up to, which decides who takes its leftover cents. */
 export function centsAbove(items: readonly Pick<DraftItem, "id" | "totalPriceCents">[], itemId: string): number {
-  const above = items.slice(0, items.findIndex((item) => item.id === itemId));
+  const above = items.slice(
+    0,
+    items.findIndex((item) => item.id === itemId),
+  );
   return above.reduce((sum, item) => sum + item.totalPriceCents, 0);
 }
 

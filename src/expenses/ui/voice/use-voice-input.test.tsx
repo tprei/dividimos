@@ -168,9 +168,7 @@ describe("useVoiceInput", () => {
     act(() => result.current.startListening());
 
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "uber com João", isFinal: true, 0: { transcript: "uber com João" } },
-      ]);
+      mockInstance._emitResult([{ transcript: "uber com João", isFinal: true, 0: { transcript: "uber com João" } }]);
     });
 
     expect(result.current.transcript).toBe("uber com João");
@@ -182,9 +180,7 @@ describe("useVoiceInput", () => {
     act(() => result.current.startListening());
 
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "uber", isFinal: false, 0: { transcript: "uber" } },
-      ]);
+      mockInstance._emitResult([{ transcript: "uber", isFinal: false, 0: { transcript: "uber" } }]);
     });
 
     expect(result.current.interimTranscript).toBe("uber");
@@ -305,9 +301,7 @@ describe("useVoiceInput", () => {
 
     // New result resets the timer
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "uber", isFinal: false, 0: { transcript: "uber" } },
-      ]);
+      mockInstance._emitResult([{ transcript: "uber", isFinal: false, 0: { transcript: "uber" } }]);
     });
 
     // Advance another 2s — should still be listening (timer was reset)
@@ -319,7 +313,6 @@ describe("useVoiceInput", () => {
     expect(mockInstance.stop).toHaveBeenCalled();
   });
 
-
   it("does not set error for aborted (silent dismiss)", () => {
     const { result } = renderHook(() => useVoiceInput());
     act(() => result.current.startListening());
@@ -328,16 +321,13 @@ describe("useVoiceInput", () => {
     expect(result.current.error).toBeNull();
   });
 
-
   it("clears state when starting a new session", () => {
     const { result } = renderHook(() => useVoiceInput());
 
     // First session with results
     act(() => result.current.startListening());
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "teste", isFinal: true, 0: { transcript: "teste" } },
-      ]);
+      mockInstance._emitResult([{ transcript: "teste", isFinal: true, 0: { transcript: "teste" } }]);
     });
     act(() => result.current.stopListening());
 
@@ -446,9 +436,7 @@ describe("useVoiceInput", () => {
     const { result } = renderHook(() => useVoiceInput());
     act(() => result.current.startListening());
 
-    expect(result.current.error).toBe(
-      "Reconhecimento de voz não disponível neste navegador.",
-    );
+    expect(result.current.error).toBe("Reconhecimento de voz não disponível neste navegador.");
     expect(result.current.isListening).toBe(false);
 
     // Subsequent startListening should work without abort() on null ref
@@ -540,17 +528,13 @@ describe("useVoiceInput", () => {
     act(() => result.current.startListening());
 
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "ub", isFinal: false, 0: { transcript: "ub" } },
-      ]);
+      mockInstance._emitResult([{ transcript: "ub", isFinal: false, 0: { transcript: "ub" } }]);
     });
     expect(result.current.transcript).toBe("");
     expect(result.current.interimTranscript).toBe("ub");
 
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "uber", isFinal: false, 0: { transcript: "uber" } },
-      ]);
+      mockInstance._emitResult([{ transcript: "uber", isFinal: false, 0: { transcript: "uber" } }]);
     });
     expect(result.current.transcript).toBe("");
     expect(result.current.interimTranscript).toBe("uber");
@@ -591,11 +575,7 @@ describe("useVoiceInput recorder engine", () => {
   let getUserMediaMock: ReturnType<typeof vi.fn>;
   let mockTrack: { stop: ReturnType<typeof vi.fn> };
   let mockStream: { getTracks: () => { stop: ReturnType<typeof vi.fn> }[] };
-  const MockMediaRecorder = vi.fn(function (
-    this: unknown,
-    _stream: MediaStream,
-    options?: { mimeType?: string },
-  ) {
+  const MockMediaRecorder = vi.fn(function (this: unknown, _stream: MediaStream, options?: { mimeType?: string }) {
     const instance: MockRecorderInstance = {
       state: "inactive",
       mimeType: options?.mimeType ?? "audio/mp4",
@@ -617,10 +597,7 @@ describe("useVoiceInput recorder engine", () => {
     recorderInstances.push(instance);
     return instance;
   }) as unknown as {
-    new (
-      stream?: MediaStream,
-      options?: { mimeType?: string },
-    ): MockRecorderInstance;
+    new (stream?: MediaStream, options?: { mimeType?: string }): MockRecorderInstance;
     isTypeSupported: (type: string) => boolean;
   };
 
@@ -634,10 +611,7 @@ describe("useVoiceInput recorder engine", () => {
 
     vi.stubGlobal(
       "requestAnimationFrame",
-      vi.fn(
-        (cb: FrameRequestCallback): number =>
-          window.setTimeout(() => cb(Date.now()), 16) as unknown as number,
-      ),
+      vi.fn((cb: FrameRequestCallback): number => window.setTimeout(() => cb(Date.now()), 16) as unknown as number),
     );
     vi.stubGlobal(
       "cancelAnimationFrame",
@@ -789,9 +763,9 @@ describe("useVoiceInput recorder engine", () => {
   });
 
   it("records, stops, transcribes and delivers the transcript", async () => {
-    const fetchMock = vi.fn<
-      (url: string, init?: { method?: string; body?: FormData }) => Promise<Response>
-    >(async () => transcriptResponse("Uber com João 25 reais"));
+    const fetchMock = vi.fn<(url: string, init?: { method?: string; body?: FormData }) => Promise<Response>>(async () =>
+      transcriptResponse("Uber com João 25 reais"),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useVoiceInput());
     await act(async () => {
@@ -818,7 +792,10 @@ describe("useVoiceInput recorder engine", () => {
   });
 
   it("picks audio/mp4 when the browser reports support for it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => transcriptResponse("oi")));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => transcriptResponse("oi")),
+    );
     const { result } = renderHook(() => useVoiceInput());
     await act(async () => {
       result.current.startListening();
@@ -850,7 +827,10 @@ describe("useVoiceInput recorder engine", () => {
   });
 
   it("hard-caps a silent recording at 15 seconds", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => transcriptResponse("oi")));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => transcriptResponse("oi")),
+    );
     const { result } = renderHook(() => useVoiceInput());
     await act(async () => {
       result.current.startListening();
@@ -866,27 +846,21 @@ describe("useVoiceInput recorder engine", () => {
   });
 
   it("maps permission denial to the PT-BR message", async () => {
-    getUserMediaMock.mockRejectedValue(
-      Object.assign(new Error("denied"), { name: "NotAllowedError" }),
-    );
+    getUserMediaMock.mockRejectedValue(Object.assign(new Error("denied"), { name: "NotAllowedError" }));
     const { result } = renderHook(() => useVoiceInput());
     await act(async () => {
       result.current.startListening();
       await getUserMediaMock.mock.results[0]!.value.catch(() => null);
     });
 
-    expect(result.current.error).toBe(
-      "Permissão do microfone negada. Libere nas configurações do navegador.",
-    );
+    expect(result.current.error).toBe("Permissão do microfone negada. Libere nas configurações do navegador.");
     expect(result.current.isListening).toBe(false);
     expect(result.current.phase).toBe("idle");
   });
 
   it("points a refused microphone to Ajustes inside the iPhone app", async () => {
     opensAppSettings.mockReturnValue(true);
-    getUserMediaMock.mockRejectedValue(
-      Object.assign(new Error("denied"), { name: "NotAllowedError" }),
-    );
+    getUserMediaMock.mockRejectedValue(Object.assign(new Error("denied"), { name: "NotAllowedError" }));
     const { result } = renderHook(() => useVoiceInput());
     await act(async () => {
       result.current.startListening();
@@ -898,7 +872,10 @@ describe("useVoiceInput recorder engine", () => {
   });
 
   it("cleans up tracks and timers on unmount while listening", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => transcriptResponse("oi")));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => transcriptResponse("oi")),
+    );
     const { result, unmount } = renderHook(() => useVoiceInput());
     await act(async () => {
       result.current.startListening();

@@ -26,9 +26,7 @@ describe("parseVoiceExpenseCommand", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const members = [{ handle: "joao", name: "João Silva" }];
-    await expect(
-      parseVoiceExpenseCommand({ text: "uber com João 25 reais", members }),
-    ).resolves.toEqual(result);
+    await expect(parseVoiceExpenseCommand({ text: "uber com João 25 reais", members })).resolves.toEqual(result);
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/voice/parse");
@@ -53,28 +51,19 @@ describe("parseVoiceExpenseCommand", () => {
       ),
     );
 
-    await expect(parseVoiceExpenseCommand({ text: "oi" })).rejects.toThrow(
-      "Texto muito curto",
-    );
+    await expect(parseVoiceExpenseCommand({ text: "oi" })).rejects.toThrow("Texto muito curto");
   });
 
   it("falls back to the fixed message when the refusal body is unreadable", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response("Server Error", { status: 500 })),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Server Error", { status: 500 })));
 
-    await expect(parseVoiceExpenseCommand({ text: "oi" })).rejects.toThrow(
-      "Erro ao processar comando de voz",
-    );
+    await expect(parseVoiceExpenseCommand({ text: "oi" })).rejects.toThrow("Erro ao processar comando de voz");
   });
 
   it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    const error = await parseVoiceExpenseCommand({ text: "oi" }).catch(
-      (caught: unknown) => caught,
-    );
+    const error = await parseVoiceExpenseCommand({ text: "oi" }).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: "network" });
   });
 });
@@ -95,9 +84,7 @@ describe("transcribeVoiceAudio", () => {
 
     const controller = new AbortController();
     const blob = new Blob(["audio-bytes"], { type: "audio/mp4" });
-    await expect(
-      transcribeVoiceAudio(blob, controller.signal),
-    ).resolves.toBe("Uber com João 25 reais");
+    await expect(transcribeVoiceAudio(blob, controller.signal)).resolves.toBe("Uber com João 25 reais");
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/voice/transcribe");
@@ -117,29 +104,25 @@ describe("transcribeVoiceAudio", () => {
       ),
     );
 
-    await expect(
-      transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal),
-    ).rejects.toThrow("Não ouvi nada. Tente de novo.");
+    await expect(transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal)).rejects.toThrow(
+      "Não ouvi nada. Tente de novo.",
+    );
   });
 
   it("falls back to the fixed message when the refusal body is unreadable", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response("Server Error", { status: 500 })),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Server Error", { status: 500 })));
 
-    await expect(
-      transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal),
-    ).rejects.toThrow("Não foi possível transcrever o áudio");
+    await expect(transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal)).rejects.toThrow(
+      "Não foi possível transcrever o áudio",
+    );
   });
 
   it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    const error = await transcribeVoiceAudio(
-      new Blob(["x"]),
-      new AbortController().signal,
-    ).catch((caught: unknown) => caught);
+    const error = await transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal).catch(
+      (caught: unknown) => caught,
+    );
     expect(error).toMatchObject({ code: "network" });
   });
 
@@ -147,10 +130,9 @@ describe("transcribeVoiceAudio", () => {
     const abort = new DOMException("aborted", "AbortError");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
 
-    const error = await transcribeVoiceAudio(
-      new Blob(["x"]),
-      new AbortController().signal,
-    ).catch((caught: unknown) => caught);
+    const error = await transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal).catch(
+      (caught: unknown) => caught,
+    );
     expect((error as Error).name).toBe("AbortError");
   });
 
@@ -165,10 +147,9 @@ describe("transcribeVoiceAudio", () => {
       ),
     );
 
-    const error = await transcribeVoiceAudio(
-      new Blob(["x"]),
-      new AbortController().signal,
-    ).catch((caught: unknown) => caught);
+    const error = await transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal).catch(
+      (caught: unknown) => caught,
+    );
     expect(error).toMatchObject({ code: "invalid_wire" });
   });
 });

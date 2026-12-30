@@ -32,20 +32,36 @@ const AT = "2026-11-02T10:00:00.123456Z";
 const ALICE: Person = { id: uuid(2), handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const BOB: Person = { id: uuid(3), handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
 const ME: Me = {
-  id: uuid(4), handle: "ana", name: "Ana", avatarUrl: null, isBot: false, email: "ana@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: uuid(4),
+  handle: "ana",
+  name: "Ana",
+  avatarUrl: null,
+  isBot: false,
+  email: "ana@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
-function metadata(
-  lastMessage: SealedGroupLedgerMetadata["lastMessage"],
-  groupId = GROUP,
-): SealedGroupLedgerMetadata {
+function metadata(lastMessage: SealedGroupLedgerMetadata["lastMessage"], groupId = GROUP): SealedGroupLedgerMetadata {
   return {
-    group: { id: groupId, kind: "group", creatorId: ME.id, dmUserA: null, dmUserB: null, ledgerVersion: 5, createdAt: AT },
+    group: {
+      id: groupId,
+      kind: "group",
+      creatorId: ME.id,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 5,
+      createdAt: AT,
+    },
     dmCounterparty: null,
     dmState: "normal",
     members: [ME, ALICE, BOB].map((user) => ({
-      groupId, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
+      groupId,
+      userId: user.id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
+      user,
     })),
     lastEventId: 7,
     unreadCount: 3,
@@ -60,11 +76,25 @@ function metadata(
 
 function openedMetadata(): OpenedGroupMetadata {
   return {
-    group: { id: GROUP, kind: "group", name: "Viagem", creatorId: ME.id, dmUserA: null, dmUserB: null, ledgerVersion: 5, createdAt: AT },
+    group: {
+      id: GROUP,
+      kind: "group",
+      name: "Viagem",
+      creatorId: ME.id,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 5,
+      createdAt: AT,
+    },
     dmCounterparty: null,
     dmState: "normal",
     members: [ME, ALICE, BOB].map((user) => ({
-      groupId: GROUP, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
+      groupId: GROUP,
+      userId: user.id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
+      user,
     })),
     lastEventId: 7,
     unreadCount: 3,
@@ -83,8 +113,18 @@ function bootstrapWire(groups: SealedGroupLedgerMetadata[]): SealedLedgerBootstr
 
 function tombstoneRow(id: number, groupId: string, senderId: string): SealedChatTombstone {
   return {
-    id: uuid(id), clientId: uuid(id + 100), groupId, senderId, createdAt: AT, sender: null,
-    erased: true, epoch: null, senderGeneration: null, ct: null, commitment: null, signature: null,
+    id: uuid(id),
+    clientId: uuid(id + 100),
+    groupId,
+    senderId,
+    createdAt: AT,
+    sender: null,
+    erased: true,
+    epoch: null,
+    senderGeneration: null,
+    ct: null,
+    commitment: null,
+    signature: null,
   };
 }
 
@@ -94,17 +134,34 @@ async function identity() {
 }
 
 async function sealed(input: {
-  id: number; key: CryptoKey; signingKey: CryptoKey; text: string;
-  epoch?: number; generation?: number; sender?: Person; groupId?: string;
+  id: number;
+  key: CryptoKey;
+  signingKey: CryptoKey;
+  text: string;
+  epoch?: number;
+  generation?: number;
+  sender?: Person;
+  groupId?: string;
 }): Promise<SealedChatLive> {
   const { id, key, signingKey, text, epoch = 1, generation = 1, sender = ALICE, groupId = GROUP } = input;
   const envelope = await sealChat({
     scope: { groupId, clientId: uuid(id + 100), senderId: sender.id, senderGeneration: generation, epoch },
-    key, signingKey, text,
+    key,
+    signingKey,
+    text,
   });
   return {
-    id: uuid(id), clientId: envelope.clientId, groupId, senderId: sender.id, createdAt: AT, sender, erased: false,
-    epoch, senderGeneration: generation, ct: toPgBytea(envelope.ct), commitment: toPgBytea(envelope.commitment),
+    id: uuid(id),
+    clientId: envelope.clientId,
+    groupId,
+    senderId: sender.id,
+    createdAt: AT,
+    sender,
+    erased: false,
+    epoch,
+    senderGeneration: generation,
+    ct: toPgBytea(envelope.ct),
+    commitment: toPgBytea(envelope.commitment),
     signature: toPgBytea(envelope.signature),
   };
 }
@@ -150,17 +207,27 @@ describe("open sealed chat", () => {
       sealed({ id: 11, key: oldKey, signingKey: alice.signingKey, text: "segunda" }),
       sealed({ id: 12, key: newKey, signingKey: newerAlice.signingKey, text: "terceira", epoch: 2, generation: 2 }),
     ]);
-    const authorKeys = new Map([[`${ALICE.id}:1`, alice.publicRaw], [`${ALICE.id}:2`, newerAlice.publicRaw]]);
+    const authorKeys = new Map([
+      [`${ALICE.id}:1`, alice.publicRaw],
+      [`${ALICE.id}:2`, newerAlice.publicRaw],
+    ]);
     vi.mocked(resolveAuthorKeys).mockResolvedValue(authorKeys);
-    vi.mocked(epochKey).mockImplementation(async (_groupId, epoch) => epoch === 2 ? newKey : null);
+    vi.mocked(epochKey).mockImplementation(async (_groupId, epoch) => (epoch === 2 ? newKey : null));
 
     await expect(openChatRows([recent, alsoOld, old])).resolves.toEqual([
-      expect.objectContaining({ ...base(recent), erased: false, content: "terceira" }), unavailable(alsoOld), unavailable(old),
+      expect.objectContaining({ ...base(recent), erased: false, content: "terceira" }),
+      unavailable(alsoOld),
+      unavailable(old),
     ]);
     expect(resolveAuthorKeys).toHaveBeenCalledExactlyOnceWith([
-      { authorId: ALICE.id, authorGeneration: 2 }, { authorId: ALICE.id, authorGeneration: 1 },
+      { authorId: ALICE.id, authorGeneration: 2 },
+      { authorId: ALICE.id, authorGeneration: 1 },
     ]);
-    expect(vi.mocked(epochKey).mock.calls).toEqual([[GROUP, 2], [GROUP, 1], [GROUP, 1]]);
+    expect(vi.mocked(epochKey).mock.calls).toEqual([
+      [GROUP, 2],
+      [GROUP, 1],
+      [GROUP, 1],
+    ]);
     expect(requestGroupKeys).toHaveBeenCalledOnce();
 
     const oldKeyArrived = Promise.withResolvers<void>();
@@ -171,21 +238,43 @@ describe("open sealed chat", () => {
     });
     const reopened = openChatRows([recent, alsoOld, old]);
     await refreshing.promise;
-    vi.mocked(epochKey).mockImplementation(async (_groupId, epoch) => epoch === 2 ? newKey : oldKey);
+    vi.mocked(epochKey).mockImplementation(async (_groupId, epoch) => (epoch === 2 ? newKey : oldKey));
     oldKeyArrived.resolve();
     await expect(reopened).resolves.toEqual([
-      expect.objectContaining({ ...base(recent), content: "terceira", evidence: expect.objectContaining({ scope: expect.objectContaining({ epoch: 2, senderGeneration: 2 }) }) }),
-      expect.objectContaining({ ...base(alsoOld), content: "segunda", evidence: expect.objectContaining({ scope: expect.objectContaining({ epoch: 1, senderGeneration: 1 }) }) }),
+      expect.objectContaining({
+        ...base(recent),
+        content: "terceira",
+        evidence: expect.objectContaining({ scope: expect.objectContaining({ epoch: 2, senderGeneration: 2 }) }),
+      }),
+      expect.objectContaining({
+        ...base(alsoOld),
+        content: "segunda",
+        evidence: expect.objectContaining({ scope: expect.objectContaining({ epoch: 1, senderGeneration: 1 }) }),
+      }),
       expect.objectContaining({ ...base(old), content: "primeira" }),
     ]);
-    expect(vi.mocked(epochKey).mock.calls.slice(3)).toEqual([[GROUP, 2], [GROUP, 1], [GROUP, 1]]);
+    expect(vi.mocked(epochKey).mock.calls.slice(3)).toEqual([
+      [GROUP, 2],
+      [GROUP, 1],
+      [GROUP, 1],
+    ]);
     expect(requestGroupKeys).toHaveBeenCalledTimes(2);
   });
 
   it("opens a tombstone without looking up key material or attaching a status", async () => {
     const tombstone: SealedChatTombstone = {
-      id: uuid(10), clientId: uuid(110), groupId: GROUP, senderId: ALICE.id, createdAt: AT, sender: null,
-      erased: true, epoch: null, senderGeneration: null, ct: null, commitment: null, signature: null,
+      id: uuid(10),
+      clientId: uuid(110),
+      groupId: GROUP,
+      senderId: ALICE.id,
+      createdAt: AT,
+      sender: null,
+      erased: true,
+      epoch: null,
+      senderGeneration: null,
+      ct: null,
+      commitment: null,
+      signature: null,
     };
     const erased = { ...base(tombstone), erased: true, content: null, evidence: null };
     const wire = metadata(tombstone);
@@ -213,7 +302,9 @@ describe("open sealed chat", () => {
     const badCiphertext = await sealed({ id: 11, key: wrongKey, signingKey: alice.signingKey, text: "segredo" });
     const missingAuthor = await sealed({ id: 12, key, signingKey: alice.signingKey, text: "outra", generation: 2 });
     await expect(openChatRows([badSignature, badCiphertext, missingAuthor, row])).resolves.toEqual([
-      unavailable(badSignature, "invalid"), unavailable(badCiphertext, "invalid"), unavailable(missingAuthor),
+      unavailable(badSignature, "invalid"),
+      unavailable(badCiphertext, "invalid"),
+      unavailable(missingAuthor),
       expect.objectContaining({ ...base(row), content: "Oi", evidence: expect.any(Object) }),
     ]);
     expect(requestGroupKeys).not.toHaveBeenCalled();
@@ -227,12 +318,16 @@ describe("open sealed chat", () => {
     const { row, key, alice } = await liveFixture();
     const bob = await identity();
     const visible = await sealed({ id: 11, key, signingKey: bob.signingKey, text: "visível", sender: BOB, epoch: 2 });
-    vi.mocked(resolveAuthorKeys).mockResolvedValue(new Map([
-      [`${ALICE.id}:1`, alice.publicRaw], [`${BOB.id}:1`, bob.publicRaw],
-    ]));
+    vi.mocked(resolveAuthorKeys).mockResolvedValue(
+      new Map([
+        [`${ALICE.id}:1`, alice.publicRaw],
+        [`${BOB.id}:1`, bob.publicRaw],
+      ]),
+    );
     useAppStore.getState().applyUserBlocks([ALICE]);
     await expect(openChatRows([row, visible])).resolves.toEqual([
-      unavailable(row), expect.objectContaining({ ...base(visible), content: "visível" }),
+      unavailable(row),
+      expect.objectContaining({ ...base(visible), content: "visível" }),
     ]);
     expect(resolveAuthorKeys).toHaveBeenCalledExactlyOnceWith([{ authorId: BOB.id, authorGeneration: 1 }]);
     expect(epochKey).toHaveBeenCalledExactlyOnceWith(GROUP, 2);
@@ -305,14 +400,26 @@ describe("open sealed chat", () => {
     const newerAlice = await identity();
     const bob = await identity();
     const key = await importAeadKey(generateSymmetricKeyBytes());
-    vi.mocked(resolveAuthorKeys).mockResolvedValue(new Map([
-      [`${ALICE.id}:1`, alice.publicRaw], [`${ALICE.id}:2`, newerAlice.publicRaw], [`${BOB.id}:1`, bob.publicRaw],
-    ]));
+    vi.mocked(resolveAuthorKeys).mockResolvedValue(
+      new Map([
+        [`${ALICE.id}:1`, alice.publicRaw],
+        [`${ALICE.id}:2`, newerAlice.publicRaw],
+        [`${BOB.id}:1`, bob.publicRaw],
+      ]),
+    );
     vi.mocked(epochKey).mockResolvedValue(key);
     const [first, second, third] = await Promise.all([
       sealed({ id: 10, key, signingKey: alice.signingKey, text: "primeira" }),
       sealed({ id: 11, key, signingKey: bob.signingKey, text: "segunda", sender: BOB, groupId: GROUP_B }),
-      sealed({ id: 12, key, signingKey: newerAlice.signingKey, text: "terceira", generation: 2, epoch: 2, groupId: GROUP_C }),
+      sealed({
+        id: 12,
+        key,
+        signingKey: newerAlice.signingKey,
+        text: "terceira",
+        generation: 2,
+        epoch: 2,
+        groupId: GROUP_C,
+      }),
     ]);
     const wire = bootstrapWire([metadata(third, GROUP_C), metadata(second, GROUP_B), metadata(first)]);
     await expect(openChatBootstrap(wire)).resolves.toEqual({
@@ -325,9 +432,15 @@ describe("open sealed chat", () => {
       ],
     });
     expect(resolveAuthorKeys).toHaveBeenCalledExactlyOnceWith([
-      { authorId: ALICE.id, authorGeneration: 2 }, { authorId: BOB.id, authorGeneration: 1 }, { authorId: ALICE.id, authorGeneration: 1 },
+      { authorId: ALICE.id, authorGeneration: 2 },
+      { authorId: BOB.id, authorGeneration: 1 },
+      { authorId: ALICE.id, authorGeneration: 1 },
     ]);
-    expect(vi.mocked(epochKey).mock.calls).toEqual([[GROUP_C, 2], [GROUP_B, 1], [GROUP, 1]]);
+    expect(vi.mocked(epochKey).mock.calls).toEqual([
+      [GROUP_C, 2],
+      [GROUP_B, 1],
+      [GROUP, 1],
+    ]);
     expect(requestGroupKeys).not.toHaveBeenCalled();
   });
 
@@ -350,12 +463,29 @@ describe("open sealed chat", () => {
   it("resolves previews by read privilege: denied drops, missing keys lock, absent stays null", async () => {
     const { row, key, alice } = await liveFixture();
     const bob = await identity();
-    const denied = await sealed({ id: 11, key, signingKey: bob.signingKey, text: "segredo", sender: BOB, groupId: GROUP_B });
-    const locked = await sealed({ id: 12, key, signingKey: alice.signingKey, text: "guardada", groupId: GROUP_C, epoch: 9 });
-    vi.mocked(epochKey).mockImplementation(async (_groupId, epoch) => epoch === 9 ? null : key);
+    const denied = await sealed({
+      id: 11,
+      key,
+      signingKey: bob.signingKey,
+      text: "segredo",
+      sender: BOB,
+      groupId: GROUP_B,
+    });
+    const locked = await sealed({
+      id: 12,
+      key,
+      signingKey: alice.signingKey,
+      text: "guardada",
+      groupId: GROUP_C,
+      epoch: 9,
+    });
+    vi.mocked(epochKey).mockImplementation(async (_groupId, epoch) => (epoch === 9 ? null : key));
     useAppStore.getState().applyUserBlocks([BOB]);
     const wire = bootstrapWire([
-      metadata(row), metadata(denied, GROUP_B), metadata(locked, GROUP_C), metadata(null, GROUP_D),
+      metadata(row),
+      metadata(denied, GROUP_B),
+      metadata(locked, GROUP_C),
+      metadata(null, GROUP_D),
     ]);
     await expect(openChatBootstrap(wire)).resolves.toEqual({
       me: ME,
@@ -433,7 +563,12 @@ describe("open sealed chat", () => {
       ],
     });
     expect(requestGroupKeys).toHaveBeenCalledOnce();
-    expect(vi.mocked(epochKey).mock.calls).toEqual([[GROUP, 1], [GROUP_B, 2], [GROUP, 1], [GROUP_B, 2]]);
+    expect(vi.mocked(epochKey).mock.calls).toEqual([
+      [GROUP, 1],
+      [GROUP_B, 2],
+      [GROUP, 1],
+      [GROUP_B, 2],
+    ]);
   });
 
   it("rejects a bootstrap when the auth generation advances mid-flight", async () => {

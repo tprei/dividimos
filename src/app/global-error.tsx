@@ -3,13 +3,7 @@
 import { useEffect } from "react";
 import { CenteredScreen } from "@/shared/ui/centered-screen";
 
-export default function GlobalError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("[GlobalError]", error);
   }, [error]);

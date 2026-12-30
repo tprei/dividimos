@@ -14,10 +14,7 @@ import { haptics } from "@/shared/device/haptics";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { unansweredPayment } from "@/settlements/application/landed-payments";
 import { recordSettlement } from "@/settlements/application/save-payment";
-import type {
-  GroupPaymentResult,
-  GroupPaymentStatus,
-} from "@/settlements/ui/pay/group-register-payment-sheet";
+import type { GroupPaymentResult, GroupPaymentStatus } from "@/settlements/ui/pay/group-register-payment-sheet";
 import { useLandedPayment } from "@/settlements/ui/pay/use-landed-payment";
 
 /** Call when the sheet opens, so what it sends is a new payment unless the last one is still unanswered. */
@@ -55,8 +52,9 @@ export function useGroupPayment({ groupId, me, onRegistered }: GroupPaymentOptio
       const fromId = result.payerIsSelf ? me.id : result.counterpartyId;
       const toUserId = result.payerIsSelf ? result.counterpartyId : me.id;
       // The amount stays out: the sheet lowers it when a lost payment shows up in the debt, and that retry must not become a second payment.
-      const operationId = unansweredPayment({ groupId, fromId, toUserId })?.operationId
-        ?? attemptIdFor("group-payment", paymentScope, `${fromId}|${toUserId}`);
+      const operationId =
+        unansweredPayment({ groupId, fromId, toUserId })?.operationId ??
+        attemptIdFor("group-payment", paymentScope, `${fromId}|${toUserId}`);
       setPaymentStatus("confirming");
       setPaymentError(undefined);
       try {

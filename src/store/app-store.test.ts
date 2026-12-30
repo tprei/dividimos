@@ -59,11 +59,7 @@ function recentExpenses(count: number, groupId: string): ExpenseSummary[] {
   );
 }
 
-function snapshot(
-  groupId: string,
-  recent: ExpenseSummary[],
-  overrides: Partial<GroupSnapshot> = {},
-): GroupSnapshot {
+function snapshot(groupId: string, recent: ExpenseSummary[], overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   const base: GroupSnapshot = {
     group: {
       id: groupId,
@@ -148,9 +144,7 @@ function detail(expenseId: string, groupId = "g1"): ExpenseDetail {
     },
     current: version,
     versions: [version],
-    participants: [
-      { participantIndex: 0, kind: "user", shareCents: 1000, paidCents: 0, user: me, guest: null },
-    ],
+    participants: [{ participantIndex: 0, kind: "user", shareCents: 1000, paidCents: 0, user: me, guest: null }],
     group: { id: groupId, name: "G", kind: "group" },
   };
 }
@@ -175,11 +169,7 @@ function openRoom(): OpenRoom {
   };
 }
 
-function settlementDetail(
-  id: string,
-  groupId: string,
-  overrides: Partial<Settlement> = {},
-): Settlement {
+function settlementDetail(id: string, groupId: string, overrides: Partial<Settlement> = {}): Settlement {
   return {
     id,
     operationId: `op-${id}`,
@@ -227,14 +217,13 @@ describe("applyExpensePage", () => {
     useAppStore.setState({
       me,
       groups: { g1: snapshot("g1", []) },
-      expenseLists: { g1: { ids: ["e1"], cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e1" }, complete: false, total: null } },
+      expenseLists: {
+        g1: { ids: ["e1"], cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e1" }, complete: false, total: null },
+      },
     });
 
     useAppStore.getState().applyExpensePage("g1", {
-      expenses: [
-        summary("e2", "g1", "2026-01-01T00:00:01Z"),
-        summary("e3", "g1", "2026-01-01T00:00:02Z"),
-      ],
+      expenses: [summary("e2", "g1", "2026-01-01T00:00:01Z"), summary("e3", "g1", "2026-01-01T00:00:02Z")],
       nextCursor: { createdAt: "2026-01-01T00:00:02Z", id: "e3" },
       complete: false,
       total: 9,
@@ -261,7 +250,9 @@ describe("applyExpensePage", () => {
     useAppStore.setState({
       me,
       groups: { g1: snapshot("g1", []) },
-      expenseLists: { g1: { ids: ["e1"], cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e1" }, complete: false, total: null } },
+      expenseLists: {
+        g1: { ids: ["e1"], cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e1" }, complete: false, total: null },
+      },
     });
 
     useAppStore.getState().applyExpensePage("g1", {
@@ -334,7 +325,13 @@ describe("applyExpenseContext", () => {
   it("drops a detail whose recorded head the projection has passed", () => {
     useAppStore.setState({
       expenseHealth: {
-        e1: { invalidLatest: false, unsupported: false, contentInconsistent: false, chainValid: null, lastRecordedVersionNo: 2 },
+        e1: {
+          invalidLatest: false,
+          unsupported: false,
+          contentInconsistent: false,
+          chainValid: null,
+          lastRecordedVersionNo: 2,
+        },
       },
     });
 
@@ -355,9 +352,7 @@ describe("summaryFromDetail", () => {
         deletedAt: "2026-01-02T00:00:00Z",
         deletedBy: me.id,
       },
-      participants: [
-        { participantIndex: 0, kind: "user", shareCents: 1000, paidCents: 1000, user: me, guest: null },
-      ],
+      participants: [{ participantIndex: 0, kind: "user", shareCents: 1000, paidCents: 1000, user: me, guest: null }],
     };
 
     expect(summaryFromDetail(base, me.id).myShareCents).toBe(1000);
@@ -376,7 +371,10 @@ describe("summaryFromDetail", () => {
       guest: { id: `guest-${participantIndex}`, displayName, claimedBy: me.id, claimLinkGeneration: 1 },
     });
 
-    const row = summaryFromDetail({ ...detail("e1"), participants: [claimed(0, "Ceci", 5322), claimed(1, "Davi", 5321)] }, me.id);
+    const row = summaryFromDetail(
+      { ...detail("e1"), participants: [claimed(0, "Ceci", 5322), claimed(1, "Davi", 5321)] },
+      me.id,
+    );
 
     expect(row).toMatchObject({ myShareCents: 10_643, myPaidCents: 0, participantCount: 2 });
   });
@@ -416,10 +414,7 @@ describe("openAssignmentRoomsByGroupId", () => {
       me,
       groups: { g1: snapshot("g1", []) },
     });
-    useAppStore.getState().applyOpenAssignmentRooms("g1", [
-      openRoom(),
-      { ...openRoom(), id: "room-2", joined: true },
-    ]);
+    useAppStore.getState().applyOpenAssignmentRooms("g1", [openRoom(), { ...openRoom(), id: "room-2", joined: true }]);
 
     useAppStore.getState().markOpenAssignmentRoomJoined("g1", "room-1");
 
@@ -455,9 +450,7 @@ describe("applyAllOpenAssignmentRooms", () => {
     });
     useAppStore.getState().applyOpenAssignmentRooms("g1", [openRoom()]);
 
-    useAppStore.getState().applyAllOpenAssignmentRooms([
-      { ...openRoom(), id: "room-2", groupId: "g2" },
-    ]);
+    useAppStore.getState().applyAllOpenAssignmentRooms([{ ...openRoom(), id: "room-2", groupId: "g2" }]);
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId).toEqual({
       g1: [],
@@ -470,9 +463,7 @@ describe("applyAllOpenAssignmentRooms", () => {
       me,
       groups: { g1: snapshot("g1", [], { members: [acceptedMember("g1")] }) },
     });
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      { ...openRoom(), revision: 5, ownedItemCount: 2 },
-    ]);
+    useAppStore.getState().applyAssignmentRoomSummaries([{ ...openRoom(), revision: 5, ownedItemCount: 2 }]);
 
     useAppStore.getState().applyAllOpenAssignmentRooms([openRoom()]);
 
@@ -488,9 +479,7 @@ describe("applyAllOpenAssignmentRooms", () => {
       groups: { g1: snapshot("g1", [], { members: [acceptedMember("g1")] }) },
     });
 
-    useAppStore.getState().applyAllOpenAssignmentRooms([
-      { ...openRoom(), groupId: "g-future" },
-    ]);
+    useAppStore.getState().applyAllOpenAssignmentRooms([{ ...openRoom(), groupId: "g-future" }]);
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId).toEqual({
       "g-future": [{ ...openRoom(), groupId: "g-future" }],
@@ -508,10 +497,9 @@ describe("applyAllOpenAssignmentRooms", () => {
     });
     useAppStore.getState().applyOpenAssignmentRooms("g1", [openRoom()]);
 
-    useAppStore.getState().applyAllOpenAssignmentRooms(
-      [{ ...openRoom(), id: "room-2", groupId: "g2" }],
-      (groupId) => groupId !== "g1",
-    );
+    useAppStore
+      .getState()
+      .applyAllOpenAssignmentRooms([{ ...openRoom(), id: "room-2", groupId: "g2" }], (groupId) => groupId !== "g1");
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId).toEqual({
       g1: [openRoom()],
@@ -546,14 +534,11 @@ describe("hostedAssignmentRooms", () => {
   }
 
   it("follows live summaries: progress and review stay, finalized and stale ones don't", () => {
-    useAppStore.getState().applyHostedAssignmentRooms([
-      hostedRoom(),
-      hostedRoom({ id: "room-2", groupId: null }),
-    ]);
+    useAppStore.getState().applyHostedAssignmentRooms([hostedRoom(), hostedRoom({ id: "room-2", groupId: null })]);
 
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      summary({ revision: 3, status: "closed", ownedItemCount: 2 }),
-    ]);
+    useAppStore
+      .getState()
+      .applyAssignmentRoomSummaries([summary({ revision: 3, status: "closed", ownedItemCount: 2 })]);
     expect(useAppStore.getState().hostedAssignmentRooms[0]).toMatchObject({
       status: "closed",
       ownedItemCount: 2,
@@ -562,9 +547,7 @@ describe("hostedAssignmentRooms", () => {
     useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 2 })]);
     expect(useAppStore.getState().hostedAssignmentRooms[0]?.status).toBe("closed");
 
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      summary({ revision: 4, status: "finalized" }),
-    ]);
+    useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 4, status: "finalized" })]);
     expect(useAppStore.getState().hostedAssignmentRooms.map((room) => room.id)).toEqual(["room-2"]);
   });
 
@@ -577,15 +560,11 @@ describe("hostedAssignmentRooms", () => {
       .applyOpenAssignmentRooms("g1", [{ ...summary({ revision: 8, ownedItemCount: 2 }), joined: true }]);
     useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 8, ownedItemCount: 2 })]);
 
-    expect(useAppStore.getState().hostedAssignmentRooms).toEqual([
-      hostedRoom({ revision: 8, ownedItemCount: 2 }),
-    ]);
+    expect(useAppStore.getState().hostedAssignmentRooms).toEqual([hostedRoom({ revision: 8, ownedItemCount: 2 })]);
   });
 
   it("prefers a newer live summary over an older list response", () => {
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      summary({ revision: 5, status: "cancelled" }),
-    ]);
+    useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 5, status: "cancelled" })]);
 
     useAppStore.getState().applyHostedAssignmentRooms([hostedRoom({ revision: 2 })]);
 
@@ -747,8 +726,13 @@ describe("applyConversation", () => {
     const head = (messages: ChatMessage[]) => ({
       kind: "head" as const,
       envelope: {
-        messages, messageCursor: null, messagesComplete: true,
-        events: [], eventCursor: null, eventsComplete: true, readWatermark: null,
+        messages,
+        messageCursor: null,
+        messagesComplete: true,
+        events: [],
+        eventCursor: null,
+        eventsComplete: true,
+        readWatermark: null,
       },
     });
     useAppStore.setState({ me, groups: { g1: snapshot("g1", []) }, conversations: {} });
@@ -862,7 +846,9 @@ describe("ledger metadata and projections", () => {
       store.applyLedgerMetadata([incoming]);
       const known = useAppStore.getState().groupOrder;
       const projected = snapshot("g1", recentExpenses(1, "g1"), {
-        group: { ...incoming.group, ledgerVersion: 2 }, balances: owed, expenseCount: 1,
+        group: { ...incoming.group, ledgerVersion: 2 },
+        balances: owed,
+        expenseCount: 1,
       });
       store.applyLedgerProjection({ snapshot: projected, status: { kind: "ready", lastSeq: 9 }, health: {} });
       const list = useAppStore.getState().expenseLists.g1;
@@ -905,27 +891,61 @@ describe("ledger metadata and projections", () => {
       const keptList = useAppStore.getState().expenseLists.g1;
       const room = openRoom();
       const payment = (id: string, groupId: string): Settlement => ({
-        id, operationId: id, groupId, fromKind: "user", fromId: me.id, toUserId: "user-2", amountCents: 100, status: "confirmed",
-        createdBy: me.id, createdAt: serverTime, confirmedAt: serverTime, voidedAt: null, voidedBy: null,
+        id,
+        operationId: id,
+        groupId,
+        fromKind: "user",
+        fromId: me.id,
+        toUserId: "user-2",
+        amountCents: 100,
+        status: "confirmed",
+        createdBy: me.id,
+        createdAt: serverTime,
+        confirmedAt: serverTime,
+        voidedAt: null,
+        voidedBy: null,
       });
       useAppStore.setState({
         conversations: { g1: conversation, g2: conversationState() },
         openAssignmentRoomsByGroupId: { g1: [room], g2: [{ ...room, id: "room-2", groupId: "g2" }] },
-        expenseDetails: { kept: detail("kept", "g1"), dropped: detail("dropped", "g2"), linked: detail("linked", "other") },
-        assignmentRoomsByExpenseId: { dropped: { id: "room-2", hostUserId: me.id }, linked: { id: "room-3", hostUserId: me.id } },
-        settlementDetails: { kept: payment("kept", "g1"), dropped: payment("dropped", "g2"), linked: payment("linked", "other") },
+        expenseDetails: {
+          kept: detail("kept", "g1"),
+          dropped: detail("dropped", "g2"),
+          linked: detail("linked", "other"),
+        },
+        assignmentRoomsByExpenseId: {
+          dropped: { id: "room-2", hostUserId: me.id },
+          linked: { id: "room-3", hostUserId: me.id },
+        },
+        settlementDetails: {
+          kept: payment("kept", "g1"),
+          dropped: payment("dropped", "g2"),
+          linked: payment("linked", "other"),
+        },
       });
       const group = { ...g1.group, ledgerVersion: 2, name: "Renomeado" };
 
-      store.applyLedgerBootstrap({
-        me, serverTime, groups: [metadata("g1", { group, archivedAt: serverTime, formerMembers: [me] })],
-      }, ["g1", "g2"]);
+      store.applyLedgerBootstrap(
+        {
+          me,
+          serverTime,
+          groups: [metadata("g1", { group, archivedAt: serverTime, formerMembers: [me] })],
+        },
+        ["g1", "g2"],
+      );
 
       const state = useAppStore.getState();
       expect(state.groupOrder).toEqual(["g1"]);
-      expect(state.groups).toEqual({ g1: expect.objectContaining({
-        group, balances: owed, recentExpenses: g1.recentExpenses, expenseCount: 1, archivedAt: null, formerMembers: [me],
-      }) });
+      expect(state.groups).toEqual({
+        g1: expect.objectContaining({
+          group,
+          balances: owed,
+          recentExpenses: g1.recentExpenses,
+          expenseCount: 1,
+          archivedAt: null,
+          formerMembers: [me],
+        }),
+      });
       expect(state.expenseLists).toEqual({ g1: keptList });
       expect(state.conversations).toEqual({ g1: conversation });
       expect(state.openAssignmentRoomsByGroupId).toEqual({ g1: [room] });
@@ -945,7 +965,12 @@ describe("ledger metadata and projections", () => {
       expect(state.me).toEqual(me);
       expect(state.groupOrder).toEqual(["g1"]);
       expect(state.groups.g1).toMatchObject({
-        balances: [], guests: [], settlements: [], recentExpenses: [], expenseCount: 0, pairwiseEdges: [],
+        balances: [],
+        guests: [],
+        settlements: [],
+        recentExpenses: [],
+        expenseCount: 0,
+        pairwiseEdges: [],
         overview: { avatar: { kind: "initials" }, spending: null },
       });
       expect(state.conversations.g1).toEqual(conversationState());
@@ -968,10 +993,12 @@ describe("ledger metadata and projections", () => {
         expenses: { "e-local": localExpense },
       });
 
-      useAppStore.getState().applyLedgerBootstrap(
-        { me, serverTime, groups: [metadata("g1", { group: { ...snapshot("g1", []).group, ledgerVersion: 4 } })] },
-        ["g1"],
-      );
+      useAppStore
+        .getState()
+        .applyLedgerBootstrap(
+          { me, serverTime, groups: [metadata("g1", { group: { ...snapshot("g1", []).group, ledgerVersion: 4 } })] },
+          ["g1"],
+        );
 
       const state = useAppStore.getState();
       expect(state.groups.g1?.group.ledgerVersion).toBe(9);
@@ -1003,19 +1030,31 @@ describe("ledger metadata and projections", () => {
     useAppStore.setState({ me });
     useAppStore.getState().applyLedgerMetadata([metadata("g1")]);
     expect(useAppStore.getState().groups.g1).toMatchObject({
-      unreadCount: 2, balances: [], recentExpenses: [], expenseCount: 0,
+      unreadCount: 2,
+      balances: [],
+      recentExpenses: [],
+      expenseCount: 0,
       overview: { avatar: { kind: "initials" }, spending: null },
     });
 
     const projected = snapshot("g1", recentExpenses(2, "g1"), { balances: owed, expenseCount: 2 });
-    useAppStore.getState().applyLedgerProjection({ snapshot: projected, status: { kind: "ready", lastSeq: 9 }, health: {} });
+    useAppStore
+      .getState()
+      .applyLedgerProjection({ snapshot: projected, status: { kind: "ready", lastSeq: 9 }, health: {} });
     const renamed = { ...projected.group, ledgerVersion: 2, name: "Renomeado" };
-    useAppStore.getState().applyLedgerMetadata([
-      metadata("g1", { group: renamed, unreadCount: 5, archivedAt: "2026-01-03T00:00:00Z", formerMembers: [me] }),
-    ]);
+    useAppStore
+      .getState()
+      .applyLedgerMetadata([
+        metadata("g1", { group: renamed, unreadCount: 5, archivedAt: "2026-01-03T00:00:00Z", formerMembers: [me] }),
+      ]);
     expect(useAppStore.getState().groups.g1).toMatchObject({
-      group: renamed, unreadCount: 5, balances: owed, recentExpenses: projected.recentExpenses, expenseCount: 2,
-      archivedAt: null, formerMembers: [me],
+      group: renamed,
+      unreadCount: 5,
+      balances: owed,
+      recentExpenses: projected.recentExpenses,
+      expenseCount: 2,
+      archivedAt: null,
+      formerMembers: [me],
     });
 
     useAppStore.getState().applyLedgerMetadata([metadata("g1", { unreadCount: 9 })]);
@@ -1038,13 +1077,17 @@ describe("ledger metadata and projections", () => {
     expect(preview()).toEqual(opened);
 
     const committed = useAppStore.getState().applyLedgerProjection({
-      snapshot: snapshot("g1", [], { lastMessage: locked }), status: { kind: "ready", lastSeq: 1 }, health: {},
+      snapshot: snapshot("g1", [], { lastMessage: locked }),
+      status: { kind: "ready", lastSeq: 1 },
+      health: {},
     });
     expect(committed?.lastMessage).toEqual(opened);
     expect(useAppStore.getState().groups.g1).toBe(committed);
 
     useAppStore.getState().applyLedgerMetadata([metadata("g1", { lastMessage: erased })]);
-    useAppStore.getState().applyLedgerBootstrap({ me, serverTime: at, groups: [metadata("g1", { lastMessage: opened })] });
+    useAppStore
+      .getState()
+      .applyLedgerBootstrap({ me, serverTime: at, groups: [metadata("g1", { lastMessage: opened })] });
     expect(preview()).toEqual(erased);
 
     const newer = { ...locked, createdAt: "2026-01-02T10:01:00Z" };
@@ -1055,23 +1098,33 @@ describe("ledger metadata and projections", () => {
   it("publishes ready projections in order and keeps the last ready money while locked or failing", () => {
     useAppStore.setState({ me });
     const ready = snapshot("g1", recentExpenses(1, "g1"), { balances: owed });
-    useAppStore.getState().applyLedgerProjection({ snapshot: ready, status: { kind: "ready", lastSeq: 9 }, health: {} });
+    useAppStore
+      .getState()
+      .applyLedgerProjection({ snapshot: ready, status: { kind: "ready", lastSeq: 9 }, health: {} });
     expect(useAppStore.getState().expenseLists.g1?.ids).toEqual(["e1"]);
     expect(useAppStore.getState().expenses.e1).toEqual(ready.recentExpenses[0]);
 
     const older = snapshot("g1", [], { balances: [] });
-    useAppStore.getState().applyLedgerProjection({ snapshot: older, status: { kind: "ready", lastSeq: 5 }, health: {} });
+    useAppStore
+      .getState()
+      .applyLedgerProjection({ snapshot: older, status: { kind: "ready", lastSeq: 5 }, health: {} });
     useAppStore.getState().applyLedgerProjection({
-      snapshot: older, status: { kind: "locked", blockedAtSeq: 12 }, health: {},
+      snapshot: older,
+      status: { kind: "locked", blockedAtSeq: 12 },
+      health: {},
     });
     expect(useAppStore.getState().groups.g1).toBe(ready);
     expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "locked", blockedAtSeq: 12 });
 
-    useAppStore.getState().applyLedgerProjection({ snapshot: older, status: { kind: "error", code: "network" }, health: {} });
+    useAppStore
+      .getState()
+      .applyLedgerProjection({ snapshot: older, status: { kind: "error", code: "network" }, health: {} });
     expect(useAppStore.getState().groups.g1).toBe(ready);
     expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "error", code: "network" });
 
-    useAppStore.getState().applyLedgerProjection({ snapshot: older, status: { kind: "ready", lastSeq: 12 }, health: {} });
+    useAppStore
+      .getState()
+      .applyLedgerProjection({ snapshot: older, status: { kind: "ready", lastSeq: 12 }, health: {} });
     expect(useAppStore.getState().groups.g1).toBe(older);
     expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "ready", lastSeq: 12 });
   });
@@ -1079,7 +1132,9 @@ describe("ledger metadata and projections", () => {
   it("keeps a history verdict until another version is recorded", () => {
     const project = (lastSeq: number, entry: ExpenseReadHealth) =>
       useAppStore.getState().applyLedgerProjection({
-        snapshot: snapshot("g1", recentExpenses(1, "g1")), status: { kind: "ready", lastSeq }, health: { e1: entry },
+        snapshot: snapshot("g1", recentExpenses(1, "g1")),
+        status: { kind: "ready", lastSeq },
+        health: { e1: entry },
       });
     project(1, health(1, false));
     project(2, health(1));
@@ -1090,10 +1145,13 @@ describe("ledger metadata and projections", () => {
 
   it("purges readiness and health with a removed group", () => {
     useAppStore.getState().applyLedgerProjection({
-      snapshot: snapshot("g1", recentExpenses(1, "g1")), status: { kind: "ready", lastSeq: 3 }, health: { e1: health(1) },
+      snapshot: snapshot("g1", recentExpenses(1, "g1")),
+      status: { kind: "ready", lastSeq: 3 },
+      health: { e1: health(1) },
     });
     useAppStore.getState().applyLedgerProjection({
-      snapshot: snapshot("g2", [summary("e9", "g2", "2026-01-01T00:00:00Z")]), status: { kind: "ready", lastSeq: 4 },
+      snapshot: snapshot("g2", [summary("e9", "g2", "2026-01-01T00:00:00Z")]),
+      status: { kind: "ready", lastSeq: 4 },
       health: { e9: health(1) },
     });
 
@@ -1128,12 +1186,27 @@ describe("ledger metadata and projections", () => {
     it("merges a re-seeded list: new head first, previous tail preserved, ids deduped", () => {
       useAppStore.setState({
         me,
-        groups: { g1: snapshot("g1", [summary("e2", "g1", "2026-01-01T00:00:02Z"), summary("e3", "g1", "2026-01-01T00:00:01Z")]) },
-        expenseLists: { g1: { ids: ["e2", "e3", "e4"], cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e4" }, complete: true, total: null } },
+        groups: {
+          g1: snapshot("g1", [
+            summary("e2", "g1", "2026-01-01T00:00:02Z"),
+            summary("e3", "g1", "2026-01-01T00:00:01Z"),
+          ]),
+        },
+        expenseLists: {
+          g1: {
+            ids: ["e2", "e3", "e4"],
+            cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e4" },
+            complete: true,
+            total: null,
+          },
+        },
       });
 
       useAppStore.getState().applyLedgerProjection({
-        snapshot: snapshot("g1", [summary("e1", "g1", "2026-01-01T00:00:03Z"), summary("e2", "g1", "2026-01-01T00:00:02Z")]),
+        snapshot: snapshot("g1", [
+          summary("e1", "g1", "2026-01-01T00:00:03Z"),
+          summary("e2", "g1", "2026-01-01T00:00:02Z"),
+        ]),
         status: { kind: "ready", lastSeq: 0 },
         health: {},
       });
@@ -1152,27 +1225,35 @@ describe("ledger metadata and projections", () => {
     it.each([
       { listed: "five", before: bills(1, 5) },
       { listed: "no", before: [] },
-    ])("starts over with older bills still to load when a burst hides some behind $listed listed bills", ({ before }) => {
-      publish(before, { kind: "ready", lastSeq: 1 });
-      expect(useAppStore.getState().expenseLists.g1?.complete).toBe(true);
+    ])(
+      "starts over with older bills still to load when a burst hides some behind $listed listed bills",
+      ({ before }) => {
+        publish(before, { kind: "ready", lastSeq: 1 });
+        expect(useAppStore.getState().expenseLists.g1?.complete).toBe(true);
 
-      publish(bills(9, 28), { kind: "ready", lastSeq: 2 });
+        publish(bills(9, 28), { kind: "ready", lastSeq: 2 });
 
-      const list = useAppStore.getState().expenseLists.g1;
-      expect(list?.ids).toHaveLength(20);
-      expect(list?.ids.at(0)).toBe("b28");
-      expect(list?.ids.at(-1)).toBe("b09");
-      expect(list?.cursor).toEqual({ createdAt: "2026-01-01T00:09:00Z", id: "b09" });
-      expect(list?.complete).toBe(false);
-    });
+        const list = useAppStore.getState().expenseLists.g1;
+        expect(list?.ids).toHaveLength(20);
+        expect(list?.ids.at(0)).toBe("b28");
+        expect(list?.ids.at(-1)).toBe("b09");
+        expect(list?.cursor).toEqual({ createdAt: "2026-01-01T00:09:00Z", id: "b09" });
+        expect(list?.complete).toBe(false);
+      },
+    );
 
     it.each([
       { reads: "the next read", statuses: [] },
-      { reads: "a read after a failed one", statuses: [{ kind: "error", code: "network" }] satisfies LedgerReadStatus[] },
+      {
+        reads: "a read after a failed one",
+        statuses: [{ kind: "error", code: "network" }] satisfies LedgerReadStatus[],
+      },
     ])("keeps loaded pages and their cursor when a new bill from $reads still meets the list", ({ statuses }) => {
       publish(bills(25, 44), { kind: "ready", lastSeq: 1 });
       const pageEnd = { createdAt: "2026-01-01T00:10:00Z", id: "b10" };
-      useAppStore.getState().applyExpensePage("g1", { expenses: bills(10, 24), nextCursor: pageEnd, complete: false, total: 44 });
+      useAppStore
+        .getState()
+        .applyExpensePage("g1", { expenses: bills(10, 24), nextCursor: pageEnd, complete: false, total: 44 });
       for (const status of statuses) publish(bills(25, 44), status);
 
       publish(bills(26, 45), { kind: "ready", lastSeq: 2 });
@@ -1221,7 +1302,9 @@ describe("ledger metadata and projections", () => {
 
       const v6b = snapshot("g1", recentExpenses(1, "g1"), { lastEventId: 42 });
       v6b.group.ledgerVersion = 6;
-      useAppStore.getState().applyLedgerProjection({ snapshot: v6b, status: { kind: "ready", lastSeq: 0 }, health: {} });
+      useAppStore
+        .getState()
+        .applyLedgerProjection({ snapshot: v6b, status: { kind: "ready", lastSeq: 0 }, health: {} });
 
       expect(useAppStore.getState().groups.g1).toBe(v6b);
       expect(useAppStore.getState().groups.g1?.recentExpenses).toHaveLength(1);
@@ -1245,7 +1328,9 @@ describe("ledger metadata and projections", () => {
 
       const v6b = snapshot("g1", recentExpenses(1, "g1"), { lastEventId: 42 });
       v6b.group.ledgerVersion = 6;
-      useAppStore.getState().applyLedgerProjection({ snapshot: v6b, status: { kind: "stale", lastSeq: 3 }, health: {} });
+      useAppStore
+        .getState()
+        .applyLedgerProjection({ snapshot: v6b, status: { kind: "stale", lastSeq: 3 }, health: {} });
 
       expect(useAppStore.getState().groups.g1).toBe(v6);
       expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "ready", lastSeq: 9 });
@@ -1368,9 +1453,7 @@ describe("vendor charges", () => {
   });
 
   it("takes totals from the page and today's sum from its own setter", () => {
-    useAppStore
-      .getState()
-      .applyChargePage(chargePage([charge1], { total: 87, receivedCount: 40 }), true);
+    useAppStore.getState().applyChargePage(chargePage([charge1], { total: 87, receivedCount: 40 }), true);
     useAppStore.getState().setReceivedTodayCents(5_000_000_000);
 
     const summary = useAppStore.getState().chargeSummary;
@@ -1471,7 +1554,11 @@ describe("app-store persistence", () => {
     lastBootstrappedAccountId: me.id,
     blockedUsers: [peer],
   };
-  const chat = conversationState({ messages: [chatMessage], messagesComplete: true, messageCursor: { createdAt: at, id: chatMessage.id } });
+  const chat = conversationState({
+    messages: [chatMessage],
+    messagesComplete: true,
+    messageCursor: { createdAt: at, id: chatMessage.id },
+  });
   const ledgerState = {
     ...metadata,
     groups,
@@ -1482,15 +1569,29 @@ describe("app-store persistence", () => {
     activity: { ...receipts, items: [ledgerEvent], oldestId: ledgerEvent.id, complete: true },
     reads: { activity: { status: "ready" } },
     conversations: {
-      g1: { ...chat, events: [ledgerEvent], eventCursor: { createdAt: at, id: String(ledgerEvent.id) }, eventsComplete: true },
+      g1: {
+        ...chat,
+        events: [ledgerEvent],
+        eventCursor: { createdAt: at, id: String(ledgerEvent.id) },
+        eventsComplete: true,
+      },
     },
   } satisfies Partial<AppState>;
   const storedGroup = {
     ...groups.g1,
     group: { ...groups.g1.group, name: "Grupo" },
-    balances: [], guests: [], settlements: [], payments: [], undoingPayments: [], expenseVersions: {}, expenseBalances: {}, editRefusals: {},
-    recentExpenses: [], pairwiseEdges: [],
-    expenseCount: 0, overview: { avatar: { kind: "initials" }, spending: null },
+    balances: [],
+    guests: [],
+    settlements: [],
+    payments: [],
+    undoingPayments: [],
+    expenseVersions: {},
+    expenseBalances: {},
+    editRefusals: {},
+    recentExpenses: [],
+    pairwiseEdges: [],
+    expenseCount: 0,
+    overview: { avatar: { kind: "initials" }, spending: null },
     lastMessage: null,
   };
   const room = openRoom();
@@ -1555,7 +1656,9 @@ describe("app-store persistence", () => {
     store.getState().setReceivedTodayCents(5_000);
     const raw = await storage.getItem(key);
     assert(raw !== null);
-    expect(raw).not.toMatch(/"(netCents|amountCents|totalCents|shares|expenseLists|myExpenses|expenses|expenseDetails|conversations)":/);
+    expect(raw).not.toMatch(
+      /"(netCents|amountCents|totalCents|shares|expenseLists|myExpenses|expenses|expenseDetails|conversations)":/,
+    );
     expect(raw).not.toContain(chatMessage.content);
     expect(JSON.parse(raw)).toEqual({
       version: 13,
@@ -1580,7 +1683,8 @@ describe("app-store persistence", () => {
     await reloaded.persist.rehydrate();
     expect(reloaded.getState()).toMatchObject(nonLedgerState);
     expect(reloaded.getState().activity).toEqual({
-      ...reloaded.getInitialState().activity, ...receipts,
+      ...reloaded.getInitialState().activity,
+      ...receipts,
     });
     expect(reloaded.getState().chargeSummary).toEqual(reloaded.getInitialState().chargeSummary);
   });
@@ -1676,10 +1780,14 @@ describe("applyActivity", () => {
   });
 
   it("pages from the oldest wire id even when that row was left out", () => {
-    useAppStore.getState().applyActivity({ items: [event(9, "2026-09-19T12:00:00.000Z")], complete: false, oldestWireId: 4 });
+    useAppStore
+      .getState()
+      .applyActivity({ items: [event(9, "2026-09-19T12:00:00.000Z")], complete: false, oldestWireId: 4 });
     expect(useAppStore.getState().activity.oldestId).toBe(4);
 
-    useAppStore.getState().applyActivity({ items: [event(12, "2026-09-20T12:00:00.000Z")], complete: false, oldestWireId: 12 });
+    useAppStore
+      .getState()
+      .applyActivity({ items: [event(12, "2026-09-20T12:00:00.000Z")], complete: false, oldestWireId: 12 });
     expect(useAppStore.getState().activity.oldestId).toBe(4);
     expect(useAppStore.getState().activity.items.map(({ id }) => id)).toEqual([12, 9]);
   });

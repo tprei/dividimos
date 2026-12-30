@@ -116,4 +116,3 @@ export async function openWebPushPreview(input: {
   }
   return groupName;
 }
-

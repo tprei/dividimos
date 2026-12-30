@@ -18,7 +18,14 @@ export function PixOtherPeople({ circles, onPick }: { circles: PixCircle[]; onPi
             {people.map((other) => (
               <ListRow
                 key={`${other.groupId}:${other.person.id}`}
-                leading={<UserAvatar id={other.person.id} name={other.person.name} avatarUrl={other.person.avatarUrl} size="sm" />}
+                leading={
+                  <UserAvatar
+                    id={other.person.id}
+                    name={other.person.name}
+                    avatarUrl={other.person.avatarUrl}
+                    size="sm"
+                  />
+                }
                 title={other.person.name}
                 trailing={<ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />}
                 trailingAlign="center"

@@ -23,7 +23,11 @@ describe("useGroupChatMoney", () => {
 
     expect(result.current.nameOf("user-9")).toBe("Tobias");
     expect(result.current.personOf("user-9")).toEqual({
-      id: "user-9", name: "Tobias Neri", avatarUrl: null, isBot: false, isGuest: false,
+      id: "user-9",
+      name: "Tobias Neri",
+      avatarUrl: null,
+      isBot: false,
+      isGuest: false,
     });
     expect(result.current.nameOf("stranger")).toBeNull();
     expect(result.current.debtRows).toEqual([]);

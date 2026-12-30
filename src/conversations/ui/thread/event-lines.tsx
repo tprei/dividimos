@@ -22,7 +22,11 @@ export function EventLines({ icon, title, struck = false, amount, detail, note }
   return (
     <span className="@container block">
       <span className="flex gap-2">
-        {icon != null && <span aria-hidden="true" className="flex h-6 shrink-0 items-center @max-[10rem]:hidden [&>svg]:size-4">{icon}</span>}
+        {icon != null && (
+          <span aria-hidden="true" className="flex h-6 shrink-0 items-center @max-[10rem]:hidden [&>svg]:size-4">
+            {icon}
+          </span>
+        )}
         <span className="min-w-0 flex-1">
           <span className={cn(LINE, "text-base leading-6 font-semibold")}>
             <span className={cn(TEXT, "w-min", struck && "text-muted-foreground line-through")}>{title}</span>

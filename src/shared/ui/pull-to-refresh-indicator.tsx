@@ -52,10 +52,7 @@ export function PullToRefreshIndicator({
   return (
     <div
       aria-hidden={!visible}
-      className={cn(
-        "pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center",
-        !visible && "invisible",
-      )}
+      className={cn("pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center", !visible && "invisible")}
     >
       <span
         role="status"

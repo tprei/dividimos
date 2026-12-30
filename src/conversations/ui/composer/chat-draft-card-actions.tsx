@@ -23,11 +23,14 @@ export function ChatDraftCardActions({
 }: ChatDraftCardActionsProps) {
   const isDisabled = isConfirming || isConfirmed;
   const hasAmount = result.amountCents > 0;
-  const hasUndeterminedAllocations =
-    result.splitType === "custom" && result.allocations.length !== 2;
+  const hasUndeterminedAllocations = result.splitType === "custom" && result.allocations.length !== 2;
   return (
     <div className="mt-4 flex gap-2">
-      {onDiscard && <Button variant="ghost" size="sm" disabled={isLocked} onClick={onDiscard}>Descartar</Button>}
+      {onDiscard && (
+        <Button variant="ghost" size="sm" disabled={isLocked} onClick={onDiscard}>
+          Descartar
+        </Button>
+      )}
       <Button
         variant="outline"
         size="sm"
@@ -43,11 +46,7 @@ export function ChatDraftCardActions({
         size="sm"
         className="flex-1"
         onClick={() => onConfirm(result)}
-        disabled={
-          isDisabled ||
-          (!hasAmount && result.expenseType === "single_amount") ||
-          hasUndeterminedAllocations
-        }
+        disabled={isDisabled || (!hasAmount && result.expenseType === "single_amount") || hasUndeterminedAllocations}
         pending={isConfirming}
         pendingLabel="Confirmando…"
         data-testid="draft-confirm-button"

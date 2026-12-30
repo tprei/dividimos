@@ -15,8 +15,7 @@ import {
 } from "./check-endpoint";
 
 const validKeys = {
-  p256dh:
-    "BCNXu22ndNATY-RZtaeIvbY2I92MODTxto2tmvWhhpTM-FgTfREXkh2l8LyhFkoPOtCnMUE3ultxDvWJtINvgF8",
+  p256dh: "BCNXu22ndNATY-RZtaeIvbY2I92MODTxto2tmvWhhpTM-FgTfREXkh2l8LyhFkoPOtCnMUE3ultxDvWJtINvgF8",
   auth: "AQEBAQEBAQEBAQEBAQEBAQ",
 };
 

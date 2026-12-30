@@ -1,15 +1,6 @@
 import * as z from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
-import {
-  decodeWire,
-  ok,
-  rejectAt,
-  WireId,
-  WireInt,
-  WireString,
-  type Path,
-  type WireIssue,
-} from "@/shared/kernel/wire";
+import { decodeWire, ok, rejectAt, WireId, WireInt, WireString, type Path, type WireIssue } from "@/shared/kernel/wire";
 import { SealedGroupLedgerMetadataSchema } from "@/groups/infrastructure/group-metadata-wire";
 import { GroupContentRowSchema, LedgerSincePageSchema } from "@/ledger/infrastructure/ledger-wire";
 

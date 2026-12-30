@@ -7,7 +7,12 @@ const shared = fixtureItem("pizza", 0, { revision: 4 });
 const perUnit = fixtureItem("chopp", 0, { revision: 4, quantityMilliunits: 3_000, splitMode: "per_unit" });
 const members = (changes: Record<string, boolean>): ItemEdit => ({ kind: "members", changes });
 
-function writes(as: (room: ReturnType<typeof fixtureRoom>) => RoomView, item: RoomItem, claims: RoomClaim[], edit: ItemEdit) {
+function writes(
+  as: (room: ReturnType<typeof fixtureRoom>) => RoomView,
+  item: RoomItem,
+  claims: RoomClaim[],
+  edit: ItemEdit,
+) {
   return itemWrites(as(fixtureRoom({ items: [item], claims })), item, edit);
 }
 
@@ -166,21 +171,29 @@ describe("mergeItemEdit", () => {
   const halfSplit: ItemEdit = {
     kind: "split",
     revision: 4,
-    shares: [{ participantId: "ana", ticks: 72_000 }, { participantId: "bia", ticks: 48_000 }],
+    shares: [
+      { participantId: "ana", ticks: 72_000 },
+      { participantId: "bia", ticks: 48_000 },
+    ],
   };
   const untouched = { item: shared, shares: [] };
 
   it("keeps a waiting split's people when the host goes back to equal parts or adds someone", () => {
-    expect(mergeItemEdit(halfSplit, members({}), untouched)).toEqual({ ...members({ ana: true, bia: true }), expected: 4 });
-    expect(mergeItemEdit(halfSplit, members({ caio: true }), untouched)).toEqual(
-      { ...members({ ana: true, bia: true, caio: true }), expected: 4 },
-    );
+    expect(mergeItemEdit(halfSplit, members({}), untouched)).toEqual({
+      ...members({ ana: true, bia: true }),
+      expected: 4,
+    });
+    expect(mergeItemEdit(halfSplit, members({ caio: true }), untouched)).toEqual({
+      ...members({ ana: true, bia: true, caio: true }),
+      expected: 4,
+    });
   });
 
   it("keeps out who the waiting split dropped", () => {
     const server = { item: shared, shares: [{ participantId: "caio", ticks: 120_000 }] };
-    expect(mergeItemEdit(halfSplit, members({}), server)).toEqual(
-      { ...members({ caio: false, ana: true, bia: true }), expected: 4 },
-    );
+    expect(mergeItemEdit(halfSplit, members({}), server)).toEqual({
+      ...members({ caio: false, ana: true, bia: true }),
+      expected: 4,
+    });
   });
 });

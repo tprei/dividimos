@@ -7,8 +7,7 @@ import type { VoiceEvents, VoiceFailure, VoiceSession } from "@/shared/device/vo
 const MIME_TYPES = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
 const HARD_CAP_MS = 15_000;
 
-const PERMISSION_DENIED_MESSAGE =
-  "Permissão do microfone negada. Libere nas configurações do navegador.";
+const PERMISSION_DENIED_MESSAGE = "Permissão do microfone negada. Libere nas configurações do navegador.";
 const IOS_MIC_DENIED_MESSAGE = "Permita o microfone nos Ajustes.";
 const MIC_UNAVAILABLE_MESSAGE = "Não foi possível acessar o microfone.";
 const RECORD_FAILED_MESSAGE = "Não foi possível gravar o áudio. Tente de novo.";

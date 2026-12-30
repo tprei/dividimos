@@ -22,7 +22,9 @@ describe("createIdbStorage", () => {
     const save = (value: string) => storage.setItem("state", value);
 
     await Promise.all(["a", "a", "b", "b", "a"].map(save));
-    put.mockImplementationOnce(() => { throw new Error("disk full"); });
+    put.mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
     await expect(save("c")).rejects.toThrow("disk full");
     await save("c");
     await storage.removeItem("state");

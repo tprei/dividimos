@@ -52,7 +52,12 @@ const server = {
   completion: nothing,
 };
 
-const router = vi.hoisted(() => ({ push: vi.fn<(path: string) => void>(), back: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }));
+const router = vi.hoisted(() => ({
+  push: vi.fn<(path: string) => void>(),
+  back: vi.fn(),
+  replace: vi.fn(),
+  prefetch: vi.fn(),
+}));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 
 function accept(data: unknown) {
@@ -152,7 +157,13 @@ async function recordTheRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "existing", groupId: GROUP_ID },
-      header: { title: BILL.title, occurredOn: BILL.occurredOn, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
+      header: {
+        title: BILL.title,
+        occurredOn: BILL.occurredOn,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       items: BILL.items.map((item) => ({ ...item, splitMode: "shared" as const })),
       participants: [
         { id: SEVERINO_SEAT, displayName: severino.name, userId: SEVERINO_ID },
@@ -173,10 +184,21 @@ async function recordTheRoom() {
       summaryCt: toPgBytea(draft.summaryCt),
       selfParticipantId: NALVA_SEAT,
       items: draft.items.map(({ id, ct }, ordinal) => ({
-        id, ordinal, revision: 2, quantityMilliunits: 1_000, ct: toPgBytea(ct), splitMode: "shared",
+        id,
+        ordinal,
+        revision: 2,
+        quantityMilliunits: 1_000,
+        ct: toPgBytea(ct),
+        splitMode: "shared",
       })),
       participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id, ordinal, isGuest: false, removed: false, erased: false, done: false, personCt: toPgBytea(ct),
+        id,
+        ordinal,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+        personCt: toPgBytea(ct),
       })),
       claims: [
         { itemId: casquinha.id, participantId: NALVA_SEAT, ticks: 120_000 },
@@ -186,14 +208,21 @@ async function recordTheRoom() {
     },
   });
   const roomKeyCt = await sealRoomGroupKey({
-    roomId: ROOM_ID, groupId: GROUP_ID, epoch: 1, roomKey: ROOM_KEY, epochKey: await importAeadKey(EPOCH_KEY),
+    roomId: ROOM_ID,
+    groupId: GROUP_ID,
+    epoch: 1,
+    roomKey: ROOM_KEY,
+    epochKey: await importAeadKey(EPOCH_KEY),
   });
   server.roomKey = () => ({ kind: "group", groupId: GROUP_ID, epoch: 1, ct: toPgBytea(roomKeyCt) });
   const billCt = await sealRoomBill({
     roomId: ROOM_ID,
     key: await importAeadKey(ROOM_KEY),
     bill: BILL,
-    participantIndexes: [{ roomParticipantId: SEVERINO_SEAT, index: 0 }, { roomParticipantId: NALVA_SEAT, index: 1 }],
+    participantIndexes: [
+      { roomParticipantId: SEVERINO_SEAT, index: 0 },
+      { roomParticipantId: NALVA_SEAT, index: 1 },
+    ],
   });
   server.completion = () => ({
     roomId: ROOM_ID,
@@ -219,7 +248,12 @@ async function unlockNalvasPhone() {
   await saveEpochKey({ ownerId: NALVA_ID, groupId: GROUP_ID, epoch: 1, raw: EPOCH_KEY });
   const proof = await signedProofRow(keys, { groupId: GROUP_ID, epoch: 1, creatorId: NALVA_ID, raw: EPOCH_KEY });
   server.keyring = () => ({
-    currentEpoch: 1, rotationRequiredAt: null, members: [], pending: [], myWraps: [], epochs: [proof],
+    currentEpoch: 1,
+    rotationRequiredAt: null,
+    members: [],
+    pending: [],
+    myWraps: [],
+    epochs: [proof],
   });
   server.directory = () => [keyRow({ userId: NALVA_ID, generation: 1, keys })];
 }
@@ -235,7 +269,10 @@ function showTheBill() {
       serviceFeeBasisPoints: 0,
       payload: {
         items: BILL.items,
-        participants: [{ kind: "user", userId: SEVERINO_ID }, { kind: "user", userId: NALVA_ID }],
+        participants: [
+          { kind: "user", userId: SEVERINO_ID },
+          { kind: "user", userId: NALVA_ID },
+        ],
         shares: BILL.shares,
         payers: BILL.payers,
         itemAssignments: BILL.itemAssignments,
@@ -283,7 +320,11 @@ describe("Ver sala, for someone who took part in a room opened in their group", 
     resetRoomRuntime();
     useAppStore.getState().reset();
     Object.assign(server, {
-      nalvaIsInTheRoom: true, seatToken: TOKEN_FROM_THAT_NIGHT, answersToLose: 0, held: Promise.resolve(), entries: 0,
+      nalvaIsInTheRoom: true,
+      seatToken: TOKEN_FROM_THAT_NIGHT,
+      answersToLose: 0,
+      held: Promise.resolve(),
+      entries: 0,
     });
     await Promise.all([recordTheRoom(), unlockNalvasPhone()]);
   });
@@ -388,10 +429,7 @@ describe("Ver sala, for someone who took part in a room opened in their group", 
 
     await tapVerSala(user);
 
-    await vi.waitFor(
-      () => expect(toast.error.mock.calls).toEqual([["A escolha de itens já foi encerrada."]]),
-      WITHIN,
-    );
+    await vi.waitFor(() => expect(toast.error.mock.calls).toEqual([["A escolha de itens já foi encerrada."]]), WITHIN);
     expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Ver sala" })).toBeEnabled();
   });

@@ -22,9 +22,7 @@ vi.mock("@capacitor/splash-screen", () => ({
 }));
 
 const mockGetLaunchUrl = vi.fn<() => Promise<{ url: string } | null>>();
-const appListeners = vi.hoisted(
-  () => ({}) as Record<string, (event: { url: string }) => void>,
-);
+const appListeners = vi.hoisted(() => ({}) as Record<string, (event: { url: string }) => void>);
 vi.mock("@capacitor/app", () => ({
   App: {
     addListener: vi.fn((event: string, handler: (event: { url: string }) => void) => {

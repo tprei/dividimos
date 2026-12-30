@@ -23,13 +23,22 @@ it("opens a group room for a member whose page was just reloaded", async () => {
   const epochRaw = new Uint8Array(32).fill(5);
   await saveEpochKey({ ownerId: ME, groupId: G1, epoch: 2, raw: epochRaw });
   const ct = await sealRoomGroupKey({
-    roomId: ROOM, groupId: G1, epoch: 2, roomKey, epochKey: await importAeadKey(epochRaw),
+    roomId: ROOM,
+    groupId: G1,
+    epoch: 2,
+    roomKey,
+    epochKey: await importAeadKey(epochRaw),
   });
   const proof = await signedProofRow(mine, { groupId: G1, epoch: 2, creatorId: ME, raw: epochRaw });
   respondWith({
     get_assignment_room_key: () => ({ kind: "group", groupId: G1, epoch: 2, ct: toPgBytea(ct) }),
     get_group_keyring_state: () => ({
-      currentEpoch: 2, rotationRequiredAt: null, members: [], pending: [], myWraps: [], epochs: [proof],
+      currentEpoch: 2,
+      rotationRequiredAt: null,
+      members: [],
+      pending: [],
+      myWraps: [],
+      epochs: [proof],
     }),
     get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
   });

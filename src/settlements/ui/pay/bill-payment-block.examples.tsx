@@ -103,14 +103,7 @@ export const billPaymentBlockExamples: ExampleSet = {
     {
       id: "nothing-to-pay",
       title: "Even, and a balance only the group can settle",
-      render: () => (
-        <Blocks
-          states={[
-            { kind: "even" },
-            { kind: "group" },
-          ]}
-        />
-      ),
+      render: () => <Blocks states={[{ kind: "even" }, { kind: "group" }]} />,
     },
     {
       id: "reading",

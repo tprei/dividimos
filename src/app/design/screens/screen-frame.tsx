@@ -73,7 +73,12 @@ function LoadedScreen({ entry, children }: { entry: ScreenEntry; children: React
 
   return (
     preview ?? (
-      <main lang="en" role="status" aria-label="Loading the screen" className="grid flex-1 place-items-center bg-background">
+      <main
+        lang="en"
+        role="status"
+        aria-label="Loading the screen"
+        className="grid flex-1 place-items-center bg-background"
+      >
         <BrandMark state="working" className="size-10" />
       </main>
     )

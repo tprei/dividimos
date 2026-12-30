@@ -22,7 +22,9 @@ export function ApprovalRow({ approval, onOpen }: { approval: DeviceApprovalRow;
         <Smartphone aria-hidden="true" />
         <span className="min-w-0">
           <span className="block whitespace-normal text-sm font-semibold">Novo aparelho quer acessar suas contas</span>
-          <span className="block truncate text-xs text-muted-foreground">{approval.deviceLabel}, {timeAgo(approval.createdAt)}</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {approval.deviceLabel}, {timeAgo(approval.createdAt)}
+          </span>
         </span>
       </Button>
     </li>

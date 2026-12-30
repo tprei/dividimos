@@ -18,7 +18,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { startNewSession } from "@/shared/backend/session";
 
 vi.mock("@/shared/backend/rpc", async (actual) => ({
-  ...await actual<typeof ClientModule>(),
+  ...(await actual<typeof ClientModule>()),
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: ME } } } }) } }),
@@ -31,22 +31,46 @@ const CREATED_AT = "2026-11-26T12:00:00.000Z";
 const BACKUP_ID = "22222222-2222-4222-8222-222222222222";
 const FIRST = { credentialId: new Uint8Array(16).fill(1), output: new Uint8Array(32).fill(2) };
 const SECOND = { credentialId: new Uint8Array(16).fill(3), output: new Uint8Array(32).fill(4) };
-type BackupRow = { id: string; generation: number; createdAt: string; credentialIdDigest: string; sealedBundle: string };
+type BackupRow = {
+  id: string;
+  generation: number;
+  createdAt: string;
+  credentialIdDigest: string;
+  sealedBundle: string;
+};
 let wire: Record<string, unknown> & { list_account_key_backups: BackupRow[] };
 let backupSequence = 0;
 
 async function accountKeys(generation: number) {
   const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
   return {
-    bundle: accountBundleBytes(ME, generation, identity.privatePkcs8, encryption.privatePkcs8, new Uint8Array(32).fill(7)),
-    row: { userId: ME, generation, identityPublicKey: toPgBytea(identity.publicRaw), encryptionPublicKey: toPgBytea(encryption.publicRaw),
-      endorsement: null, createdAt: CREATED_AT, supersededAt: null },
+    bundle: accountBundleBytes(
+      ME,
+      generation,
+      identity.privatePkcs8,
+      encryption.privatePkcs8,
+      new Uint8Array(32).fill(7),
+    ),
+    row: {
+      userId: ME,
+      generation,
+      identityPublicKey: toPgBytea(identity.publicRaw),
+      encryptionPublicKey: toPgBytea(encryption.publicRaw),
+      endorsement: null,
+      createdAt: CREATED_AT,
+      supersededAt: null,
+    },
   };
 }
 
 async function backupRow(input: { passkey: typeof FIRST; generation: number; sealed: Uint8Array }): Promise<BackupRow> {
-  return { id: BACKUP_ID, generation: input.generation, createdAt: CREATED_AT,
-    credentialIdDigest: toPgBytea(await sha256(input.passkey.credentialId)), sealedBundle: toPgBytea(input.sealed) };
+  return {
+    id: BACKUP_ID,
+    generation: input.generation,
+    createdAt: CREATED_AT,
+    credentialIdDigest: toPgBytea(await sha256(input.passkey.credentialId)),
+    sealedBundle: toPgBytea(input.sealed),
+  };
 }
 
 async function seal(input: { passkey: typeof FIRST; bundle: Uint8Array; userId: string; generation: number }) {
@@ -81,8 +105,13 @@ beforeEach(async () => {
         row.generation = p_generation;
         row.sealedBundle = p_sealed_bundle;
       } else {
-        rows.push({ id: `2222222${backupSequence++}-2222-4222-8222-222222222222`, generation: p_generation,
-          createdAt: CREATED_AT, credentialIdDigest: p_credential_id_digest, sealedBundle: p_sealed_bundle });
+        rows.push({
+          id: `2222222${backupSequence++}-2222-4222-8222-222222222222`,
+          generation: p_generation,
+          createdAt: CREATED_AT,
+          credentialIdDigest: p_credential_id_digest,
+          sealedBundle: p_sealed_bundle,
+        });
       }
     }
     if (name === "delete_account_key_backup" && args && "p_id" in args) {
@@ -98,15 +127,24 @@ it("stores one backup per passkey under distinct digests, restores either one, a
   await saveAccountBundle({ userId: ME, generation: 1, bundle: keys.bundle });
   useKeyStore.getState().setAccount(await loadAccount(ME));
   useKeyStore.getState().setStatus("ready");
-  vi.mocked(createBackupPasskey).mockResolvedValueOnce({ kind: "ok", ...FIRST }).mockResolvedValueOnce({ kind: "ok", ...SECOND });
+  vi.mocked(createBackupPasskey)
+    .mockResolvedValueOnce({ kind: "ok", ...FIRST })
+    .mockResolvedValueOnce({ kind: "ok", ...SECOND });
 
-  await expect(Promise.all([createPasskeyBackup(USER), createPasskeyBackup(USER)])).resolves.toEqual([{ kind: "ok" }, { kind: "ok" }]);
+  await expect(Promise.all([createPasskeyBackup(USER), createPasskeyBackup(USER)])).resolves.toEqual([
+    { kind: "ok" },
+    { kind: "ok" },
+  ]);
   await expect(createPasskeyBackup(USER)).resolves.toEqual({ kind: "ok" });
   expect(createBackupPasskey).toHaveBeenCalledTimes(2);
-  const stored = vi.mocked(rpcVoid).mock.calls.flatMap(([name, args]) =>
-    name === "store_account_key_backup" && args && "p_credential_id_digest" in args ? [args] : []);
+  const stored = vi
+    .mocked(rpcVoid)
+    .mock.calls.flatMap(([name, args]) =>
+      name === "store_account_key_backup" && args && "p_credential_id_digest" in args ? [args] : [],
+    );
   expect(stored.map((args) => args.p_credential_id_digest)).toEqual([
-    toPgBytea(await sha256(FIRST.credentialId)), toPgBytea(await sha256(SECOND.credentialId)),
+    toPgBytea(await sha256(FIRST.credentialId)),
+    toPgBytea(await sha256(SECOND.credentialId)),
   ]);
   expect(stored.map((args) => args.p_generation)).toEqual([1, 1]);
   expect(wire.list_account_key_backups).toHaveLength(2);
@@ -150,8 +188,11 @@ it("keeps a single row when the same authenticator re-registers an existing cred
 
   await expect(createPasskeyBackup(USER)).resolves.toEqual({ kind: "ok" });
   await expect(createPasskeyBackup(USER)).resolves.toEqual({ kind: "ok" });
-  const stored = vi.mocked(rpcVoid).mock.calls.flatMap(([name, args]) =>
-    name === "store_account_key_backup" && args && "p_credential_id_digest" in args ? [args] : []);
+  const stored = vi
+    .mocked(rpcVoid)
+    .mock.calls.flatMap(([name, args]) =>
+      name === "store_account_key_backup" && args && "p_credential_id_digest" in args ? [args] : [],
+    );
   expect(stored).toHaveLength(2);
   expect(stored[1]?.p_credential_id_digest).toEqual(stored[0]?.p_credential_id_digest);
   expect(wire.list_account_key_backups).toHaveLength(1);
@@ -202,7 +243,10 @@ it("refuses a backup sealed for another account or generation, or tampered, befo
 it("leaves the device locked when the opened bundle isn't the active generation's keys", async () => {
   const [superseded, active, impostor] = await Promise.all([accountKeys(1), accountKeys(2), accountKeys(2)]);
   wire.get_account_keys = [active.row];
-  for (const { bundle, generation } of [{ bundle: superseded.bundle, generation: 1 }, { bundle: impostor.bundle, generation: 2 }]) {
+  for (const { bundle, generation } of [
+    { bundle: superseded.bundle, generation: 1 },
+    { bundle: impostor.bundle, generation: 2 },
+  ]) {
     freshDevice();
     const sealed = await seal({ passkey: FIRST, bundle, userId: ME, generation });
     wire.list_account_key_backups = [await backupRow({ passkey: FIRST, generation, sealed })];

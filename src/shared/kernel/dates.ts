@@ -2,7 +2,12 @@ const shortMonth = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: 
 const longMonth = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
 const longMonthYear = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 const dayLongMonth = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
-const dayLongMonthYear = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const dayLongMonthYear = new Intl.DateTimeFormat("pt-BR", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 const hourMinute = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 
 function formatLocal(formatter: Intl.DateTimeFormat, date: Date): string {

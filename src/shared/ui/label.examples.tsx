@@ -25,9 +25,7 @@ export const labelExamples: ExampleSet = {
       title: "Long label text",
       render: () => (
         <div className="flex flex-col gap-3">
-          <Label htmlFor="label-pessoas">
-            Quantas pessoas dividiram essa conta, incluindo você e quem pagou?
-          </Label>
+          <Label htmlFor="label-pessoas">Quantas pessoas dividiram essa conta, incluindo você e quem pagou?</Label>
           <Input id="label-pessoas" defaultValue="4" />
         </div>
       ),

@@ -16,14 +16,7 @@ export type ExpenseDecodeIssue =
       code: "invalid_source_contract";
       source: ExpenseSource;
       reason:
-        | "mode"
-        | "metadata"
-        | "expense_type"
-        | "fee_fields"
-        | "fee_evidence"
-        | "participant"
-        | "payer"
-        | "allocations";
+        "mode" | "metadata" | "expense_type" | "fee_fields" | "fee_evidence" | "participant" | "payer" | "allocations";
     }>;
 
 export type SourceParticipantMatch = Readonly<{
@@ -49,14 +42,7 @@ export function structureIssue(
 export function contractIssue(
   source: ExpenseSource,
   reason:
-    | "mode"
-    | "metadata"
-    | "expense_type"
-    | "fee_fields"
-    | "fee_evidence"
-    | "participant"
-    | "payer"
-    | "allocations",
+    "mode" | "metadata" | "expense_type" | "fee_fields" | "fee_evidence" | "participant" | "payer" | "allocations",
 ): ExpenseDecodeIssue {
   return { code: "invalid_source_contract", source, reason };
 }

@@ -22,7 +22,11 @@ import { useQuickChargeStarter } from "./use-quick-charge-starter";
 
 function ChargeHistorySkeleton() {
   return (
-    <div role="status" className="mt-8 divide-y divide-border rounded-2xl border bg-card" aria-label="Carregando cobranças">
+    <div
+      role="status"
+      className="mt-8 divide-y divide-border rounded-2xl border bg-card"
+      aria-label="Carregando cobranças"
+    >
       {[1, 2, 3].map((item) => (
         <div key={item} className="p-3">
           <div className="flex items-center gap-3">
@@ -79,12 +83,10 @@ export function ChargeHistoryList() {
   // The total sums the whole Sao Paulo day on this device: summing the loaded page would
   // undercount, and a local midnight would use the device's timezone instead of Sao Paulo's.
   const receivedToday = summary.receivedTodayCents;
-  const receivedCount =
-    summary.receivedCount ?? charges.filter((charge) => charge.status === "received").length;
+  const receivedCount = summary.receivedCount ?? charges.filter((charge) => charge.status === "received").length;
   const chargeCount = summary.total ?? charges.length;
   const isReading = read.status === "idle" || read.status === "loading";
-  const isInitialLoad =
-    charges.length === 0 && summary.total === null && !summary.complete && isReading;
+  const isInitialLoad = charges.length === 0 && summary.total === null && !summary.complete && isReading;
   return (
     <div className="mt-5">
       {quickCharge.surfaces}
@@ -121,8 +123,8 @@ export function ChargeHistoryList() {
       ) : (
         <>
           <p className="mt-4 text-sm text-muted-foreground">
-            {receivedCount} recebida{receivedCount !== 1 ? "s" : ""} de{" "}
-            {chargeCount} cobrança{chargeCount !== 1 ? "s" : ""}
+            {receivedCount} recebida{receivedCount !== 1 ? "s" : ""} de {chargeCount} cobrança
+            {chargeCount !== 1 ? "s" : ""}
           </p>
           <motion.div
             variants={staggerContainer}

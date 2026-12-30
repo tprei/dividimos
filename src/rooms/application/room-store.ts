@@ -51,10 +51,7 @@ const EMPTY_ENTRY: RoomEntry = {
   latestActivity: null,
 };
 
-function entryFor(
-  rooms: Record<string, RoomEntry>,
-  roomId: string
-): RoomEntry {
+function entryFor(rooms: Record<string, RoomEntry>, roomId: string): RoomEntry {
   return rooms[roomId] ?? EMPTY_ENTRY;
 }
 
@@ -78,10 +75,7 @@ function withoutTopic(view: RoomView): RoomView {
   return { ...view, room: { ...view.room, topic: null } };
 }
 
-function sameRoomIdentity(
-  previous: RoomView,
-  next: RoomView,
-): boolean {
+function sameRoomIdentity(previous: RoomView, next: RoomView): boolean {
   return (
     previous.role === next.role &&
     previous.room.id === next.room.id &&
@@ -107,9 +101,7 @@ function itemOrder(snapshot: RoomSnapshot): Map<string, number> {
     snapshot.items
       .map((item, index) => ({ item, index }))
       .sort((left, right) =>
-        left.item.ordinal === right.item.ordinal
-          ? left.index - right.index
-          : left.item.ordinal - right.item.ordinal,
+        left.item.ordinal === right.item.ordinal ? left.index - right.index : left.item.ordinal - right.item.ordinal,
       )
       .map(({ item }, index) => [item.id, index]),
   );
@@ -121,22 +113,12 @@ function deriveRoomActivity(
   latest: RecentRoomActivity | null,
   observedAt: number,
 ): RecentRoomActivity | null {
-  const previousParticipants = new Map(
-    previous.participants.map((participant) => [participant.id, participant]),
-  );
+  const previousParticipants = new Map(previous.participants.map((participant) => [participant.id, participant]));
   const joined = next.participants
-    .filter(
-      (participant) =>
-        !participant.removed &&
-        !previousParticipants.has(participant.id),
-    )
+    .filter((participant) => !participant.removed && !previousParticipants.has(participant.id))
     .map((participant) => participant.id);
   const removed = next.participants
-    .filter(
-      (participant) =>
-        participant.removed &&
-        previousParticipants.get(participant.id)?.removed === false,
-    )
+    .filter((participant) => participant.removed && previousParticipants.get(participant.id)?.removed === false)
     .map((participant) => participant.id);
 
   if (previous.status !== next.status) {
@@ -146,14 +128,9 @@ function deriveRoomActivity(
   const previousClaims = new Map(
     previous.claims.map((claim) => [`${claim.itemId}\u0000${claim.participantId}`, claim.ticks]),
   );
-  const nextClaims = new Map(
-    next.claims.map((claim) => [`${claim.itemId}\u0000${claim.participantId}`, claim.ticks]),
-  );
+  const nextClaims = new Map(next.claims.map((claim) => [`${claim.itemId}\u0000${claim.participantId}`, claim.ticks]));
   const itemPositions = new Map([...itemOrder(previous), ...itemOrder(next)]);
-  const participantPositions = new Map([
-    ...participantOrder(previous),
-    ...participantOrder(next),
-  ]);
+  const participantPositions = new Map([...participantOrder(previous), ...participantOrder(next)]);
   const keys = new Set([...previousClaims.keys(), ...nextClaims.keys()]);
   const changes = [...keys]
     .map((key) => {
@@ -174,20 +151,14 @@ function deriveRoomActivity(
   const removalOnly =
     changes.length === 0 ||
     changes.every(
-      (change) =>
-        removedIds.has(change.participantId) &&
-        change.beforeTicks > 0 &&
-        change.afterTicks === 0,
+      (change) => removedIds.has(change.participantId) && change.beforeTicks > 0 && change.afterTicks === 0,
     );
   if (removed.length > 0 && joined.length === 0 && removalOnly) {
     return { kind: "removed", participantIds: removed, revision: next.revision, observedAt };
   }
 
   if (joined.length > 0 && removed.length === 0 && changes.length === 0) {
-    if (
-      latest?.kind === "joined" &&
-      observedAt - latest.burstStartedAt <= 1_500
-    ) {
+    if (latest?.kind === "joined" && observedAt - latest.burstStartedAt <= 1_500) {
       return {
         kind: "joined",
         participantIds: [...new Set([...latest.participantIds, ...joined])],
@@ -243,10 +214,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
 
   isCurrent(roomId, attempt) {
     const state = get();
-    return (
-      state.epoch === attempt.epoch &&
-      (state.generations[roomId] ?? 0) === attempt.generation
-    );
+    return state.epoch === attempt.epoch && (state.generations[roomId] ?? 0) === attempt.generation;
   },
 
   install(view, attempt) {
@@ -260,12 +228,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     if (existing && sameRoomIdentity(existing, view)) {
       latestActivity = currentEntry.latestActivity;
       if (view.room.revision > existing.room.revision) {
-        latestActivity = deriveRoomActivity(
-          existing.room,
-          view.room,
-          latestActivity,
-          Date.now(),
-        );
+        latestActivity = deriveRoomActivity(existing.room, view.room, latestActivity, Date.now());
       }
     }
 
@@ -334,9 +297,7 @@ export const useRoomStore = create<RoomState>((set, get) => ({
   },
 
   setSaveStalled(roomId, saveStalled) {
-    set((state) =>
-      patchRoom(state, roomId, (entry) => (entry.saveStalled === saveStalled ? null : { saveStalled })),
-    );
+    set((state) => patchRoom(state, roomId, (entry) => (entry.saveStalled === saveStalled ? null : { saveStalled })));
   },
 
   invalidate(roomId) {

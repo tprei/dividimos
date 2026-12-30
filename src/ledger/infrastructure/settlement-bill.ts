@@ -21,9 +21,7 @@ function billAad({ groupId, settlementId, authorId, epoch }: SettlementBillScope
 
 export async function settlementBillSignedMessage(scope: SettlementBillScope, ct: Uint8Array): Promise<Uint8Array> {
   const { groupId, settlementId, authorId, authorGeneration, epoch } = scope;
-  return encodeFields("settlement-bill", [
-    groupId, settlementId, authorId, authorGeneration, epoch, await sha256(ct),
-  ]);
+  return encodeFields("settlement-bill", [groupId, settlementId, authorId, authorGeneration, epoch, await sha256(ct)]);
 }
 
 export async function sealSettlementBill(input: {

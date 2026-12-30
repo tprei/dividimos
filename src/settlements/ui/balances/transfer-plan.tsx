@@ -36,10 +36,7 @@ export function TransferPlan({ people, transfers, rawTransfers, meId, selected, 
     <details className="group rounded-2xl border bg-card">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
         Como os pagamentos se simplificam
-        <ChevronDown
-          className="size-4 shrink-0 group-open:rotate-180"
-          aria-hidden="true"
-        />
+        <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
       </summary>
       <section aria-label="Plano sugerido" className="px-2 pb-2">
         <DebtGraph

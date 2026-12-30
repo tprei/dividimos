@@ -44,12 +44,18 @@ export const buttonExamples: ExampleSet = {
       title: "Pending and done",
       render: () => (
         <div className="flex flex-wrap items-center gap-3">
-          <Button pending pendingLabel="Salvando…">Salvar conta</Button>
-          <Button variant="secondary" pending pendingLabel="Enviando…">Enviar convite</Button>
+          <Button pending pendingLabel="Salvando…">
+            Salvar conta
+          </Button>
+          <Button variant="secondary" pending pendingLabel="Enviando…">
+            Enviar convite
+          </Button>
           <Button variant="outline" size="icon" pending aria-label="Convidar">
             <UserPlus />
           </Button>
-          <Button done doneLabel="Conta salva">Salvar conta</Button>
+          <Button done doneLabel="Conta salva">
+            Salvar conta
+          </Button>
         </div>
       ),
     },

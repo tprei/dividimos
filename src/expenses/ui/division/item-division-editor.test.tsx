@@ -50,7 +50,10 @@ describe("ItemDivisionEditor", () => {
     fireEvent.click(tile("Maria"));
     expect(latest()).toEqual({
       mode: "equal",
-      shares: [{ participantId: "u1", cents: 6450 }, { participantId: "g1", cents: 6450 }],
+      shares: [
+        { participantId: "u1", cents: 6450 },
+        { participantId: "g1", cents: 6450 },
+      ],
     });
     fireEvent.click(tile("Você"));
     fireEvent.click(tile("Maria"));
@@ -74,10 +77,15 @@ describe("ItemDivisionEditor", () => {
   it("moves the other shares so typed percentages always close on 100%", () => {
     const { latest } = renderEditor({
       mode: "equal",
-      shares: [{ participantId: "u1", cents: 6450 }, { participantId: "u2", cents: 6450 }],
+      shares: [
+        { participantId: "u1", cents: 6450 },
+        { participantId: "u2", cents: 6450 },
+      ],
     });
     mode("%");
-    fireEvent.change(screen.getByRole("textbox", { name: "Percentual que Ana Lima consumiu" }), { target: { value: "49" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Percentual que Ana Lima consumiu" }), {
+      target: { value: "49" },
+    });
     expect(latest()).toEqual({
       mode: "percentage",
       shares: [
@@ -90,7 +98,10 @@ describe("ItemDivisionEditor", () => {
   it("reopens saved amounts as they were, without handing them over again", () => {
     const { onChange } = renderEditor({
       mode: "fixed",
-      shares: [{ participantId: "u1", cents: 10000 }, { participantId: "g1", cents: 2900 }],
+      shares: [
+        { participantId: "u1", cents: 10000 },
+        { participantId: "g1", cents: 2900 },
+      ],
     });
     expect(screen.getByRole("radio", { name: "Valores" })).toBeChecked();
     expect(screen.getByRole("textbox", { name: "Valor que Ana Lima consumiu" })).toHaveValue("100,00");
@@ -102,7 +113,10 @@ describe("ItemDivisionEditor", () => {
   it("leaves out of the item whoever is typed as zero", () => {
     const { latest } = renderEditor({
       mode: "fixed",
-      shares: [{ participantId: "u1", cents: 10000 }, { participantId: "g1", cents: 2900 }],
+      shares: [
+        { participantId: "u1", cents: 10000 },
+        { participantId: "g1", cents: 2900 },
+      ],
     });
     fireEvent.change(screen.getByRole("textbox", { name: "Valor que Maria consumiu" }), { target: { value: "0" } });
     expect(latest()).toEqual({ mode: "fixed", shares: [{ participantId: "u1", cents: 12900 }] });

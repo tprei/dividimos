@@ -10,9 +10,20 @@ const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 const GROUP = "10000000-0000-4000-8000-000000000001";
 const PAYMENT = "20000000-0000-4000-8000-000000000001";
 const BILL = {
-  p_group_id: GROUP, p_expense_id: PAYMENT, p_version_no: 1, p_epoch: 1, p_author_generation: 1, p_schema_version: 1,
-  p_lifecycle: "active", p_participant_user_ids: [GROUP], p_money_ct: "\\x00", p_content_ct: "\\x00",
-  p_prev_hash: "\\x00", p_signature: "\\x00", p_version_hash: "\\x00", p_guest_ids: [],
+  p_group_id: GROUP,
+  p_expense_id: PAYMENT,
+  p_version_no: 1,
+  p_epoch: 1,
+  p_author_generation: 1,
+  p_schema_version: 1,
+  p_lifecycle: "active",
+  p_participant_user_ids: [GROUP],
+  p_money_ct: "\\x00",
+  p_content_ct: "\\x00",
+  p_prev_hash: "\\x00",
+  p_signature: "\\x00",
+  p_version_hash: "\\x00",
+  p_guest_ids: [],
 } satisfies Database["public"]["Functions"]["append_expense_version"]["Args"];
 
 vi.mock("@supabase/ssr", () => ({
@@ -24,11 +35,13 @@ function acceptAnything(raw: unknown): ValidationResult<unknown, WireIssue> {
 }
 
 function respondWith(status: number, message: string, code = "42501") {
-  mocks.rpc.mockReturnValue(queryResolving({
-    data: null,
-    error: { code, message, details: null, hint: null },
-    status,
-  }));
+  mocks.rpc.mockReturnValue(
+    queryResolving({
+      data: null,
+      error: { code, message, details: null, hint: null },
+      status,
+    }),
+  );
 }
 
 function queryResolving(response: unknown) {
@@ -67,32 +80,82 @@ describe("rpc failures", () => {
   });
 
   it.each([
-    ["get_ledger_since", 15_000, () =>
-      rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0, p_limit: 500, p_fact_version: 2 }, acceptAnything)],
+    [
+      "get_ledger_since",
+      15_000,
+      () =>
+        rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0, p_limit: 500, p_fact_version: 2 }, acceptAnything),
+    ],
     ["get_account_keys", 15_000, () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
     ["get_group_keyring_state", 15_000, () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
     ["get_my_keyring_state", 15_000, () => rpc("get_my_keyring_state", {}, acceptAnything)],
     ["get_user_blocks", 15_000, () => rpc("get_user_blocks", {}, acceptAnything)],
     ["get_ledger_activity", 15_000, () => rpc("get_ledger_activity", { p_before_id: 9 }, acceptAnything)],
     ["get_assignment_room_key", 15_000, () => rpc("get_assignment_room_key", { p_room_id: GROUP }, acceptAnything)],
-    ["get_ledger_portfolio_since", 15_000, () =>
-      rpc("get_ledger_portfolio_since", { p_chat_version: 1, p_fact_version: 2, p_fact_limit: 50, p_known: [] }, acceptAnything)],
-    ["get_expense_content_versions", 45_000, () =>
-      rpc("get_expense_content_versions", { p_group_id: GROUP, p_versions: [] }, acceptAnything)],
+    [
+      "get_ledger_portfolio_since",
+      15_000,
+      () =>
+        rpc(
+          "get_ledger_portfolio_since",
+          { p_chat_version: 1, p_fact_version: 2, p_fact_limit: 50, p_known: [] },
+          acceptAnything,
+        ),
+    ],
+    [
+      "get_expense_content_versions",
+      45_000,
+      () => rpc("get_expense_content_versions", { p_group_id: GROUP, p_versions: [] }, acceptAnything),
+    ],
     ["bootstrap_ledger", 45_000, () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],
-    ["append_settlement", 25_000, () =>
-      rpc("append_settlement", {
-        p_group_id: GROUP, p_settlement_id: PAYMENT, p_operation_id: PAYMENT, p_from_kind: "user", p_from_id: GROUP,
-        p_to_user_id: GROUP, p_epoch: 1, p_author_generation: 1, p_schema_version: 1, p_money_ct: "\\x00",
-        p_signature: "\\x00", p_allow_overpay: false,
-      }, acceptAnything)],
-    ["append_settlement_void", 25_000, () =>
-      rpc("append_settlement_void", {
-        p_settlement_id: PAYMENT, p_author_generation: 1, p_signature: "\\x00",
-      }, acceptAnything)],
+    [
+      "append_settlement",
+      25_000,
+      () =>
+        rpc(
+          "append_settlement",
+          {
+            p_group_id: GROUP,
+            p_settlement_id: PAYMENT,
+            p_operation_id: PAYMENT,
+            p_from_kind: "user",
+            p_from_id: GROUP,
+            p_to_user_id: GROUP,
+            p_epoch: 1,
+            p_author_generation: 1,
+            p_schema_version: 1,
+            p_money_ct: "\\x00",
+            p_signature: "\\x00",
+            p_allow_overpay: false,
+          },
+          acceptAnything,
+        ),
+    ],
+    [
+      "append_settlement_void",
+      25_000,
+      () =>
+        rpc(
+          "append_settlement_void",
+          {
+            p_settlement_id: PAYMENT,
+            p_author_generation: 1,
+            p_signature: "\\x00",
+          },
+          acceptAnything,
+        ),
+    ],
     ["append_expense_version", 45_000, () => rpc("append_expense_version", BILL, acceptAnything)],
-    ["append_room_expense_version", 45_000, () =>
-      rpc("append_room_expense_version", { p_room_id: GROUP, p_version: BILL, p_room_bill_ct: "\\x00" }, acceptAnything)],
+    [
+      "append_room_expense_version",
+      45_000,
+      () =>
+        rpc(
+          "append_room_expense_version",
+          { p_room_id: GROUP, p_version: BILL, p_room_bill_ct: "\\x00" },
+          acceptAnything,
+        ),
+    ],
   ] as const)("aborts a stalled %s response body after %i ms as a network error", async (_name, deadlineMs, call) => {
     vi.useFakeTimers();
     try {
@@ -103,11 +166,13 @@ describe("rpc failures", () => {
           async fetch(_input, init) {
             const signal = init?.signal ?? null;
             started.resolve(signal);
-            return new Response(new ReadableStream({
-              start(body) {
-                signal?.addEventListener("abort", () => body.error(signal.reason), { once: true });
-              },
-            }));
+            return new Response(
+              new ReadableStream({
+                start(body) {
+                  signal?.addEventListener("abort", () => body.error(signal.reason), { once: true });
+                },
+              }),
+            );
           },
         },
       });

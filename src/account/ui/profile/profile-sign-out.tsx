@@ -19,7 +19,11 @@ export function ProfileSignOut() {
 
   return (
     <div>
-      {error !== null && <p role="alert" className="mb-2 text-sm text-destructive-text">{error}</p>}
+      {error !== null && (
+        <p role="alert" className="mb-2 text-sm text-destructive-text">
+          {error}
+        </p>
+      )}
       <Button
         variant="outline"
         className="w-full gap-2 text-destructive-text"

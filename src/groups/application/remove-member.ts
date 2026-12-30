@@ -16,9 +16,7 @@ export async function removeMember(groupId: string, userId: string): Promise<Mut
   await assertSettledInGroup(groupId, userId);
   let ack: MutationAck | null = null;
   try {
-    ack = await withinDeadline(
-      rpc("remove_member", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck),
-    );
+    ack = await withinDeadline(rpc("remove_member", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck));
     void loadGroup(groupId);
   } catch (error) {
     const mayBeOut = isUnknownOutcome(error) || (error instanceof RequestError && error.code === "not_a_member");

@@ -8,7 +8,12 @@ import { loadAccount, saveAccountBundle, type UnlockedAccount } from "@/keys/inf
 import { loadPendingDeviceHandover } from "../infrastructure/device-handover-storage";
 import { saveEpochKey } from "../infrastructure/epoch-key-storage";
 import { wipeKeystore } from "../infrastructure/key-database";
-import { KEYRING_WRAP_INFO, accountBundleBytes, endorsementMessage, keyringWrapAad } from "@/keys/infrastructure/labels";
+import {
+  KEYRING_WRAP_INFO,
+  accountBundleBytes,
+  endorsementMessage,
+  keyringWrapAad,
+} from "@/keys/infrastructure/labels";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { disconnectDevice, loadAccountSecurity } from "./connected-devices";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
@@ -19,7 +24,7 @@ import { startNewSession } from "@/shared/backend/session";
 
 const sessionState = vi.hoisted(() => ({ userId: null as string | null }));
 vi.mock("@/shared/backend/rpc", async (actual) => ({
-  ...await actual<typeof ClientModule>(),
+  ...(await actual<typeof ClientModule>()),
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: () => ({
@@ -43,7 +48,9 @@ const NO_KEY: Uint8Array = new Uint8Array();
 const server = {
   active: { generation: 0, identity: NO_KEY, encryption: NO_KEY },
   previous: null as { identity: Uint8Array; encryption: Uint8Array } | null,
-  revoke: applyRevoke, failedUploads: 0, revokedIds: new Array<string>(),
+  revoke: applyRevoke,
+  failedUploads: 0,
+  revokedIds: new Array<string>(),
   epochProofs: new Array<Record<string, unknown>>(),
   uploads: new Array<{ groupId: string; wraps: { epoch: number; sealed: string }[] }>(),
 };
@@ -59,32 +66,66 @@ async function applyRevoke(args: Record<string, unknown>): Promise<void> {
 }
 
 const device = (id: string, current: boolean) => ({
-  id, label: "Celular", createdAt: SEEN, lastSeenAt: SEEN, current,
+  id,
+  label: "Celular",
+  createdAt: SEEN,
+  lastSeenAt: SEEN,
+  current,
   revokedAt: server.revokedIds.includes(id) ? SEEN : null,
 });
 
 const handlers: Record<string, (fields: Record<string, unknown>) => unknown> = {
   get_account_keys: () => [
-    ...(server.active.generation === 2 && server.previous ? [{
-      userId: ME, generation: 1, identityPublicKey: toPgBytea(server.previous.identity),
-      encryptionPublicKey: toPgBytea(server.previous.encryption), endorsement: null, createdAt: SEEN, supersededAt: SEEN,
-    }] : []),
+    ...(server.active.generation === 2 && server.previous
+      ? [
+          {
+            userId: ME,
+            generation: 1,
+            identityPublicKey: toPgBytea(server.previous.identity),
+            encryptionPublicKey: toPgBytea(server.previous.encryption),
+            endorsement: null,
+            createdAt: SEEN,
+            supersededAt: SEEN,
+          },
+        ]
+      : []),
     {
-      userId: ME, generation: server.active.generation, identityPublicKey: toPgBytea(server.active.identity),
-      encryptionPublicKey: toPgBytea(server.active.encryption), endorsement: null, createdAt: SEEN, supersededAt: null,
+      userId: ME,
+      generation: server.active.generation,
+      identityPublicKey: toPgBytea(server.active.identity),
+      encryptionPublicKey: toPgBytea(server.active.encryption),
+      endorsement: null,
+      createdAt: SEEN,
+      supersededAt: null,
     },
   ],
   get_my_keyring_state: () => ({
-    groups: [G1, G2].map((groupId) => ({ groupId, currentEpoch: 2, rotationRequiredAt: SEEN })), wraps: [], pending: [], epochs: server.epochProofs,
+    groups: [G1, G2].map((groupId) => ({ groupId, currentEpoch: 2, rotationRequiredAt: SEEN })),
+    wraps: [],
+    pending: [],
+    epochs: server.epochProofs,
   }),
   get_group_keyring_state: (fields) => ({
-    currentEpoch: 2, rotationRequiredAt: null, members: [], pending: [], myWraps: [],
+    currentEpoch: 2,
+    rotationRequiredAt: null,
+    members: [],
+    pending: [],
+    myWraps: [],
     epochs: server.epochProofs.filter((proof) => proof.groupId === fields.p_group_id),
   }),
   list_my_devices: () => [device(PHONE, true), device(TABLET, false), device(LAPTOP, false)],
-  list_account_key_backups: () => server.active.generation === 1
-    ? [{ id: PHONE, generation: 1, credentialIdDigest: toPgBytea(new Uint8Array(32)), sealedBundle: "\\x00", createdAt: SEEN }]
-    : [],
+  list_account_key_backups: () =>
+    server.active.generation === 1
+      ? [
+          {
+            id: PHONE,
+            generation: 1,
+            credentialIdDigest: toPgBytea(new Uint8Array(32)),
+            sealedBundle: "\\x00",
+            createdAt: SEEN,
+          },
+        ]
+      : [],
 };
 
 function revokeCalls() {
@@ -93,7 +134,11 @@ function revokeCalls() {
 
 async function readyAccount(): Promise<UnlockedAccount> {
   const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
-  await saveAccountBundle({ userId: ME, generation: 1, bundle: accountBundleBytes(ME, 1, identity.privatePkcs8, encryption.privatePkcs8, new Uint8Array(32).fill(7)) });
+  await saveAccountBundle({
+    userId: ME,
+    generation: 1,
+    bundle: accountBundleBytes(ME, 1, identity.privatePkcs8, encryption.privatePkcs8, new Uint8Array(32).fill(7)),
+  });
   server.epochProofs = await Promise.all(
     [
       { groupId: G1, epoch: 1, raw: new Uint8Array(32).fill(1) },
@@ -101,7 +146,11 @@ async function readyAccount(): Promise<UnlockedAccount> {
       { groupId: G2, epoch: 2, raw: new Uint8Array(32).fill(3) },
     ].map(async ({ groupId, epoch, raw }) => {
       const { commitment, signature, ...fields } = await makeEpochProof({
-        groupId, epoch, creatorId: ME, creatorGeneration: 1, raw,
+        groupId,
+        epoch,
+        creatorId: ME,
+        creatorGeneration: 1,
+        raw,
         signingKey: await importSigningKey(identity.privatePkcs8),
       });
       return { ...fields, commitment: toPgBytea(commitment), signature: toPgBytea(signature) };
@@ -137,12 +186,21 @@ beforeEach(async () => {
   startNewSession();
   useKeyStore.getState().reset();
   await wipeKeystore(ME);
-  Object.assign(server, { revoke: applyRevoke, uploads: [], failedUploads: 0, revokedIds: [], previous: null, epochProofs: [] });
-  vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: (raw: unknown) => { ok: boolean; value?: unknown }) => {
-    const decoded = decode(handlers[name](Object(args)));
-    if (!decoded.ok) throw new RequestError("invalid_wire");
-    return decoded.value;
+  Object.assign(server, {
+    revoke: applyRevoke,
+    uploads: [],
+    failedUploads: 0,
+    revokedIds: [],
+    previous: null,
+    epochProofs: [],
   });
+  vi.mocked(rpc).mockImplementation(
+    async (name: string, args: unknown, decode: (raw: unknown) => { ok: boolean; value?: unknown }) => {
+      const decoded = decode(handlers[name](Object(args)));
+      if (!decoded.ok) throw new RequestError("invalid_wire");
+      return decoded.value;
+    },
+  );
   vi.mocked(rpcVoid).mockImplementation(async (name: string, args: unknown) => {
     const fields = Object(args);
     if (name === "revoke_device") return server.revoke(fields);
@@ -177,17 +235,25 @@ describe("account devices", () => {
     expect(adopted.generation).toBe(2);
     expect(toPgBytea(adopted.identityPublicRaw)).toBe(sent.p_identity_public_key);
     expect(toPgBytea(adopted.encryptionPublicRaw)).toBe(sent.p_encryption_public_key);
-    await expect(verifySignature(
-      previous.identityPublicRaw,
-      endorsementMessage(ME, 2, adopted.identityPublicRaw, adopted.encryptionPublicRaw),
-      fromPgBytea(sent.p_endorsement),
-    )).resolves.toBe(true);
+    await expect(
+      verifySignature(
+        previous.identityPublicRaw,
+        endorsementMessage(ME, 2, adopted.identityPublicRaw, adopted.encryptionPublicRaw),
+        fromPgBytea(sent.p_endorsement),
+      ),
+    ).resolves.toBe(true);
     expect((await loadAccount(ME))?.generation).toBe(2);
     expect(await loadPendingDeviceHandover(ME)).toBeNull();
-    expect(server.uploads.map(({ groupId, wraps }) => [groupId, wraps.map((wrap) => wrap.epoch)])).toEqual([[G1, [1, 2]], [G2, [2]]]);
+    expect(server.uploads.map(({ groupId, wraps }) => [groupId, wraps.map((wrap) => wrap.epoch)])).toEqual([
+      [G1, [1, 2]],
+      [G2, [2]],
+    ]);
     const opened = await hpkeOpen({
-      recipientKey: adopted.decryptionKey, recipientPublicRaw: adopted.encryptionPublicRaw, info: utf8(KEYRING_WRAP_INFO),
-      aad: keyringWrapAad(G2, 2, ME, 2), sealed: fromPgBytea(server.uploads[1].wraps[0].sealed),
+      recipientKey: adopted.decryptionKey,
+      recipientPublicRaw: adopted.encryptionPublicRaw,
+      info: utf8(KEYRING_WRAP_INFO),
+      aad: keyringWrapAad(G2, 2, ME, 2),
+      sealed: fromPgBytea(server.uploads[1].wraps[0].sealed),
     });
     expect(opened).toEqual(new Uint8Array(32).fill(3));
     expect((await loadAccountSecurity()).backups).toEqual([]);
@@ -195,7 +261,9 @@ describe("account devices", () => {
 
   it("keeps the old account and drops the staged successor when the server refuses the expected generation", async () => {
     await readyAccount();
-    server.revoke = async () => { throw new RequestError("stale_account_key"); };
+    server.revoke = async () => {
+      throw new RequestError("stale_account_key");
+    };
 
     await expect(disconnectDevice(TABLET)).rejects.toMatchObject({ code: "stale_account_key" });
     await expectOldAccountKept();
@@ -280,7 +348,9 @@ describe("account devices", () => {
 
   it("asks to finish an unconfirmed disconnect before another and retries it with the same successor", async () => {
     await readyAccount();
-    server.revoke = async () => { throw new RequestError("network"); };
+    server.revoke = async () => {
+      throw new RequestError("network");
+    };
     await expect(disconnectDevice(TABLET)).rejects.toMatchObject({ code: "network" });
 
     await expect(disconnectDevice(LAPTOP)).rejects.toMatchObject({ code: "device_disconnect_pending" });

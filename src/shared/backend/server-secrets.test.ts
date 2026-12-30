@@ -112,22 +112,45 @@ describe("server secrets", () => {
     it("rejects a wire whose key id now maps to different root bytes", () => {
       const wire = withKeys(oldKeyset, () => sealServerSecret(pushScope(), "rotating"));
       withKeys(serverKeyset("k1", { k1: SERVER_ROOT_B }), () => {
-        expect(failOf(() => openServerSecret(pushScope(), wire)).code).toBe(
-          "server_secret_invalid",
-        );
+        expect(failOf(() => openServerSecret(pushScope(), wire)).code).toBe("server_secret_invalid");
       });
     });
   });
 
   describe("scope misbinding", () => {
     it.each([
-      ["push wire with a swapped user id", () => openServerSecret(pushScope({ userId: "other-user" }), sealServerSecret(pushScope(), "bound"))],
-      ["push wire with a swapped channel", () => openServerSecret(pushScope({ channel: "fcm" }), sealServerSecret(pushScope(), "bound"))],
-      ["push wire with a swapped endpoint digest", () => openServerSecret(pushScope({ endpointDigest: fromPgBytea(hashEndpoint("https://push.example.com/sub/other")) }), sealServerSecret(pushScope(), "bound"))],
-      ["push wire opened as apple-refresh", () => openServerSecret(appleScope(), sealServerSecret(pushScope(), "bound"))],
-      ["apple wire with a swapped subject", () => openServerSecret(appleScope({ appleSubject: "other-subject" }), sealServerSecret(appleScope(), "bound"))],
-      ["apple wire with a swapped user id", () => openServerSecret(appleScope({ userId: "other-user" }), sealServerSecret(appleScope(), "bound"))],
-      ["apple wire opened as push-subscription", () => openServerSecret(pushScope(), sealServerSecret(appleScope(), "bound"))],
+      [
+        "push wire with a swapped user id",
+        () => openServerSecret(pushScope({ userId: "other-user" }), sealServerSecret(pushScope(), "bound")),
+      ],
+      [
+        "push wire with a swapped channel",
+        () => openServerSecret(pushScope({ channel: "fcm" }), sealServerSecret(pushScope(), "bound")),
+      ],
+      [
+        "push wire with a swapped endpoint digest",
+        () =>
+          openServerSecret(
+            pushScope({ endpointDigest: fromPgBytea(hashEndpoint("https://push.example.com/sub/other")) }),
+            sealServerSecret(pushScope(), "bound"),
+          ),
+      ],
+      [
+        "push wire opened as apple-refresh",
+        () => openServerSecret(appleScope(), sealServerSecret(pushScope(), "bound")),
+      ],
+      [
+        "apple wire with a swapped subject",
+        () => openServerSecret(appleScope({ appleSubject: "other-subject" }), sealServerSecret(appleScope(), "bound")),
+      ],
+      [
+        "apple wire with a swapped user id",
+        () => openServerSecret(appleScope({ userId: "other-user" }), sealServerSecret(appleScope(), "bound")),
+      ],
+      [
+        "apple wire opened as push-subscription",
+        () => openServerSecret(pushScope(), sealServerSecret(appleScope(), "bound")),
+      ],
     ])("rejects %s", (_name, run) => {
       expect(failOf(run).code).toBe("server_secret_invalid");
     });
@@ -139,9 +162,7 @@ describe("server secrets", () => {
     });
 
     it("rejects an apple credential over the 2048 cap", () => {
-      expect(failOf(() => sealServerSecret(appleScope(), "a".repeat(1700))).code).toBe(
-        "server_secret_invalid",
-      );
+      expect(failOf(() => sealServerSecret(appleScope(), "a".repeat(1700))).code).toBe("server_secret_invalid");
     });
 
     it("seals a push secret under the 16384 cap", () => {
@@ -149,9 +170,7 @@ describe("server secrets", () => {
     });
 
     it("rejects a push secret over the 16384 cap", () => {
-      expect(failOf(() => sealServerSecret(pushScope(), "a".repeat(12500))).code).toBe(
-        "server_secret_invalid",
-      );
+      expect(failOf(() => sealServerSecret(pushScope(), "a".repeat(12500))).code).toBe("server_secret_invalid");
     });
 
     it("rejects an over-cap wire before opening", () => {
@@ -185,17 +204,13 @@ describe("server secrets", () => {
     it("rejects an unknown key id as unavailable", () => {
       const parts = sealServerSecret(pushScope(), "bound").split(".");
       const wire = [parts[0], "ghost", parts[2], parts[3]].join(".");
-      expect(failOf(() => openServerSecret(pushScope(), wire)).code).toBe(
-        "server_secret_key_unavailable",
-      );
+      expect(failOf(() => openServerSecret(pushScope(), wire)).code).toBe("server_secret_key_unavailable");
     });
 
     it("rejects tampered ciphertext after canonical parsing", () => {
       const wire = sealServerSecret(pushScope(), "bound");
       const tampered = `${wire.slice(0, -1)}${wire.endsWith("A") ? "B" : "A"}`;
-      expect(failOf(() => openServerSecret(pushScope(), tampered)).code).toBe(
-        "server_secret_invalid",
-      );
+      expect(failOf(() => openServerSecret(pushScope(), tampered)).code).toBe("server_secret_invalid");
     });
   });
 

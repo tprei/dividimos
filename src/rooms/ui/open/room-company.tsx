@@ -39,7 +39,16 @@ function reveal(node: HTMLElement | null) {
 }
 
 export function RoomCompany({
-  bill, meId, groups, groupsPending, suggestedName, pending, error, onPickGroup, onCreateGroup, onBack,
+  bill,
+  meId,
+  groups,
+  groupsPending,
+  suggestedName,
+  pending,
+  error,
+  onPickGroup,
+  onCreateGroup,
+  onBack,
 }: RoomCompanyProps) {
   const [name, setName] = useState<string | null>(null);
   const [takesTaps, setTakesTaps] = useState(false);
@@ -53,9 +62,8 @@ export function RoomCompany({
   const readingGroupsFirst = bill === null && !naming && groupsPending && groups.length === 0;
   const someoneToTell = groupsPending || groups.some(({ members }) => otherAcceptedMembers(members, meId).length > 0);
   const notifies = bill !== null && !naming && someoneToTell;
-  const busy = pending === null
-    ? null
-    : { groupId: pending.kind === "group" ? pending.groupId : null, label: CREATING };
+  const busy =
+    pending === null ? null : { groupId: pending.kind === "group" ? pending.groupId : null, label: CREATING };
 
   function create() {
     if (name === null || pending !== null) return;
@@ -73,16 +81,19 @@ export function RoomCompany({
           </SectionCard>
         )}
         <div className="mb-3 space-y-1 px-1 pt-2">
-          <h2 tabIndex={-1} data-question className="text-xl leading-7 font-bold outline-none">Com quem?</h2>
+          <h2 tabIndex={-1} data-question className="text-xl leading-7 font-bold outline-none">
+            Com quem?
+          </h2>
           {notifies && (
             <p className="flex items-start gap-1.5 text-sm leading-5 text-muted-foreground">
-              <Bell aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              O grupo recebe um aviso na hora.
+              <Bell aria-hidden="true" className="mt-0.5 size-4 shrink-0" />O grupo recebe um aviso na hora.
             </p>
           )}
         </div>
         {error && (
-          <p ref={reveal} role="alert" className="scroll-mt-4 px-1 text-sm leading-5 text-destructive-text">{error}</p>
+          <p ref={reveal} role="alert" className="scroll-mt-4 px-1 text-sm leading-5 text-destructive-text">
+            {error}
+          </p>
         )}
         <GroupPickList
           meId={meId}

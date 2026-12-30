@@ -5,8 +5,10 @@ import { haptics } from "@/shared/device/haptics";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { ConfirmationDialog, type ConfirmationDialogProps } from "@/shared/ui/confirmation-dialog";
 
-export interface ConfirmationRequest
-  extends Pick<ConfirmationDialogProps, "title" | "description" | "confirmLabel" | "cancelLabel" | "tone" | "children"> {
+export interface ConfirmationRequest extends Pick<
+  ConfirmationDialogProps,
+  "title" | "description" | "confirmLabel" | "cancelLabel" | "tone" | "children"
+> {
   /** Runs with the question still open, showing `pendingLabel`. A failure is read out there, and the person can answer again. */
   run?: () => Promise<void>;
   pendingLabel?: string;

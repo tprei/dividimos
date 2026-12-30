@@ -28,11 +28,7 @@ export const emptyStateExamples: ExampleSet = {
       id: "without-action",
       title: "Miniature without action",
       render: () => (
-        <EmptyState
-          miniature="pizza"
-          title="Nenhuma conta ainda"
-          description="Os gastos compartilhados ficam aqui."
-        />
+        <EmptyState miniature="pizza" title="Nenhuma conta ainda" description="Os gastos compartilhados ficam aqui." />
       ),
     },
     {

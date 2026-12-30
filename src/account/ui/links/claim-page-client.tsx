@@ -3,11 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useLinkRecipient } from "@/account/ui/links/use-link-recipient";
-import {
-  claimGuest,
-  previewGuestClaim,
-  type GuestClaimPreviewOutcome,
-} from "@/groups/application/claim-guest";
+import { claimGuest, previewGuestClaim, type GuestClaimPreviewOutcome } from "@/groups/application/claim-guest";
 import { claimFragment } from "@/groups/domain/claim-link";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { haptics } from "@/shared/device/haptics";
@@ -17,7 +13,11 @@ import { InviteExit, InviteFace, InviteScreen, InviteScreenSkeleton } from "@/sh
 import { InviteUnavailable } from "@/shared/ui/invite-unavailable";
 import { Money } from "@/shared/ui/money";
 
-const TAKEN: Partial<Record<RequestErrorCode, true>> = { already_claimed: true, guest_already_claimed: true, guest_claimed: true };
+const TAKEN: Partial<Record<RequestErrorCode, true>> = {
+  already_claimed: true,
+  guest_already_claimed: true,
+  guest_claimed: true,
+};
 
 interface ClaimAction {
   id: number;
@@ -36,17 +36,27 @@ export function ClaimPageClient() {
 
   const recipient = view === "reopen" ? null : view;
   const credential = recipient?.link?.kind === "claim" ? recipient.link.credential : null;
-  const preview: GuestClaimPreviewOutcome | null = recipient === null ? null : credential === null ? { kind: "invalid_link" }
-    : result?.id === recipient.id && result.attempt === attempt ? result.preview : null;
+  const preview: GuestClaimPreviewOutcome | null =
+    recipient === null
+      ? null
+      : credential === null
+        ? { kind: "invalid_link" }
+        : result?.id === recipient.id && result.attempt === attempt
+          ? result.preview
+          : null;
   const current = action && action.id === recipient?.id ? action : null;
 
   useEffect(() => {
     if (!recipient || !credential) return;
     let active = true;
-    void previewGuestClaim(claimFragment(credential)).catch((): GuestClaimPreviewOutcome => ({ kind: "unavailable" })).then((preview) => {
-      if (active && matches(recipient)) setResult({ id: recipient.id, attempt, preview });
-    });
-    return () => { active = false; };
+    void previewGuestClaim(claimFragment(credential))
+      .catch((): GuestClaimPreviewOutcome => ({ kind: "unavailable" }))
+      .then((preview) => {
+        if (active && matches(recipient)) setResult({ id: recipient.id, attempt, preview });
+      });
+    return () => {
+      active = false;
+    };
   }, [recipient, credential, matches, attempt]);
 
   const handleSignIn = async () => {
@@ -71,24 +81,34 @@ export function ClaimPageClient() {
       }
       if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.error();
-      setAction({ id: recipient.id, error: requestErrorMessage(err), code: err instanceof RequestError ? err.code : undefined });
+      setAction({
+        id: recipient.id,
+        error: requestErrorMessage(err),
+        code: err instanceof RequestError ? err.code : undefined,
+      });
     }
   };
 
-  if (view === "reopen") return <InviteUnavailable problem="reopen" signedIn={false} onBack={() => router.push("/app")} />;
+  if (view === "reopen")
+    return <InviteUnavailable problem="reopen" signedIn={false} onBack={() => router.push("/app")} />;
   if (recipient === null) return <InviteScreenSkeleton />;
 
   const signedIn = recipient.userId !== null;
   const onBack = signedIn ? () => router.push("/app") : undefined;
   if (preview === null) return <InviteScreenSkeleton onBack={onBack} />;
   if (preview.kind === "not_found") return <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />;
-  if (preview.kind === "invalid_link") return <InviteUnavailable problem="incomplete" signedIn={signedIn} onBack={onBack} />;
+  if (preview.kind === "invalid_link")
+    return <InviteUnavailable problem="incomplete" signedIn={signedIn} onBack={onBack} />;
   if (preview.kind === "unavailable") {
     return (
       <InviteScreen
         title="Não deu pra abrir o convite"
         from="Pode ser a conexão."
-        actions={<Button size="lg" onClick={() => setAttempt((count) => count + 1)}>Tentar de novo</Button>}
+        actions={
+          <Button size="lg" onClick={() => setAttempt((count) => count + 1)}>
+            Tentar de novo
+          </Button>
+        }
         about={!signedIn}
         onBack={onBack}
       />
@@ -117,7 +137,12 @@ export function ClaimPageClient() {
       from={
         <>
           Te colocaram nessa conta como <bdi>{preview.displayName}</bdi>
-          {preview.groupName && <>, no grupo <bdi>{preview.groupName}</bdi></>}.
+          {preview.groupName && (
+            <>
+              , no grupo <bdi>{preview.groupName}</bdi>
+            </>
+          )}
+          .
         </>
       }
       error={current?.error}
@@ -136,9 +161,13 @@ export function ClaimPageClient() {
     >
       <dl className="text-center">
         <dt className="text-sm text-muted-foreground">Sua parte</dt>
-        <dd><Money cents={preview.shareCents} size="hero" className="max-[360px]:text-3xl" /></dd>
+        <dd>
+          <Money cents={preview.shareCents} size="hero" className="max-[360px]:text-3xl" />
+        </dd>
       </dl>
-      <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">Ao confirmar, ela entra nos seus saldos.</p>
+      <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">
+        Ao confirmar, ela entra nos seus saldos.
+      </p>
     </InviteScreen>
   );
 }

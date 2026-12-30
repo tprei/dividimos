@@ -82,13 +82,7 @@ afterEach(() => {
 
 describe("GroupAvatar", () => {
   it("renders the fixed emoji as an accessible group image", () => {
-    render(
-      <GroupAvatar
-        name="Viagem"
-        groupId="group-1"
-        avatar={{ kind: "emoji", emoji: "✈️" }}
-      />,
-    );
+    render(<GroupAvatar name="Viagem" groupId="group-1" avatar={{ kind: "emoji", emoji: "✈️" }} />);
 
     expect(screen.getByRole("img", { name: "Viagem" })).toHaveTextContent("✈️");
   });
@@ -110,9 +104,7 @@ describe("GroupAvatar", () => {
     fireEvent.error(image);
     expect(screen.getByText("VI")).toBeInTheDocument();
 
-    rerender(
-      <GroupAvatar name="Viagem" groupId="group-1" avatar={{ kind: "photo", photoId: "photo-2" }} />,
-    );
+    rerender(<GroupAvatar name="Viagem" groupId="group-1" avatar={{ kind: "photo", photoId: "photo-2" }} />);
     const nextImage = await screen.findByAltText("Viagem");
     expect(mockReadGroupPhoto).toHaveBeenCalledWith("group-1", "photo-2");
     expect(nextImage).toHaveAttribute("src", "blob:http://localhost/group-photo-2");
@@ -160,11 +152,7 @@ describe("GroupAvatar", () => {
     const srcSpy = vi.spyOn(HTMLImageElement.prototype, "src", "set");
     try {
       const { rerender } = render(
-        <GroupAvatar
-          name="Viagem"
-          groupId="group-1"
-          avatar={{ kind: "photo", photoId: "photo-1" }}
-        />,
+        <GroupAvatar name="Viagem" groupId="group-1" avatar={{ kind: "photo", photoId: "photo-1" }} />,
       );
       await screen.findByAltText("Viagem");
       expect(mockReadGroupPhoto).toHaveBeenCalledTimes(1);
@@ -172,11 +160,7 @@ describe("GroupAvatar", () => {
       srcSpy.mockClear();
 
       rerender(
-        <GroupAvatar
-          name="Viagem Atualizada"
-          groupId="group-1"
-          avatar={{ kind: "photo", photoId: "photo-1" }}
-        />,
+        <GroupAvatar name="Viagem Atualizada" groupId="group-1" avatar={{ kind: "photo", photoId: "photo-1" }} />,
       );
       expect(mockReadGroupPhoto).toHaveBeenCalledTimes(1);
       expect(srcSpy).not.toHaveBeenCalled();
@@ -191,9 +175,7 @@ describe("GroupAvatar", () => {
     );
     await screen.findByAltText("Viagem");
 
-    rerender(
-      <GroupAvatar name="Viagem" groupId="group-1" avatar={{ kind: "photo", photoId: "photo-2" }} />,
-    );
+    rerender(<GroupAvatar name="Viagem" groupId="group-1" avatar={{ kind: "photo", photoId: "photo-2" }} />);
     await waitFor(() => {
       expect(revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/group-photo-1");
     });

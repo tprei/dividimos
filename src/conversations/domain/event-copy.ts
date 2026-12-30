@@ -68,7 +68,7 @@ export function paymentNames(event: GroupEvent, ctx: EventCopyContext): { payer:
   if (payment === null) return null;
   const { kind, id } = payment.payer;
   return {
-    payer: sentenceStart(kind === "guest" ? ctx.nameOf(id) ?? NOBODY : whoIs(id, ctx)),
+    payer: sentenceStart(kind === "guest" ? (ctx.nameOf(id) ?? NOBODY) : whoIs(id, ctx)),
     receiver: whoIs(payment.toUserId, ctx),
   };
 }
@@ -82,9 +82,15 @@ export function eventLine(events: readonly [GroupEvent, ...GroupEvent[]], ctx: E
   const many = subjects.length > 1;
   switch (event.kind) {
     case "member_joined":
-      return { lead: sentenceStart(people), rest: `${many ? "entraram" : "entrou"} ${ctx.isDm ? "na conversa" : "no grupo"}` };
+      return {
+        lead: sentenceStart(people),
+        rest: `${many ? "entraram" : "entrou"} ${ctx.isDm ? "na conversa" : "no grupo"}`,
+      };
     case "member_left":
-      return { lead: sentenceStart(people), rest: `${many ? "saíram" : "saiu"} ${ctx.isDm ? "da conversa" : "do grupo"}` };
+      return {
+        lead: sentenceStart(people),
+        rest: `${many ? "saíram" : "saiu"} ${ctx.isDm ? "da conversa" : "do grupo"}`,
+      };
     case "member_invited":
       return { lead: actor, rest: `convidou ${people}` };
     case "member_removed":
@@ -100,7 +106,10 @@ export function eventLine(events: readonly [GroupEvent, ...GroupEvent[]], ctx: E
       return { lead: actor, rest: "registrou um pagamento" };
     case "settlement_voided": {
       const payment = paymentOf(event);
-      return { lead: actor, rest: payment ? `desfez um pagamento de ${formatBRL(payment.amountCents)}` : "desfez um pagamento" };
+      return {
+        lead: actor,
+        rest: payment ? `desfez um pagamento de ${formatBRL(payment.amountCents)}` : "desfez um pagamento",
+      };
     }
     case "assignment_room_opened":
       return { lead: actor, rest: `abriu ${event.expenseTitle?.trim() || "uma conta"}. Marca o que é seu!` };

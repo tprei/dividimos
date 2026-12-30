@@ -35,7 +35,12 @@ export function ConversationShareModal({ open, onClose, me }: ConversationShareM
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
       <ShareDialogContent title="Seu perfil">
         <SharePanel
           link={{ status: "ready", url }}

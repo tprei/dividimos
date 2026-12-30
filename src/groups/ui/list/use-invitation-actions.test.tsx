@@ -82,7 +82,9 @@ function renderDecline(onDeclined = vi.fn()) {
     const { decline, declineDialog } = useInvitationActions();
     return (
       <>
-        <button type="button" onClick={() => void decline("g1", onDeclined)}>Recusar</button>
+        <button type="button" onClick={() => void decline("g1", onDeclined)}>
+          Recusar
+        </button>
         {declineDialog}
       </>
     );
@@ -144,9 +146,7 @@ describe("useInvitationActions", () => {
     expect(mockToast.success).not.toHaveBeenCalled();
     expect(useAppStore.getState().groups).toBe(groupsBefore);
     expect(useAppStore.getState().groups.g1?.members).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ userId: me.id, status: "invited" }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ userId: me.id, status: "invited" })]),
     );
     expect(result.current.pendingGroupId).toBeNull();
   });

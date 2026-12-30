@@ -97,7 +97,7 @@ async function runReconciliation(groupId: string, run: Run): Promise<void> {
   const before = store.conversations[groupId];
   const freshMessages = (before?.messages.length ?? 0) === 0;
   const freshEvents = (before?.events.length ?? 0) === 0;
-  const knownOldestMessage = before?.messagesComplete ? null : before?.messages[0]?.id ?? null;
+  const knownOldestMessage = before?.messagesComplete ? null : (before?.messages[0]?.id ?? null);
   const knownOldestEventId = before?.events[0]?.id ?? null;
 
   store.setConversationReconcile(groupId, "loading");
@@ -127,8 +127,7 @@ async function runReconciliation(groupId: string, run: Run): Promise<void> {
       page.messagesComplete ||
       page.messageCursor === null ||
       reachesKnownMessages(page.messages, knownOldestMessage) ||
-      (freshMessages &&
-        (watermarkId === null || page.messages.some(({ id }) => id === watermarkId)));
+      (freshMessages && (watermarkId === null || page.messages.some(({ id }) => id === watermarkId)));
     eventsSettled =
       eventsSettled ||
       page.eventsComplete ||

@@ -23,7 +23,9 @@ vi.mock("framer-motion", async (importOriginal) => ({
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string } & React.ComponentProps<"a">) => (
-    <a href={href} {...rest}>{children}</a>
+    <a href={href} {...rest}>
+      {children}
+    </a>
   ),
 }));
 
@@ -89,7 +91,11 @@ function lockedHostedRoom(id: string, status: RoomStatus): LockedRoomSummary {
   };
 }
 
-function hostedItem(id: string, overrides: Partial<OpenedRoomSummary> = {}, placeLabel = "Casa da Ana"): HomeRoomCardItem {
+function hostedItem(
+  id: string,
+  overrides: Partial<OpenedRoomSummary> = {},
+  placeLabel = "Casa da Ana",
+): HomeRoomCardItem {
   return { kind: "hosted", room: hostedRoom(id, overrides), hostLabel: "Você", placeLabel };
 }
 
@@ -141,7 +147,7 @@ describe("HomeOpenRoomsCard", () => {
         rooms={[{ kind: "open", room, hostLabel: "Carol", placeLabel: "Jantar" }]}
         pendingRoomId={null}
         onOpen={onOpen}
-      />
+      />,
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Conta room-a/ }));
@@ -151,7 +157,9 @@ describe("HomeOpenRoomsCard", () => {
 
   it("disables every row while a room is opening and keeps the opening row busy", async () => {
     const onOpen = vi.fn();
-    render(<HomeOpenRoomsCard rooms={[openItem("room-a"), openItem("room-b")]} pendingRoomId="room-a" onOpen={onOpen} />);
+    render(
+      <HomeOpenRoomsCard rooms={[openItem("room-a"), openItem("room-b")]} pendingRoomId="room-a" onOpen={onOpen} />,
+    );
 
     const opening = screen.getByRole("button", { name: /Conta room-a/ });
     const other = screen.getByRole("button", { name: /Conta room-b/ });
@@ -192,7 +200,10 @@ describe("HomeOpenRoomsCard", () => {
     ["closed", "Em revisão"],
     ["cancelled", "Cancelada"],
   ] as const)("keeps a protected hosted %s room visible without a link", (status, label) => {
-    renderCard([{ kind: "hosted", room: lockedHostedRoom("sealed", status), hostLabel: "Você", placeLabel: "Casa da Ana" }], "sealed");
+    renderCard(
+      [{ kind: "hosted", room: lockedHostedRoom("sealed", status), hostLabel: "Você", placeLabel: "Casa da Ana" }],
+      "sealed",
+    );
 
     expect(screen.getByText("Divisão protegida neste aparelho")).toBeInTheDocument();
     expect(screen.getByText("Criada por você")).toBeInTheDocument();
@@ -206,7 +217,14 @@ describe("HomeOpenRoomsCard", () => {
   });
 
   it("does not offer to join a protected room from someone else", () => {
-    renderCard([{ kind: "open", room: { ...lockedHostedRoom("sealed", "open"), joined: false }, hostLabel: "Carol", placeLabel: "Jantar" }]);
+    renderCard([
+      {
+        kind: "open",
+        room: { ...lockedHostedRoom("sealed", "open"), joined: false },
+        hostLabel: "Carol",
+        placeLabel: "Jantar",
+      },
+    ]);
 
     expect(screen.getByText("Criada por Carol")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();

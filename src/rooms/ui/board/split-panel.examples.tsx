@@ -59,10 +59,7 @@ export const splitPanelExamples: ExampleSet = {
       id: "two-people-uneven",
       title: "Two people, uneven",
       render: () => (
-        <SplitPanelExample
-          initialView={withUnevenSplit(clothesRoom, "item-1", { th: 13, berg: 7 })}
-          itemId="item-1"
-        />
+        <SplitPanelExample initialView={withUnevenSplit(clothesRoom, "item-1", { th: 13, berg: 7 })} itemId="item-1" />
       ),
     },
     {

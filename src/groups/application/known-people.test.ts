@@ -55,7 +55,9 @@ describe("selectKnownUser", () => {
     const caio: Person = { id: "user-3", handle: "caio", name: "Caio", avatarUrl: null, isBot: false };
     useAppStore.setState({
       me,
-      groups: { g1: snapshot("g1", { members: [member(me.id, "accepted")], formerMembers: [], departedMembers: [caio] }) },
+      groups: {
+        g1: snapshot("g1", { members: [member(me.id, "accepted")], formerMembers: [], departedMembers: [caio] }),
+      },
       groupOrder: ["g1"],
     });
 
@@ -91,7 +93,10 @@ describe("sharedGroupsWith", () => {
     useAppStore.setState({ me, groups, groupOrder: ["g3", "dm1", "g1", "g2", "g4"] });
 
     const state = useAppStore.getState();
-    expect(sharedGroupsWith(state.groups, state.groupOrder, me.id, "user-2").map((s) => s.group.id)).toEqual(["g3", "g1"]);
+    expect(sharedGroupsWith(state.groups, state.groupOrder, me.id, "user-2").map((s) => s.group.id)).toEqual([
+      "g3",
+      "g1",
+    ]);
   });
 
   it("returns nothing when the other user shares no accepted group", () => {
@@ -107,11 +112,7 @@ describe("rankKnownPeople", () => {
   it("excludes the viewer, blocked users and invited group members", () => {
     const groups = {
       g1: snapshot("g1", {
-        members: [
-          member(me.id, "accepted"),
-          member("user-2", "accepted"),
-          member("user-3", "invited", me.id),
-        ],
+        members: [member(me.id, "accepted"), member("user-2", "accepted"), member("user-3", "invited", me.id)],
       }),
       g2: snapshot("g2", { members: [member(me.id, "accepted"), member("user-4", "accepted")] }),
     };
@@ -123,9 +124,9 @@ describe("rankKnownPeople", () => {
     });
 
     const state = useAppStore.getState();
-    expect(
-      rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id),
-    ).toEqual(["user-2"]);
+    expect(rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id)).toEqual([
+      "user-2",
+    ]);
   });
 
   it("includes a DM counterparty regardless of member status, falling back to dmCounterparty", () => {
@@ -150,9 +151,10 @@ describe("rankKnownPeople", () => {
     useAppStore.setState({ me, groups, groupOrder: ["dm1", "dm2"] });
 
     const state = useAppStore.getState();
-    expect(
-      rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id),
-    ).toEqual(["user-2", "user-5"]);
+    expect(rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id)).toEqual([
+      "user-2",
+      "user-5",
+    ]);
   });
 
   it("skips snapshots where the viewer is only invited", () => {
@@ -165,9 +167,9 @@ describe("rankKnownPeople", () => {
     useAppStore.setState({ me, groups, groupOrder: ["g1", "g2"] });
 
     const state = useAppStore.getState();
-    expect(
-      rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id),
-    ).toEqual(["user-2"]);
+    expect(rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id)).toEqual([
+      "user-2",
+    ]);
   });
 
   it("orders by most recent snapshot first, then pt-BR name within one snapshot", () => {
@@ -184,9 +186,11 @@ describe("rankKnownPeople", () => {
     useAppStore.setState({ me, groups, groupOrder: ["g2", "g1"] });
 
     const state = useAppStore.getState();
-    expect(
-      rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id),
-    ).toEqual(["user-2", "user-4", "user-3"]);
+    expect(rankKnownPeople(state.groups, state.groupOrder, me.id, state.blockedUsers).map((p) => p.id)).toEqual([
+      "user-2",
+      "user-4",
+      "user-3",
+    ]);
   });
 
   it("counts shared snapshots within a first-seen snapshot, once per person, with the most recent profile", () => {
@@ -195,11 +199,7 @@ describe("rankKnownPeople", () => {
         members: [member(me.id, "accepted"), namedMember("user-2", "accepted", "Dandara Nóbrega")],
       }),
       g2: snapshot("g2", {
-        members: [
-          member(me.id, "accepted"),
-          member("user-2", "accepted"),
-          member("user-3", "accepted"),
-        ],
+        members: [member(me.id, "accepted"), member("user-2", "accepted"), member("user-3", "accepted")],
       }),
     };
     useAppStore.setState({ me, groups, groupOrder: ["g2", "g1"] });

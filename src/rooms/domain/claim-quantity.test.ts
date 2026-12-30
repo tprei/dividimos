@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  claimQuantityLabel,
-  formatRoomTicks,
-  formatUnitCount,
-} from "./claim-quantity";
+import { claimQuantityLabel, formatRoomTicks, formatUnitCount } from "./claim-quantity";
 
 describe("formatRoomTicks", () => {
   it("names common fractions of one item instead of rounding them", () => {
@@ -50,9 +46,7 @@ describe("formatRoomTicks", () => {
     expect(() => formatRoomTicks(-1)).toThrow(RangeError);
     expect(() => formatRoomTicks(1.5)).toThrow(RangeError);
     expect(() => formatRoomTicks(Number.NaN)).toThrow(RangeError);
-    expect(() => formatRoomTicks(Number.MAX_SAFE_INTEGER + 2)).toThrow(
-      RangeError,
-    );
+    expect(() => formatRoomTicks(Number.MAX_SAFE_INTEGER + 2)).toThrow(RangeError);
   });
 });
 

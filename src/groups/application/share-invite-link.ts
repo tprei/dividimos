@@ -76,16 +76,20 @@ export async function createInviteLink(
     assertIssuer();
     const capsule = await sealInviteCapsule({ groupId, linkKey: key });
     onSend?.();
-    const link = await rpc("create_invite_link", {
-      p_group_id: groupId,
-      p_token: token,
-      p_sealed_keyring: toPgBytea(keyring.sealed),
-      p_expires_at: expiresAt ?? undefined,
-      p_max_uses: maxUses ?? undefined,
-      p_profile_preview_ct: toPgBytea(capsule.ct),
-      p_profile_epoch: capsule.epoch,
-      p_profile_revision: capsule.revision,
-    }, decodeInviteLink);
+    const link = await rpc(
+      "create_invite_link",
+      {
+        p_group_id: groupId,
+        p_token: token,
+        p_sealed_keyring: toPgBytea(keyring.sealed),
+        p_expires_at: expiresAt ?? undefined,
+        p_max_uses: maxUses ?? undefined,
+        p_profile_preview_ct: toPgBytea(capsule.ct),
+        p_profile_epoch: capsule.epoch,
+        p_profile_revision: capsule.revision,
+      },
+      decodeInviteLink,
+    );
     assertIssuer();
     return {
       ...link,

@@ -34,12 +34,7 @@ type HistoryBillsProps = {
 
 export function HistoryBills({ bills, hasMore, loadingMore, onLoadMore, onDelete }: HistoryBillsProps) {
   return (
-    <motion.div
-      variants={staggerContainer}
-      initial="hidden"
-      animate="visible"
-      className="mt-6 space-y-4"
-    >
+    <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="mt-6 space-y-4">
       <SectionCard className="divide-y divide-border">
         {bills.map((bill, index) => (
           <motion.div key={bill.id} variants={index < 6 ? staggerItem : undefined}>

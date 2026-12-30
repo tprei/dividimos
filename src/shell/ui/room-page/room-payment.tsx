@@ -12,7 +12,15 @@ import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 
-export function RoomPayment({ expenseId, groupId, versionNo }: { expenseId: string; groupId: string; versionNo: number }) {
+export function RoomPayment({
+  expenseId,
+  groupId,
+  versionNo,
+}: {
+  expenseId: string;
+  groupId: string;
+  versionNo: number;
+}) {
   useEffect(() => {
     loadGroup(groupId).catch(() => undefined);
   }, [groupId, versionNo]);

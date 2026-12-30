@@ -29,25 +29,17 @@ const { POST } = await import("./route");
 const { AppError } = await import("@/shared/backend/api-error");
 
 // Minimal real-format fixtures for the magic-byte gate.
-const JPEG_BYTES = Uint8Array.from([
-  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
-]);
-const PNG_BYTES = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-]);
+const JPEG_BYTES = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+const PNG_BYTES = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 const GIF_BYTES = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
-const PDF_BYTES = Uint8Array.from([
-  0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a,
-]);
+const PDF_BYTES = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a]);
 
 function base64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-const DAILY_BUDGET_MESSAGE =
-  "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
-const ACCOUNT_DELETED_MESSAGE =
-  "Sua conta foi excluída e não pode mais usar o Dividimos.";
+const DAILY_BUDGET_MESSAGE = "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
+const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída e não pode mais usar o Dividimos.";
 
 function jsonRequest(body: Record<string, unknown>) {
   return new Request("http://localhost/api/receipt/ocr", {
@@ -140,11 +132,7 @@ describe("POST /api/receipt/ocr", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual(ocrResult);
-    expect(mockParseReceiptImage).toHaveBeenCalledWith(
-      imageBase64,
-      "image/png",
-      "test-key",
-    );
+    expect(mockParseReceiptImage).toHaveBeenCalledWith(imageBase64, "image/png", "test-key");
   });
 
   it("sends the detected type, not the caller's mimeType claim, to Gemini", async () => {
@@ -156,16 +144,10 @@ describe("POST /api/receipt/ocr", () => {
       totalCents: 0,
     });
 
-    const res = await POST(
-      jsonRequest({ image: base64(PNG_BYTES), mimeType: "image/jpeg" }),
-    );
+    const res = await POST(jsonRequest({ image: base64(PNG_BYTES), mimeType: "image/jpeg" }));
 
     expect(res.status).toBe(200);
-    expect(mockParseReceiptImage).toHaveBeenCalledWith(
-      base64(PNG_BYTES),
-      "image/png",
-      "test-key",
-    );
+    expect(mockParseReceiptImage).toHaveBeenCalledWith(base64(PNG_BYTES), "image/png", "test-key");
   });
 
   it("defaults to the detected type when the JSON body has no mimeType", async () => {
@@ -180,11 +162,7 @@ describe("POST /api/receipt/ocr", () => {
     const res = await POST(jsonRequest({ image: base64(JPEG_BYTES) }));
 
     expect(res.status).toBe(200);
-    expect(mockParseReceiptImage).toHaveBeenCalledWith(
-      base64(JPEG_BYTES),
-      "image/jpeg",
-      "test-key",
-    );
+    expect(mockParseReceiptImage).toHaveBeenCalledWith(base64(JPEG_BYTES), "image/jpeg", "test-key");
   });
 
   it("processes multipart form data with file", async () => {
@@ -205,11 +183,7 @@ describe("POST /api/receipt/ocr", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual(ocrResult);
-    expect(mockParseReceiptImage).toHaveBeenCalledWith(
-      base64(JPEG_BYTES),
-      "image/jpeg",
-      "test-key",
-    );
+    expect(mockParseReceiptImage).toHaveBeenCalledWith(base64(JPEG_BYTES), "image/jpeg", "test-key");
   });
 
   it("returns 400 when form data has no image field", async () => {
@@ -238,9 +212,7 @@ describe("POST /api/receipt/ocr", () => {
   });
 
   it("returns 500 with a generic message without leaking the thrown error", async () => {
-    mockParseReceiptImage.mockRejectedValue(
-      new Error("Gemini API error: leaked internal detail"),
-    );
+    mockParseReceiptImage.mockRejectedValue(new Error("Gemini API error: leaked internal detail"));
 
     const res = await POST(jsonRequest({ image: base64(JPEG_BYTES) }));
 
@@ -419,9 +391,7 @@ describe("POST /api/receipt/ocr", () => {
   });
 
   it("returns 403 and invokes the OCR parser zero times when the account is deleted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE),
-    );
+    mockEnforceAiBudget.mockRejectedValue(new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE));
 
     const res = await POST(jsonRequest({ image: base64(JPEG_BYTES) }));
 
@@ -471,9 +441,7 @@ describe("POST /api/receipt/ocr", () => {
   // --- Magic-byte format gate ---
 
   it("returns 415 when a PDF claims to be image/jpeg", async () => {
-    const res = await POST(
-      jsonRequest({ image: base64(PDF_BYTES), mimeType: "image/jpeg" }),
-    );
+    const res = await POST(jsonRequest({ image: base64(PDF_BYTES), mimeType: "image/jpeg" }));
 
     expect(res.status).toBe(415);
     const body = await res.json();
@@ -490,9 +458,7 @@ describe("POST /api/receipt/ocr", () => {
   });
 
   it("returns 415 for garbage bytes claiming image/jpeg", async () => {
-    const res = await POST(
-      jsonRequest({ image: base64(new Uint8Array(32)), mimeType: "image/jpeg" }),
-    );
+    const res = await POST(jsonRequest({ image: base64(new Uint8Array(32)), mimeType: "image/jpeg" }));
 
     expect(res.status).toBe(415);
     expect(mockParseReceiptImage).not.toHaveBeenCalled();

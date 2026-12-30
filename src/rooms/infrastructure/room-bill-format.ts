@@ -12,8 +12,18 @@ import { CryptoError } from "@/shared/kernel/crypto-error";
 
 const BILL_LABEL = "room-bill";
 const SHARED_KEYS = [
-  "status", "versionNo", "title", "occurredOn", "items", "itemAssignments", "participants",
-  "shares", "payers", "totalCents", "serviceFeeBasisPoints", "fixedFeeCents",
+  "status",
+  "versionNo",
+  "title",
+  "occurredOn",
+  "items",
+  "itemAssignments",
+  "participants",
+  "shares",
+  "payers",
+  "totalCents",
+  "serviceFeeBasisPoints",
+  "fixedFeeCents",
 ] as const;
 const CANONICAL_KEYS = [...SHARED_KEYS, "participantIndexes"];
 const DISCOUNT_VERSION = 2;
@@ -80,7 +90,8 @@ type BillScope = { roomId: string; versionNo: number; lifecycle: ExpenseStatus }
 
 export function roomBillAad({ roomId, versionNo, lifecycle }: BillScope): Uint8Array {
   if (!UUID.test(roomId)) throw new CryptoError("malformed", "roomId is not a canonical uuid");
-  if (!Number.isInteger(versionNo) || versionNo < 1) throw new CryptoError("malformed", "versionNo is not a positive integer");
+  if (!Number.isInteger(versionNo) || versionNo < 1)
+    throw new CryptoError("malformed", "versionNo is not a positive integer");
   if (lifecycle !== "active" && lifecycle !== "deleted") throw new CryptoError("malformed", "lifecycle is unknown");
   return encodeFields(BILL_LABEL, [roomId, versionNo, lifecycle]);
 }
@@ -108,7 +119,13 @@ function occurredOn(value: string): string {
   return value;
 }
 
-type CanonicalItem = { description: string; quantityMilliunits: number; unitPriceCents: number; totalPriceCents: number; icon: string | null };
+type CanonicalItem = {
+  description: string;
+  quantityMilliunits: number;
+  unitPriceCents: number;
+  totalPriceCents: number;
+  icon: string | null;
+};
 
 function item(value: unknown): CanonicalItem {
   const fields = capsuleFields(ItemFields, canonicalRecord(value, ITEM_KEYS, "room bill item"), "room bill item");
@@ -118,13 +135,26 @@ function item(value: unknown): CanonicalItem {
 type CanonicalAssignment = { itemIndex: number; participantIndex: number; amountCents: number };
 
 function assignment(value: unknown): CanonicalAssignment {
-  return capsuleFields(AssignmentFields, canonicalRecord(value, ASSIGNMENT_KEYS, "room bill assignment"), "room bill assignment");
+  return capsuleFields(
+    AssignmentFields,
+    canonicalRecord(value, ASSIGNMENT_KEYS, "room bill assignment"),
+    "room bill assignment",
+  );
 }
 
-type CanonicalParticipant = { participantIndex: number; displayName: string; avatarUrl: string | null; isGuest: boolean };
+type CanonicalParticipant = {
+  participantIndex: number;
+  displayName: string;
+  avatarUrl: string | null;
+  isGuest: boolean;
+};
 
 function participant(value: unknown): CanonicalParticipant {
-  const fields = capsuleFields(ParticipantFields, canonicalRecord(value, PARTICIPANT_KEYS, "room bill participant"), "room bill participant");
+  const fields = capsuleFields(
+    ParticipantFields,
+    canonicalRecord(value, PARTICIPANT_KEYS, "room bill participant"),
+    "room bill participant",
+  );
   return { ...fields, displayName: text(fields.displayName, "displayName", 80) };
 }
 
@@ -181,19 +211,30 @@ function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown;
   }
 
   const canonicalIndexes = record.participantIndexes.map(participantIndex);
-  if (new Set(canonicalIndexes.map((entry) => entry.roomParticipantId)).size !== canonicalIndexes.length ||
-      new Set(canonicalIndexes.map((entry) => entry.index)).size !== canonicalIndexes.length) {
+  if (
+    new Set(canonicalIndexes.map((entry) => entry.roomParticipantId)).size !== canonicalIndexes.length ||
+    new Set(canonicalIndexes.map((entry) => entry.index)).size !== canonicalIndexes.length
+  ) {
     throw new CryptoError("malformed", "participantIndexes repeat a room participant or index");
   }
 
   if (status === "deleted") {
-    if (items.length !== 0 || assignments !== null || participants.length !== 0 ||
-        payers.length !== 0 || canonicalIndexes.length !== 0 || totalCents !== 0) {
+    if (
+      items.length !== 0 ||
+      assignments !== null ||
+      participants.length !== 0 ||
+      payers.length !== 0 ||
+      canonicalIndexes.length !== 0 ||
+      totalCents !== 0
+    ) {
       throw new CryptoError("malformed", "deleted bill capsule is not the empty projection");
     }
   } else {
-    if (items.length === 0 || participants.length === 0 ||
-        (versionNo === 1 && canonicalIndexes.length !== participants.length)) {
+    if (
+      items.length === 0 ||
+      participants.length === 0 ||
+      (versionNo === 1 && canonicalIndexes.length !== participants.length)
+    ) {
       throw new CryptoError("malformed", "active bill capsule is empty");
     }
     if (canonicalIndexes.some((entry) => entry.index >= participants.length)) {
@@ -203,49 +244,81 @@ function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown;
 
   return {
     bill: {
-      status, versionNo, title, occurredOn: date,
+      status,
+      versionNo,
+      title,
+      occurredOn: date,
       items: items.map(({ description, quantityMilliunits, unitPriceCents, totalPriceCents, icon }) => ({
-        description, quantityMilliunits, unitPriceCents, totalPriceCents,
+        description,
+        quantityMilliunits,
+        unitPriceCents,
+        totalPriceCents,
         ...(icon === null ? {} : { icon }),
       })),
       itemAssignments: assignments,
       participants: participants.map((person) => ({ ...person, erased: false })),
-      shares, payers, totalCents, serviceFeeBasisPoints, fixedFeeCents, discountCents,
+      shares,
+      payers,
+      totalCents,
+      serviceFeeBasisPoints,
+      fixedFeeCents,
+      discountCents,
     },
-    participantIndexes: canonicalIndexes.map(({ roomParticipantId, index: billIndex }) => ({ roomParticipantId, index: billIndex })),
+    participantIndexes: canonicalIndexes.map(({ roomParticipantId, index: billIndex }) => ({
+      roomParticipantId,
+      index: billIndex,
+    })),
   };
 }
 
-export function encodeRoomBill(bill: AssignmentBillBreakdown, participantIndexes: readonly RoomBillIndex[]): Uint8Array {
+export function encodeRoomBill(
+  bill: AssignmentBillBreakdown,
+  participantIndexes: readonly RoomBillIndex[],
+): Uint8Array {
   const { discountCents } = bill;
-  const canonical = utf8(JSON.stringify({
-    ...(discountCents === 0 ? {} : { v: DISCOUNT_VERSION }),
-    status: bill.status,
-    versionNo: bill.versionNo,
-    title: bill.title,
-    occurredOn: bill.occurredOn,
-    items: bill.items.map((entry) => ({
-      description: entry.description,
-      quantityMilliunits: entry.quantityMilliunits,
-      unitPriceCents: entry.unitPriceCents,
-      totalPriceCents: entry.totalPriceCents,
-      icon: entry.icon ?? null,
-    })),
-    itemAssignments: bill.itemAssignments === null ? null : bill.itemAssignments.map((entry) => ({
-      itemIndex: entry.itemIndex, participantIndex: entry.participantIndex, amountCents: entry.amountCents,
-    })),
-    participants: bill.participants.map((entry) => ({
-      participantIndex: entry.participantIndex, displayName: entry.displayName,
-      avatarUrl: entry.avatarUrl, isGuest: entry.isGuest,
-    })),
-    shares: [...bill.shares],
-    payers: bill.payers.map((entry) => ({ participantIndex: entry.participantIndex, amountCents: entry.amountCents })),
-    totalCents: bill.totalCents,
-    serviceFeeBasisPoints: bill.serviceFeeBasisPoints,
-    fixedFeeCents: bill.fixedFeeCents,
-    ...(discountCents === 0 ? {} : { discountCents }),
-    participantIndexes: participantIndexes.map((entry) => ({ roomParticipantId: entry.roomParticipantId, index: entry.index })),
-  }));
+  const canonical = utf8(
+    JSON.stringify({
+      ...(discountCents === 0 ? {} : { v: DISCOUNT_VERSION }),
+      status: bill.status,
+      versionNo: bill.versionNo,
+      title: bill.title,
+      occurredOn: bill.occurredOn,
+      items: bill.items.map((entry) => ({
+        description: entry.description,
+        quantityMilliunits: entry.quantityMilliunits,
+        unitPriceCents: entry.unitPriceCents,
+        totalPriceCents: entry.totalPriceCents,
+        icon: entry.icon ?? null,
+      })),
+      itemAssignments:
+        bill.itemAssignments === null
+          ? null
+          : bill.itemAssignments.map((entry) => ({
+              itemIndex: entry.itemIndex,
+              participantIndex: entry.participantIndex,
+              amountCents: entry.amountCents,
+            })),
+      participants: bill.participants.map((entry) => ({
+        participantIndex: entry.participantIndex,
+        displayName: entry.displayName,
+        avatarUrl: entry.avatarUrl,
+        isGuest: entry.isGuest,
+      })),
+      shares: [...bill.shares],
+      payers: bill.payers.map((entry) => ({
+        participantIndex: entry.participantIndex,
+        amountCents: entry.amountCents,
+      })),
+      totalCents: bill.totalCents,
+      serviceFeeBasisPoints: bill.serviceFeeBasisPoints,
+      fixedFeeCents: bill.fixedFeeCents,
+      ...(discountCents === 0 ? {} : { discountCents }),
+      participantIndexes: participantIndexes.map((entry) => ({
+        roomParticipantId: entry.roomParticipantId,
+        index: entry.index,
+      })),
+    }),
+  );
   decodeRoomBillJson(canonical);
   return canonical;
 }
@@ -271,6 +344,10 @@ export async function openRoomBill(input: {
   ct: Uint8Array;
 }): Promise<{ bill: AssignmentBillBreakdown; participantIndexes: RoomBillIndex[] }> {
   return decodeRoomBillJson(
-    await aeadOpen(input.key, input.ct, roomBillAad({ roomId: input.roomId, versionNo: input.versionNo, lifecycle: input.lifecycle })),
+    await aeadOpen(
+      input.key,
+      input.ct,
+      roomBillAad({ roomId: input.roomId, versionNo: input.versionNo, lifecycle: input.lifecycle }),
+    ),
   );
 }

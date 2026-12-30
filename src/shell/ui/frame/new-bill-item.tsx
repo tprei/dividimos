@@ -48,7 +48,9 @@ function HoldBubble({ rail }: { rail: boolean }) {
       <span
         className={cn(
           "absolute size-3 rotate-45 border-primary bg-card",
-          rail ? "top-1/2 -left-1.5 -translate-y-1/2 border-b border-l" : "-bottom-1.5 left-1/2 -translate-x-1/2 border-r border-b",
+          rail
+            ? "top-1/2 -left-1.5 -translate-y-1/2 border-b border-l"
+            : "-bottom-1.5 left-1/2 -translate-x-1/2 border-r border-b",
         )}
       />
       {HOLD_HINT}

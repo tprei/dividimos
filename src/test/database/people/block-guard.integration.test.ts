@@ -1,13 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import {
-  authenticateAs,
-  createTestUsers,
-  expectRpcError,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { authenticateAs, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
@@ -33,12 +27,21 @@ async function invitedGroup(attacker: TestUser, victim: TestUser): Promise<strin
 // Version 1 of a bill in `groupId` naming `named`; the author must be one of them.
 async function appendBill(author: TestUser, groupId: string, named: TestUser[]): Promise<void> {
   await rpcOk(authenticateAs(author), "append_expense_version", {
-    p_group_id: groupId, p_expense_id: randomUUID(), p_version_no: 1, p_epoch: 1,
+    p_group_id: groupId,
+    p_expense_id: randomUUID(),
+    p_version_no: 1,
+    p_epoch: 1,
     p_client_id: randomUUID(),
-    p_author_generation: 1, p_schema_version: 1, p_lifecycle: "active",
+    p_author_generation: 1,
+    p_schema_version: 1,
+    p_lifecycle: "active",
     p_participant_user_ids: named.map((u) => u.id).sort(),
-    p_money_ct: hex(64), p_content_ct: hex(128), p_prev_hash: ZERO_PREV_HASH,
-    p_signature: hex(64), p_version_hash: hex(32), p_guest_ids: [],
+    p_money_ct: hex(64),
+    p_content_ct: hex(128),
+    p_prev_hash: ZERO_PREV_HASH,
+    p_signature: hex(64),
+    p_version_hash: hex(32),
+    p_guest_ids: [],
   });
 }
 
@@ -97,11 +100,9 @@ describe.skipIf(!isIntegrationTestReady)("block_user invitation guard", () => {
   });
 
   it("denies callers without a session", async () => {
-    const anon = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false } },
-    );
+    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false },
+    });
     const error = await expectRpcError(anon.rpc("block_user", { p_user_id: randomUUID() }));
     expect(error).toMatch(/permission denied/);
   });

@@ -11,7 +11,8 @@ export interface CombineLinesPromptProps extends CombineLinesActionProps {
   onKeepSeparate: () => void;
 }
 
-const focusClass = "focus-visible:[&>span]:ring-foreground forced-colors:focus-visible:rounded-full forced-colors:focus-visible:outline-2";
+const focusClass =
+  "focus-visible:[&>span]:ring-foreground forced-colors:focus-visible:rounded-full forced-colors:focus-visible:outline-2";
 
 export function CombineLinesPrompt({ count, onCombine, onKeepSeparate }: CombineLinesPromptProps) {
   const headingId = useId();
@@ -25,10 +26,14 @@ export function CombineLinesPrompt({ count, onCombine, onKeepSeparate }: Combine
     >
       <Merge aria-hidden="true" className="mt-1 size-5 justify-self-center text-muted-foreground" strokeWidth={2.25} />
       <div>
-        <h2 id={headingId} className="leading-7 font-bold">Combinar itens?</h2>
+        <h2 id={headingId} className="leading-7 font-bold">
+          Combinar itens?
+        </h2>
         <p className="mt-0.5 text-sm leading-6 text-pretty text-muted-foreground">
-          Se as <strong className={emphasis}>mesmas pessoas</strong> dividiram {orders}, <strong className={emphasis}>combinar</strong> facilita;{" "}
-          se a <strong className={emphasis}>divisão for diferente</strong>, melhor <strong className={emphasis}>manter separado</strong>.
+          Se as <strong className={emphasis}>mesmas pessoas</strong> dividiram {orders},{" "}
+          <strong className={emphasis}>combinar</strong> facilita; se a{" "}
+          <strong className={emphasis}>divisão for diferente</strong>, melhor{" "}
+          <strong className={emphasis}>manter separado</strong>.
         </p>
         <div className="-ml-1 flex flex-wrap gap-x-1">
           <PillButton

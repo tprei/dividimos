@@ -5,24 +5,14 @@ import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { NativeUpdateScreen, type NativeUpdateScreenProps } from "@/shell/ui/frame/native-update-screen";
-import {
-  compareNativeBuild,
-  MINIMUM_NATIVE_BUILDS,
-  type NativePlatform,
-} from "@/shared/device/native-version";
+import { compareNativeBuild, MINIMUM_NATIVE_BUILDS, type NativePlatform } from "@/shared/device/native-version";
 
 type GateState =
-  | { status: "supported" }
-  | { status: "check-error" }
-  | { status: "update-required"; platform: NativePlatform };
+  { status: "supported" } | { status: "check-error" } | { status: "update-required"; platform: NativePlatform };
 
-type StoreState = Extract<
-  NativeUpdateScreenProps,
-  { state: "update-required" }
->["storeState"];
+type StoreState = Extract<NativeUpdateScreenProps, { state: "update-required" }>["storeState"];
 
-const PLAY_STORE_URL =
-  "https://play.google.com/store/apps/details?id=ai.dividimos.app";
+const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=ai.dividimos.app";
 
 async function readNativeVersion(): Promise<GateState> {
   const platform = Capacitor.getPlatform();
@@ -72,12 +62,7 @@ export function NativeVersionGate({ children }: { children: ReactNode }) {
 
   if (gate.status === "supported") return children;
   if (gate.status === "check-error") {
-    return (
-      <NativeUpdateScreen
-        state="check-error"
-        onReload={() => window.location.reload()}
-      />
-    );
+    return <NativeUpdateScreen state="check-error" onReload={() => window.location.reload()} />;
   }
   return (
     <NativeUpdateScreen

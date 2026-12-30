@@ -50,7 +50,10 @@ export function EveryoneFace({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={cn("flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-foreground", className)}
+      className={cn(
+        "flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-foreground",
+        className,
+      )}
     >
       <Users className="size-5" />
     </span>
@@ -84,7 +87,11 @@ function FacePill({ group, people, size, chevron }: RoomFacesProps) {
       ) : (
         <span className="flex items-center -space-x-1">
           {shown.map((face, index) => (
-            <span key={face.participantId} data-face={face.participantId} className="relative flex rounded-full ring-2 ring-(--pill)">
+            <span
+              key={face.participantId}
+              data-face={face.participantId}
+              className="relative flex rounded-full ring-2 ring-(--pill)"
+            >
               <RoomFace
                 face={{ participantId: face.participantId, marked: false }}
                 people={people}
@@ -120,7 +127,8 @@ function FacePill({ group, people, size, chevron }: RoomFacesProps) {
 
 export function RoomFaces({ group, people, size, chevron }: RoomFacesProps) {
   const [first] = group.faces;
-  if (group.faces.length > 1 || chevron) return <FacePill group={group} people={people} size={size} chevron={chevron} />;
+  if (group.faces.length > 1 || chevron)
+    return <FacePill group={group} people={people} size={size} chevron={chevron} />;
   return (
     <span aria-hidden="true" className={cn("relative flex shrink-0", HEIGHT[size])}>
       <EmptyFace className={cn(ALONE[size], first && "scale-90")} />

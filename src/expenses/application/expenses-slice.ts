@@ -66,9 +66,10 @@ export function withExpenseDetail(
   return {
     expenseDetails: { ...state.expenseDetails, [id]: detail },
     // A detail read folded before a version the list already shows never moves the row back.
-    expenses: listed !== undefined && listed.versionNo > summary.versionNo
-      ? state.expenses
-      : upsertSummaries(state.expenses, [summary]),
+    expenses:
+      listed !== undefined && listed.versionNo > summary.versionNo
+        ? state.expenses
+        : upsertSummaries(state.expenses, [summary]),
   };
 }
 

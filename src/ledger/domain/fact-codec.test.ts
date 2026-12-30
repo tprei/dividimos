@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import type { ValidationResult } from "@/shared/kernel/result";
 import { wireMutations } from "@/test/wire-mutations";
-import { encodeMoneyV1, decodeMoneyV1, encodeContent, decodeContent, encodeSettlementMoneyV1, decodeSettlementMoneyV1, encodeSettlementBillV1, decodeSettlementBillV1 } from "./fact-codec";
+import {
+  encodeMoneyV1,
+  decodeMoneyV1,
+  encodeContent,
+  decodeContent,
+  encodeSettlementMoneyV1,
+  decodeSettlementMoneyV1,
+  encodeSettlementBillV1,
+  decodeSettlementBillV1,
+} from "./fact-codec";
 import type {
   ContentV1,
   ContentV2,
@@ -133,7 +142,13 @@ describe("decodeMoneyV1 rejects", () => {
   });
 
   it("extra keys at any level", () => {
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.refundCents = 1; })).ok).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.refundCents = 1;
+        }),
+      ).ok,
+    ).toBe(false);
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
@@ -151,11 +166,23 @@ describe("decodeMoneyV1 rejects", () => {
   });
 
   it("wrong schema version", () => {
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.v = 2; })).ok).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.v = 2;
+        }),
+      ).ok,
+    ).toBe(false);
   });
 
   it("floats anywhere", () => {
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.totalCents = 100.5; })).ok).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.totalCents = 100.5;
+        }),
+      ).ok,
+    ).toBe(false);
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
@@ -163,12 +190,30 @@ describe("decodeMoneyV1 rejects", () => {
         }),
       ).ok,
     ).toBe(false);
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.totalCents = Number.NaN; })).ok).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.totalCents = Number.NaN;
+        }),
+      ).ok,
+    ).toBe(false);
   });
 
   it("out-of-range totals, shares, participants, names", () => {
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.totalCents = 0; })).ok).toBe(false);
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.totalCents = 100_000_000; })).ok).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.totalCents = 0;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.totalCents = 100_000_000;
+        }),
+      ).ok,
+    ).toBe(false);
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
@@ -185,7 +230,13 @@ describe("decodeMoneyV1 rejects", () => {
         }),
       ).ok,
     ).toBe(false);
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.participants = []; })).ok).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.participants = [];
+        }),
+      ).ok,
+    ).toBe(false);
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
@@ -200,23 +251,43 @@ describe("decodeMoneyV1 rejects", () => {
       ).ok,
     ).toBe(false);
     expect(
-      decodeMoneyV1(moneyJson((raw) => { (raw.participants as Record<string, unknown>[])[2].displayName = "a".repeat(81); })).ok,
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          (raw.participants as Record<string, unknown>[])[2].displayName = "a".repeat(81);
+        }),
+      ).ok,
     ).toBe(false);
   });
 
   it("non-canonical UUIDs", () => {
     expect(
-      decodeMoneyV1(moneyJson((raw) => { (raw.participants as Record<string, unknown>[])[0].userId = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"; })).ok,
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          (raw.participants as Record<string, unknown>[])[0].userId = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE";
+        }),
+      ).ok,
     ).toBe(false);
     expect(
-      decodeMoneyV1(moneyJson((raw) => { (raw.participants as Record<string, unknown>[])[2].guestId = "not-a-uuid"; })).ok,
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          (raw.participants as Record<string, unknown>[])[2].guestId = "not-a-uuid";
+        }),
+      ).ok,
     ).toBe(false);
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.assignmentRoomId = "2000000A-0000-0000-0000-000000000001"; })).ok).toBe(false);
     expect(
-      decodeMoneyV1(moneyJson((raw) => {
-        raw.assignmentRoomId = rid(1);
-        raw.expenseType = "single_amount";
-      })),
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.assignmentRoomId = "2000000A-0000-0000-0000-000000000001";
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.assignmentRoomId = rid(1);
+          raw.expenseType = "single_amount";
+        }),
+      ),
     ).toEqual(invalidFactAt(["assignmentRoomId"]));
   });
 
@@ -279,9 +350,27 @@ describe("decodeMoneyV1 rejects", () => {
   });
 
   it("rejects missing or null keys", () => {
-    expect(decodeMoneyV1(moneyJson((raw) => { delete raw.payers; })).ok).toBe(false);
-    expect(decodeMoneyV1(moneyJson((raw) => { delete raw.assignmentRoomId; })).ok).toBe(false);
-    expect(decodeMoneyV1(moneyJson((raw) => { raw.assignmentRoomId = undefined; })).ok).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          delete raw.payers;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          delete raw.assignmentRoomId;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeMoneyV1(
+        moneyJson((raw) => {
+          raw.assignmentRoomId = undefined;
+        }),
+      ).ok,
+    ).toBe(false);
   });
 
   it("encodes the canonical key order", () => {
@@ -355,39 +444,77 @@ describe("content versions", () => {
     ["a discount written as text", "2500"],
     ["a discount one cent above the items", 10_001],
   ])("rejects %s", (_name, discountCents) => {
-    expect(decodeContent(discountedWith((raw) => { raw.discountCents = discountCents; }))).toEqual(
-      invalidFactAt(["discountCents"]),
-    );
+    expect(
+      decodeContent(
+        discountedWith((raw) => {
+          raw.discountCents = discountCents;
+        }),
+      ),
+    ).toEqual(invalidFactAt(["discountCents"]));
   });
 
   it("accepts a discount that covers every item", () => {
-    expect(decodeContent(discountedWith((raw) => { raw.discountCents = 10_000; })).ok).toBe(true);
+    expect(
+      decodeContent(
+        discountedWith((raw) => {
+          raw.discountCents = 10_000;
+        }),
+      ).ok,
+    ).toBe(true);
   });
 
   it("rejects a discount on a bill without items", () => {
     expect(
-      decodeContent(discountedWith((raw) => {
-        raw.items = [];
-        raw.itemAssignments = null;
-      })).ok,
+      decodeContent(
+        discountedWith((raw) => {
+          raw.items = [];
+          raw.itemAssignments = null;
+        }),
+      ).ok,
     ).toBe(false);
   });
 
   it("rejects an unknown key, a missing discount and another key order", () => {
-    expect(decodeContent(discountedWith((raw) => { raw.extra = 1; })).ok).toBe(false);
-    expect(decodeContent(discountedWith((raw) => { delete raw.discountCents; })).ok).toBe(false);
     expect(
-      decodeContent(discountedWith((raw) => {
-        const { discountCents } = raw;
-        delete raw.discountCents;
-        raw.discountCents = discountCents;
-      })).ok,
+      decodeContent(
+        discountedWith((raw) => {
+          raw.extra = 1;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeContent(
+        discountedWith((raw) => {
+          delete raw.discountCents;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeContent(
+        discountedWith((raw) => {
+          const { discountCents } = raw;
+          delete raw.discountCents;
+          raw.discountCents = discountCents;
+        }),
+      ).ok,
     ).toBe(false);
   });
 
   it("rejects a discount in the first version and a version it does not know", () => {
-    expect(decodeContent(discountedWith((raw) => { raw.v = 1; })).ok).toBe(false);
-    expect(decodeContent(discountedWith((raw) => { raw.v = 3; })).ok).toBe(false);
+    expect(
+      decodeContent(
+        discountedWith((raw) => {
+          raw.v = 1;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeContent(
+        discountedWith((raw) => {
+          raw.v = 3;
+        }),
+      ).ok,
+    ).toBe(false);
   });
 });
 
@@ -396,9 +523,27 @@ describe("decodeContent", () => {
     mutated(encodeContent, baseContent(), mutate);
 
   it("rejects extra keys, bad calendar days, bad icons, blank descriptions", () => {
-    expect(decodeContent(contentJson((raw) => { raw.extra = 1; })).ok).toBe(false);
-    expect(decodeContent(contentJson((raw) => { raw.occurredOn = "2026-02-30"; })).ok).toBe(false);
-    expect(decodeContent(contentJson((raw) => { raw.occurredOn = "2026-13-01"; })).ok).toBe(false);
+    expect(
+      decodeContent(
+        contentJson((raw) => {
+          raw.extra = 1;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeContent(
+        contentJson((raw) => {
+          raw.occurredOn = "2026-02-30";
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeContent(
+        contentJson((raw) => {
+          raw.occurredOn = "2026-13-01";
+        }),
+      ).ok,
+    ).toBe(false);
     expect(
       decodeContent(
         contentJson((raw) => {
@@ -414,18 +559,36 @@ describe("decodeContent", () => {
       ).ok,
     ).toBe(false);
     expect(
-      decodeContent(contentJson((raw) => { raw.title = "a".repeat(161); })).ok,
+      decodeContent(
+        contentJson((raw) => {
+          raw.title = "a".repeat(161);
+        }),
+      ).ok,
     ).toBe(false);
     expect(
-      decodeContent(contentJson((raw) => { raw.merchantName = "m".repeat(161); })).ok,
+      decodeContent(
+        contentJson((raw) => {
+          raw.merchantName = "m".repeat(161);
+        }),
+      ).ok,
     ).toBe(false);
     expect(
-      decodeContent(contentJson((raw) => { raw.serviceFeeBasisPoints = 10_001; })).ok,
+      decodeContent(
+        contentJson((raw) => {
+          raw.serviceFeeBasisPoints = 10_001;
+        }),
+      ).ok,
     ).toBe(false);
   });
 
   it("rejects a blank merchant name", () => {
-    expect(decodeContent(contentJson((raw) => { raw.merchantName = "   "; })).ok).toBe(false);
+    expect(
+      decodeContent(
+        contentJson((raw) => {
+          raw.merchantName = "   ";
+        }),
+      ).ok,
+    ).toBe(false);
   });
 
   it("rejects line totals that do not match floor((q*u+500)/1000)", () => {
@@ -446,7 +609,13 @@ describe("decodeContent", () => {
       totalPriceCents: 1,
       icon: null,
     }));
-    expect(decodeContent(contentJson((raw) => { raw.items = manyItems; })).ok).toBe(false);
+    expect(
+      decodeContent(
+        contentJson((raw) => {
+          raw.items = manyItems;
+        }),
+      ).ok,
+    ).toBe(false);
 
     const items = Array.from({ length: 100 }, () => ({
       description: "x",
@@ -500,9 +669,7 @@ describe("decodeContent", () => {
   it("accepts zero-cent assignment rows", () => {
     const split: ContentV1 = {
       ...baseContent(),
-      items: [
-        { description: "Item", quantityMilliunits: 1000, unitPriceCents: 1, totalPriceCents: 1, icon: null },
-      ],
+      items: [{ description: "Item", quantityMilliunits: 1000, unitPriceCents: 1, totalPriceCents: 1, icon: null }],
       itemAssignments: [
         { itemIndex: 0, participantIndex: 0, amountCents: 1 },
         { itemIndex: 0, participantIndex: 1, amountCents: 0 },
@@ -518,12 +685,48 @@ describe("decodeSettlementMoneyV1 rejects", () => {
     mutated(encodeSettlementMoneyV1, baseSettlementMoney(), mutate);
 
   it("extra keys, floats, zero and oversized amounts, non-boolean flag", () => {
-    expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.note = "x"; })).ok).toBe(false);
-    expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.amountCents = 10.5; })).ok).toBe(false);
-    expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.amountCents = 0; })).ok).toBe(false);
-    expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.amountCents = 100_000_000; })).ok).toBe(false);
-    expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.allowOverpay = "false"; })).ok).toBe(false);
-    expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.v = 2; })).ok).toBe(false);
+    expect(
+      decodeSettlementMoneyV1(
+        settlementJson((raw) => {
+          raw.note = "x";
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeSettlementMoneyV1(
+        settlementJson((raw) => {
+          raw.amountCents = 10.5;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeSettlementMoneyV1(
+        settlementJson((raw) => {
+          raw.amountCents = 0;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeSettlementMoneyV1(
+        settlementJson((raw) => {
+          raw.amountCents = 100_000_000;
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeSettlementMoneyV1(
+        settlementJson((raw) => {
+          raw.allowOverpay = "false";
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeSettlementMoneyV1(
+        settlementJson((raw) => {
+          raw.v = 2;
+        }),
+      ).ok,
+    ).toBe(false);
   });
 });
 

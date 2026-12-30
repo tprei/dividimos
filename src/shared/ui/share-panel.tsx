@@ -237,9 +237,14 @@ export function SharePanel({
 export function ShareDialogContent({ title, children }: { title: string; children: ReactNode }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   return (
-    <DialogContent initialFocus={titleRef} className="bg-linear-to-b from-whatsapp/14 via-whatsapp/4 to-transparent compact:sm:max-w-2xl">
+    <DialogContent
+      initialFocus={titleRef}
+      className="bg-linear-to-b from-whatsapp/14 via-whatsapp/4 to-transparent compact:sm:max-w-2xl"
+    >
       <DialogHeader className="-mt-2 min-h-11 justify-center">
-        <DialogTitle ref={titleRef} tabIndex={-1} className="wrap-break-word outline-none">{title}</DialogTitle>
+        <DialogTitle ref={titleRef} tabIndex={-1} className="wrap-break-word outline-none">
+          {title}
+        </DialogTitle>
       </DialogHeader>
       {children}
     </DialogContent>

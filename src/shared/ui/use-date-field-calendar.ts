@@ -33,8 +33,7 @@ export function useDateFieldCalendar({ value, onChange, min, max, gridRef }: Dat
   const titleId = React.useId();
 
   const today = toIsoDate(new Date());
-  const isDayDisabled = (iso: string) =>
-    (min !== undefined && iso < min) || (max !== undefined && iso > max);
+  const isDayDisabled = (iso: string) => (min !== undefined && iso < min) || (max !== undefined && iso > max);
   const shortcuts = buildDateShortcuts(today).filter((shortcut) => !isDayDisabled(shortcut.iso));
 
   const focusIsoFor = (targetView: CalendarView): string | null => {
@@ -114,9 +113,7 @@ export function useDateFieldCalendar({ value, onChange, min, max, gridRef }: Dat
 
   React.useEffect(() => {
     if (!open || !focusRequest) return;
-    const monthGrid = gridRef.current?.querySelector<HTMLElement>(
-      `[data-month="${view.year}-${view.month}"]`,
-    );
+    const monthGrid = gridRef.current?.querySelector<HTMLElement>(`[data-month="${view.year}-${view.month}"]`);
     const button = monthGrid?.querySelector<HTMLButtonElement>(`[data-iso="${focusRequest.iso}"]`);
     button?.focus();
   }, [open, focusRequest, view, gridRef]);

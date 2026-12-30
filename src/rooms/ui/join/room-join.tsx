@@ -76,7 +76,9 @@ export function RoomJoin({
       <InviteScreen
         face={<Miniature kind="notinha" className="[--size:9rem] compact:[--size:6rem]" />}
         title={bill?.title ?? "Te chamaram pra dividir uma conta"}
-        from={bill ? `${bill.host} te chamou pra dividir essa conta.` : "Cada um marca o que consumiu, no próprio celular."}
+        from={
+          bill ? `${bill.host} te chamou pra dividir essa conta.` : "Cada um marca o que consumiu, no próprio celular."
+        }
         error={identity.status === "error" ? identity.message : errorMessage}
         about={guest}
         onBack={onBack && (!guest || bill) ? () => void leave() : undefined}
@@ -88,7 +90,9 @@ export function RoomJoin({
               </div>
             )}
             {identity.status === "error" && (
-              <Button size="lg" onClick={onRetryIdentity}>Tentar novamente</Button>
+              <Button size="lg" onClick={onRetryIdentity}>
+                Tentar novamente
+              </Button>
             )}
             {(guest || identity.status === "account") && (
               <Button
@@ -129,7 +133,11 @@ export function RoomJoin({
                 setNameError(null);
               }}
             />
-            {nameError && <p id={`${id}-error`} role="alert" className="text-sm text-destructive-text">{nameError}</p>}
+            {nameError && (
+              <p id={`${id}-error`} role="alert" className="text-sm text-destructive-text">
+                {nameError}
+              </p>
+            )}
           </form>
         )}
       </InviteScreen>

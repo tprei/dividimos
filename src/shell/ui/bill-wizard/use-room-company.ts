@@ -44,9 +44,8 @@ export function useRoomCompany({ meId, groupsPending, group, flow, onLeave }: Us
   const [answered, setAnswered] = useState<RoomCompanyProps["pending"]>(null);
   const opener = useRef<Element | null>(null);
   const namesPending = groupsPending && roomGroups.some(({ group: { name } }) => name === UNOPENED_GROUP_NAME);
-  const picked = roomTarget?.kind === "existing"
-    ? roomGroups.find(({ group: { id } }) => id === roomTarget.groupId)
-    : null;
+  const picked =
+    roomTarget?.kind === "existing" ? roomGroups.find(({ group: { id } }) => id === roomTarget.groupId) : null;
   const shareLabel = shareLabelFor(roomTarget === null ? startGroup : picked);
 
   function shareReceipt(result: ScannedReceipt, occurredOn: string) {

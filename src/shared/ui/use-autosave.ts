@@ -6,10 +6,7 @@ import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 
 export type SaveState =
-  | { status: "idle" }
-  | { status: "saving" }
-  | { status: "saved" }
-  | { status: "failed"; message: string };
+  { status: "idle" } | { status: "saving" } | { status: "saved" } | { status: "failed"; message: string };
 
 const IDLE: SaveState = { status: "idle" };
 const SAVED_MS = 2_000;
@@ -90,8 +87,9 @@ export function useAutosave<Edit>(
     };
   }, [onScreen]);
 
-  const atRisk = unfinished
-    || Object.values(states).some((state) => state.status === "saving" || (onScreen && state.status === "failed"));
+  const atRisk =
+    unfinished ||
+    Object.values(states).some((state) => state.status === "saving" || (onScreen && state.status === "failed"));
   useUnsavedWarning(atRisk);
 
   const show = (field: string, state: SaveState) => setStates((current) => ({ ...current, [field]: state }));

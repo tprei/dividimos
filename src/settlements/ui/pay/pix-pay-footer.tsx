@@ -74,7 +74,11 @@ export function PixPayFooter({
             disabled={busy || !amountValid}
             onClick={onToggleView}
           >
-            {showsQr ? <SlidersHorizontal aria-hidden="true" className="size-5" /> : <QrCode aria-hidden="true" className="size-5" />}
+            {showsQr ? (
+              <SlidersHorizontal aria-hidden="true" className="size-5" />
+            ) : (
+              <QrCode aria-hidden="true" className="size-5" />
+            )}
           </Button>
         )}
         {!hasFailure && (collecting || copied) && (
@@ -130,7 +134,12 @@ export function PixPayFooter({
 }
 
 /** Says what to do with the copied code, or shows it when the phone refused to copy. */
-function CopyStatus({ copy, code, hint, question }: {
+function CopyStatus({
+  copy,
+  code,
+  hint,
+  question,
+}: {
   copy: CopyState;
   code: string | null;
   hint: string;
@@ -138,13 +147,22 @@ function CopyStatus({ copy, code, hint, question }: {
   question?: string;
 }) {
   if (copy === "failed" && code !== null) {
-    return <p className="rounded-lg border border-border bg-muted/60 p-2.5 font-mono text-xs break-all select-all">{code}</p>;
+    return (
+      <p className="rounded-lg border border-border bg-muted/60 p-2.5 font-mono text-xs break-all select-all">{code}</p>
+    );
   }
   return (
     <p role="status" className="text-center text-sm text-balance text-muted-foreground empty:hidden">
-      {question === undefined ? (copy === "copied" || copy === "just-copied") && (
-        <><Check aria-hidden="true" className="mr-1.5 inline size-4 align-text-bottom text-success-text" />Código copiado. {hint}</>
-      ) : <span className="text-foreground">{question}</span>}
+      {question === undefined ? (
+        (copy === "copied" || copy === "just-copied") && (
+          <>
+            <Check aria-hidden="true" className="mr-1.5 inline size-4 align-text-bottom text-success-text" />
+            Código copiado. {hint}
+          </>
+        )
+      ) : (
+        <span className="text-foreground">{question}</span>
+      )}
     </p>
   );
 }

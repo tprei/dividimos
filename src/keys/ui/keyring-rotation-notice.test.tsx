@@ -40,7 +40,14 @@ describe("KeyringRotationNotice", () => {
   });
 
   it("shows the retry as pending while it is in flight", () => {
-    render(<KeyringRotationNotice blocker={{ code: "identity_changed", memberId: "marina" }} memberName="Marina" retrying onRetry={vi.fn()} />);
+    render(
+      <KeyringRotationNotice
+        blocker={{ code: "identity_changed", memberId: "marina" }}
+        memberName="Marina"
+        retrying
+        onRetry={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Tentando…" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
   });

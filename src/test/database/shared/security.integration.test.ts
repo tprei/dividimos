@@ -6,10 +6,7 @@ describe.skipIf(!isIntegrationTestReady)("user column privileges", () => {
   it("denies authenticated user from updating their own is_bot flag", async () => {
     const user = await createTestUser();
     const client = authenticateAs(user);
-    const { error } = await client
-      .from("users")
-      .update({ is_bot: true })
-      .eq("id", user.id);
+    const { error } = await client.from("users").update({ is_bot: true }).eq("id", user.id);
     expect(error).not.toBeNull();
 
     const { data: row, error: readError } = await adminClient!
@@ -24,7 +21,8 @@ describe.skipIf(!isIntegrationTestReady)("user column privileges", () => {
 
 describe.skipIf(!isIntegrationTestReady)("RPC execution boundaries", () => {
   it("preserves the service and browser execution boundaries of the RPCs", async () => {
-    const { rows } = await withPg((pg) => pg.query(`
+    const { rows } = await withPg((pg) =>
+      pg.query(`
       SELECT signature FROM (VALUES
         ('public.delete_account(uuid)', false),
         ('public.decline_invitation(uuid)', true),
@@ -40,7 +38,8 @@ describe.skipIf(!isIntegrationTestReady)("RPC execution boundaries", () => {
            WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
          )
       ORDER BY 1
-    `));
+    `),
+    );
     expect(rows).toEqual([]);
   });
 });

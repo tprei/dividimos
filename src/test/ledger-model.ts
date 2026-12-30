@@ -48,8 +48,7 @@ function requireInteger(value: number, label: string): number {
 
 function netsByParticipant(facts: readonly LedgerFact[]): Map<string, number> {
   const nets = new Map<string, number>();
-  const add = (participantId: string, delta: number) =>
-    nets.set(participantId, (nets.get(participantId) ?? 0) + delta);
+  const add = (participantId: string, delta: number) => nets.set(participantId, (nets.get(participantId) ?? 0) + delta);
   for (const fact of facts) {
     if (fact.kind === "expense") {
       if (fact.status !== "active") continue;

@@ -50,7 +50,9 @@ function BillScreen() {
   const { askToDelete, deleteBillDialog } = useDeleteBill();
   return (
     <>
-      <button type="button" onClick={() => askToDelete({ id: "teste", groupId: "g1", title: "Teste" })}>Abrir</button>
+      <button type="button" onClick={() => askToDelete({ id: "teste", groupId: "g1", title: "Teste" })}>
+        Abrir
+      </button>
       {deleteBillDialog}
     </>
   );
@@ -82,7 +84,9 @@ describe("useDeleteBill", () => {
     await user.click(dialog.getByRole("button", { name: "Desfazer Caio pagou você" }));
     publish([biaPaidMe]);
     expect(mocks.voidSettlement).toHaveBeenCalledExactlyOnceWith({
-      kind: "void_settlement", groupId: "g1", settlementId: "caio-user-1",
+      kind: "void_settlement",
+      groupId: "g1",
+      settlementId: "caio-user-1",
     });
     expect(dialog.getByRole("button", { name: "Desfazendo… Caio pagou você" })).toHaveAttribute("aria-busy", "true");
     expect(dialog.getByRole("status")).toHaveTextContent("Falta desfazer 2 pagamentos pra excluir.");
@@ -107,7 +111,9 @@ describe("useDeleteBill", () => {
 
     await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
     expect(mocks.deleteExpense).toHaveBeenCalledExactlyOnceWith({
-      kind: "delete_expense", groupId: "g1", expenseId: "teste",
+      kind: "delete_expense",
+      groupId: "g1",
+      expenseId: "teste",
     });
     expect(dialog.getByRole("button", { name: "Excluindo…" })).toHaveAttribute("aria-busy", "true");
     expect(dialog.getByRole("button", { name: "Cancelar" })).toBeDisabled();
@@ -200,12 +206,15 @@ describe("useDeleteBill", () => {
   it.each<[reason: string, overrides: Partial<GroupSnapshot>]>([
     ["Só quem criou a sala pode excluir essa conta.", { editRefusals: { teste: "assignment_room_editor" } }],
     ["Peça pra quem criou essa conta excluir.", { editRefusals: { teste: "editor_not_allowed" } }],
-    ["Não dá pra excluir porque Bia saiu do grupo.", {
-      members: [members[0], members[2]],
-      formerMembers: [members[1].user],
-      departedMembers: [members[1].user],
-      expenseBalances: { teste: [balance("bia", -3000), balance(me.id, 3000)] },
-    }],
+    [
+      "Não dá pra excluir porque Bia saiu do grupo.",
+      {
+        members: [members[0], members[2]],
+        formerMembers: [members[1].user],
+        departedMembers: [members[1].user],
+        expenseBalances: { teste: [balance("bia", -3000), balance(me.id, 3000)] },
+      },
+    ],
   ])("offers no undo when the bill cannot be deleted anyway: %s", async (reason, overrides) => {
     publish([caioPaidMe], overrides);
     const { dialog } = await askToDelete();

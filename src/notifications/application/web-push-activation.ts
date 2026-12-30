@@ -7,11 +7,7 @@ import {
 } from "@/notifications/infrastructure/push-api";
 import { serviceWorkerReady } from "@/notifications/infrastructure/service-worker";
 import { PushFailure } from "@/shared/kernel/push-failure";
-import type {
-  PushAttempt,
-  PushPermission,
-  PushStateWriter,
-} from "./push-state";
+import type { PushAttempt, PushPermission, PushStateWriter } from "./push-state";
 import { retryPendingPushDetaches } from "./turn-off-push";
 
 function getVapidKey(): ArrayBuffer | null {
@@ -40,9 +36,7 @@ function matchesConfiguredKey(subscription: PushSubscription): boolean {
   if (applied === null) return false;
 
   const a = new Uint8Array(configured);
-  const b = new Uint8Array(
-    applied instanceof ArrayBuffer ? applied : new Uint8Array(0),
-  );
+  const b = new Uint8Array(applied instanceof ArrayBuffer ? applied : new Uint8Array(0));
   if (a.length === 0 || a.length !== b.length) return false;
   return a.every((byte, i) => byte === b[i]);
 }
@@ -52,13 +46,7 @@ export async function reconcileWebPush(
   state: PushStateWriter,
   isSupported: () => boolean,
 ): Promise<void> {
-  const {
-    isCurrent,
-    setPermission,
-    setIsSubscribed,
-    setIsInitializing,
-    setError,
-  } = state;
+  const { isCurrent, setPermission, setIsSubscribed, setIsInitializing, setError } = state;
   if (!isSupported()) {
     if (isCurrent(attempt)) {
       setPermission("unsupported");
@@ -122,9 +110,7 @@ export async function reconcileWebPush(
   } catch (cause) {
     if (!isCurrent(attempt)) return;
     setIsSubscribed(false);
-    setError(
-      cause instanceof PushFailure ? cause : new PushFailure("worker", cause),
-    );
+    setError(cause instanceof PushFailure ? cause : new PushFailure("worker", cause));
   } finally {
     if (isCurrent(attempt)) setIsInitializing(false);
   }
@@ -135,13 +121,7 @@ export async function subscribeWebPush(
   state: PushStateWriter,
   isSupported: () => boolean,
 ): Promise<void> {
-  const {
-    isCurrent,
-    setPermission,
-    setIsSubscribed,
-    setIsLoading,
-    setError,
-  } = state;
+  const { isCurrent, setPermission, setIsSubscribed, setIsLoading, setError } = state;
   try {
     if (!isSupported()) {
       if (isCurrent(attempt)) {
@@ -181,9 +161,7 @@ export async function subscribeWebPush(
   } catch (cause) {
     if (!isCurrent(attempt)) return;
     setIsSubscribed(false);
-    setError(
-      cause instanceof PushFailure ? cause : new PushFailure("worker", cause),
-    );
+    setError(cause instanceof PushFailure ? cause : new PushFailure("worker", cause));
   } finally {
     if (isCurrent(attempt)) setIsLoading(false);
   }
@@ -194,13 +172,7 @@ export async function unsubscribeWebPush(
   state: PushStateWriter,
   isSupported: () => boolean,
 ): Promise<void> {
-  const {
-    isCurrent,
-    setPermission,
-    setIsSubscribed,
-    setIsLoading,
-    setError,
-  } = state;
+  const { isCurrent, setPermission, setIsSubscribed, setIsLoading, setError } = state;
   try {
     if (!isSupported()) {
       if (isCurrent(attempt)) setPermission("unsupported");
@@ -226,9 +198,7 @@ export async function unsubscribeWebPush(
   } catch (cause) {
     if (!isCurrent(attempt)) return;
     setIsSubscribed(false);
-    setError(
-      cause instanceof PushFailure ? cause : new PushFailure("worker", cause),
-    );
+    setError(cause instanceof PushFailure ? cause : new PushFailure("worker", cause));
   } finally {
     if (isCurrent(attempt)) setIsLoading(false);
   }

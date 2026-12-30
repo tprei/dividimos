@@ -28,7 +28,6 @@ const PERSONAL_PAGE_SIZE = 50;
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-
 vi.mock("@/shared/backend/rpc", async () => {
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
   const signedIn = (): SupabaseClient<Database> => {

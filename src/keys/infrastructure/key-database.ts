@@ -112,8 +112,7 @@ export function connect(ownerId: string): Promise<IDBDatabase> {
     handles.database = database;
     resolve(database);
   };
-  request.onerror = () =>
-    reject(request.error ?? new CryptoError("malformed", "failed to open the keystore database"));
+  request.onerror = () => reject(request.error ?? new CryptoError("malformed", "failed to open the keystore database"));
   return promise;
 }
 
@@ -136,19 +135,12 @@ export function readAllKeys(database: IDBDatabase, storeName: string): Promise<I
 export function awaitTransaction(transaction: IDBTransaction): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   transaction.oncomplete = () => resolve();
-  transaction.onerror = () =>
-    reject(transaction.error ?? new CryptoError("malformed", "keystore transaction failed"));
-  transaction.onabort = () =>
-    reject(transaction.error ?? new CryptoError("malformed", "keystore transaction aborted"));
+  transaction.onerror = () => reject(transaction.error ?? new CryptoError("malformed", "keystore transaction failed"));
+  transaction.onabort = () => reject(transaction.error ?? new CryptoError("malformed", "keystore transaction aborted"));
   return promise;
 }
 
-export function writeValue(
-  database: IDBDatabase,
-  storeName: string,
-  key: string,
-  value: unknown,
-): Promise<void> {
+export function writeValue(database: IDBDatabase, storeName: string, key: string, value: unknown): Promise<void> {
   const transaction = database.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).put(value, key);
   return awaitTransaction(transaction);
@@ -184,11 +176,10 @@ async function loadOrCreateDeviceKey(ownerId: string): Promise<CryptoKey> {
     }
     return stored;
   }
-  const generated = await globalThis.crypto.subtle.generateKey(
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
+  const generated = await globalThis.crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+    "encrypt",
+    "decrypt",
+  ]);
   return claimDeviceKey(database, generated);
 }
 
@@ -204,10 +195,8 @@ function claimDeviceKey(database: IDBDatabase, generated: CryptoKey): Promise<Cr
     if (!winner) store.put(generated, DEVICE_KEY_ID);
     transaction.oncomplete = () => resolve(winner ?? generated);
   };
-  transaction.onerror = () =>
-    reject(transaction.error ?? new CryptoError("malformed", "device key write failed"));
-  transaction.onabort = () =>
-    reject(transaction.error ?? new CryptoError("malformed", "device key write aborted"));
+  transaction.onerror = () => reject(transaction.error ?? new CryptoError("malformed", "device key write failed"));
+  transaction.onabort = () => reject(transaction.error ?? new CryptoError("malformed", "device key write aborted"));
   return promise;
 }
 
@@ -224,12 +213,7 @@ export async function wipeKeystore(ownerId: string): Promise<void> {
     const request = requireIndexedDb().deleteDatabase(databaseName(ownerId));
     request.onblocked = () => {
       handles.wipeBlocked = true;
-      reject(
-        new CryptoError(
-          "locked",
-          "the account keystore is still open in another tab; close it and try again",
-        ),
-      );
+      reject(new CryptoError("locked", "the account keystore is still open in another tab; close it and try again"));
     };
     request.onsuccess = () => {
       handles.wipeBlocked = false;

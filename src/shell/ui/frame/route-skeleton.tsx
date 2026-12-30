@@ -22,7 +22,9 @@ function BillsSkeleton() {
       <ScreenHeader back title="Contas" />
       <div className="space-y-6 px-4 pb-6">
         <Skeleton className="h-12.5 rounded-panel" />
-        {[1, 2, 3].map((row) => <BillCardSkeleton key={row} />)}
+        {[1, 2, 3].map((row) => (
+          <BillCardSkeleton key={row} />
+        ))}
       </div>
     </div>
   );
@@ -33,13 +35,20 @@ function ChargesSkeleton() {
     <div className="mx-auto max-w-lg md:max-w-2xl">
       <ScreenHeader back title="Cobranças" />
       <div role="status" aria-label="Carregando" className="space-y-3 px-4 py-6">
-        {[1, 2, 3, 4, 5].map((row) => <ActivityCardSkeleton key={row} />)}
+        {[1, 2, 3, 4, 5].map((row) => (
+          <ActivityCardSkeleton key={row} />
+        ))}
       </div>
     </div>
   );
 }
 
-const ActivitySkeleton = () => <><ScreenHeader back title="Atividade" /><ActivityListSkeleton /></>;
+const ActivitySkeleton = () => (
+  <>
+    <ScreenHeader back title="Atividade" />
+    <ActivityListSkeleton />
+  </>
+);
 
 function SearchSkeleton() {
   return (

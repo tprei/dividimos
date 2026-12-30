@@ -28,35 +28,47 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
   const row = useKeyStore((state) => state.deviceApprovalRequests.find((item) => item.id === selection?.row.id));
   const live = open && row !== undefined && selection !== null && selection.session.isCurrent();
 
-  useEffect(() => () => {
-    active.current = null;
-    approving.current = null;
-  }, []);
+  useEffect(
+    () => () => {
+      active.current = null;
+      approving.current = null;
+    },
+    [],
+  );
   const close = useCallback((owner: Selection) => {
     if (active.current !== owner || !owner.session.isCurrent()) return;
     active.current = null;
     setOpen(false);
   }, []);
-  const report = useCallback((error: unknown, owner: Selection) => {
-    if (active.current !== owner || !owner.session.isCurrent()) return;
-    close(owner);
-    if (error instanceof RequestError && error.code === "invalid_wire") {
-      dismissDeviceApproval(owner.row.id);
-      toast.error("Não deu pra conferir o código. Peça uma nova aprovação.");
-    } else {
-      toast.error(requestErrorMessage(error));
-    }
-  }, [close]);
+  const report = useCallback(
+    (error: unknown, owner: Selection) => {
+      if (active.current !== owner || !owner.session.isCurrent()) return;
+      close(owner);
+      if (error instanceof RequestError && error.code === "invalid_wire") {
+        dismissDeviceApproval(owner.row.id);
+        toast.error("Não deu pra conferir o código. Peça uma nova aprovação.");
+      } else {
+        toast.error(requestErrorMessage(error));
+      }
+    },
+    [close],
+  );
 
   useEffect(() => {
     if (!live || !selection || !row) return;
     let disposed = false;
-    void verifiedDeviceApprovalCode(row).then((code) => {
-      if (code && !disposed && active.current === selection && selection.session.isCurrent()) {
-        setVerified({ owner: selection, row, code });
-      }
-    }).catch((error: unknown) => { if (!disposed) report(error, selection); });
-    return () => { disposed = true; };
+    void verifiedDeviceApprovalCode(row)
+      .then((code) => {
+        if (code && !disposed && active.current === selection && selection.session.isCurrent()) {
+          setVerified({ owner: selection, row, code });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!disposed) report(error, selection);
+      });
+    return () => {
+      disposed = true;
+    };
   }, [live, row, report, selection]);
 
   const openApproval = (candidate: DeviceApprovalRow) => {
@@ -80,26 +92,34 @@ export function DeviceApprovalInbox(props: Omit<NotificationsSheetProps, "onOpen
           deviceLabel={selection.row.deviceLabel}
           requestedAt={selection.row.createdAt}
           returnFocus={props.anchor}
-          onOpenChange={(next) => { if (!next) close(selection); }}
+          onOpenChange={(next) => {
+            if (!next) close(selection);
+          }}
           onDecline={() => {
             if (!live || active.current !== selection || approving.current === selection) return;
             approving.current = selection;
             setBusy(selection);
-            void declineDeviceApproval(selection.row).then(() => close(selection)).catch((error: unknown) => report(error, selection)).finally(() => {
-              if (approving.current !== selection) return;
-              approving.current = null;
-              if (selection.session.isCurrent()) setBusy(null);
-            });
+            void declineDeviceApproval(selection.row)
+              .then(() => close(selection))
+              .catch((error: unknown) => report(error, selection))
+              .finally(() => {
+                if (approving.current !== selection) return;
+                approving.current = null;
+                if (selection.session.isCurrent()) setBusy(null);
+              });
           }}
           onApprove={() => {
             if (!row || code === null || active.current !== selection || approving.current === selection) return;
             approving.current = selection;
             setBusy(selection);
-            void approveDevice(row).then(() => close(selection)).catch((error: unknown) => report(error, selection)).finally(() => {
-              if (approving.current !== selection) return;
-              approving.current = null;
-              if (selection.session.isCurrent()) setBusy(null);
-            });
+            void approveDevice(row)
+              .then(() => close(selection))
+              .catch((error: unknown) => report(error, selection))
+              .finally(() => {
+                if (approving.current !== selection) return;
+                approving.current = null;
+                if (selection.session.isCurrent()) setBusy(null);
+              });
           }}
         />
       )}

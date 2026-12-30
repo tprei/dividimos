@@ -7,7 +7,11 @@ vi.mock("@capacitor/keyboard", () => ({
   Keyboard: {
     addListener: vi.fn(async (event: string, listener: (info: { keyboardHeight: number }) => void) => {
       keyboardListeners.set(event, listener);
-      return { remove: async () => { keyboardListeners.delete(event); } };
+      return {
+        remove: async () => {
+          keyboardListeners.delete(event);
+        },
+      };
     }),
   },
 }));

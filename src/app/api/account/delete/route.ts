@@ -20,10 +20,7 @@ const StoredAppleCredentialSchema = z.nullable(
   }),
 );
 
-function jsonError(
-  body: AccountDeletionResponse,
-  status: number,
-): NextResponse<AccountDeletionResponse> {
+function jsonError(body: AccountDeletionResponse, status: number): NextResponse<AccountDeletionResponse> {
   const response = NextResponse.json(body, { status });
   response.headers.set("Cache-Control", "private, no-store");
   return response;
@@ -39,10 +36,7 @@ function jsonError(
  * exception is a stored token that is itself invalid (tampered, or sealed for
  * another scope): nothing can revoke it, so its row is dropped.
  */
-async function revokeAppleCredentialForDeletion(
-  admin: SupabaseClient<Database>,
-  userId: string,
-): Promise<boolean> {
+async function revokeAppleCredentialForDeletion(admin: SupabaseClient<Database>, userId: string): Promise<boolean> {
   const { data, error } = await admin.rpc("read_apple_credential_for_revocation", {
     p_user_id: userId,
   });
@@ -58,12 +52,7 @@ async function revokeAppleCredentialForDeletion(
   if (stored.data === null) return true;
   const encrypted = stored.data.refreshTokenEncrypted;
   const appleSubject = stored.data.appleSubject;
-  if (
-    typeof encrypted !== "string" ||
-    encrypted === "" ||
-    typeof appleSubject !== "string" ||
-    appleSubject === ""
-  ) {
+  if (typeof encrypted !== "string" || encrypted === "" || typeof appleSubject !== "string" || appleSubject === "") {
     console.error("[account/delete] apple credential payload malformed");
     return false;
   }
@@ -96,10 +85,7 @@ async function revokeAppleCredentialForDeletion(
   return deleteAppleCredential(admin, userId);
 }
 
-async function deleteAppleCredential(
-  admin: SupabaseClient<Database>,
-  userId: string,
-): Promise<boolean> {
+async function deleteAppleCredential(admin: SupabaseClient<Database>, userId: string): Promise<boolean> {
   const { error } = await admin.rpc("delete_apple_credential", { p_user_id: userId });
   if (error) {
     console.error("[account/delete] apple credential delete failed:", error.message);
@@ -117,10 +103,7 @@ type AppleReadiness = "ready" | "reauthorization_required" | "unavailable";
  * app can collect a fresh Apple authorization code first. An already
  * tombstoned account skips this: its row, if any, is handled by the retry.
  */
-async function appleRevocationReadiness(
-  admin: SupabaseClient<Database>,
-  userId: string,
-): Promise<AppleReadiness> {
+async function appleRevocationReadiness(admin: SupabaseClient<Database>, userId: string): Promise<AppleReadiness> {
   const profile = await admin.from("users").select("deleted_at").eq("id", userId).maybeSingle();
   if (profile.error) {
     console.error("[account/delete] profile read failed:", profile.error.message);
@@ -200,10 +183,7 @@ export async function POST(request: Request): Promise<NextResponse<AccountDeleti
   }
 
   if (!(await revokeAppleCredentialForDeletion(admin, subject))) {
-    return jsonError(
-      { ok: false, code: "apple_revoke_failed", retryable: true, userId: subject },
-      503,
-    );
+    return jsonError({ ok: false, code: "apple_revoke_failed", retryable: true, userId: subject }, 503);
   }
 
   let authDelete;
@@ -212,17 +192,11 @@ export async function POST(request: Request): Promise<NextResponse<AccountDeleti
   } catch (thrown) {
     const message = thrown instanceof Error ? thrown.message : "auth delete transport failed";
     console.error("[account/delete] auth delete failed:", message);
-    return jsonError(
-      { ok: false, code: "auth_delete_failed", retryable: true, userId: subject },
-      503,
-    );
+    return jsonError({ ok: false, code: "auth_delete_failed", retryable: true, userId: subject }, 503);
   }
   if (authDelete.error) {
     console.error("[account/delete] auth delete failed:", authDelete.error.message);
-    return jsonError(
-      { ok: false, code: "auth_delete_failed", retryable: true, userId: subject },
-      503,
-    );
+    return jsonError({ ok: false, code: "auth_delete_failed", retryable: true, userId: subject }, 503);
   }
 
   return jsonError({ ok: true, userId: subject }, 200);

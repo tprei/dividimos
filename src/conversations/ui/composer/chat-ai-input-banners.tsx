@@ -37,7 +37,10 @@ export function ChatAiInputBanners({
       {isParsing && (
         <motion.div
           key="parsing"
-          variants={popIn} initial="hidden" animate="visible" exit="exit"
+          variants={popIn}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
           className="rounded-2xl border bg-card p-4"
           role="status"
           aria-label="Carregando"
@@ -58,7 +61,10 @@ export function ChatAiInputBanners({
       {draftView !== null && !isParsing && (
         <motion.div
           key="draft"
-          variants={popIn} initial="hidden" animate="visible" exit="exit"
+          variants={popIn}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
           className="max-h-[calc(var(--app-viewport-height,100dvh)*0.35)] overflow-y-auto overscroll-contain rounded-2xl"
         >
           <ChatDraftCard
@@ -75,7 +81,10 @@ export function ChatAiInputBanners({
       {parseError && !isParsing && !hasDraft && (
         <motion.div
           key="error"
-          variants={popIn} initial="hidden" animate="visible" exit="exit"
+          variants={popIn}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
           className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive-text"
           data-testid="parse-error"
         >
@@ -86,7 +95,10 @@ export function ChatAiInputBanners({
       {sendError !== null && (
         <motion.div
           key="send-error"
-          variants={popIn} initial="hidden" animate="visible" exit="exit"
+          variants={popIn}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
           role="alert"
           className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive-text"
           data-testid="send-error"

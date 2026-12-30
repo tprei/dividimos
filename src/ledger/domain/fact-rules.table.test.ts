@@ -2,12 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger } from "./fold";
 import { balancesOf, expenseShareOf, pairwiseEdgesOf } from "./group-balances";
-import type {
-  DecryptedExpenseVersion,
-  DecryptedFact,
-  DecryptedSettlement,
-  MoneyV1,
-} from "./facts";
+import type { DecryptedExpenseVersion, DecryptedFact, DecryptedSettlement, MoneyV1 } from "./facts";
 
 const GROUP = "20000000-0000-0000-0000-000000000001";
 const OTHER_GROUP = "20000000-0000-0000-0000-000000000002";

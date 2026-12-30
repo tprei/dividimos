@@ -26,10 +26,7 @@ const AppleCredentialBodySchema = z.strictObject({
   ),
 });
 
-function jsonResponse(
-  body: AppleCredentialResponse,
-  status: number,
-): NextResponse<AppleCredentialResponse> {
+function jsonResponse(body: AppleCredentialResponse, status: number): NextResponse<AppleCredentialResponse> {
   const response = NextResponse.json(body, { status });
   response.headers.set("Cache-Control", "private, no-store");
   return response;
@@ -126,10 +123,7 @@ export async function POST(request: Request): Promise<NextResponse<AppleCredenti
       console.error(`[apple/credential] exchange failed: ${thrown.message}${cause}`);
     } else {
       // A broken signing key is a configuration failure, not a client error.
-      console.error(
-        "[apple/credential] exchange failed:",
-        thrown instanceof Error ? thrown.message : "unknown error",
-      );
+      console.error("[apple/credential] exchange failed:", thrown instanceof Error ? thrown.message : "unknown error");
     }
     return jsonResponse({ ok: false, code: "apple_unavailable" }, 503);
   }
@@ -158,10 +152,7 @@ export async function POST(request: Request): Promise<NextResponse<AppleCredenti
     }
     return jsonResponse({ ok: true }, 200);
   } catch (thrown) {
-    console.error(
-      "[apple/credential] store failed:",
-      thrown instanceof Error ? thrown.message : "unknown error",
-    );
+    console.error("[apple/credential] store failed:", thrown instanceof Error ? thrown.message : "unknown error");
     return jsonResponse({ ok: false, code: "apple_unavailable" }, 503);
   }
 }

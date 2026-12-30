@@ -8,11 +8,9 @@ import {
 } from "@supabase/supabase-js";
 import { setPendingSignInName } from "@/account/infrastructure/pending-sign-in-name";
 
-const GOOGLE_WEB_CLIENT_ID =
-  "483045443985-tgldqmpqpg1467da1een2svcprvclmib.apps.googleusercontent.com";
+const GOOGLE_WEB_CLIENT_ID = "483045443985-tgldqmpqpg1467da1een2svcprvclmib.apps.googleusercontent.com";
 
-const GOOGLE_IOS_CLIENT_ID =
-  process.env.NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "";
+const GOOGLE_IOS_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "";
 
 // iOS ignores this value; the plugin only needs a non-empty id to enable Apple.
 const APPLE_CLIENT_ID = "ai.dividimos.app";
@@ -41,12 +39,7 @@ export type NativeSignInResult =
   | { status: "cancelled" }
   | { status: "failed"; reason: NativeSignInFailure };
 
-export type NativeLinkFailure =
-  | "busy"
-  | "network"
-  | "linking_disabled"
-  | "identity_in_use"
-  | "rejected";
+export type NativeLinkFailure = "busy" | "network" | "linking_disabled" | "identity_in_use" | "rejected";
 
 export type NativeLinkResult =
   | { status: "linked"; provider: NativeProvider; authorizationCode: string | null }
@@ -163,8 +156,7 @@ async function requestGoogleCredential(): Promise<NativeCredential> {
   // binds the id_token to this attempt, and forcePrompt skips GoogleSignIn's
   // restored session, whose cached id_token carries an older nonce.
   const rawNonce = Capacitor.getPlatform() === "ios" ? crypto.randomUUID() : undefined;
-  const options =
-    rawNonce === undefined ? {} : { nonce: await sha256Hex(rawNonce), forcePrompt: true };
+  const options = rawNonce === undefined ? {} : { nonce: await sha256Hex(rawNonce), forcePrompt: true };
   const { result } = await SocialLogin.login({ provider: "google", options });
   if (result.responseType !== "online" || !result.idToken) return { status: "failed" };
   return {
@@ -184,10 +176,7 @@ async function requestNativeCredential(provider: NativeProvider): Promise<Native
   }
 }
 
-async function nativeSignIn(
-  supabase: SupabaseClient,
-  provider: NativeProvider,
-): Promise<NativeSignInResult> {
+async function nativeSignIn(supabase: SupabaseClient, provider: NativeProvider): Promise<NativeSignInResult> {
   const available = provider === "apple" ? isAppleSignInAvailable() : isNativeGoogleSignInAvailable();
   if (!available) return { status: "failed", reason: "unavailable" };
 
@@ -220,10 +209,7 @@ async function nativeSignIn(
   });
 }
 
-async function nativeLink(
-  supabase: SupabaseClient,
-  provider: NativeProvider,
-): Promise<NativeLinkResult> {
+async function nativeLink(supabase: SupabaseClient, provider: NativeProvider): Promise<NativeLinkResult> {
   const available = provider === "apple" ? isAppleSignInAvailable() : isNativeGoogleSignInAvailable();
   if (!available) return { status: "failed", reason: "rejected" };
 
@@ -266,9 +252,7 @@ export function linkGoogleIdentity(supabase: SupabaseClient): Promise<NativeLink
 }
 
 export type AppleReauthorizationResult =
-  | { status: "authorized"; authorizationCode: string }
-  | { status: "cancelled" }
-  | { status: "failed" };
+  { status: "authorized"; authorizationCode: string } | { status: "cancelled" } | { status: "failed" };
 
 /**
  * Asks Apple for a fresh authorization of the already linked Apple ID without
@@ -285,9 +269,7 @@ export async function reauthorizeApple(): Promise<AppleReauthorizationResult> {
   });
 }
 
-export async function loadLinkedProviders(
-  supabase: SupabaseClient,
-): Promise<{ apple: boolean; google: boolean }> {
+export async function loadLinkedProviders(supabase: SupabaseClient): Promise<{ apple: boolean; google: boolean }> {
   const { data, error } = await supabase.auth.getUserIdentities();
   if (error) throw error;
   return {
@@ -315,9 +297,7 @@ export async function startGoogleRedirect(next: string): Promise<void> {
   window.location.assign(`${GOOGLE_AUTH_ENDPOINT}?${params.toString()}`);
 }
 
-export async function completeGoogleRedirect(
-  supabase: SupabaseClient,
-): Promise<{ signedIn: boolean; next: string }> {
+export async function completeGoogleRedirect(supabase: SupabaseClient): Promise<{ signedIn: boolean; next: string }> {
   const failed = {
     signedIn: false,
     next: window.sessionStorage.getItem(SIGN_IN_DESTINATION_KEY) ?? "/app",

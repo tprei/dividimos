@@ -32,10 +32,11 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
   const [pasteBlocked, setPasteBlocked] = useState(false);
   const { type, input, error, unread } = draft;
   const offersEmail = type === "email" && email !== "" && input !== email && !isApplePrivateRelayEmail(email);
-  const problem = error
-    || (unread === "invalid" ? PIX_KEY_ERRORS[type] : "")
-    || (unread === "unknown" ? "Não reconhecemos essa chave. Confira o que você copiou." : "")
-    || (pasteBlocked ? "Não deu para ler o que você copiou. Cole direto no campo." : "");
+  const problem =
+    error ||
+    (unread === "invalid" ? PIX_KEY_ERRORS[type] : "") ||
+    (unread === "unknown" ? "Não reconhecemos essa chave. Confira o que você copiou." : "") ||
+    (pasteBlocked ? "Não deu para ler o que você copiou. Cole direto no campo." : "");
 
   function pasteText(text: string) {
     setPasteBlocked(false);
@@ -121,13 +122,21 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
           spellCheck={false}
         />
         {problem !== "" && (
-          <p id={`${id}-problem`} role="alert" className="mt-2 text-sm text-destructive-text">{problem}</p>
+          <p id={`${id}-problem`} role="alert" className="mt-2 text-sm text-destructive-text">
+            {problem}
+          </p>
         )}
         {unread === "cpf-or-phone" && (
           <div role="group" aria-labelledby={`${id}-question`} className="mt-2 flex flex-wrap items-center gap-2">
-            <p id={`${id}-question`} role="status" className="w-full text-sm font-medium">É CPF ou telefone?</p>
-            <Button type="button" variant="secondary" onClick={() => draft.selectType("cpf")}>CPF</Button>
-            <Button type="button" variant="secondary" onClick={() => draft.selectType("phone")}>Telefone</Button>
+            <p id={`${id}-question`} role="status" className="w-full text-sm font-medium">
+              É CPF ou telefone?
+            </p>
+            <Button type="button" variant="secondary" onClick={() => draft.selectType("cpf")}>
+              CPF
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => draft.selectType("phone")}>
+              Telefone
+            </Button>
           </div>
         )}
         <div className="mt-2 flex flex-wrap gap-2">
@@ -147,8 +156,8 @@ export function PixKeyForm({ draft, email }: PixKeyFormProps) {
       <p className="flex gap-2 rounded-xl bg-muted/50 p-3 text-xs leading-4.5 text-muted-foreground">
         <Shield aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-text" />
         <span>
-          Sua chave Pix é criptografada no seu aparelho antes de ir para o servidor. As pessoas dos seus grupos conseguem
-          abri-la para gerar o código de pagamento.
+          Sua chave Pix é criptografada no seu aparelho antes de ir para o servidor. As pessoas dos seus grupos
+          conseguem abri-la para gerar o código de pagamento.
         </span>
       </p>
     </div>

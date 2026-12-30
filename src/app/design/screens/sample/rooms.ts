@@ -63,7 +63,10 @@ function sampleRoom({ status, people, takers }: SampleRoom): HostView {
         done: false,
       })),
       claims: takers.flatMap((sharing, index) =>
-        splitTicksEvenly(TICKS_PER_UNIT, sharing.map(({ id }) => id)).map((share) => ({
+        splitTicksEvenly(
+          TICKS_PER_UNIT,
+          sharing.map(({ id }) => id),
+        ).map((share) => ({
           itemId: items[index].id,
           ...share,
         })),

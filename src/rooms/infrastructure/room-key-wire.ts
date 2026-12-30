@@ -13,9 +13,6 @@ const LedgerRoomKeySchema = z.discriminatedUnion("kind", [
   }),
 ]) satisfies z.ZodMiniType<LedgerRoomKey>;
 
-export function decodeLedgerRoomKey(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<LedgerRoomKey, WireIssue> {
+export function decodeLedgerRoomKey(raw: unknown, path: Path = []): ValidationResult<LedgerRoomKey, WireIssue> {
   return decodeWire(LedgerRoomKeySchema, raw, path);
 }

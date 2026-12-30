@@ -16,7 +16,8 @@ export const unreadBadgeExamples: ExampleSet = {
   name: "UnreadBadge",
   group: "shared",
   source: "src/shared/ui/unread-badge.tsx",
-  useWhen: "Use it on a navigation or list icon to show how many items are unread, and not for totals, since it disappears at zero.",
+  useWhen:
+    "Use it on a navigation or list icon to show how many items are unread, and not for totals, since it disappears at zero.",
   examples: [
     {
       id: "counts",

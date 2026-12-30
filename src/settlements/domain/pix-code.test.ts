@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  generatePixCopiaECola,
-  maskPixKey,
-  tlv,
-  validatePixKey,
-} from "./pix-code";
+import { generatePixCopiaECola, maskPixKey, tlv, validatePixKey } from "./pix-code";
 
 function recomputeCrc16CCITT(payload: string): string {
   const polynomial = 0x1021;
@@ -190,9 +185,7 @@ describe("TLV length encoding — UTF-8 byte count boundary", () => {
 
   it("throws for a value whose UTF-8 byte count is 100", () => {
     const value = "a".repeat(100);
-    expect(() => tlv("99", value)).toThrow(
-      "TLV value too long for 2-digit length field",
-    );
+    expect(() => tlv("99", value)).toThrow("TLV value too long for 2-digit length field");
   });
 
   it("throws when generatePixCopiaECola is called with a 100-byte ASCII Pix key", () => {
@@ -213,9 +206,7 @@ describe("TLV length encoding — UTF-8 byte count vs UTF-16 code-unit count", (
     const value = "ã".repeat(50);
     expect(new TextEncoder().encode(value).length).toBe(100);
     expect(value.length).toBe(50);
-    expect(() => tlv("99", value)).toThrow(
-      "TLV value too long for 2-digit length field",
-    );
+    expect(() => tlv("99", value)).toThrow("TLV value too long for 2-digit length field");
   });
 
   it("accepts a 2-byte-per-char value that fits within 99 bytes", () => {

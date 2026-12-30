@@ -1,27 +1,27 @@
 "use client";
 
-import * as React from "react"
-import { Select as SelectPrimitive } from "@base-ui/react/select"
-import { CheckIcon, ChevronDownIcon } from "lucide-react"
+import * as React from "react";
+import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 
-import { Label } from "@/shared/ui/label"
-import { cn } from "@/shared/ui/cn"
+import { Label } from "@/shared/ui/label";
+import { cn } from "@/shared/ui/cn";
 
 export interface SelectOption {
-  value: string
-  label: string
-  disabled?: boolean
+  value: string;
+  label: string;
+  disabled?: boolean;
 }
 
 export interface SelectFieldProps {
-  label?: string
-  value: string
-  options: SelectOption[]
-  onChange: (value: string) => void
-  id?: string
-  placeholder?: string
-  disabled?: boolean
-  hideLabel?: boolean
+  label?: string;
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  id?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  hideLabel?: boolean;
 }
 
 export function SelectField({
@@ -34,8 +34,8 @@ export function SelectField({
   disabled,
   hideLabel,
 }: SelectFieldProps) {
-  const fallbackId = React.useId()
-  const triggerId = id ?? fallbackId
+  const fallbackId = React.useId();
+  const triggerId = id ?? fallbackId;
 
   return (
     <SelectPrimitive.Root
@@ -63,15 +63,11 @@ export function SelectField({
         <ChevronDownIcon className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
-        <SelectPrimitive.Positioner
-          sideOffset={4}
-          alignItemWithTrigger={false}
-          className="isolate z-50 outline-none"
-        >
+        <SelectPrimitive.Positioner sideOffset={4} alignItemWithTrigger={false} className="isolate z-50 outline-none">
           <SelectPrimitive.Popup
             data-slot="select-field-popup"
             className={cn(
-              "z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95"
+              "z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95",
             )}
           >
             {options.map((option) => (
@@ -81,12 +77,10 @@ export function SelectField({
                 disabled={option.disabled}
                 data-slot="select-field-item"
                 className={cn(
-                  "relative flex min-h-11 cursor-default select-none items-center gap-2 rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-primary data-highlighted:text-primary-foreground data-selected:bg-primary data-selected:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-50"
+                  "relative flex min-h-11 cursor-default select-none items-center gap-2 rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-primary data-highlighted:text-primary-foreground data-selected:bg-primary data-selected:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
                 )}
               >
-                <SelectPrimitive.ItemText className="min-w-0 flex-1 truncate">
-                  {option.label}
-                </SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemText className="min-w-0 flex-1 truncate">{option.label}</SelectPrimitive.ItemText>
                 <SelectPrimitive.ItemIndicator className="flex shrink-0">
                   <CheckIcon className="size-4" />
                 </SelectPrimitive.ItemIndicator>
@@ -96,5 +90,5 @@ export function SelectField({
         </SelectPrimitive.Positioner>
       </SelectPrimitive.Portal>
     </SelectPrimitive.Root>
-  )
+  );
 }

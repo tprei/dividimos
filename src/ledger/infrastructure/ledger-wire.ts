@@ -29,8 +29,7 @@ export type MyExpenseContentRow = z.output<typeof MyContentRowSchema>;
 
 /** Expense versions leave the wire without `versionHash`; the rest are done. */
 export type LedgerSinceWireFact =
-  | { kind: "expense_version"; wire: WireExpenseVersion }
-  | Exclude<CachedFact, { kind: "expense_version" }>;
+  { kind: "expense_version"; wire: WireExpenseVersion } | Exclude<CachedFact, { kind: "expense_version" }>;
 
 export type LedgerSincePage = z.output<typeof LedgerSincePageSchema>;
 

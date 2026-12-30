@@ -89,10 +89,7 @@ async function keySchedule(
   return { key, baseNonce };
 }
 
-async function diffieHellman(
-  privateKey: CryptoKey,
-  publicRaw: Uint8Array,
-): Promise<Uint8Array> {
+async function diffieHellman(privateKey: CryptoKey, publicRaw: Uint8Array): Promise<Uint8Array> {
   const publicKey = await globalThis.crypto.subtle.importKey(
     "raw",
     asBufferSource(publicRaw),
@@ -101,11 +98,7 @@ async function diffieHellman(
     [],
   );
   return new Uint8Array(
-    await globalThis.crypto.subtle.deriveBits(
-      { name: "X25519", public: publicKey },
-      privateKey,
-      DH_LENGTH * 8,
-    ),
+    await globalThis.crypto.subtle.deriveBits({ name: "X25519", public: publicKey }, privateKey, DH_LENGTH * 8),
   );
 }
 
@@ -130,13 +123,9 @@ async function dhWithEphemeral(input: HpkeSealInput, ephemeral: KeyPairBytes): P
   const kemContext = concatBytes(ephemeral.publicRaw, input.recipientPublicRaw);
   const sharedSecret = await extractAndExpand(dh, kemContext);
   const { key, baseNonce } = await keySchedule(sharedSecret, input.info);
-  const aeadKey = await globalThis.crypto.subtle.importKey(
-    "raw",
-    asBufferSource(key),
-    { name: "AES-GCM" },
-    false,
-    ["encrypt"],
-  );
+  const aeadKey = await globalThis.crypto.subtle.importKey("raw", asBufferSource(key), { name: "AES-GCM" }, false, [
+    "encrypt",
+  ]);
   const ciphertext = new Uint8Array(
     await globalThis.crypto.subtle.encrypt(
       {
@@ -165,13 +154,9 @@ export async function generateEncryptionKeyPair(): Promise<KeyPairBytes> {
 }
 
 export async function importDecryptionKey(privatePkcs8: Uint8Array): Promise<CryptoKey> {
-  return globalThis.crypto.subtle.importKey(
-    "pkcs8",
-    asBufferSource(privatePkcs8),
-    { name: "X25519" },
-    false,
-    ["deriveBits"],
-  );
+  return globalThis.crypto.subtle.importKey("pkcs8", asBufferSource(privatePkcs8), { name: "X25519" }, false, [
+    "deriveBits",
+  ]);
 }
 
 export async function hpkeSeal(input: HpkeSealInput): Promise<Uint8Array> {
@@ -195,13 +180,9 @@ export async function hpkeOpen(input: HpkeOpenInput): Promise<Uint8Array> {
   }
   const sharedSecret = await extractAndExpand(dh, concatBytes(enc, input.recipientPublicRaw));
   const { key, baseNonce } = await keySchedule(sharedSecret, input.info);
-  const aeadKey = await globalThis.crypto.subtle.importKey(
-    "raw",
-    asBufferSource(key),
-    { name: "AES-GCM" },
-    false,
-    ["decrypt"],
-  );
+  const aeadKey = await globalThis.crypto.subtle.importKey("raw", asBufferSource(key), { name: "AES-GCM" }, false, [
+    "decrypt",
+  ]);
   try {
     return new Uint8Array(
       await globalThis.crypto.subtle.decrypt(

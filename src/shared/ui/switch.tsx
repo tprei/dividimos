@@ -1,16 +1,16 @@
-"use client"
+"use client";
 
-import type { ReactNode } from "react"
-import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
+import type { ReactNode } from "react";
+import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 
-import { cn } from "@/shared/ui/cn"
-import { haptics } from "@/shared/device/haptics"
+import { cn } from "@/shared/ui/cn";
+import { haptics } from "@/shared/device/haptics";
 
 type SwitchProps =
   | ({ appearance?: "track" } & SwitchPrimitive.Root.Props & { size?: "sm" | "default" })
   | ({ appearance: "row"; children: ReactNode } & SwitchPrimitive.Root.Props & {
-      size?: "sm" | "default"
-    })
+        size?: "sm" | "default";
+      });
 
 function Switch({
   appearance = "track",
@@ -32,13 +32,13 @@ function Switch({
         onCheckedChange={handleCheckedChange}
         className={cn(
           "flex min-h-12 w-full min-w-0 items-center gap-3 px-3 py-2 text-left transition-colors data-checked:bg-primary/10 data-unchecked:opacity-60",
-          className
+          className,
         )}
         {...props}
       >
         {children}
       </SwitchPrimitive.Root>
-    )
+    );
   }
   return (
     <SwitchPrimitive.Root
@@ -47,7 +47,7 @@ function Switch({
       onCheckedChange={handleCheckedChange}
       className={cn(
         "peer group/switch inline-flex size-11 shrink-0 items-center justify-center outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
-        className
+        className,
       )}
       {...props}
     >
@@ -61,7 +61,7 @@ function Switch({
         />
       </span>
     </SwitchPrimitive.Root>
-  )
+  );
 }
 
-export { Switch }
+export { Switch };

@@ -79,10 +79,7 @@ export const chargeAttempts = createDmAttemptStore<TypedExpense>();
 export const splitAttempts = createDmAttemptStore<QuickSplitForm>();
 export const draftAttempts = createDmAttemptStore<TypedExpense>();
 
-export function useDmAttempt<V>(
-  store: DmAttemptStore<V>,
-  scope: string | null,
-): DmAttemptEntry<V> | undefined {
+export function useDmAttempt<V>(store: DmAttemptStore<V>, scope: string | null): DmAttemptEntry<V> | undefined {
   return store((state) => (scope === null ? undefined : state.entries[scope]));
 }
 
@@ -195,10 +192,7 @@ export async function confirmDmAttempt<V>({
     }, DM_WRITE_DEADLINE_MS);
   });
   try {
-    const ack = await Promise.race([
-      sendBill({ ...attempt.sent, clientId: attempt.clientId }),
-      deadline,
-    ]);
+    const ack = await Promise.race([sendBill({ ...attempt.sent, clientId: attempt.clientId }), deadline]);
     forgetAttemptId(kind, scope, attempt.clientId);
     if (!isCurrent()) return { kind: "unresolved" };
     writeEntry(store, scope, { state: "saved" });

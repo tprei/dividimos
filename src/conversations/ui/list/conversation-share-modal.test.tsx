@@ -69,7 +69,10 @@ describe("ConversationShareModal", () => {
     vi.mocked(isContactPickerSupported).mockReturnValue(true);
     vi.mocked(pickContacts).mockResolvedValue({
       status: "ok",
-      contacts: [{ name: "Ana", phone: "5511999999999" }, { name: "Bruno", phone: "5522888888888" }],
+      contacts: [
+        { name: "Ana", phone: "5511999999999" },
+        { name: "Bruno", phone: "5522888888888" },
+      ],
     });
     render(<ConversationShareModal open onClose={vi.fn()} me={ME} />);
 

@@ -39,9 +39,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     const guestId = crypto.randomUUID();
     const expense = lunchExpenseWithGuest({ groupId, guestId, payerId: ownerUser.id });
     await owner.createExpense(expense);
-    const credential = await (await prepareActorClaim(owner, {
-      groupId, guestId, versionNo: 1, epoch: 1, preview: PREVIEW,
-    })).send();
+    const credential = await (
+      await prepareActorClaim(owner, {
+        groupId,
+        guestId,
+        versionNo: 1,
+        epoch: 1,
+        preview: PREVIEW,
+      })
+    ).send();
     return { owner, claimant, rivals, groupId, guestId, expenseId: expense.expenseId, credential };
   }
 
@@ -79,10 +85,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     return false;
   }
 
-  async function claimState(groupId: string, guestId: string, userId: string): Promise<{ claimedBy: string | null; member: boolean }> {
+  async function claimState(
+    groupId: string,
+    guestId: string,
+    userId: string,
+  ): Promise<{ claimedBy: string | null; member: boolean }> {
     return withPg(async (client) => {
       const guest = await client.query<{ claimed_by: string | null }>(
-        "select claimed_by from public.ledger_guests where id = $1", [guestId],
+        "select claimed_by from public.ledger_guests where id = $1",
+        [guestId],
       );
       const member = await client.query<{ count: string }>(
         "select count(*) as count from public.group_members where group_id = $1 and user_id = $2",
@@ -95,9 +106,19 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
   it("resolves a claim racing an edit that drops the guest", async () => {
     const { owner, claimant, groupId, guestId, expenseId, credential } = await guestWithClaimant();
     const edit = await owner.prepareEdit({
-      groupId, expenseId, expectedVersionNo: 1,
-      header: { title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
-        totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
+      groupId,
+      expenseId,
+      expectedVersionNo: 1,
+      header: {
+        title: "Almoço",
+        occurredOn: "2026-11-26",
+        expenseType: "single_amount",
+        merchantName: null,
+        totalCents: 1600,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       payload: equalSplitPayload([owner.userId], 1600),
     });
 
@@ -118,7 +139,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     const outcomeMessages = result.map((outcome) =>
       outcome.status === "rejected"
         ? String(outcome.reason instanceof Error ? outcome.reason.message : outcome.reason)
-        : "");
+        : "",
+    );
     expect(outcomeMessages.some((message) => LEAKED_INTERNALS.test(message))).toBe(false);
 
     if (claim.status === "fulfilled") {
@@ -199,7 +221,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     const { owner, claimant, groupId, guestId, credential } = await guestWithClaimant();
     await resolveReady(claimant, credential.token);
     const { proof, wraps } = await owner.prepareKeyring({
-      groupId, epoch: 2, recipients: [owner.publicKey()],
+      groupId,
+      epoch: 2,
+      recipients: [owner.publicKey()],
     });
 
     const holder = new Client(databaseUrl);
@@ -214,10 +238,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
       await holder.query("select set_config('request.jwt.claim.sub', $1, true)", [owner.userId]);
       await holder.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]);
-      await holder.query(
-        "select public.rotate_group_epoch($1, $2, $3::jsonb, $4, $5, $6)",
-        [groupId, 1, JSON.stringify(wraps), proof.commitment, proof.signature, proof.creatorGeneration],
-      );
+      await holder.query("select public.rotate_group_epoch($1, $2, $3::jsonb, $4, $5, $6)", [
+        groupId,
+        1,
+        JSON.stringify(wraps),
+        proof.commitment,
+        proof.signature,
+        proof.creatorGeneration,
+      ]);
       await holder.query("commit");
 
       expect(await claimPromise).toEqual({ ok: false, message: "invalid_token" });
@@ -229,9 +257,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
     expect(await claimState(groupId, guestId, claimant.userId)).toEqual({ claimedBy: null, member: false });
     await owner.loadGroupKeys();
-    const fresh = await (await prepareActorClaim(owner, {
-      groupId, guestId, versionNo: 1, epoch: 2, preview: PREVIEW,
-    })).send();
+    const fresh = await (
+      await prepareActorClaim(owner, {
+        groupId,
+        guestId,
+        versionNo: 1,
+        epoch: 2,
+        preview: PREVIEW,
+      })
+    ).send();
     const ack = await claimant.claimGuest(fresh);
     expect(ack.groupId).toBe(groupId);
     await expectActorsAgree([owner, claimant], groupId);
@@ -296,9 +330,19 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     const { owner, claimant, groupId, guestId, expenseId, credential } = await guestWithClaimant();
     await resolveReady(claimant, credential.token);
     const edit = await owner.prepareEdit({
-      groupId, expenseId, expectedVersionNo: 1,
-      header: { title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
-        totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
+      groupId,
+      expenseId,
+      expectedVersionNo: 1,
+      header: {
+        title: "Almoço",
+        occurredOn: "2026-11-26",
+        expenseType: "single_amount",
+        merchantName: null,
+        totalCents: 1600,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       payload: equalSplitPayload([owner.userId], 1600),
     });
     const args = edit.args;
@@ -317,10 +361,25 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
       await holder.query(
         "select public.append_expense_version($1,$2,$3,$4,$5,$6,$7,$8::uuid[],$9::bytea,$10::bytea,$11::bytea," +
           "$12::bytea,$13::bytea,$14::uuid[],$15::uuid,$16::integer,$17::bytea)",
-        [args.p_group_id, args.p_expense_id, args.p_version_no, args.p_epoch, args.p_author_generation,
-          args.p_schema_version, args.p_lifecycle, args.p_participant_user_ids, args.p_money_ct, args.p_content_ct,
-          args.p_prev_hash, args.p_signature, args.p_version_hash, args.p_guest_ids,
-          args.p_client_id ?? null, args.p_expected_version_no ?? null, args.p_receipt_digest ?? null],
+        [
+          args.p_group_id,
+          args.p_expense_id,
+          args.p_version_no,
+          args.p_epoch,
+          args.p_author_generation,
+          args.p_schema_version,
+          args.p_lifecycle,
+          args.p_participant_user_ids,
+          args.p_money_ct,
+          args.p_content_ct,
+          args.p_prev_hash,
+          args.p_signature,
+          args.p_version_hash,
+          args.p_guest_ids,
+          args.p_client_id ?? null,
+          args.p_expected_version_no ?? null,
+          args.p_receipt_digest ?? null,
+        ],
       );
       await holder.query("commit");
 
@@ -338,7 +397,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
   it("keeps the membership when adoption fails after redemption and resumes once the keyring is intact", async () => {
     const { owner, claimant, groupId, guestId, credential } = await guestWithClaimant();
-    const { rows: [{ sealed_keyring: intactKeyring }] } = await withPg((client) =>
+    const {
+      rows: [{ sealed_keyring: intactKeyring }],
+    } = await withPg((client) =>
       client.query<{ sealed_keyring: Buffer }>(
         "select sealed_keyring from guest_credentials.ledger_claim_tokens where guest_id = $1",
         [guestId],
@@ -356,10 +417,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     await expect(claimant.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
 
     await withPg((client) =>
-      client.query(
-        "update guest_credentials.ledger_claim_tokens set sealed_keyring = $2 where guest_id = $1",
-        [guestId, intactKeyring],
-      ),
+      client.query("update guest_credentials.ledger_claim_tokens set sealed_keyring = $2 where guest_id = $1", [
+        guestId,
+        intactKeyring,
+      ]),
     );
     await claimant.claimGuest(credential);
     const events = await withPg((client) =>

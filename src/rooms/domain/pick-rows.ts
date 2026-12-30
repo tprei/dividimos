@@ -96,10 +96,7 @@ function centsOf(money: RoomMoneyProjection, itemId: string, participantId: stri
   return money.byItem[itemId].claims.find((claim) => claim.participantId === participantId)?.amountCents ?? 0;
 }
 
-function faceGroup(
-  { target, openItemId, peopleIds }: RowContext,
-  shares: readonly AssignmentItemShare[],
-): FaceGroup {
+function faceGroup({ target, openItemId, peopleIds }: RowContext, shares: readonly AssignmentItemShare[]): FaceGroup {
   return {
     faces: shares.map(({ participantId }) => ({
       participantId,
@@ -154,18 +151,21 @@ function blockedBy(pick: Pick): PickBlock {
 
 function stripUnits(faces: readonly PickFace[], shares: readonly AssignmentItemShare[], units: number): StripUnit[] {
   const whole = shares.flatMap(({ ticks }, index) =>
-    Array.from({ length: Math.floor(ticks / TICKS_PER_UNIT) }, (): StripUnit => ({ faces: [faces[index]], hasFree: false })),
+    Array.from({ length: Math.floor(ticks / TICKS_PER_UNIT) }, (): StripUnit => ({
+      faces: [faces[index]],
+      hasFree: false,
+    })),
   );
   const sharing = faces.filter((_, index) => shares[index].ticks % TICKS_PER_UNIT > 0);
   const sharedTicks = shares.reduce((sum, { ticks }) => sum + (ticks % TICKS_PER_UNIT), 0);
-  const shared = Array.from(
-    { length: Math.ceil(sharedTicks / TICKS_PER_UNIT) },
-    (_, index): StripUnit => ({ faces: sharing, hasFree: (index + 1) * TICKS_PER_UNIT > sharedTicks }),
-  );
-  const empty = Array.from(
-    { length: units - whole.length - shared.length },
-    (): StripUnit => ({ faces: [], hasFree: true }),
-  );
+  const shared = Array.from({ length: Math.ceil(sharedTicks / TICKS_PER_UNIT) }, (_, index): StripUnit => ({
+    faces: sharing,
+    hasFree: (index + 1) * TICKS_PER_UNIT > sharedTicks,
+  }));
+  const empty = Array.from({ length: units - whole.length - shared.length }, (): StripUnit => ({
+    faces: [],
+    hasFree: true,
+  }));
   return [...whole, ...shared, ...empty];
 }
 
@@ -216,8 +216,7 @@ function pickRow(context: RowContext, line: RoomLine): PickRow {
       };
     case "tally": {
       const shares = itemShares(room, line.item.id);
-      const own =
-        target.length === 1 ? shares.find((share) => share.participantId === target[0])?.ticks : undefined;
+      const own = target.length === 1 ? shares.find((share) => share.participantId === target[0])?.ticks : undefined;
       const holders = faceGroup(context, shares);
       return {
         ...base,

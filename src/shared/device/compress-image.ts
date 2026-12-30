@@ -61,30 +61,18 @@ function scaleFor(width: number, height: number, maxSize: number, readableSide: 
  * If the image is already smaller than maxSize in both dimensions,
  * it is still re-encoded at the target quality to normalize format.
  */
-export async function compressImage(
-  file: File,
-  options: CompressImageOptions = {},
-): Promise<File> {
-  const {
-    maxSize = DEFAULT_MAX_SIZE,
-    readableSide = 0,
-    quality = DEFAULT_QUALITY,
-    type = JPEG_TYPE,
-  } = options;
+export async function compressImage(file: File, options: CompressImageOptions = {}): Promise<File> {
+  const { maxSize = DEFAULT_MAX_SIZE, readableSide = 0, quality = DEFAULT_QUALITY, type = JPEG_TYPE } = options;
 
   if (file.size > MAX_ENCODED_BYTES) {
-    throw new ImagePolicyError(
-      "Essa imagem é muito grande. Tire outra foto ou escolha uma menor.",
-    );
+    throw new ImagePolicyError("Essa imagem é muito grande. Tire outra foto ou escolha uma menor.");
   }
 
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new ImagePolicyError(
-      "Não conseguimos ler essa imagem. Tente outra foto.",
-    );
+    throw new ImagePolicyError("Não conseguimos ler essa imagem. Tente outra foto.");
   }
 
   // Every path past the decode releases the bitmap exactly once.
@@ -92,9 +80,7 @@ export async function compressImage(
     const { width, height } = bitmap;
 
     if (width * height > MAX_DECODED_PIXELS) {
-      throw new ImagePolicyError(
-        "Essa imagem tem resolução muito alta. Tire outra foto.",
-      );
+      throw new ImagePolicyError("Essa imagem tem resolução muito alta. Tire outra foto.");
     }
 
     // Calculate scaled dimensions preserving aspect ratio

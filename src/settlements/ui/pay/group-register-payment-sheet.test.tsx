@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  runBackHandlers,
-  __resetBackHandlerStackForTests,
-} from "@/shared/device/back-handler";
+import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
 import {
   GroupRegisterPaymentSheet,
   type GroupPaymentCounterparty,
@@ -45,7 +42,8 @@ function setAmountText(value: string) {
   fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 }
 
-const direction = (name: string) => within(screen.getByRole("radiogroup", { name: "Quem pagou?" })).getByRole("radio", { name });
+const direction = (name: string) =>
+  within(screen.getByRole("radiogroup", { name: "Quem pagou?" })).getByRole("radio", { name });
 const NBSP = "\u00a0";
 
 describe("GroupRegisterPaymentSheet", () => {
@@ -71,8 +69,6 @@ describe("GroupRegisterPaymentSheet", () => {
     expect(onDismiss).toHaveBeenCalled();
     expect(undo).not.toHaveBeenCalled();
   });
-
-
 
   it("consumes back navigation without dismissing during confirming status", () => {
     const onDismiss = vi.fn();
@@ -102,9 +98,7 @@ describe("GroupRegisterPaymentSheet", () => {
 
       expect(screen.getByTestId("group-payment-pending")).toBeInTheDocument();
       expect(screen.getByText("Pendente")).toBeInTheDocument();
-      expect(
-        screen.getByText(/Se o pagamento tiver sido registrado/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Se o pagamento tiver sido registrado/)).toBeInTheDocument();
 
       const exitBtn = screen.getByRole("button", { name: "Sair por enquanto" });
       fireEvent.click(exitBtn);
@@ -141,7 +135,9 @@ describe("GroupRegisterPaymentSheet", () => {
     await user.click(await screen.findByRole("button", { name: "Continuar editando" }));
     expect(onDismiss).not.toHaveBeenCalled();
 
-    await user.click(within(screen.getByRole("radiogroup", { name: "Com quem?" })).getByRole("radio", { name: "Carol Dias" }));
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Com quem?" })).getByRole("radio", { name: "Carol Dias" }),
+    );
     await user.keyboard("{Escape}");
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -196,13 +192,23 @@ describe("GroupRegisterPaymentSheet", () => {
   });
 
   it("keeps the sent amount on screen while the optimistic ledger already reads as settled", async () => {
-    const props = { groupId: "group-1", currentUser: ME, onConfirm: vi.fn(), onDismiss: vi.fn(), onLeavePending: vi.fn() };
+    const props = {
+      groupId: "group-1",
+      currentUser: ME,
+      onConfirm: vi.fn(),
+      onDismiss: vi.fn(),
+      onLeavePending: vi.fn(),
+    };
     const view = render(<GroupRegisterPaymentSheet {...props} counterparties={[MEMBERS[0]]} />);
     fireEvent.click(screen.getByRole("button", { name: /^Metade/ }));
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
 
     view.rerender(
-      <GroupRegisterPaymentSheet {...props} status="confirming" counterparties={[{ ...MEMBERS[0], owedByMeCents: 0 }]} />,
+      <GroupRegisterPaymentSheet
+        {...props}
+        status="confirming"
+        counterparties={[{ ...MEMBERS[0], owedByMeCents: 0 }]}
+      />,
     );
 
     expect(screen.getByRole("button", { name: `Metade R$${NBSP}25,00` })).toHaveAttribute("aria-pressed", "true");

@@ -21,7 +21,13 @@ const group = {
 
 describe("personIn", () => {
   it("finds members, also after they left", () => {
-    expect(personIn(group, "ana")).toEqual({ id: "ana", name: "Nome ana", avatarUrl: "https://example.com/ana.png", isBot: false, isGuest: false });
+    expect(personIn(group, "ana")).toEqual({
+      id: "ana",
+      name: "Nome ana",
+      avatarUrl: "https://example.com/ana.png",
+      isBot: false,
+      isGuest: false,
+    });
     expect(personIn(group, "caio")).toMatchObject({ name: "Nome caio", isGuest: false });
   });
 
@@ -70,8 +76,14 @@ describe("someone who settled up and left", () => {
   const snapshot = groupSnapshotOf({
     meta: {
       group: {
-        id: "g1", kind: "group", name: "Feijoada", creatorId: "ana", dmUserA: null, dmUserB: null,
-        ledgerVersion: 5, createdAt: "2026-11-02T10:00:00.000Z",
+        id: "g1",
+        kind: "group",
+        name: "Feijoada",
+        creatorId: "ana",
+        dmUserA: null,
+        dmUserB: null,
+        ledgerVersion: 5,
+        createdAt: "2026-11-02T10:00:00.000Z",
       },
       dmCounterparty: null,
       dmState: "normal",
@@ -92,12 +104,19 @@ describe("someone who settled up and left", () => {
 
   it("keeps their name and photo on payments", () => {
     expect(personIn(snapshot, "tobias")).toEqual({
-      id: "tobias", name: "Nome tobias", avatarUrl: "https://example.com/tobias.png", isBot: false, isGuest: false,
+      id: "tobias",
+      name: "Nome tobias",
+      avatarUrl: "https://example.com/tobias.png",
+      isBot: false,
+      isGuest: false,
     });
   });
 
   it("keeps their name in the group's activity", () => {
-    const names = shortNamesIn({ ...snapshot, departedMembers: [{ ...profile("tobias"), name: "Tobias Neri" }] }, "ana");
+    const names = shortNamesIn(
+      { ...snapshot, departedMembers: [{ ...profile("tobias"), name: "Tobias Neri" }] },
+      "ana",
+    );
     expect(names.get("tobias")).toBe("Tobias");
     expect(names.get("ana")).toBe("você");
     expect(names.get("zeca")).toBeUndefined();

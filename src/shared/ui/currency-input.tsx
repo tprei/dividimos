@@ -6,8 +6,7 @@ import { cn } from "@/shared/ui/cn";
 
 export const AMOUNT_HINT = "Escreva assim: 10,50. O máximo é R$ 999.999,99.";
 
-interface CurrencyInputProps
-  extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
+interface CurrencyInputProps extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
   valueCents: number;
   onChangeCents: (cents: number) => void;
   maxCents?: number;

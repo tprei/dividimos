@@ -1,11 +1,6 @@
 import { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "./encryption";
 import { CryptoError } from "@/shared/kernel/crypto-error";
-import {
-  inviteKeyringAad,
-  keyringPayloadBytes,
-  parseKeyringPayload,
-  type KeyringEpochKey,
-} from "./labels";
+import { inviteKeyringAad, keyringPayloadBytes, parseKeyringPayload, type KeyringEpochKey } from "./labels";
 
 const EPOCH_KEY_LENGTH = 32;
 
@@ -34,9 +29,7 @@ export async function openInviteKeyring(
   linkKey: Uint8Array,
   sealed: Uint8Array,
 ): Promise<KeyringEpochKey[]> {
-  const payload = parseKeyringPayload(
-    await aeadOpen(await importAeadKey(linkKey), sealed, inviteKeyringAad(groupId)),
-  );
+  const payload = parseKeyringPayload(await aeadOpen(await importAeadKey(linkKey), sealed, inviteKeyringAad(groupId)));
   if (payload.groupId !== groupId) {
     throw new CryptoError("malformed", "invite keyring names another group");
   }

@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
-import {
-  canDeleteGroup,
-  groupArchiveAction,
-  isGroupArchived,
-  isGroupDisplayedArchived,
-} from "./group-policy";
+import { canDeleteGroup, groupArchiveAction, isGroupArchived, isGroupDisplayedArchived } from "./group-policy";
 
 const me: Person = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const bob: Person = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
@@ -84,10 +79,7 @@ describe("groupArchiveAction", () => {
   it("offers archive only at zero balance and blocks otherwise", () => {
     expect(groupArchiveAction(snapshot(), me.id)).toBe("archive");
     expect(
-      groupArchiveAction(
-        snapshot({ balances: [{ kind: "user", participantId: me.id, netCents: 1 }] }),
-        me.id,
-      ),
+      groupArchiveAction(snapshot({ balances: [{ kind: "user", participantId: me.id, netCents: 1 }] }), me.id),
     ).toBe("blocked_by_balance");
   });
 

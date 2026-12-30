@@ -7,9 +7,7 @@ vi.mock("@/shared/backend/supabase-server", () => ({
       getUser: () => mockGetUser(),
       getClaims: async () => {
         const u = await mockGetUser();
-        return u?.data?.user
-          ? { data: { claims: { sub: u.data.user.id } }, error: null }
-          : { data: null, error: null };
+        return u?.data?.user ? { data: { claims: { sub: u.data.user.id } }, error: null } : { data: null, error: null };
       },
     },
   }),
@@ -30,10 +28,8 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 const { POST } = await import("./route");
 const { AppError } = await import("@/shared/backend/api-error");
 
-const DAILY_BUDGET_MESSAGE =
-  "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
-const ACCOUNT_DELETED_MESSAGE =
-  "Sua conta foi excluída e não pode mais usar o Dividimos.";
+const DAILY_BUDGET_MESSAGE = "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
+const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída e não pode mais usar o Dividimos.";
 
 function jsonRequest(body: Record<string, unknown>) {
   return new Request("http://localhost/api/chat/parse", {
@@ -182,9 +178,7 @@ describe("POST /api/chat/parse", () => {
   // --- Members validation ---
 
   it("returns 400 when members is not an array", async () => {
-    const res = await POST(
-      jsonRequest({ text: "pizza", members: "not-array" }),
-    );
+    const res = await POST(jsonRequest({ text: "pizza", members: "not-array" }));
 
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -250,9 +244,7 @@ describe("POST /api/chat/parse", () => {
   });
 
   it("returns 400 (not a TypeError) when a members entry is null", async () => {
-    const res = await POST(
-      jsonRequest({ text: "pizza", members: [null] }),
-    );
+    const res = await POST(jsonRequest({ text: "pizza", members: [null] }));
 
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -261,9 +253,7 @@ describe("POST /api/chat/parse", () => {
   });
 
   it("returns 400 when a members entry is a primitive", async () => {
-    const res = await POST(
-      jsonRequest({ text: "pizza", members: ["not-an-object"] }),
-    );
+    const res = await POST(jsonRequest({ text: "pizza", members: ["not-an-object"] }));
 
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -443,9 +433,7 @@ describe("POST /api/chat/parse", () => {
       expenseType: "single_amount",
       splitType: "equal",
       items: [],
-      participants: [
-        { spokenName: "João", matchedHandle: "joao", confidence: "high" },
-      ],
+      participants: [{ spokenName: "João", matchedHandle: "joao", confidence: "high" }],
       payerHandle: "SELF",
       merchantName: null,
       confidence: "high",
@@ -465,11 +453,7 @@ describe("POST /api/chat/parse", () => {
 
     await POST(jsonRequest({ text: "  pizza 50  ", members }));
 
-    expect(mockParseChatExpense).toHaveBeenCalledWith(
-      "pizza 50",
-      "test-key",
-      members,
-    );
+    expect(mockParseChatExpense).toHaveBeenCalledWith("pizza 50", "test-key", members);
   });
 
   it("passes undefined members when not provided", async () => {
@@ -477,11 +461,7 @@ describe("POST /api/chat/parse", () => {
 
     await POST(jsonRequest({ text: "pizza" }));
 
-    expect(mockParseChatExpense).toHaveBeenCalledWith(
-      "pizza",
-      "test-key",
-      undefined,
-    );
+    expect(mockParseChatExpense).toHaveBeenCalledWith("pizza", "test-key", undefined);
   });
 
   // --- Error handling ---
@@ -490,23 +470,18 @@ describe("POST /api/chat/parse", () => {
     [429, 429, "LLM_QUOTA", true],
     [503, 503, "LLM_UNAVAILABLE", true],
     [401, 503, "LLM_CONFIG", false],
-  ])(
-    "translates upstream %i into %i/%s",
-    async (upstream, status, code, retryable) => {
-      mockParseChatExpense.mockRejectedValue(
-        Object.assign(new Error("leaked internal detail"), { status: upstream }),
-      );
+  ])("translates upstream %i into %i/%s", async (upstream, status, code, retryable) => {
+    mockParseChatExpense.mockRejectedValue(Object.assign(new Error("leaked internal detail"), { status: upstream }));
 
-      const res = await POST(jsonRequest({ text: "pizza" }));
+    const res = await POST(jsonRequest({ text: "pizza" }));
 
-      expect(res.status).toBe(status);
-      const body = await res.json();
-      expect(body.code).toBe(code);
-      expect(body.retryable).toBe(retryable);
-      // Provider text must never reach the client.
-      expect(JSON.stringify(body)).not.toContain("leaked internal detail");
-    },
-  );
+    expect(res.status).toBe(status);
+    const body = await res.json();
+    expect(body.code).toBe(code);
+    expect(body.retryable).toBe(retryable);
+    // Provider text must never reach the client.
+    expect(JSON.stringify(body)).not.toContain("leaked internal detail");
+  });
 
   it("returns a non-retryable internal failure for an unknown error", async () => {
     mockParseChatExpense.mockRejectedValue(new Error("leaked internal detail"));
@@ -601,9 +576,7 @@ describe("POST /api/chat/parse", () => {
   });
 
   it("returns 403 and invokes the parser zero times when the account is deleted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE),
-    );
+    mockEnforceAiBudget.mockRejectedValue(new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE));
 
     const res = await POST(jsonRequest({ text: "pizza" }));
 

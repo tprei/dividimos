@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  buildClaimUrl,
-  CLAIM_TOKEN_RE,
-  parseClaimQrCode,
-  PRODUCTION_CLAIM_ORIGIN,
-} from "./claim-link";
+import { buildClaimUrl, CLAIM_TOKEN_RE, parseClaimQrCode, PRODUCTION_CLAIM_ORIGIN } from "./claim-link";
 
 const TOKEN = "gst1_" + "a".repeat(43);
 const LINK_KEY = "K".repeat(43);
@@ -33,9 +28,12 @@ describe("parseClaimQrCode", () => {
       expect(result).toEqual({ token: null, linkKey: SECRET, url: `/claim#${SECRET}` });
     });
 
-    it.each([SECRET.slice(1), `${SECRET}A`, `${SECRET.slice(0, 21)}x`, `${TOKEN}~${SECRET}`])("rejects %s", (fragment) => {
-      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${fragment}`)).toBeNull();
-    });
+    it.each([SECRET.slice(1), `${SECRET}A`, `${SECRET.slice(0, 21)}x`, `${TOKEN}~${SECRET}`])(
+      "rejects %s",
+      (fragment) => {
+        expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${fragment}`)).toBeNull();
+      },
+    );
   });
 
   describe("accepts", () => {
@@ -112,23 +110,17 @@ describe("parseClaimQrCode", () => {
     });
 
     it("rejects a unicode space inside the payload", () => {
-      expect(
-        parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}\u00a0`),
-      ).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}\u00a0`)).toBeNull();
     });
   });
 
   describe("rejects malformed fragments", () => {
     it("rejects a raw uuid in the fragment", () => {
-      expect(
-        parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#550e8400-e29b-41d4-a716-446655440000`),
-      ).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#550e8400-e29b-41d4-a716-446655440000`)).toBeNull();
     });
 
     it("rejects a raw uuid (uppercase) in the fragment", () => {
-      expect(
-        parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#550E8400-E29B-41D4-A716-446655440000`),
-      ).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#550E8400-E29B-41D4-A716-446655440000`)).toBeNull();
     });
 
     it("rejects a bare token with no /claim path", () => {
@@ -145,15 +137,11 @@ describe("parseClaimQrCode", () => {
     });
 
     it("rejects a query string", () => {
-      expect(
-        parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim?x=1#${TOKEN}`),
-      ).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim?x=1#${TOKEN}`)).toBeNull();
     });
 
     it("rejects a non-gst1 prefix", () => {
-      expect(
-        parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${"inv_" + "a".repeat(43)}`),
-      ).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${"inv_" + "a".repeat(43)}`)).toBeNull();
     });
 
     it("rejects a malformed or repeated link key", () => {

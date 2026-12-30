@@ -24,7 +24,10 @@ function GroupRow({ row }: { row: PersonGroupRow }) {
       <ListRow
         {...content}
         leading={
-          <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <span
+            aria-hidden="true"
+            className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground"
+          >
             <MessageCircle className="size-4" />
           </span>
         }
@@ -47,7 +50,9 @@ export function PersonGroupsSection({ rows }: { rows: PersonGroupRow[] }) {
     <section aria-label="Juntos em">
       <SectionHeading title="Juntos em" />
       <SectionCard>
-        {rows.map((row) => <GroupRow key={row.groupId} row={row} />)}
+        {rows.map((row) => (
+          <GroupRow key={row.groupId} row={row} />
+        ))}
       </SectionCard>
     </section>
   );

@@ -43,13 +43,17 @@ export function ExpenseDetailBody({
       invitedUserIds={people.invitedUserIds}
       showHeading={!assignmentRoom}
       historical={isDeleted}
-      onInviteGuest={isDeleted ? undefined : (participant) => {
-        onInvite(participant.participantIndex);
-      }}
+      onInviteGuest={
+        isDeleted
+          ? undefined
+          : (participant) => {
+              onInvite(participant.participantIndex);
+            }
+      }
     />
   );
-  const items = current.expenseType === "itemized" &&
-    current.payload.items.length > 0 ? (
+  const items =
+    current.expenseType === "itemized" && current.payload.items.length > 0 ? (
       <ExpenseItems
         items={current.payload.items}
         itemAssignments={current.payload.itemAssignments}
@@ -90,7 +94,13 @@ export function ExpenseDetailBody({
       {assignmentRoom ? (
         <section className="mt-5 flex flex-1 flex-col px-4" aria-label="Sala de itens">
           <h2 className="text-sm font-semibold">Sala de itens</h2>
-          <SwipeTabs aria-label="Sala de itens" className="mt-3 flex-1" value={activeRoomSection} onChange={onRoomSectionChange} options={ROOM_SECTIONS}>
+          <SwipeTabs
+            aria-label="Sala de itens"
+            className="mt-3 flex-1"
+            value={activeRoomSection}
+            onChange={onRoomSectionChange}
+            options={ROOM_SECTIONS}
+          >
             <div className="mt-4">
               {activeRoomSection === "items" && items}
               {activeRoomSection === "people" && participantList}

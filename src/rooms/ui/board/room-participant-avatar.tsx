@@ -8,7 +8,12 @@ interface RoomParticipantIdentity {
   erased: boolean;
 }
 
-export function RoomParticipantAvatar({ id, person, size, className }: {
+export function RoomParticipantAvatar({
+  id,
+  person,
+  size,
+  className,
+}: {
   id: string;
   person: RoomParticipantIdentity;
   size: "xs" | "sm" | "md";

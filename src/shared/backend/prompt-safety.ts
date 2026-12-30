@@ -31,11 +31,7 @@ function capLength(value: string, max: number): string {
 }
 
 function neutralize(value: string): string {
-  return value
-    .replace(REMOVE_CHARS, "")
-    .replace(TO_SPACE_CHARS, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return value.replace(REMOVE_CHARS, "").replace(TO_SPACE_CHARS, " ").replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -62,9 +58,7 @@ export function sanitizeUserText(value: string): string {
  * the block or fabricate prompt structure. The system prompt never sees these
  * values, only the block's meaning.
  */
-export function memberDataBlock(
-  members: readonly { handle: string; name: string }[] | undefined,
-): string {
+export function memberDataBlock(members: readonly { handle: string; name: string }[] | undefined): string {
   return JSON.stringify(
     (members ?? []).map((member) => ({
       handle: sanitizeMemberField(member.handle),

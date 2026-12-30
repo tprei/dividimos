@@ -38,7 +38,12 @@ describe("AddItemForm", () => {
     fireEvent.change(priceField(), { target: { value: "12,50" } });
     await user.click(addButton());
 
-    expect(onAdd).toHaveBeenCalledWith({ description: "Chopp", quantity: 2000, unitPriceCents: 1250, totalPriceCents: 2500 });
+    expect(onAdd).toHaveBeenCalledWith({
+      description: "Chopp",
+      quantity: 2000,
+      unitPriceCents: 1250,
+      totalPriceCents: 2500,
+    });
     expect(nameField()).toHaveValue("");
     expect(nameField()).toHaveFocus();
     expect(screen.getByText("1x")).toBeInTheDocument();

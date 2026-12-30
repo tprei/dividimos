@@ -16,34 +16,72 @@ vi.mock("@/conversations/infrastructure/chat-rpc", () => ({ readSealedConversati
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: vi.fn(async () => undefined) }));
 
 const ME: Me = {
-  id: "user-me", handle: "me_user", name: "Eu Mesmo", avatarUrl: null, isBot: false, email: "me@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: "user-me",
+  handle: "me_user",
+  name: "Eu Mesmo",
+  avatarUrl: null,
+  isBot: false,
+  email: "me@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
 const GROUP: GroupSnapshot = {
   group: {
-    id: "g1", kind: "group", name: "Rodízio de domingo", creatorId: ME.id, dmUserA: null, dmUserB: null, ledgerVersion: 1,
+    id: "g1",
+    kind: "group",
+    name: "Rodízio de domingo",
+    creatorId: ME.id,
+    dmUserA: null,
+    dmUserB: null,
+    ledgerVersion: 1,
     createdAt: "2026-01-01T00:00:00Z",
   },
-  dmState: "normal", dmCounterparty: null,
+  dmState: "normal",
+  dmCounterparty: null,
   members: [{ groupId: "g1", userId: ME.id, status: "accepted", invitedBy: null, acceptedAt: null, user: ME }],
-  balances: [], guests: [], settlements: [], recentExpenses: [], expenseCount: 0, lastEventId: 0, unreadCount: 0,
-  lastMessage: null, lastActivityAt: "2026-01-01T00:00:00Z", pairwiseEdges: [], archivedAt: null, formerGuests: [],
-  formerMembers: [], financialHistorySharedAt: null,
+  balances: [],
+  guests: [],
+  settlements: [],
+  recentExpenses: [],
+  expenseCount: 0,
+  lastEventId: 0,
+  unreadCount: 0,
+  lastMessage: null,
+  lastActivityAt: "2026-01-01T00:00:00Z",
+  pairwiseEdges: [],
+  archivedAt: null,
+  formerGuests: [],
+  formerMembers: [],
+  financialHistorySharedAt: null,
 };
 
 const OLDER_PAGE = { messageBefore: null, eventBefore: { createdAt: "2026-01-02T10:00:02.000000Z", id: "2" } };
 
 function event(id: number): LedgerEvent {
   return {
-    id, groupId: "g1", actorId: "user-other", kind: "settlement_recorded", expenseId: null, settlementId: `s${id}`,
-    subjectUserId: null, payload: {}, createdAt: `2026-01-02T10:00:0${id}.000000Z`, actor: null, ledgerPosition: null,
+    id,
+    groupId: "g1",
+    actorId: "user-other",
+    kind: "settlement_recorded",
+    expenseId: null,
+    settlementId: `s${id}`,
+    subjectUserId: null,
+    payload: {},
+    createdAt: `2026-01-02T10:00:0${id}.000000Z`,
+    actor: null,
+    ledgerPosition: null,
   };
 }
 
 function page(ids: number[]): SealedLedgerConversation {
   return {
-    messages: [], messageCursor: null, messagesComplete: true, events: ids.map(event), eventCursor: null, eventsComplete: true,
+    messages: [],
+    messageCursor: null,
+    messagesComplete: true,
+    events: ids.map(event),
+    eventCursor: null,
+    eventsComplete: true,
     readWatermark: null,
   };
 }

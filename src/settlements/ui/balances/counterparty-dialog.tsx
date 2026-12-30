@@ -4,12 +4,7 @@ import Link from "next/link";
 import { haptics } from "@/shared/device/haptics";
 import { Chip } from "@/shared/ui/chip";
 import { GuestInviteDialog } from "@/expenses/ui/detail/guest-invite-dialog";
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverTitle,
-} from "@/shared/ui/popover";
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle } from "@/shared/ui/popover";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { InviteButton } from "@/shared/ui/invite-button";
 import { Money } from "@/shared/ui/money";
@@ -52,16 +47,16 @@ export function CounterpartyDialog({
   const snapshot = useAppStore((s) => s.groups[row.groupId]);
   const guestExpense =
     row.counterpartyKind === "guest"
-      ? snapshot?.guests.find((guest) => guest.id === row.counterpartyId) ??
-        null
+      ? (snapshot?.guests.find((guest) => guest.id === row.counterpartyId) ?? null)
       : null;
-  const frozenGuest = row.counterpartyKind === "guest" &&
+  const frozenGuest =
+    row.counterpartyKind === "guest" &&
     (row.counterpartyFormerGuest || snapshot?.formerGuests.some((guest) => guest.id === row.counterpartyId));
-  const canReceiveGuest = Boolean(guestExpense) && !frozenGuest &&
-    row.direction === "owed" &&
-    isAcceptedMember(snapshot?.members, meId);
-  const guestReceivable = useAppStore((s) => Boolean(canReceiveGuest)
-    && selectGuestReceiptCents(s, row.groupId, row.counterpartyId, meId) > 0);
+  const canReceiveGuest =
+    Boolean(guestExpense) && !frozenGuest && row.direction === "owed" && isAcceptedMember(snapshot?.members, meId);
+  const guestReceivable = useAppStore(
+    (s) => Boolean(canReceiveGuest) && selectGuestReceiptCents(s, row.groupId, row.counterpartyId, meId) > 0,
+  );
   const { inviteTarget, invitingGuestId, openInvite, closeInvite } = useGuestInvite();
 
   const group = row.isDm ? "Conversa" : row.groupName;
@@ -77,23 +72,13 @@ export function CounterpartyDialog({
           if (!nextOpen) onClose();
         }}
       >
-        <PopoverContent
-          anchor={anchor}
-          side="top"
-          align="center"
-          className="gap-2"
-        >
+        <PopoverContent anchor={anchor} side="top" align="center" className="gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <PopoverTitle
-                title={displayName ?? row.counterpartyName}
-                className="min-w-0 break-words"
-              >
+              <PopoverTitle title={displayName ?? row.counterpartyName} className="min-w-0 break-words">
                 {displayName ?? row.counterpartyName}
               </PopoverTitle>
-              {row.counterpartyKind === "guest" && (
-                <Chip tone="guest">Convidado</Chip>
-              )}
+              {row.counterpartyKind === "guest" && <Chip tone="guest">Convidado</Chip>}
             </div>
             <PopoverDescription title={group} className="truncate">
               {group}
@@ -102,11 +87,7 @@ export function CounterpartyDialog({
             {frozenGuest && <p className="text-sm text-muted-foreground">Saldo congelado</p>}
             <div className="mt-3 flex items-baseline justify-between gap-3">
               <span className="text-sm text-muted-foreground">{direction}</span>
-              <Money
-                cents={row.amountCents}
-                size="lg"
-                tone={row.direction === "owes" ? "negative" : "positive"}
-              />
+              <Money cents={row.amountCents} size="lg" tone={row.direction === "owes" ? "negative" : "positive"} />
             </div>
           </div>
           <div className="grid gap-1.5">

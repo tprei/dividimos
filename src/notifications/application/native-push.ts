@@ -167,10 +167,7 @@ async function ensureListenersAttached(): Promise<void> {
           const session = currentSession();
           const registrationGeneration = activeRegistrationGeneration;
           if (registrationGeneration !== session) {
-            rejectPending(
-              new Error("Native push registration expired"),
-              registrationGeneration ?? undefined,
-            );
+            rejectPending(new Error("Native push registration expired"), registrationGeneration ?? undefined);
             return;
           }
 
@@ -178,10 +175,7 @@ async function ensureListenersAttached(): Promise<void> {
             if (lastPostedToken !== token.value) {
               await postSubscribe(token.value);
             }
-            if (
-              !session.isCurrent() ||
-              activeRegistrationGeneration !== session
-            ) {
+            if (!session.isCurrent() || activeRegistrationGeneration !== session) {
               rejectPending(new Error("Native push registration expired"), session);
               return;
             }
@@ -190,10 +184,7 @@ async function ensureListenersAttached(): Promise<void> {
             notifySubscribers(cachedToken);
             resolvePending(token.value, session);
           } catch (error) {
-            rejectPending(
-              error instanceof Error ? error : new Error(String(error)),
-              session,
-            );
+            rejectPending(error instanceof Error ? error : new Error(String(error)), session);
           }
         }),
       );
@@ -203,14 +194,8 @@ async function ensureListenersAttached(): Promise<void> {
           const session = currentSession();
           const registrationGeneration = activeRegistrationGeneration;
           activeRegistrationGeneration = null;
-          const message =
-            err && typeof err.error === "string"
-              ? err.error
-              : "FCM registration failed";
-          rejectPending(
-            new Error(message),
-            registrationGeneration ?? session,
-          );
+          const message = err && typeof err.error === "string" ? err.error : "FCM registration failed";
+          rejectPending(new Error(message), registrationGeneration ?? session);
         }),
       );
 
@@ -251,10 +236,7 @@ export async function registerNativePushToken(): Promise<string | null> {
     if (!session.isCurrent()) return null;
   }
 
-  if (
-    registerInflight !== null &&
-    registerInflightGeneration === session
-  ) {
+  if (registerInflight !== null && registerInflightGeneration === session) {
     return registerInflight;
   }
   if (registerInflight !== null && registerInflightGeneration !== session) {

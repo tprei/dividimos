@@ -11,10 +11,7 @@ import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { startUp } from "./start-up";
 import { getSupabase } from "@/shared/backend/rpc";
 import { invalidateSyncReads } from "@/rooms/application/load-rooms";
-import {
-  detachLocalPushForSignOut,
-  detachPushForSignOut,
-} from "@/notifications/application/turn-off-push";
+import { detachLocalPushForSignOut, detachPushForSignOut } from "@/notifications/application/turn-off-push";
 import { clearPendingChargeCancellations } from "@/settlements/application/charge-someone";
 import { invalidateNativeRegistration } from "@/notifications/application/native-push";
 import { closeWebPushPreviewSession } from "@/keys/infrastructure/preview-key-storage";
@@ -149,15 +146,14 @@ export function attachAuthListener(
   let pending: Array<{ event: IdentityEvent; userId: string | null }> | null = null;
 
   const priorUserId = (): string | null =>
-    observedUserId === undefined ? useAppStore.getState().me?.id ?? null : observedUserId;
+    observedUserId === undefined ? (useAppStore.getState().me?.id ?? null) : observedUserId;
 
   const handle = (event: IdentityEvent, nextUserId: string | null) => {
     if (event === "SIGNED_OUT") {
       const signedOutUserId = priorUserId();
       observedUserId = null;
       const completion = deletionSignOut;
-      if (completion?.session.isCurrent() &&
-          (signedOutUserId === null || signedOutUserId === completion.userId)) {
+      if (completion?.session.isCurrent() && (signedOutUserId === null || signedOutUserId === completion.userId)) {
         claimDeletionSignOut(completion);
         return;
       }
@@ -269,9 +265,7 @@ export function attachAuthListener(
   };
 }
 
-export type SignOutResult =
-  | { ok: true }
-  | { ok: false; error: unknown };
+export type SignOutResult = { ok: true } | { ok: false; error: unknown };
 
 export async function completeAccountDeletionSignOut(
   userId: string,
@@ -281,11 +275,11 @@ export async function completeAccountDeletionSignOut(
   const errors: unknown[] = [];
   let completion: DeletionSignOut | null = null;
   try {
-    if (await currentSessionUserId() !== userId || !session.isCurrent()) return errors;
+    if ((await currentSessionUserId()) !== userId || !session.isCurrent()) return errors;
     await forgetGoogleAccount();
     if (!session.isCurrent()) return errors;
     await forgetAppleAccount();
-    if (await currentSessionUserId() !== userId || !session.isCurrent()) return errors;
+    if ((await currentSessionUserId()) !== userId || !session.isCurrent()) return errors;
 
     completion = { userId, session, cleanup: null };
     deletionSignOut = completion;
@@ -307,7 +301,7 @@ export async function completeAccountDeletionSignOut(
   } catch (error) {
     errors.push(error);
   } finally {
-    if (completion?.cleanup) errors.push(...await completion.cleanup);
+    if (completion?.cleanup) errors.push(...(await completion.cleanup));
     if (deletionSignOut === completion) deletionSignOut = null;
   }
   if (completion !== null && completion.cleanup !== null) onConfirmed?.(completion.session);
@@ -316,7 +310,7 @@ export async function completeAccountDeletionSignOut(
 
 export async function removeLocalAccountKeys(expectedUserId: string): Promise<void> {
   const session = currentSession();
-  if (await currentSessionUserId() !== expectedUserId || !session.isCurrent()) {
+  if ((await currentSessionUserId()) !== expectedUserId || !session.isCurrent()) {
     throw new RequestError("unauthenticated");
   }
   const { error } = await getSupabase().auth.signOut({ scope: "local" });

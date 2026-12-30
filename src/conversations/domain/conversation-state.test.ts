@@ -43,21 +43,24 @@ it("keeps the read boundary behind a gap when a head page misses the watermark",
   expect(state.reconcile.readableThroughMessageId).toBeNull();
 });
 
-it.each(["head", "older"] as const)("stays at the start of history when a %s read brings the newest rows again", (kind) => {
-  const existing = conversationState({
-    messages: Array.from({ length: 60 }, (_, index) => message(index + 1)),
-    messagesComplete: true,
-  });
-  const newest = page({
-    messages: Array.from({ length: 50 }, (_, index) => message(index + 12)),
-    messageCursor: { id: "m12", createdAt: message(12).createdAt },
-  });
+it.each(["head", "older"] as const)(
+  "stays at the start of history when a %s read brings the newest rows again",
+  (kind) => {
+    const existing = conversationState({
+      messages: Array.from({ length: 60 }, (_, index) => message(index + 1)),
+      messagesComplete: true,
+    });
+    const newest = page({
+      messages: Array.from({ length: 50 }, (_, index) => message(index + 12)),
+      messageCursor: { id: "m12", createdAt: message(12).createdAt },
+    });
 
-  const state = mergeConversation(existing, { kind, envelope: newest }, "alice");
+    const state = mergeConversation(existing, { kind, envelope: newest }, "alice");
 
-  expect(state.messages).toHaveLength(61);
-  expect(state).toMatchObject({ messageCursor: null, messagesComplete: true });
-});
+    expect(state.messages).toHaveLength(61);
+    expect(state).toMatchObject({ messageCursor: null, messagesComplete: true });
+  },
+);
 
 it("stays halfway down a longer history when a head read brings the newest rows again", () => {
   const cursor = { id: "m101", createdAt: message(101).createdAt };
@@ -94,7 +97,10 @@ it("moves past a page that ends in a row that arrived early", () => {
     messages: [message(11), ...Array.from({ length: 50 }, (_, index) => message(index + 61))],
     messageCursor: { id: "m61", createdAt: message(61).createdAt },
   });
-  const older = page({ messages: Array.from({ length: 50 }, (_, index) => message(index + 11)), messageCursor: cursor });
+  const older = page({
+    messages: Array.from({ length: 50 }, (_, index) => message(index + 11)),
+    messageCursor: cursor,
+  });
 
   const state = mergeConversation(existing, { kind: "older", envelope: older }, "alice");
 

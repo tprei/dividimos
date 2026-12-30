@@ -49,11 +49,7 @@ export function PersonHero({ person, displayName, tall, onBack, layoutId, menu }
           className="absolute inset-0 origin-top"
         >
           <FaceScenery className="h-full">
-            <motion.div
-              layoutId={reduced ? undefined : layoutId}
-              transition={springs.reveal}
-              className="avatar-circle"
-            >
+            <motion.div layoutId={reduced ? undefined : layoutId} transition={springs.reveal} className="avatar-circle">
               <UserAvatar
                 id={person.id}
                 name={displayName}

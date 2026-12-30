@@ -34,9 +34,10 @@ const server = {
 
 /** What the two functions that replace the code do with a request, whenever it gets there. */
 function storeToken(args: Record<string, unknown>) {
-  const isStale = "p_expected_revision" in args
-    ? args.p_expected_revision !== server.revision
-    : args.p_join_token !== server.joinToken && Number(args.p_known_revision) < server.joinRevision;
+  const isStale =
+    "p_expected_revision" in args
+      ? args.p_expected_revision !== server.revision
+      : args.p_join_token !== server.joinToken && Number(args.p_known_revision) < server.joinRevision;
   if (isStale) return { data: null, error: { message: "stale_version" }, status: 400 };
   if ("p_participant_id" in args) server.removed.add(args.p_participant_id);
   if (args.p_join_token !== server.joinToken) {
@@ -101,9 +102,21 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Boteco do Tonho" },
-      header: { title: "Boteco do Tonho", occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0, discountCents: 0 },
+      header: {
+        title: "Boteco do Tonho",
+        occurredOn: "2026-12-26",
+        serviceFeeBasisPoints: 1_000,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       items: [
-        { description: "Caldinho de feijão", quantityMilliunits: 1_000, unitPriceCents: 2_390, totalPriceCents: 2_390, splitMode: "shared" },
+        {
+          description: "Caldinho de feijão",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 2_390,
+          totalPriceCents: 2_390,
+          splitMode: "shared",
+        },
       ],
       participants: [
         { id: HOST_SEAT, displayName: "Jussara Prado", userId: HOST_ID },
@@ -124,7 +137,16 @@ async function seedRoom() {
       headerCt: toPgBytea(draft.headerCt),
       summaryCt: toPgBytea(draft.summaryCt),
       selfParticipantId: HOST_SEAT,
-      items: [{ id: line.id, ordinal: 0, revision: 0, quantityMilliunits: 1_000, ct: toPgBytea(line.ct), splitMode: "shared" }],
+      items: [
+        {
+          id: line.id,
+          ordinal: 0,
+          revision: 0,
+          quantityMilliunits: 1_000,
+          ct: toPgBytea(line.ct),
+          splitMode: "shared",
+        },
+      ],
       participants: draft.people.map(({ id, ct }, ordinal) => ({
         id,
         ordinal,

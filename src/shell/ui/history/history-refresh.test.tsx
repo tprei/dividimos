@@ -43,26 +43,41 @@ let online: boolean;
 const minutesAfterLunch = (minutes: number) => new Date(Date.parse(AT) + minutes * 60_000).toISOString();
 
 function dudaPays(input: {
-  groupId?: string; expenseId: string; seq: number; totalCents: number; createdAt: string;
+  groupId?: string;
+  expenseId: string;
+  seq: number;
+  totalCents: number;
+  createdAt: string;
 }): DecryptedExpenseVersion {
   const bill = expenseVersion({ groupId: GROUP, versionNo: 1, ...input });
   const half = input.totalCents / 2;
   const money: MoneyV1 = {
-    v: 1, expenseType: "single_amount", totalCents: input.totalCents,
-    participants: [{ kind: "user", userId: PEER }, { kind: "user", userId: ME_ID }],
-    shares: [half, half], payers: [{ participantIndex: 0, amountCents: input.totalCents }], assignmentRoomId: null,
+    v: 1,
+    expenseType: "single_amount",
+    totalCents: input.totalCents,
+    participants: [
+      { kind: "user", userId: PEER },
+      { kind: "user", userId: ME_ID },
+    ],
+    shares: [half, half],
+    payers: [{ participantIndex: 0, amountCents: input.totalCents }],
+    assignmentRoomId: null,
   };
   return { ...bill, authorId: PEER, money, moneyJson: encodeMoneyV1(money) };
 }
 
 function lands(fact: DecryptedFact) {
   facts = [...facts, fact];
-  act(() => handleLedgerBroadcast(GROUP, { group_id: GROUP, ledger_version: fact.seq + 100, event_id: fact.seq + 100 }));
+  act(() =>
+    handleLedgerBroadcast(GROUP, { group_id: GROUP, ledger_version: fact.seq + 100, event_id: fact.seq + 100 }),
+  );
 }
 
 function dudaAddsGasoline() {
   titles.set(GASOLINE, "Gasolina até Floripa");
-  lands(dudaPays({ expenseId: GASOLINE, seq: 4 + facts.length, totalCents: 38_650, createdAt: minutesAfterLunch(600) }));
+  lands(
+    dudaPays({ expenseId: GASOLINE, seq: 4 + facts.length, totalCents: 38_650, createdAt: minutesAfterLunch(600) }),
+  );
 }
 
 async function gasolineReachesThePhone() {
@@ -74,13 +89,23 @@ function aTripOf(stops: number) {
   facts = Array.from({ length: stops }, (_, index) => {
     const expenseId = `31000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
     titles.set(expenseId, `Parada ${index + 1}`);
-    return dudaPays({ expenseId, seq: 4 + index, totalCents: 2_000 + 2 * index, createdAt: minutesAfterLunch(10 * (1 + index)) });
+    return dudaPays({
+      expenseId,
+      seq: 4 + index,
+      totalCents: 2_000 + 2 * index,
+      createdAt: minutesAfterLunch(10 * (1 + index)),
+    });
   });
 }
 
 function ledgerWith(id: string, bills: DecryptedFact[]): CachedGroupLedger {
   const joined = [ME_ID, PEER].map((userId, index): DecryptedFact => ({
-    kind: "membership", seq: 1 + index, groupId: id, userId, change: "accepted", createdAt: AT,
+    kind: "membership",
+    seq: 1 + index,
+    groupId: id,
+    userId,
+    change: "accepted",
+    createdAt: AT,
   }));
   const state = foldGroupLedger(id, [...joined, ...bills]);
   return { foldVersion: FOLD_VERSION, groupId: id, lastSeq: state.lastSeq, state, blockedAtSeq: null };
@@ -88,7 +113,10 @@ function ledgerWith(id: string, bills: DecryptedFact[]): CachedGroupLedger {
 
 /** A group Ana comes back to: one bill is newer than the whole trip, the other sits right above lunch. */
 function weekendLedger(): CachedGroupLedger {
-  const bills = [["Cinema", minutesAfterLunch(5)], ["Pizza", minutesAfterLunch(5_000)]].map(([title, createdAt], index) => {
+  const bills = [
+    ["Cinema", minutesAfterLunch(5)],
+    ["Pizza", minutesAfterLunch(5_000)],
+  ].map(([title, createdAt], index) => {
     const expenseId = `32000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
     titles.set(expenseId, title);
     return dudaPays({ groupId: WEEKEND, expenseId, seq: 3 + index, totalCents: 5_000, createdAt });
@@ -109,27 +137,42 @@ async function serverRpc(name: unknown, args: unknown): Promise<unknown> {
   if (name === "bootstrap_ledger") return { me, groups: [sealedMetadata(GROUP)], serverTime: AT };
   if (name === "get_ledger_portfolio_since") {
     const { p_known: known } = args as { p_known: { groupId: string }[] };
-    return { groups: known.map(({ groupId: id }) => ({ groupId: id, digest: "0".repeat(32), currentEpoch: 1, change: null })) };
+    return {
+      groups: known.map(({ groupId: id }) => ({ groupId: id, digest: "0".repeat(32), currentEpoch: 1, change: null })),
+    };
   }
-  if (name === "get_user_blocks" || name === "list_hosted_assignment_rooms" || name === "list_my_open_assignment_rooms") return [];
+  if (name === "get_user_blocks" || name === "list_hosted_assignment_rooms" || name === "list_my_open_assignment_rooms")
+    return [];
   return ledgerRpc(name, args);
 }
 
 function billTitles(): (string | undefined)[] {
-  return screen.getAllByRole("link").map((link) => [...titles.values(), "Almoço"].find((title) => link.textContent?.includes(title)));
+  return screen
+    .getAllByRole("link")
+    .map((link) => [...titles.values(), "Almoço"].find((title) => link.textContent?.includes(title)));
 }
 
 async function everyReadSettles() {
-  await act(() => new Promise((resolve) => { setTimeout(resolve, 20); }));
+  await act(
+    () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      }),
+  );
 }
 
 function BillsWithPull() {
   const { screenRefresh } = usePullToRefresh({
-    routeOnUnauthenticated: () => "/", keyboardOpen: false, notificationsOpen: false, pendingHref: null,
+    routeOnUnauthenticated: () => "/",
+    keyboardOpen: false,
+    notificationsOpen: false,
+    pendingHref: null,
   });
   return (
     <>
-      <button type="button" onClick={screenRefresh.refresh}>Puxar</button>
+      <button type="button" onClick={screenRefresh.refresh}>
+        Puxar
+      </button>
       <HistoryContent />
     </>
   );
@@ -144,10 +187,16 @@ beforeEach(async () => {
   vi.mocked(readCachedLedger).mockImplementation(async (id: string) => ledgerNow(id));
   vi.mocked(readCachedContents).mockImplementation(async () => new Map());
   vi.mocked(loadLedger).mockImplementation((id: string) => fromTheServer(() => ledgerNow(id)));
-  vi.mocked(loadContentVersions).mockImplementation((id, versions) => fromTheServer(() =>
-    versions.map(({ expenseId, versionNo }) => ({
-      groupId: id, expenseId, versionNo, content: content(titles.get(expenseId) ?? "Almoço"),
-    }))));
+  vi.mocked(loadContentVersions).mockImplementation((id, versions) =>
+    fromTheServer(() =>
+      versions.map(({ expenseId, versionNo }) => ({
+        groupId: id,
+        expenseId,
+        versionNo,
+        content: content(titles.get(expenseId) ?? "Almoço"),
+      })),
+    ),
+  );
   useAppStore.setState({ hydrated: true });
   await loadGroup(GROUP);
 });
@@ -158,14 +207,24 @@ describe("a bill somebody else made for a guest", () => {
     const guestId = "33000000-0000-4000-8000-000000000001";
     titles.set(barbecue, "Churrasco");
     const money: MoneyV1 = {
-      v: 1, expenseType: "single_amount", totalCents: 8_000,
-      participants: [{ kind: "user", userId: PEER }, { kind: "guest", guestId, displayName: "Ana" }],
-      shares: [4_000, 4_000], payers: [{ participantIndex: 0, amountCents: 8_000 }], assignmentRoomId: null,
+      v: 1,
+      expenseType: "single_amount",
+      totalCents: 8_000,
+      participants: [
+        { kind: "user", userId: PEER },
+        { kind: "guest", guestId, displayName: "Ana" },
+      ],
+      shares: [4_000, 4_000],
+      payers: [{ participantIndex: 0, amountCents: 8_000 }],
+      assignmentRoomId: null,
     };
     facts = [
       {
         ...dudaPays({ expenseId: barbecue, seq: 4, totalCents: 8_000, createdAt: minutesAfterLunch(60) }),
-        participantUserIds: [PEER], guestIds: [guestId], money, moneyJson: encodeMoneyV1(money),
+        participantUserIds: [PEER],
+        guestIds: [guestId],
+        money,
+        moneyJson: encodeMoneyV1(money),
       },
       { kind: "guest_claim", seq: 5, groupId: GROUP, guestId, userId: ME_ID, createdAt: minutesAfterLunch(90) },
     ];

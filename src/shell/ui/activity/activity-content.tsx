@@ -43,12 +43,18 @@ export function ActivityContent() {
   const older = useOlderActivity({ showsNothing: items.length === 0 });
   const reducedMotion = useReducedMotion();
   const days = useMemo(() => activityDays(items, new Date()), [items]);
-  const ledgerVoidedIds = useMemo(() => Object.values(groups).flatMap((group) => group.voidedSettlementIds ?? []), [groups]);
+  const ledgerVoidedIds = useMemo(
+    () => Object.values(groups).flatMap((group) => group.voidedSettlementIds ?? []),
+    [groups],
+  );
   const voidedIds = useMemo(
-    () => new Set([
-      ...ledgerVoidedIds,
-      ...items.flatMap(({ kind, settlementId }) => (kind === "settlement_voided" && settlementId !== null ? [settlementId] : [])),
-    ]),
+    () =>
+      new Set([
+        ...ledgerVoidedIds,
+        ...items.flatMap(({ kind, settlementId }) =>
+          kind === "settlement_voided" && settlementId !== null ? [settlementId] : [],
+        ),
+      ]),
     [items, ledgerVoidedIds],
   );
 
@@ -67,7 +73,10 @@ export function ActivityContent() {
     if (selectMissedEventId(useAppStore.getState()) === null) load();
   }, [load, ledgerVoidedIds.length]);
 
-  const newestAt = useMemo(() => newestActivityAt(groups, displayedArchivedGroupIds), [groups, displayedArchivedGroupIds]);
+  const newestAt = useMemo(
+    () => newestActivityAt(groups, displayedArchivedGroupIds),
+    [groups, displayedArchivedGroupIds],
+  );
   const accountId = me?.id ?? null;
 
   useEffect(() => {
@@ -82,10 +91,7 @@ export function ActivityContent() {
     older.load().catch((err: unknown) => toast.error(requestErrorMessage(err)));
   };
 
-  if (
-    !hydrated ||
-    (items.length === 0 && (read.status === "idle" || read.status === "loading"))
-  ) {
+  if (!hydrated || (items.length === 0 && (read.status === "idle" || read.status === "loading"))) {
     return <ActivityListSkeleton />;
   }
 
@@ -120,10 +126,21 @@ export function ActivityContent() {
       {days.map((day, dayIndex) => (
         <section key={day.label} aria-label={day.label} className="space-y-3">
           <h2 className="text-base leading-6 font-bold">{day.label}</h2>
-          <motion.div variants={staggerContainer} initial={reducedMotion ? false : "hidden"} animate="visible" className="space-y-3">
+          <motion.div
+            variants={staggerContainer}
+            initial={reducedMotion ? false : "hidden"}
+            animate="visible"
+            className="space-y-3"
+          >
             {day.groups.map(({ groupId, rows }, index) => (
               <motion.div key={groupId} variants={!reducedMotion && dayIndex === 0 && index < 4 ? popIn : undefined}>
-                <ActivityGroupCard groupId={groupId} rows={rows} groups={groups} meId={me?.id ?? ""} voidedIds={voidedIds} />
+                <ActivityGroupCard
+                  groupId={groupId}
+                  rows={rows}
+                  groups={groups}
+                  meId={me?.id ?? ""}
+                  voidedIds={voidedIds}
+                />
               </motion.div>
             ))}
           </motion.div>

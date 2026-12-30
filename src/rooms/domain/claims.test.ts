@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ROOM_TICKS_PER_MILLIUNIT, ROOM_TICKS_PER_UNIT } from "./claim-ticks";
-import {
-  isEvenSplit,
-  percentToTicks,
-  shareToPercent,
-  splitTicksEvenly,
-} from "@/rooms/domain/claims";
+import { isEvenSplit, percentToTicks, shareToPercent, splitTicksEvenly } from "@/rooms/domain/claims";
 import type { AssignmentItemShare } from "@/rooms/domain/room";
 
 const CAPACITY = ROOM_TICKS_PER_UNIT;
@@ -40,9 +35,7 @@ describe("splitTicksEvenly", () => {
 describe("shareToPercent & percentToTicks", () => {
   it("round trips 0, 33, and 100 percent", () => {
     for (const percent of [0, 33, 100]) {
-      expect(shareToPercent(CAPACITY, percentToTicks(CAPACITY, percent))).toBe(
-        percent,
-      );
+      expect(shareToPercent(CAPACITY, percentToTicks(CAPACITY, percent))).toBe(percent);
     }
   });
 

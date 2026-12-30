@@ -307,19 +307,19 @@ describe("captured chat expense — custom allocations never fall back to equal"
         { participantHandle: "bob", shareAmountCents: 4000 },
       ],
     ],
-    [
-      "missing row key",
-      [{ participantHandle: "SELF" }, { participantHandle: "bob", shareAmountCents: 4000 }],
-    ],
+    ["missing row key", [{ participantHandle: "SELF" }, { participantHandle: "bob", shareAmountCents: 4000 }]],
   ];
 
-  it.each(cases)("collapses %s to an empty edit-only sentinel, never an error and never equal", (_label, allocations) => {
-    const r = decode(baseChatResult({ splitType: "custom", amountCents: 10000, allocations }));
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.splitType).toBe("custom");
-    expect(r.value.allocations).toEqual([]);
-  });
+  it.each(cases)(
+    "collapses %s to an empty edit-only sentinel, never an error and never equal",
+    (_label, allocations) => {
+      const r = decode(baseChatResult({ splitType: "custom", amountCents: 10000, allocations }));
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.value.splitType).toBe("custom");
+      expect(r.value.allocations).toEqual([]);
+    },
+  );
 
   it("preserves an exact two-row custom allocation byte-for-byte", () => {
     const r = decode(

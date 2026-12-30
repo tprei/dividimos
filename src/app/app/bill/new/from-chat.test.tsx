@@ -108,7 +108,10 @@ describe("a bill taken from a chat form to the wizard", () => {
       groupId: "g1",
       header: { totalCents: 12193 },
       payload: {
-        participants: [{ kind: "user", userId: "user-1" }, { kind: "user", userId: "user-iracema" }],
+        participants: [
+          { kind: "user", userId: "user-1" },
+          { kind: "user", userId: "user-iracema" },
+        ],
         shares: [0, 12193],
         payers: [{ participantIndex: 0, amountCents: 12193 }],
       },
@@ -119,7 +122,10 @@ describe("a bill taken from a chat form to the wizard", () => {
     expect(await chargeWithMoreOptions("iracema")).toMatchObject({
       header: { totalCents: 12193 },
       payload: {
-        participants: [{ kind: "user", userId: "user-1" }, { kind: "user", userId: "user-iracema" }],
+        participants: [
+          { kind: "user", userId: "user-1" },
+          { kind: "user", userId: "user-iracema" },
+        ],
         shares: [12193, 0],
         payers: [{ participantIndex: 1, amountCents: 12193 }],
       },
@@ -132,7 +138,10 @@ describe("a bill taken from a chat form to the wizard", () => {
     const { unmount } = render(<Conversation />);
     await user.click(screen.getByRole("button", { name: "Adicionar" }));
     await user.click(screen.getByRole("button", { name: "Conta com IA" }));
-    await user.type(screen.getByRole("textbox", { name: "Descrever conta com IA" }), "pousada 235,58, 45,35 da Iracema");
+    await user.type(
+      screen.getByRole("textbox", { name: "Descrever conta com IA" }),
+      "pousada 235,58, 45,35 da Iracema",
+    );
     await user.click(screen.getByRole("button", { name: "Registrar conta com IA" }));
     await user.click(await screen.findByRole("button", { name: "Editar" }));
     return saveInWizard(user, unmount);
@@ -142,7 +151,10 @@ describe("a bill taken from a chat form to the wizard", () => {
     expect(await editAiCard(pousada)).toMatchObject({
       header: { title: "Pousada", totalCents: 23558 },
       payload: {
-        participants: [{ kind: "user", userId: "user-1" }, { kind: "user", userId: "user-iracema" }],
+        participants: [
+          { kind: "user", userId: "user-1" },
+          { kind: "user", userId: "user-iracema" },
+        ],
         shares: [19023, 4535],
         payers: [{ participantIndex: 1, amountCents: 23558 }],
         splitMethod: "fixed",

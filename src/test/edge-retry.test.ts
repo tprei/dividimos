@@ -28,7 +28,9 @@ describe("edgeRetryFetch", () => {
   it("sends a request again after Cloudflare could not reach Supabase", async () => {
     const fetchMock = replies(522, 521, 200);
 
-    const response = await settle(edgeRetryFetch("https://x.supabase.co/rest/v1/rpc/a", { method: "POST", body: "{}" }));
+    const response = await settle(
+      edgeRetryFetch("https://x.supabase.co/rest/v1/rpc/a", { method: "POST", body: "{}" }),
+    );
 
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(3);

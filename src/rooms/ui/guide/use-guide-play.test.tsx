@@ -15,12 +15,18 @@ function watchAbortListeners() {
   let most = 0;
   const add = AbortSignal.prototype.addEventListener;
   const remove = AbortSignal.prototype.removeEventListener;
-  vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(function (this: AbortSignal, ...args: Parameters<typeof add>) {
+  vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(function (
+    this: AbortSignal,
+    ...args: Parameters<typeof add>
+  ) {
     waiting.add(args[1]);
     most = Math.max(most, waiting.size);
     return add.apply(this, args);
   });
-  vi.spyOn(AbortSignal.prototype, "removeEventListener").mockImplementation(function (this: AbortSignal, ...args: Parameters<typeof remove>) {
+  vi.spyOn(AbortSignal.prototype, "removeEventListener").mockImplementation(function (
+    this: AbortSignal,
+    ...args: Parameters<typeof remove>
+  ) {
     waiting.delete(args[1]);
     return remove.apply(this, args);
   });

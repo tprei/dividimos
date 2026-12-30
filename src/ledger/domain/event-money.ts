@@ -29,7 +29,9 @@ interface BillAmounts {
 }
 
 function amountsOf(money: MoneyV1): BillAmounts {
-  const ids = money.participants.map((participant) => (participant.kind === "user" ? participant.userId : participant.guestId));
+  const ids = money.participants.map((participant) =>
+    participant.kind === "user" ? participant.userId : participant.guestId,
+  );
   const paid = new Map<string, number>();
   for (const payer of money.payers) bumpNet(paid, ids[payer.participantIndex], payer.amountCents);
   return { shares: new Map(ids.map((id, index) => [id, money.shares[index]])), paid };
@@ -115,10 +117,14 @@ export function paymentOutcomesOf(state: GroupLedgerState): Map<string, PaymentO
     }
     const payerId = countedPayerOf(state, payment).fromId;
     const pair = [payerId, payment.toUserId];
-    const owes = transfersFromBalances(balances).some(({ fromId, toId }) => pair.includes(fromId) && pair.includes(toId));
+    const owes = transfersFromBalances(balances).some(
+      ({ fromId, toId }) => pair.includes(fromId) && pair.includes(toId),
+    );
     if (owes) continue;
-    const covered = transfersFromBalances(owed).some(({ fromId, toId, amountCents }) =>
-      fromId === payerId && toId === payment.toUserId && payment.amountCents === amountCents);
+    const covered = transfersFromBalances(owed).some(
+      ({ fromId, toId, amountCents }) =>
+        fromId === payerId && toId === payment.toUserId && payment.amountCents === amountCents,
+    );
     const settled = pair.some((id) => balances.every(({ participantId }) => participantId !== id));
     if (covered || settled) outcomes.set(payment.settlementId, "pair");
   }

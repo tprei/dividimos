@@ -2,7 +2,9 @@ import { brandExpenseCents } from "@/shared/kernel/cents";
 import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import type { ReceiptItem } from "./receipt";
 
-export interface CombinableGroup { indexes: number[] }
+export interface CombinableGroup {
+  indexes: number[];
+}
 
 function normalizeDescription(description: string): string {
   return description

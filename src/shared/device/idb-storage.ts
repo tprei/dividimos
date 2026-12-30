@@ -62,9 +62,7 @@ export function createIdbStorage(dbName: string, storeName: string): StateStorag
     async getItem(name) {
       last = null;
       const database = await db();
-      const result = await requestResult(
-        database.transaction(storeName, "readonly").objectStore(storeName).get(name),
-      );
+      const result = await requestResult(database.transaction(storeName, "readonly").objectStore(storeName).get(name));
       return typeof result === "string" ? result : null;
     },
     setItem(name, value) {

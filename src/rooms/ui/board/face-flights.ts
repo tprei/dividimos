@@ -231,7 +231,11 @@ function createFaceFlights() {
   let layer: HTMLElement | null = null;
   let tapped: { people: PickTarget | null; lines: ReadonlyMap<string, Line>; corners: Corners } | null = null;
 
-  function launch(heading: Pick<Flight, "participantId" | "lineId" | "spotId" | "seat">, deck: HTMLElement, trip: Trip) {
+  function launch(
+    heading: Pick<Flight, "participantId" | "lineId" | "spotId" | "seat">,
+    deck: HTMLElement,
+    trip: Trip,
+  ) {
     const flight: Flight = { ...heading, ...depart(deck, trip) };
     airborne.add(flight);
     flight.animation.onfinish = () => {
@@ -240,7 +244,14 @@ function createFaceFlights() {
     };
   }
 
-  function sendAll(room: HTMLElement, deck: HTMLElement, lineId: string, people: PickTarget, before: Line, after: Line) {
+  function sendAll(
+    room: HTMLElement,
+    deck: HTMLElement,
+    lineId: string,
+    people: PickTarget,
+    before: Line,
+    after: Line,
+  ) {
     const moves = people.map((participantId) => movesOf(participantId, before, after));
     const flying = moves.filter(({ landings, departure }) => landings.length > 0 || departure !== undefined);
     const wait = Math.min(BETWEEN_FACES_MS, LONGEST_WAIT_MS / (flying.length - 1));
@@ -255,7 +266,11 @@ function createFaceFlights() {
         const from = incoming ? placeOf(incoming.carrier) : (left.faces.get(participantId)?.place ?? left.place);
         incoming?.animation.finish();
         const trip = { from, to: rail.place, delay, duration: HOME_MS, dissolves: true };
-        launch({ participantId, lineId, spotId: departure, seat: null }, deck, { ...trip, face: rail.element, size: rail.place.width });
+        launch({ participantId, lineId, spotId: departure, seat: null }, deck, {
+          ...trip,
+          face: rail.element,
+          size: rail.place.width,
+        });
       }
       const seats = landings.flatMap((spotId) => {
         const spot = after.get(spotId);
@@ -286,7 +301,8 @@ function createFaceFlights() {
       const seat = seatIn(spot, flight.participantId);
       flight.carrier.style.translate = `${seat.place.x - flight.seat.place.x}px ${seat.place.y - flight.seat.place.y}px`;
       if (seat.element === flight.seat.element) continue;
-      const leftMs = Number(flight.animation.effect?.getComputedTiming().endTime) - Number(flight.animation.currentTime);
+      const leftMs =
+        Number(flight.animation.effect?.getComputedTiming().endTime) - Number(flight.animation.currentTime);
       if (leftMs > 0) hideUntilLanding(seat, leftMs);
       flight.seat = { ...flight.seat, element: seat.element };
     }

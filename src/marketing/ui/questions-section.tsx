@@ -7,7 +7,8 @@ const QUESTIONS = [
   { question: "É de graça?", answer: "É. Sem assinatura, sem anúncio e sem taxa no seu Pix." },
   {
     question: "Preciso baixar alguma coisa?",
-    answer: "Não. Funciona no navegador. Se preferir o app, no iPhone ele tá na App Store e no Android dá pra instalar por aqui.",
+    answer:
+      "Não. Funciona no navegador. Se preferir o app, no iPhone ele tá na App Store e no Android dá pra instalar por aqui.",
     action: <InstallPrompt />,
   },
   {
@@ -20,7 +21,8 @@ const QUESTIONS = [
   },
   {
     question: "Como vocês guardam minha chave Pix?",
-    answer: "Trancada no seu celular antes de sair dele. Só os seus aparelhos e a galera dos seus grupos conseguem abrir.",
+    answer:
+      "Trancada no seu celular antes de sair dele. Só os seus aparelhos e a galera dos seus grupos conseguem abrir.",
   },
 ];
 

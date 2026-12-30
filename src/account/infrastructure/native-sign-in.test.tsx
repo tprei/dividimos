@@ -515,10 +515,16 @@ describe("web redirect flow", () => {
     window.location.hash = "#id_token=web-token";
     mockSignInWithIdToken.mockResolvedValue({ error: new AuthRetryableFetchError("Failed to fetch", 0) });
 
-    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({ signedIn: false, next: "/claim?handoff=1" });
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({
+      signedIn: false,
+      next: "/claim?handoff=1",
+    });
 
     mockSignInWithIdToken.mockResolvedValue({ error: null });
-    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({ signedIn: false, next: "/claim?handoff=1" });
+    expect(await completeGoogleRedirect(makeSupabase() as never)).toEqual({
+      signedIn: false,
+      next: "/claim?handoff=1",
+    });
     expect(mockSignInWithIdToken).toHaveBeenCalledTimes(1);
   });
 

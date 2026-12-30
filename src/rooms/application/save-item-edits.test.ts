@@ -81,16 +81,13 @@ function seed(items: RoomItem[], claims: RoomClaim[] = [], role: "host" | "parti
     claims,
     topic: null,
   };
-  server = role === "host"
-    ? { role, room, groupTarget: { kind: "new", name: "Bar" }, participantRefs: [] }
-    : { role, room };
+  server =
+    role === "host" ? { role, room, groupTarget: { kind: "new", name: "Bar" }, participantRefs: [] } : { role, room };
   useRoomStore.getState().install(structuredClone(server));
 }
 
 function setClaim(itemId: string, participantId: string, ticks: number): void {
-  const others = server.room.claims.filter(
-    (claim) => claim.itemId !== itemId || claim.participantId !== participantId,
-  );
+  const others = server.room.claims.filter((claim) => claim.itemId !== itemId || claim.participantId !== participantId);
   server.room.claims = ticks > 0 ? [...others, { itemId, participantId, ticks }] : others;
 }
 
@@ -101,7 +98,9 @@ function bump(itemId: string): void {
 }
 
 function setMember(itemId: string, participantId: string, member: boolean): void {
-  const held = new Set(server.room.claims.filter((claim) => claim.itemId === itemId).map((claim) => claim.participantId));
+  const held = new Set(
+    server.room.claims.filter((claim) => claim.itemId === itemId).map((claim) => claim.participantId),
+  );
   if (held.has(participantId) === member) return;
   if (member) held.add(participantId);
   else held.delete(participantId);
@@ -137,7 +136,8 @@ function moveMember({ p_from_item_id: from, p_to_item_id: to, p_participant_id: 
     if (isOn(to, id)) return;
     throw new RequestError("stale_version");
   }
-  if (!isOn(to, id) && server.room.claims.some((claim) => claim.itemId === to)) throw new RequestError("item_unavailable");
+  if (!isOn(to, id) && server.room.claims.some((claim) => claim.itemId === to))
+    throw new RequestError("item_unavailable");
   setMember(from, id, false);
   setMember(to, id, true);
 }
@@ -212,7 +212,10 @@ function adjust(anaTicks: number, revision: number): void {
     edit: {
       kind: "split",
       revision,
-      shares: [{ participantId: ANA, ticks: anaTicks }, { participantId: BIA, ticks: 120_000 - anaTicks }],
+      shares: [
+        { participantId: ANA, ticks: anaTicks },
+        { participantId: BIA, ticks: 120_000 - anaTicks },
+      ],
     },
   });
 }
@@ -267,7 +270,10 @@ describe("saving room choices", () => {
 
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_participant_id: BIA, p_member: true });
-    expect(shownClaims()).toEqual([[ANA, 60_000], [BIA, 60_000]]);
+    expect(shownClaims()).toEqual([
+      [ANA, 60_000],
+      [BIA, 60_000],
+    ]);
     expect(pendingEdits()).toEqual([]);
   });
 
@@ -293,7 +299,10 @@ describe("saving room choices", () => {
     join("pizza", ANA);
     await flush();
 
-    expect(shownClaims()).toEqual([[ANA, 60_000], [BIA, 60_000]]);
+    expect(shownClaims()).toEqual([
+      [ANA, 60_000],
+      [BIA, 60_000],
+    ]);
     expect(failures).toEqual([]);
   });
 
@@ -342,7 +351,10 @@ describe("saving room choices", () => {
     await flush(1);
 
     expect(writeNames()).toEqual(["set_assignment_room_item_claims"]);
-    expect(shownClaims()).toEqual([[ANA, 84_000], [BIA, 36_000]]);
+    expect(shownClaims()).toEqual([
+      [ANA, 84_000],
+      [BIA, 36_000],
+    ]);
   });
 
   it("saves a split on time when the phone's clock is set back during the drag's rest", async () => {
@@ -365,7 +377,10 @@ describe("saving room choices", () => {
     await flush(400);
 
     expect(failures).toMatchObject([{ itemId: "pizza", reason: "split_changed" }]);
-    expect(shownClaims()).toEqual([[ANA, 60_000], [BIA, 60_000]]);
+    expect(shownClaims()).toEqual([
+      [ANA, 60_000],
+      [BIA, 60_000],
+    ]);
     expect(pendingEdits()).toEqual([]);
   });
 
@@ -387,7 +402,10 @@ describe("saving room choices", () => {
 
     expect(writeNames()).toEqual(["set_assignment_room_item_split_mode", "set_assignment_room_item_claims"]);
     expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_expected_item_revision: 2 });
-    expect(shownClaims()).toEqual([[ANA, 84_000], [BIA, 36_000]]);
+    expect(shownClaims()).toEqual([
+      [ANA, 84_000],
+      [BIA, 36_000],
+    ]);
     expect(failures).toEqual([]);
   });
 
@@ -411,9 +429,7 @@ describe("saving room choices", () => {
 
   it("retries by itself with a growing wait", async () => {
     seed([item("pizza")]);
-    mocks.rpc
-      .mockRejectedValueOnce(new RequestError("network"))
-      .mockRejectedValueOnce(new RequestError("network"));
+    mocks.rpc.mockRejectedValueOnce(new RequestError("network")).mockRejectedValueOnce(new RequestError("network"));
 
     join("pizza", ANA);
     await flush(1_000);
@@ -553,7 +569,10 @@ describe("saving room choices", () => {
 
   it("keeps saving after the room screen lets go of the sign-in listener", async () => {
     seed([item("pizza", { splitMode: "per_unit" }), item("agua", { ordinal: 1 })], HALVES);
-    const leave = attachAuthListener(() => undefined, () => undefined);
+    const leave = attachAuthListener(
+      () => undefined,
+      () => undefined,
+    );
     adjust(84_000, 1);
     const gate = holdNextWrite();
     join("agua", ANA);
@@ -589,27 +608,27 @@ describe("saving room choices", () => {
     expect(failures).toEqual([]);
   });
 
-  it.each([["before", false], ["after", true]])(
-    "counts a step once when the response is lost and the room reloads %s the retry",
-    async (_, reload) => {
-      seed([beers()]);
-      mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-        await serve(name, args);
-        throw new RequestError("network");
-      });
-      stepUp(ANA);
-      await flush();
+  it.each([
+    ["before", false],
+    ["after", true],
+  ])("counts a step once when the response is lost and the room reloads %s the retry", async (_, reload) => {
+    seed([beers()]);
+    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
+      await serve(name, args);
+      throw new RequestError("network");
+    });
+    stepUp(ANA);
+    await flush();
 
-      if (reload) useRoomStore.getState().install(structuredClone(server));
-      expect(shownClaims()).toEqual([[ANA, 120_000]]);
-      stepUp(ANA);
-      await flush(1_000);
+    if (reload) useRoomStore.getState().install(structuredClone(server));
+    expect(shownClaims()).toEqual([[ANA, 120_000]]);
+    stepUp(ANA);
+    await flush(1_000);
 
-      expect(server.room.claims).toEqual([{ itemId: "chopp", participantId: ANA, ticks: 240_000 }]);
-      expect(pendingEdits()).toEqual([]);
-      expect(failures).toEqual([]);
-    },
-  );
+    expect(server.room.claims).toEqual([{ itemId: "chopp", participantId: ANA, ticks: 240_000 }]);
+    expect(pendingEdits()).toEqual([]);
+    expect(failures).toEqual([]);
+  });
 
   describe("a line opened unit by unit", () => {
     const openBeers = (count: number) =>
@@ -633,7 +652,10 @@ describe("saving room choices", () => {
         addOne(ANA);
         await flush();
 
-        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+        expect(owners()).toEqual([
+          ["chopp-1", BIA, 120_000],
+          ["chopp-2", ANA, 120_000],
+        ]);
         expect(writeNames()).toEqual(["set_assignment_room_share_member", "move_assignment_room_share_member"]);
         expect(pendingEdits()).toEqual([]);
         expect(failures).toEqual([]);
@@ -673,8 +695,14 @@ describe("saving room choices", () => {
           throw new RequestError("room_closed");
         });
 
-        expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
-        expect(shownClaims()).toEqual([[ANA, 60_000], [BIA, 60_000]]);
+        expect(owners()).toEqual([
+          ["chopp-1", ANA, 60_000],
+          ["chopp-1", BIA, 60_000],
+        ]);
+        expect(shownClaims()).toEqual([
+          [ANA, 60_000],
+          [BIA, 60_000],
+        ]);
         expect(failures).toMatchObject([{ itemId: "chopp-1", reason: "rejected" }]);
         expect(pendingEdits()).toEqual([]);
       });
@@ -683,7 +711,9 @@ describe("saving room choices", () => {
         await tapTakenUnit(3, () => setMember("chopp-2", BIA, true));
 
         expect(owners()).toEqual([
-          ["chopp-1", BIA, 120_000], ["chopp-2", BIA, 120_000], ["chopp-3", ANA, 120_000],
+          ["chopp-1", BIA, 120_000],
+          ["chopp-2", BIA, 120_000],
+          ["chopp-3", ANA, 120_000],
         ]);
         expect(moves).toEqual([
           { fromItemId: "chopp-1", toItemId: "chopp-2" },
@@ -696,7 +726,10 @@ describe("saving room choices", () => {
       it("takes them off the shared unit and says so when no other is free by then", async () => {
         await tapTakenUnit(2, () => setMember("chopp-2", BIA, true));
 
-        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", BIA, 120_000]]);
+        expect(owners()).toEqual([
+          ["chopp-1", BIA, 120_000],
+          ["chopp-2", BIA, 120_000],
+        ]);
         expect(failures).toMatchObject([{ itemId: "chopp-1", reason: "taken" }]);
         expect(pendingEdits()).toEqual([]);
       });
@@ -706,11 +739,17 @@ describe("saving room choices", () => {
           moveMember(args);
           throw new RequestError("network");
         });
-        expect(shownClaims()).toEqual([[BIA, 120_000], [ANA, 120_000]]);
+        expect(shownClaims()).toEqual([
+          [BIA, 120_000],
+          [ANA, 120_000],
+        ]);
         resumeRoomEdits(ROOM_ID);
         await flush();
 
-        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+        expect(owners()).toEqual([
+          ["chopp-1", BIA, 120_000],
+          ["chopp-2", ANA, 120_000],
+        ]);
         expect(writeNames().filter((name) => name === "set_assignment_room_share_member")).toHaveLength(1);
         expect(pendingEdits()).toEqual([]);
       });
@@ -729,7 +768,9 @@ describe("saving room choices", () => {
         await flush();
 
         expect(owners()).toEqual([
-          ["chopp-1", BIA, 120_000], ["chopp-2", ANA, 60_000], ["chopp-2", BIA, 60_000],
+          ["chopp-1", BIA, 120_000],
+          ["chopp-2", ANA, 60_000],
+          ["chopp-2", BIA, 60_000],
         ]);
         expect(moves).toHaveLength(1);
         expect(pendingEdits()).toEqual([]);
@@ -738,7 +779,10 @@ describe("saving room choices", () => {
       it("takes the free unit on its own when the host had taken them off the first one", async () => {
         await tapTakenUnit(2, () => setMember("chopp-1", ANA, false));
 
-        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+        expect(owners()).toEqual([
+          ["chopp-1", BIA, 120_000],
+          ["chopp-2", ANA, 120_000],
+        ]);
         expect(failures).toEqual([]);
         expect(pendingEdits()).toEqual([]);
       });
@@ -749,12 +793,18 @@ describe("saving room choices", () => {
         join("chopp-2", BIA);
         join("chopp-2", ANA, false);
         await flush();
-        expect(shownClaims()).toEqual([[BIA, 120_000], [BIA, 120_000]]);
+        expect(shownClaims()).toEqual([
+          [BIA, 120_000],
+          [BIA, 120_000],
+        ]);
         expect(writeNames().at(-1)).toBe("move_assignment_room_share_member");
 
         signal.resolve();
         await flush();
-        expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", BIA, 120_000]]);
+        expect(owners()).toEqual([
+          ["chopp-1", BIA, 120_000],
+          ["chopp-2", BIA, 120_000],
+        ]);
         expect(pendingEdits()).toEqual([]);
       });
 
@@ -778,7 +828,9 @@ describe("saving room choices", () => {
         await flush();
 
         expect(owners()).toEqual([
-          ["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000], ["chopp-2", ANA, 120_000],
+          ["chopp-1", ANA, 60_000],
+          ["chopp-1", BIA, 60_000],
+          ["chopp-2", ANA, 120_000],
         ]);
         expect(pendingEdits()).toEqual([]);
       });
@@ -836,7 +888,10 @@ describe("saving room choices", () => {
       resumeRoomEdits(ROOM_ID);
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", ANA, 60_000],
+        ["chopp-1", BIA, 60_000],
+      ]);
       expect(pendingEdits()).toEqual([]);
       expect(failures).toEqual([]);
     });
@@ -856,7 +911,10 @@ describe("saving room choices", () => {
       resumeRoomEdits(ROOM_ID);
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", ANA, 60_000],
+        ["chopp-1", BIA, 60_000],
+      ]);
       expect(pendingEdits()).toEqual([]);
       expect(failures).toEqual([]);
     });
@@ -872,7 +930,10 @@ describe("saving room choices", () => {
       gate.resolve();
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", BIA, 120_000],
+        ["chopp-2", ANA, 120_000],
+      ]);
       expect(pendingEdits()).toEqual([]);
     });
 
@@ -888,7 +949,10 @@ describe("saving room choices", () => {
       addOne(ANA);
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", ANA, 60_000],
+        ["chopp-1", BIA, 60_000],
+      ]);
       expect(pendingEdits()).toEqual([]);
     });
 
@@ -903,7 +967,10 @@ describe("saving room choices", () => {
       resumeRoomEdits(ROOM_ID);
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", BIA, 120_000],
+        ["chopp-2", ANA, 120_000],
+      ]);
     });
 
     it("moves on when the answer that showed the other person was lost", async () => {
@@ -920,7 +987,10 @@ describe("saving room choices", () => {
       resumeRoomEdits(ROOM_ID);
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", BIA, 120_000],
+        ["chopp-2", ANA, 120_000],
+      ]);
       expect(pendingEdits()).toEqual([]);
     });
 
@@ -932,7 +1002,10 @@ describe("saving room choices", () => {
       const settled = settleRoomEdits(ROOM_ID);
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", BIA, 120_000], ["chopp-2", ANA, 120_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", BIA, 120_000],
+        ["chopp-2", ANA, 120_000],
+      ]);
       expect(failures).toMatchObject([{ itemId: "chopp-1", reason: "taken" }]);
       await expect(settled).resolves.toBe("refused");
       expect(pendingEdits()).toEqual([]);
@@ -946,7 +1019,10 @@ describe("saving room choices", () => {
       gate.resolve();
       await flush();
 
-      expect(owners()).toEqual([["chopp-1", ANA, 60_000], ["chopp-1", BIA, 60_000]]);
+      expect(owners()).toEqual([
+        ["chopp-1", ANA, 60_000],
+        ["chopp-1", BIA, 60_000],
+      ]);
       expect(failures).toEqual([]);
     });
   });
@@ -1048,16 +1124,23 @@ describe("a second phone in the middle of a save", () => {
     for (const change of picked.changes) editRoomItem({ roomId: ROOM_ID, ...change });
     await flush();
 
-    expect(owners()).toEqual([["suco-1", ANA, 60_000], ["suco-1", BIA, 60_000], ["suco-2", "caio", 120_000]]);
+    expect(owners()).toEqual([
+      ["suco-1", ANA, 60_000],
+      ["suco-1", BIA, 60_000],
+      ["suco-2", "caio", 120_000],
+    ]);
     expect(failures).toMatchObject([{ itemId: "suco-2", reason: "taken" }]);
     expect(pendingEdits()).toEqual([]);
   });
 
   it("keeps the newer split when equal parts arrive late", async () => {
-    seed([item("pizza", { splitMode: "per_unit" })], [
-      { itemId: "pizza", participantId: ANA, ticks: 84_000 },
-      { itemId: "pizza", participantId: BIA, ticks: 36_000 },
-    ]);
+    seed(
+      [item("pizza", { splitMode: "per_unit" })],
+      [
+        { itemId: "pizza", participantId: ANA, ticks: 84_000 },
+        { itemId: "pizza", participantId: BIA, ticks: 36_000 },
+      ],
+    );
     mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
       setClaim("pizza", ANA, 96_000);
       setClaim("pizza", BIA, 24_000);
@@ -1068,16 +1151,22 @@ describe("a second phone in the middle of a save", () => {
     editRoomItem({ roomId: ROOM_ID, itemId: "pizza", edit: { kind: "members", changes: {}, expected: 1 } });
     await flush();
 
-    expect(owners()).toEqual([["pizza", ANA, 96_000], ["pizza", BIA, 24_000]]);
+    expect(owners()).toEqual([
+      ["pizza", ANA, 96_000],
+      ["pizza", BIA, 24_000],
+    ]);
     expect(failures).toMatchObject([{ itemId: "pizza", reason: "split_changed" }]);
     expect(pendingEdits()).toEqual([]);
   });
 
   it("keeps a tap made while a guarded change was on the way", async () => {
-    seed([item("pizza", { splitMode: "per_unit" })], [
-      { itemId: "pizza", participantId: ANA, ticks: 84_000 },
-      { itemId: "pizza", participantId: BIA, ticks: 36_000 },
-    ]);
+    seed(
+      [item("pizza", { splitMode: "per_unit" })],
+      [
+        { itemId: "pizza", participantId: ANA, ticks: 84_000 },
+        { itemId: "pizza", participantId: BIA, ticks: 36_000 },
+      ],
+    );
     server.room.participants.push(participant("caio", 2));
     useRoomStore.getState().install(structuredClone(server));
     const gate = Promise.withResolvers<void>();
@@ -1130,7 +1219,11 @@ describe("a second phone in the middle of a save", () => {
     halfEach();
     await flush();
 
-    expect(owners()).toEqual([["chopp", ANA, 60_000], ["chopp", BIA, 60_000], ["chopp", "caio", 840_000]]);
+    expect(owners()).toEqual([
+      ["chopp", ANA, 60_000],
+      ["chopp", BIA, 60_000],
+      ["chopp", "caio", 840_000],
+    ]);
     expect(failures).toEqual([]);
   });
 
@@ -1164,7 +1257,11 @@ describe("a second phone in the middle of a save", () => {
     useRoomStore.getState().install(structuredClone(server));
     await flush(1_000);
 
-    expect(owners()).toEqual([["chopp", ANA, 60_000], ["chopp", BIA, 60_000], ["chopp", "caio", 600_000]]);
+    expect(owners()).toEqual([
+      ["chopp", ANA, 60_000],
+      ["chopp", BIA, 60_000],
+      ["chopp", "caio", 600_000],
+    ]);
     expect(pendingEdits()).toEqual([]);
     expect(failures).toEqual([]);
   });

@@ -13,7 +13,9 @@ export function RoomSection() {
         <Sign>
           Foto, marcou, <Pop tone="success">Pix.</Pop>
         </Sign>
-        <p className={phones.lede}>Tira foto da nota. Cada um toca no que pediu. O Pix sai no valor certo, com os 10%.</p>
+        <p className={phones.lede}>
+          Tira foto da nota. Cada um toca no que pediu. O Pix sai no valor certo, com os 10%.
+        </p>
         <p className={phones.dare}>
           Você é a Carla: beliscou as <mark data-item="fries">fritas</mark>, tomou uma{" "}
           <mark data-item="caipirinha">caipirinha</mark> e um <mark data-item="soda">guaraná</mark>. Marca aí.

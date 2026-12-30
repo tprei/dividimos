@@ -24,13 +24,29 @@ export function whenFocusLeaves(finish: () => void) {
   };
 }
 
-export function AutosaveField({ label, htmlFor, state, problem, hint, messageId, onRetry, className, children }: AutosaveFieldProps) {
+export function AutosaveField({
+  label,
+  htmlFor,
+  state,
+  problem,
+  hint,
+  messageId,
+  onRetry,
+  className,
+  children,
+}: AutosaveFieldProps) {
   const heading = "min-w-0 text-sm leading-5 font-medium";
   const message = problem ?? (state.status === "failed" ? state.message : undefined);
   return (
     <div className={cn("grid gap-1", className)}>
       <div className="flex min-h-5 items-center justify-between gap-3">
-        {htmlFor === undefined ? <p className={heading}>{label}</p> : <label htmlFor={htmlFor} className={heading}>{label}</label>}
+        {htmlFor === undefined ? (
+          <p className={heading}>{label}</p>
+        ) : (
+          <label htmlFor={htmlFor} className={heading}>
+            {label}
+          </label>
+        )}
         <span role="status" className="flex shrink-0 items-center gap-1 text-xs leading-5 font-medium">
           {state.status === "saving" && <span className="text-muted-foreground">Salvando…</span>}
           {state.status === "saved" && (
@@ -44,14 +60,20 @@ export function AutosaveField({ label, htmlFor, state, problem, hint, messageId,
       {children}
       {message !== undefined && (
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <p id={messageId} role="alert" className="min-w-0 flex-1 basis-40 text-sm leading-5 text-destructive-text">{message}</p>
+          <p id={messageId} role="alert" className="min-w-0 flex-1 basis-40 text-sm leading-5 text-destructive-text">
+            {message}
+          </p>
           {problem === undefined && (
-            <Button variant="ghost" className="-mr-2 px-2" onClick={onRetry}>Tentar de novo</Button>
+            <Button variant="ghost" className="-mr-2 px-2" onClick={onRetry}>
+              Tentar de novo
+            </Button>
           )}
         </div>
       )}
       {message === undefined && hint !== undefined && (
-        <p id={messageId} role="status" className="text-sm leading-5 text-muted-foreground wrap-anywhere">{hint}</p>
+        <p id={messageId} role="status" className="text-sm leading-5 text-muted-foreground wrap-anywhere">
+          {hint}
+        </p>
       )}
     </div>
   );

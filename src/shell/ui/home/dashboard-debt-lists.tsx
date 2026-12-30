@@ -4,10 +4,7 @@ import { Users } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import type { DebtRow } from "@/groups/domain/debts";
-import {
-  DebtRowButton,
-  type DebtRowButtonProps,
-} from "@/settlements/ui/balances/debt-row";
+import { DebtRowButton, type DebtRowButtonProps } from "@/settlements/ui/balances/debt-row";
 import { Button } from "@/shared/ui/button";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SectionHeading } from "@/shared/ui/section-heading";
@@ -25,18 +22,9 @@ export function DashboardDebtLists({ showFirstUseCard, debts, names, onSelect }:
     <div className="space-y-6 empty:hidden">
       {showFirstUseCard && (
         <SectionCard className="space-y-3 p-5 text-center">
-          <Users
-            className="mx-auto size-6 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <h2 className="text-base font-semibold">
-            As contas começam em grupo
-          </h2>
-          <Button
-            nativeButton={false}
-            role="link"
-            render={<Link href="/app/groups" />}
-          >
+          <Users className="mx-auto size-6 text-muted-foreground" aria-hidden="true" />
+          <h2 className="text-base font-semibold">As contas começam em grupo</h2>
+          <Button nativeButton={false} role="link" render={<Link href="/app/groups" />}>
             Criar ou entrar num grupo
           </Button>
         </SectionCard>
@@ -55,11 +43,7 @@ export function DashboardDebtLists({ showFirstUseCard, debts, names, onSelect }:
                 key={`${row.groupId}-${row.counterpartyId}-${row.direction}`}
                 variants={index < 6 ? staggerItem : undefined}
               >
-                <DebtRowButton
-                  row={row}
-                  displayName={names.get(row.counterpartyId)}
-                  onSelect={onSelect}
-                />
+                <DebtRowButton row={row} displayName={names.get(row.counterpartyId)} onSelect={onSelect} />
               </motion.div>
             ))}
           </motion.div>

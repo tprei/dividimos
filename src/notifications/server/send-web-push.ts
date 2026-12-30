@@ -2,10 +2,7 @@ import "server-only";
 import webpush from "web-push";
 import * as z from "zod/mini";
 import { PUSH_PREVIEW_ENVELOPE_MAX_CHARS, type SealedPushPreview } from "@/notifications/infrastructure/sealed-preview";
-import {
-  createRebindingSafeAgent,
-  validateWebSubscription,
-} from "./check-endpoint";
+import { createRebindingSafeAgent, validateWebSubscription } from "./check-endpoint";
 
 const PUSH_SEND_TIMEOUT_MS = 10_000;
 
@@ -18,9 +15,7 @@ let configured = false;
 function ensureConfigured() {
   if (configured) return;
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
-    throw new Error(
-      "VAPID keys not configured. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY env vars.",
-    );
+    throw new Error("VAPID keys not configured. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY env vars.");
   }
   webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
   configured = true;
@@ -40,10 +35,7 @@ export interface WebPushPreview {
   sealed: SealedPushPreview;
 }
 
-export type PushSendOutcome =
-  | { status: "accepted" }
-  | { status: "stale" }
-  | { status: "failed" };
+export type PushSendOutcome = { status: "accepted" } | { status: "stale" } | { status: "failed" };
 
 const ErrorStatusSchema = z.object({ statusCode: z.custom<number>((raw) => typeof raw === "number") });
 
@@ -54,10 +46,7 @@ function statusCodeOf(error: unknown): number | undefined {
 
 function withSendDeadline<T>(promise: Promise<T>): Promise<T> {
   const deferred = Promise.withResolvers<never>();
-  const timer = setTimeout(
-    () => deferred.reject(new Error("push send timed out")),
-    PUSH_SEND_TIMEOUT_MS,
-  );
+  const timer = setTimeout(() => deferred.reject(new Error("push send timed out")), PUSH_SEND_TIMEOUT_MS);
   return Promise.race([promise, deferred.promise]).finally(() => clearTimeout(timer));
 }
 
@@ -89,14 +78,10 @@ export async function sendPushNotification(
     if (!validation.ok) return { status: "failed" };
 
     const endpoint = new URL(validation.value.endpoint);
-    const sendPromise = webpush.sendNotification(
-      validation.value,
-      webPushBody(payload, preview),
-      {
-        agent: createRebindingSafeAgent(endpoint.hostname),
-        timeout: PUSH_SEND_TIMEOUT_MS,
-      },
-    );
+    const sendPromise = webpush.sendNotification(validation.value, webPushBody(payload, preview), {
+      agent: createRebindingSafeAgent(endpoint.hostname),
+      timeout: PUSH_SEND_TIMEOUT_MS,
+    });
 
     await withSendDeadline(sendPromise);
     return { status: "accepted" };

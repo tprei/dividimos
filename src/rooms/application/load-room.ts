@@ -22,11 +22,7 @@ function rememberTransport(view: RoomView): void {
   if (topic) topics.set(view.room.id, topic);
 }
 
-export function publishRoom(
-  view: RoomView,
-  attempt: RoomAttempt,
-  session: Session
-): boolean {
+export function publishRoom(view: RoomView, attempt: RoomAttempt, session: Session): boolean {
   const store = useRoomStore.getState();
   if (!session.isCurrent() || !store.isCurrent(view.room.id, attempt)) {
     return false;
@@ -44,19 +40,12 @@ export function publishRoomChange(view: RoomView, epoch: number): boolean {
   return store.install(view);
 }
 
-export async function openRoomView(
-  roomId: string,
-  wire: SealedRoomView,
-  roomKey: Uint8Array,
-): Promise<RoomView> {
+export async function openRoomView(roomId: string, wire: SealedRoomView, roomKey: Uint8Array): Promise<RoomView> {
   if (wire.room.id !== roomId) throw new RequestError("invalid_wire");
   return openSealedRoomView(wire, await importAeadKey(roomKey));
 }
 
-export async function openRoomWire(
-  roomId: string,
-  wire: SealedRoomView,
-): Promise<RoomView> {
+export async function openRoomWire(roomId: string, wire: SealedRoomView): Promise<RoomView> {
   const roomKey = getRoomKeyBytes(roomId) ?? (await readRoomKey(roomId, wire.role));
   return openRoomView(roomId, wire, roomKey);
 }
@@ -96,16 +85,10 @@ export function forgetRoomTopics(): void {
 }
 
 export function mayBeLostResponse(error: unknown): boolean {
-  return (
-    error instanceof RequestError &&
-    (error.code === "network" || error.code === "unknown")
-  );
+  return error instanceof RequestError && (error.code === "network" || error.code === "unknown");
 }
 
-async function readRoom(
-  roomId: string,
-  refreshMember: boolean
-): Promise<RoomView> {
+async function readRoom(roomId: string, refreshMember: boolean): Promise<RoomView> {
   const store = useRoomStore.getState();
   const attempt = store.beginRead(roomId);
   const session = currentSession();
@@ -115,12 +98,12 @@ async function readRoom(
       ? await rpc(
           "refresh_assignment_room_member",
           { p_room_id: roomId, p_member_token: memberToken ?? "" },
-          decodeSealedRoomView
+          decodeSealedRoomView,
         )
       : await rpc(
           "get_assignment_room",
           { p_room_id: roomId, p_member_token: memberToken as string },
-          decodeSealedRoomView
+          decodeSealedRoomView,
         );
     const view = await openRoomWire(roomId, wire);
     forgetAnsweredInvite(roomId, memberToken);

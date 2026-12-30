@@ -12,9 +12,9 @@ describe("deviceApprovalCommitment", () => {
     };
     const commitment = await deviceApprovalCommitment(device);
     expect(commitment).toHaveLength(32);
-    expect(
-      await deviceApprovalCommitment({ ...device, userId: "0189d1a1-1a2b-7c3d-8e4f-9a0b1c2d3e5f" }),
-    ).not.toEqual(commitment);
+    expect(await deviceApprovalCommitment({ ...device, userId: "0189d1a1-1a2b-7c3d-8e4f-9a0b1c2d3e5f" })).not.toEqual(
+      commitment,
+    );
     expect(
       await deviceApprovalCommitment({
         ...device,
@@ -50,8 +50,8 @@ describe("deviceApprovalCode", () => {
     const code = await deviceApprovalCode(device);
     expect(await deviceApprovalCode({ ...device, approverNonce: fromPgBytea("\\x" + "44".repeat(32)) })).not.toBe(code);
     expect(await deviceApprovalCode({ ...device, requestId: "req-2" })).not.toBe(code);
-    expect(
-      await deviceApprovalCode({ ...device, ephemeralPublicRaw: fromPgBytea("\\x" + "cd".repeat(32)) }),
-    ).not.toBe(code);
+    expect(await deviceApprovalCode({ ...device, ephemeralPublicRaw: fromPgBytea("\\x" + "cd".repeat(32)) })).not.toBe(
+      code,
+    );
   });
 });

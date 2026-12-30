@@ -46,7 +46,7 @@ export function DeviceApprovalDialog({
       <DialogContent
         showCloseButton={false}
         aria-busy={busy}
-        finalFocus={returnFocus ? () => returnFocus.isConnected ? returnFocus : null : undefined}
+        finalFocus={returnFocus ? () => (returnFocus.isConnected ? returnFocus : null) : undefined}
       >
         <DialogHeader>
           <div className="mb-2 flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary-text">
@@ -59,10 +59,11 @@ export function DeviceApprovalDialog({
         </DialogHeader>
 
         <p className="flex min-w-0 items-baseline text-sm">
-          <span className="truncate font-semibold" title={deviceLabel}>{deviceLabel}</span>
+          <span className="truncate font-semibold" title={deviceLabel}>
+            {deviceLabel}
+          </span>
           <span className="shrink-0 text-muted-foreground">
-            ,{" "}
-            <time dateTime={requestedAt}>{timeAgo(requestedAt)}</time>
+            , <time dateTime={requestedAt}>{timeAgo(requestedAt)}</time>
           </span>
         </p>
 
@@ -70,7 +71,9 @@ export function DeviceApprovalDialog({
           <p className="text-xs font-semibold text-muted-foreground">Tem que ser igual ao do novo aparelho</p>
           <div className="mt-1.5 grid min-h-11 place-items-center">
             {code === null ? (
-              <p role="status" className="text-sm text-muted-foreground">Esperando o código do novo aparelho…</p>
+              <p role="status" className="text-sm text-muted-foreground">
+                Esperando o código do novo aparelho…
+              </p>
             ) : (
               <ComparisonCode code={code} size="lg" />
             )}
@@ -78,14 +81,33 @@ export function DeviceApprovalDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" size="lg" variant="outline" disabled={busy} pending={busy && choice === "decline"} pendingLabel="Recusando…" onClick={() => choose("decline")}>
+          <Button
+            type="button"
+            size="lg"
+            variant="outline"
+            disabled={busy}
+            pending={busy && choice === "decline"}
+            pendingLabel="Recusando…"
+            onClick={() => choose("decline")}
+          >
             Recusar
           </Button>
-          <Button type="button" size="lg" disabled={busy || code === null} pending={busy && choice === "approve"} pendingLabel="Aprovando…" onClick={() => choose("approve")}>
+          <Button
+            type="button"
+            size="lg"
+            disabled={busy || code === null}
+            pending={busy && choice === "approve"}
+            pendingLabel="Aprovando…"
+            onClick={() => choose("approve")}
+          >
             Aprovar
           </Button>
         </DialogFooter>
-        {busy && <p role="status" className="sr-only">{choice === "approve" ? "Aprovando o novo aparelho…" : "Recusando o novo aparelho…"}</p>}
+        {busy && (
+          <p role="status" className="sr-only">
+            {choice === "approve" ? "Aprovando o novo aparelho…" : "Recusando o novo aparelho…"}
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   );

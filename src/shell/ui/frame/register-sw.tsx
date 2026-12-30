@@ -29,9 +29,7 @@ const HANDOFF_KEY = "dividimos.sw.handoff";
  */
 async function releaseServiceWorker(): Promise<boolean> {
   const registrations = await navigator.serviceWorker.getRegistrations();
-  const results = await Promise.all(
-    registrations.map((reg) => reg.unregister()),
-  );
+  const results = await Promise.all(registrations.map((reg) => reg.unregister()));
   if (results.some((ok) => !ok)) {
     throw new Error("a service worker refused to unregister");
   }

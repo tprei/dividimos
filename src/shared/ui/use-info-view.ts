@@ -49,9 +49,8 @@ export function useInfoView(options: {
     swapping.current = false;
     if (previous === view) return;
     screenRef.current?.closest("main")?.scrollTo({ top: 0 });
-    const target = view === "main"
-      ? mainFocusRef.current
-      : screenRef.current?.querySelector<HTMLElement>(profileFocusSelector);
+    const target =
+      view === "main" ? mainFocusRef.current : screenRef.current?.querySelector<HTMLElement>(profileFocusSelector);
     target?.focus({ preventScroll: true });
   }, [view, mainFocusRef, profileFocusSelector, screenRef]);
 

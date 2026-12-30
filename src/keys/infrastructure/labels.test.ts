@@ -27,8 +27,7 @@ import {
 
 const USER_ID = "0189d1a1-1a2b-7c3d-8e4f-9a0b1c2d3e4f";
 const IDENTITY_PKCS8 = fromPgBytea(
-  "\\x302e020100300506032b657004220420" +
-    "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "\\x302e020100300506032b657004220420" + "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
 );
 
 const VENDOR_SEED = new Uint8Array(32).fill(7);
@@ -170,9 +169,7 @@ describe("derived keys", () => {
   });
 
   it("derives the passkey PRF salt from the frozen info", async () => {
-    expect(toHex(await passkeyPrfSalt())).toBe(
-      "b528ebc937a5a4d2528ed5a3cde45115aaf242d508b28ba6852076e68cbd2385",
-    );
+    expect(toHex(await passkeyPrfSalt())).toBe("b528ebc937a5a4d2528ed5a3cde45115aaf242d508b28ba6852076e68cbd2385");
   });
 
   it("derives the vendor data key deterministically from the seed", async () => {

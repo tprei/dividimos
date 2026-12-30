@@ -14,7 +14,10 @@ const RING = "ring-4 ring-background";
 export function TimelineMark({ at, startsDay }: { at: string; startsDay: boolean }) {
   return (
     <p className={cn(GRID, "relative items-baseline pt-4 pb-2")}>
-      <time dateTime={at} className="bg-background py-0.5 text-center text-xs font-semibold tabular-nums text-muted-foreground">
+      <time
+        dateTime={at}
+        className="bg-background py-0.5 text-center text-xs font-semibold tabular-nums text-muted-foreground"
+      >
         {clockTime(at)}
       </time>
       {startsDay && <span className="text-sm font-semibold">{dayLabel(new Date(at), new Date())}</span>}

@@ -29,10 +29,7 @@ export function newestEventId(groups: Record<string, GroupSnapshot>): number {
  * Whether this account has activity newer than what it last saw. An account
  * with no recorded view has seen nothing, so any activity is unread.
  */
-export function hasUnreadActivity(
-  newestAt: string | null,
-  viewedAt: string | undefined,
-): boolean {
+export function hasUnreadActivity(newestAt: string | null, viewedAt: string | undefined): boolean {
   if (newestAt === null) return false;
   if (viewedAt === undefined) return true;
   return newestAt > viewedAt;

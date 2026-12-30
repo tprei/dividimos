@@ -13,11 +13,7 @@ import { EmptyState } from "@/shared/ui/empty-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { haptics } from "@/shared/device/haptics";
 import { useTabSwipe } from "@/shared/device/use-tab-swipe";
-import {
-  matchesFilter,
-  matchesQuery,
-  type BalanceFilter,
-} from "@/conversations/domain/conversation-row";
+import { matchesFilter, matchesQuery, type BalanceFilter } from "@/conversations/domain/conversation-row";
 import { watchConversationList } from "@/conversations/application/live-chat";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
@@ -88,8 +84,7 @@ export function ConversationsListContent() {
       rows.filter(
         (row) =>
           matchesQuery(query, row) &&
-          (filter === "all" ||
-            (!lockedGroupIds.includes(row.groupId) && matchesFilter(filter, row.netCents))),
+          (filter === "all" || (!lockedGroupIds.includes(row.groupId) && matchesFilter(filter, row.netCents))),
       ),
     [filter, lockedGroupIds, query, rows],
   );
@@ -132,10 +127,7 @@ export function ConversationsListContent() {
         />
       )}
 
-      <motion.div
-        className="flex-1 touch-pan-y touch-pinch-zoom space-y-3 px-4 pt-3"
-        {...swipe}
-      >
+      <motion.div className="flex-1 touch-pan-y touch-pinch-zoom space-y-3 px-4 pt-3" {...swipe}>
         {!archivedView && sections.archived.length > 0 && (
           <ArchivedConversationsLink
             count={sections.archived.length}

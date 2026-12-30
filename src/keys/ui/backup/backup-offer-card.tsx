@@ -60,7 +60,9 @@ export function BackupOfferCard({ state, onCreate, onDismiss }: BackupOfferCardP
           className="flex items-center gap-3 rounded-2xl border border-success/25 bg-success/10 p-4 text-success-text"
         >
           <Check aria-hidden="true" className="size-5 shrink-0" strokeWidth={2.5} />
-          <p className="text-sm font-semibold">Chave de acesso criada. Se perder o celular, você desbloqueia suas contas com ela.</p>
+          <p className="text-sm font-semibold">
+            Chave de acesso criada. Se perder o celular, você desbloqueia suas contas com ela.
+          </p>
         </motion.div>
       )}
 
@@ -80,7 +82,9 @@ export function BackupOfferCard({ state, onCreate, onDismiss }: BackupOfferCardP
               <ShieldCheck aria-hidden="true" className="size-5" />
             </div>
             <div className="min-w-0 space-y-1">
-              <h2 id={titleId} className="text-base font-semibold">Proteja suas contas</h2>
+              <h2 id={titleId} className="text-base font-semibold">
+                Proteja suas contas
+              </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Com uma chave de acesso, você recupera suas contas se perder o celular.
               </p>
@@ -105,7 +109,14 @@ export function BackupOfferCard({ state, onCreate, onDismiss }: BackupOfferCardP
             >
               Agora não
             </Button>
-            <Button type="button" size="lg" className="gap-2 text-sm sm:flex-1" pending={state === "busy"} pendingLabel="Criando…" onClick={create}>
+            <Button
+              type="button"
+              size="lg"
+              className="gap-2 text-sm sm:flex-1"
+              pending={state === "busy"}
+              pendingLabel="Criando…"
+              onClick={create}
+            >
               <KeyRound aria-hidden="true" />
               {state === "error" ? "Tentar novamente" : "Criar chave de acesso"}
             </Button>

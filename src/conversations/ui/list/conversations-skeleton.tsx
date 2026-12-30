@@ -9,7 +9,10 @@ export function ConversationsSkeleton() {
         <Skeleton className="h-11 w-full rounded-xl" />
         <div className="mt-2 flex border-b border-border">
           {["Todas", "A pagar", "A receber", "Em dia"].map((label) => (
-            <div key={label} className="flex h-9 min-w-0 flex-1 items-center justify-center px-1 text-sm font-semibold text-muted-foreground">
+            <div
+              key={label}
+              className="flex h-9 min-w-0 flex-1 items-center justify-center px-1 text-sm font-semibold text-muted-foreground"
+            >
               {label}
             </div>
           ))}

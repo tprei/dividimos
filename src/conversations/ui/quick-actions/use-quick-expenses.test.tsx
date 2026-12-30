@@ -41,7 +41,13 @@ describe("the sound of a bill split from the chat", () => {
   });
 
   it("plays once the bill is saved", async () => {
-    vi.mocked(createExpense).mockResolvedValue({ groupId: "group-saved", ledgerVersion: 2, eventId: null, expenseId: "pizza", versionNo: 1 });
+    vi.mocked(createExpense).mockResolvedValue({
+      groupId: "group-saved",
+      ledgerVersion: 2,
+      eventId: null,
+      expenseId: "pizza",
+      versionNo: 1,
+    });
     const quick = splitPizza("group-saved");
     expect(playSound).not.toHaveBeenCalled();
 
@@ -61,13 +67,19 @@ describe("the sound of a bill split from the chat", () => {
 describe("a bill whose first request can still arrive after its retry was refused", () => {
   const ALREADY_SAVED = "Essa conta já estava salva. Confira os valores.";
   const sentIds = () => vi.mocked(createExpense).mock.calls.map(([{ clientId }]) => clientId);
-  const answer = (groupId: string, eventId: number | null) =>
-    ({ groupId, ledgerVersion: 2, eventId, expenseId: "first", versionNo: 1 });
+  const answer = (groupId: string, eventId: number | null) => ({
+    groupId,
+    ledgerVersion: 2,
+    eventId,
+    expenseId: "first",
+    versionNo: 1,
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
     clearAttemptIds();
-    vi.mocked(createExpense).mockReset()
+    vi.mocked(createExpense)
+      .mockReset()
       .mockRejectedValueOnce(new RequestError("network"))
       .mockRejectedValueOnce(new RequestError("participant_not_member"));
     vi.mocked(isExpenseRecorded).mockReset().mockResolvedValue(false);
@@ -80,7 +92,9 @@ describe("a bill whose first request can still arrive after its retry was refuse
     await waitFor(() => expect(quick.current.split.status).toBe("error"));
 
     vi.mocked(createExpense).mockResolvedValueOnce(answer("group-late", null));
-    act(() => quick.current.confirmSplit({ ...pizza, totalCents: 8000, centsById: { [me.id]: 4000, [taina.id]: 4000 } }));
+    act(() =>
+      quick.current.confirmSplit({ ...pizza, totalCents: 8000, centsById: { [me.id]: 4000, [taina.id]: 4000 } }),
+    );
     await waitFor(() => expect(quick.current.split.status).toBe("confirmed"));
 
     expect(toast).toHaveBeenCalledExactlyOnceWith(ALREADY_SAVED);
@@ -90,8 +104,16 @@ describe("a bill whose first request can still arrive after its retry was refuse
   it("does not take the place of a message written after the ledger showed it", async () => {
     const groupId = "group-late-draft";
     const ride = (amountCents: number): TypedExpense => ({
-      title: "Uber", amountCents, expenseType: "single_amount", splitType: "equal", allocations: [], items: [],
-      participants: [], payerHandle: "SELF", merchantName: null, confidence: "high",
+      title: "Uber",
+      amountCents,
+      expenseType: "single_amount",
+      splitType: "equal",
+      allocations: [],
+      items: [],
+      participants: [],
+      payerHandle: "SELF",
+      merchantName: null,
+      confidence: "high",
     });
     const { result } = renderHook(() => useQuickDraft({ me, groupId, counterparty: taina }));
     const confirm = (draft: TypedExpense) => act(() => result.current.confirmDraft(draft));

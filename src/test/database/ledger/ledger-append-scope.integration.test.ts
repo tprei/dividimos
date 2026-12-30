@@ -19,7 +19,15 @@ async function openRoom(host: E2eeActor, displayName: string): Promise<string> {
   const room = await prepareActorKeyedRoom(host, {
     groupTarget: { kind: "new", name: "Jantar" },
     header: { title: "Jantar", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 3_000, totalPriceCents: 3_000, splitMode: "per_unit" }],
+    items: [
+      {
+        description: "Pizza",
+        quantityMilliunits: 1_000,
+        unitPriceCents: 3_000,
+        totalPriceCents: 3_000,
+        splitMode: "per_unit",
+      },
+    ],
     participants: [{ id: crypto.randomUUID(), displayName, userId: host.userId }],
   });
   await room.send();
@@ -35,8 +43,11 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense append scope", () => {
     await author.createExpense(expense);
 
     const edit = await author.prepareEdit({
-      groupId, expenseId: expense.expenseId, expectedVersionNo: 1,
-      header: expense.header, payload: { ...expense.payload, shares: [600, 1_000] },
+      groupId,
+      expenseId: expense.expenseId,
+      expectedVersionNo: 1,
+      header: expense.header,
+      payload: { ...expense.payload, shares: [600, 1_000] },
     });
     const first = await edit.send();
     expect(first).toMatchObject({ expenseId: expense.expenseId, versionNo: 2 });
@@ -63,8 +74,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense append scope", () => {
       expect(await expectRpcError(host.client.rpc("append_expense_version", prepared.args))).toBe("invalid_argument");
     }
     expect(await expectRpcError(outsider.client.rpc("append_expense_version", asClientId.args))).toBe("not_a_member");
-    expect(await expectRpcError(anonClient().rpc("append_expense_version", asClientId.args)))
-      .toMatch(/permission denied/i);
+    expect(await expectRpcError(anonClient().rpc("append_expense_version", asClientId.args))).toMatch(
+      /permission denied/i,
+    );
 
     const bound = { ...asClientId.args, p_assignment_room_id: roomId, p_room_bill_ct: "\\xab" };
     for (const client of [host.client, peer.client, anonClient()]) {
@@ -84,12 +96,16 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense append scope", () => {
 
     await withPg((db) => db.query(bindSql, [expense.expenseId, roomId]));
     const edit = {
-      groupId, expenseId: expense.expenseId, expectedVersionNo: 1,
-      header: expense.header, payload: { ...expense.payload, shares: [600, 1_000] },
+      groupId,
+      expenseId: expense.expenseId,
+      expectedVersionNo: 1,
+      header: expense.header,
+      payload: { ...expense.payload, shares: [600, 1_000] },
     };
     await expect(author.editExpense(edit)).rejects.toMatchObject({ code: "invalid_argument" });
-    await expect(peer.deleteExpense({ groupId, expenseId: expense.expenseId }))
-      .rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(peer.deleteExpense({ groupId, expenseId: expense.expenseId })).rejects.toMatchObject({
+      code: "invalid_argument",
+    });
 
     await withPg((db) => db.query(bindSql, [null, roomId]));
     expect((await author.editExpense(edit)).versionNo).toBe(2);

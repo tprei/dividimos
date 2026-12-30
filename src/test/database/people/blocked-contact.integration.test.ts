@@ -32,11 +32,7 @@ const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareC
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
   if (error) {
     throw new Error(`${fn} failed: ${error.message}`);
@@ -44,11 +40,7 @@ async function rpcOk<T>(
   return data as T;
 }
 
-async function rpcErrorCode(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<string> {
+async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
@@ -59,7 +51,11 @@ async function openDm(actor: TestUser, otherId: string) {
 async function expectBlockedDm(actor: TestUser, otherId: string, groupId?: string) {
   const client = authenticateAs(actor);
   const args = await dmArgs(actor, otherId);
-  await expectMembershipDenied(() => client.rpc("get_or_create_dm", args), "member_excluded", groupId ?? args.p_group_id);
+  await expectMembershipDenied(
+    () => client.rpc("get_or_create_dm", args),
+    "member_excluded",
+    groupId ?? args.p_group_id,
+  );
 }
 
 async function createLink(actor: TestUser, groupId: string) {
@@ -296,7 +292,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — invitations", () =
     const anaClient = authenticateAs(ana);
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    const full = await createGroupArgs(ana, "Lotado", Array.from({ length: 51 }, () => crypto.randomUUID()));
+    const full = await createGroupArgs(
+      ana,
+      "Lotado",
+      Array.from({ length: 51 }, () => crypto.randomUUID()),
+    );
     await expectMembershipDenied(() => anaClient.rpc("create_group", full), "invalid_argument", full.p_group_id);
     const missing = await createGroupArgs(ana, "Sem perfil", [notOnboarded.id]);
     await expectMembershipDenied(() => anaClient.rpc("create_group", missing), "user_not_found", missing.p_group_id);
@@ -382,8 +382,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
     const groupId = await createKeyedGroup({ owner: ana, accepted: [], invited: [bruno], name: "Grupo do convite" });
     await rpcOk(authenticateAs(ana), "block_user", { p_user_id: bruno.id });
 
-    await expectMembershipDenied(() => authenticateAs(bruno).rpc("accept_invitation", { p_group_id: groupId }),
-      "member_excluded", groupId);
+    await expectMembershipDenied(
+      () => authenticateAs(bruno).rpc("accept_invitation", { p_group_id: groupId }),
+      "member_excluded",
+      groupId,
+    );
     expect(
       await countRows(
         "select count(*) from group_members where group_id = $1 and user_id = $2 and status = 'invited'",
@@ -397,13 +400,13 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
     const groupId = await createKeyedGroup({ owner: ana, accepted: [], invited: [bruno], name: "Grupo do convite" });
     await rpcOk(authenticateAs(bruno), "block_user", { p_user_id: ana.id });
 
-    await expectMembershipDenied(() => authenticateAs(bruno).rpc("accept_invitation", { p_group_id: groupId }),
-      "not_invited", groupId);
+    await expectMembershipDenied(
+      () => authenticateAs(bruno).rpc("accept_invitation", { p_group_id: groupId }),
+      "not_invited",
+      groupId,
+    );
     expect(
-      await countRows(
-        "select count(*) from group_members where group_id = $1 and user_id = $2",
-        [groupId, bruno.id],
-      ),
+      await countRows("select count(*) from group_members where group_id = $1 and user_id = $2", [groupId, bruno.id]),
     ).toBe(0);
   });
 
@@ -414,23 +417,23 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
     await rpcOk(authenticateAs(ana), "block_user", { p_user_id: bruno.id });
     const { client: brunoClient } = await createE2eeActor(bruno);
 
-    await expectMembershipDenied(() => brunoClient.rpc("join_via_link", { p_token: anaLink.token }),
-      "member_excluded", groupId);
+    await expectMembershipDenied(
+      () => brunoClient.rpc("join_via_link", { p_token: anaLink.token }),
+      "member_excluded",
+      groupId,
+    );
 
     const carolLink = await createLink(carol, groupId);
-    await expectMembershipDenied(() => brunoClient.rpc("join_via_link", { p_token: carolLink.token }),
-      "member_excluded", groupId);
+    await expectMembershipDenied(
+      () => brunoClient.rpc("join_via_link", { p_token: carolLink.token }),
+      "member_excluded",
+      groupId,
+    );
     expect(
-      await countRows(
-        "select count(*) from group_invite_links where group_id = $1 and use_count > 0",
-        [groupId],
-      ),
+      await countRows("select count(*) from group_invite_links where group_id = $1 and use_count > 0", [groupId]),
     ).toBe(0);
     expect(
-      await countRows(
-        "select count(*) from group_members where group_id = $1 and user_id = $2",
-        [groupId, bruno.id],
-      ),
+      await countRows("select count(*) from group_members where group_id = $1 and user_id = $2", [groupId, bruno.id]),
     ).toBe(0);
   });
 
@@ -456,22 +459,25 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
     const groupId = await createKeyedGroup({ owner: ana, accepted: [], name: "Grupo do convidado" });
     const guestId = crypto.randomUUID();
     await anaActor.createExpense(lunchExpenseWithGuest({ groupId, payerId: ana.id, guestId }));
-    const claim = await (await prepareActorClaim(anaActor, {
-      groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview,
-    })).send();
+    const claim = await (
+      await prepareActorClaim(anaActor, {
+        groupId,
+        guestId,
+        versionNo: 1,
+        epoch: 1,
+        preview: claimPreview,
+      })
+    ).send();
     await rpcOk(brunoActor.client, "block_user", { p_user_id: ana.id });
 
-    expect(
-      await rpcErrorCode(brunoActor.client, "redeem_ledger_guest_claim", { p_token: claim.token }),
-    ).toBe("member_excluded");
+    expect(await rpcErrorCode(brunoActor.client, "redeem_ledger_guest_claim", { p_token: claim.token })).toBe(
+      "member_excluded",
+    );
     expect(
       await countRows("select count(*) from ledger_guests where id = $1 and claimed_by is not null", [guestId]),
     ).toBe(0);
     expect(
-      await countRows("select count(*) from group_members where group_id = $1 and user_id = $2", [
-        groupId,
-        bruno.id,
-      ]),
+      await countRows("select count(*) from group_members where group_id = $1 and user_id = $2", [groupId, bruno.id]),
     ).toBe(0);
   });
 });

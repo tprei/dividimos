@@ -14,7 +14,8 @@ export function shareImage(image: File | null, sharedAt = Date.now()): SharedIma
     caches.set(SHARED_IMAGE_CACHE, new Map([[SHARED_IMAGE_ENTRY, new Response(image, { headers })]]));
   }
   vi.stubGlobal("caches", {
-    match: (entry: string, { cacheName }: { cacheName: string }) => Promise.resolve(caches.get(cacheName)?.get(entry)?.clone()),
+    match: (entry: string, { cacheName }: { cacheName: string }) =>
+      Promise.resolve(caches.get(cacheName)?.get(entry)?.clone()),
     delete: (name: string) => Promise.resolve(caches.delete(name)),
   });
   return { kept: () => caches.has(SHARED_IMAGE_CACHE) };

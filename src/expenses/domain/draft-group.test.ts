@@ -49,7 +49,9 @@ describe("decideExpenseGroup", () => {
   });
 
   it("prefers a picked existing group over the people in the bill", () => {
-    expect(decideExpenseGroup({ ...pair, selection: "group-praia", otherUserIds: ["user-bob", "user-carlos"] })).toEqual({
+    expect(
+      decideExpenseGroup({ ...pair, selection: "group-praia", otherUserIds: ["user-bob", "user-carlos"] }),
+    ).toEqual({
       kind: "existing",
       groupId: "group-praia",
     });

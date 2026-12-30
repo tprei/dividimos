@@ -7,10 +7,7 @@ const MyPixSchema = z.strictObject({
   ct: z.nullable(PgByteaHex),
 }) satisfies z.ZodMiniType<MyPixCiphertext>;
 
-export function decodeMyPix(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<MyPixCiphertext, WireIssue> {
+export function decodeMyPix(raw: unknown, path: Path = []): ValidationResult<MyPixCiphertext, WireIssue> {
   return decodeWire(MyPixSchema, raw, path);
 }
 
@@ -33,9 +30,6 @@ const GroupPixSchema = z.nullable(
   }),
 ) satisfies z.ZodMiniType<GroupPixCiphertext | null>;
 
-export function decodeGroupPix(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupPixCiphertext | null, WireIssue> {
+export function decodeGroupPix(raw: unknown, path: Path = []): ValidationResult<GroupPixCiphertext | null, WireIssue> {
   return decodeWire(GroupPixSchema, raw, path);
 }

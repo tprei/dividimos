@@ -25,7 +25,10 @@ beforeEach(() => {
 
 it("deletes the open bill from its menu", async () => {
   mocks.deleteExpense.mockResolvedValueOnce(undefined);
-  const detail = makeExpenseDetail({ expense: { id: "e1", groupId: "g1", creatorId: me.id }, current: { title: "Jantar" } });
+  const detail = makeExpenseDetail({
+    expense: { id: "e1", groupId: "g1", creatorId: me.id },
+    current: { title: "Jantar" },
+  });
   useAppStore.setState({
     hydrated: true,
     me,
@@ -42,6 +45,10 @@ it("deletes the open bill from its menu", async () => {
   const dialog = await screen.findByRole("alertdialog", { name: "Excluir “Jantar”?" });
   await user.click(within(dialog).getByRole("button", { name: "Excluir conta" }));
 
-  expect(mocks.deleteExpense).toHaveBeenCalledExactlyOnceWith({ kind: "delete_expense", groupId: "g1", expenseId: "e1" });
+  expect(mocks.deleteExpense).toHaveBeenCalledExactlyOnceWith({
+    kind: "delete_expense",
+    groupId: "g1",
+    expenseId: "e1",
+  });
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 });

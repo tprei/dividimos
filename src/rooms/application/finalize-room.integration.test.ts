@@ -32,7 +32,14 @@ import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
 import { openActorRoom } from "@/test/e2ee-actor-room";
-import { createE2eeActor, createTestUsers, expectRpcError, inviteArgs, withPg, type TestUser } from "@/test/integration-helpers";
+import {
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  inviteArgs,
+  withPg,
+  type TestUser,
+} from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
@@ -40,36 +47,53 @@ import { startNewSession } from "@/shared/backend/session";
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-
 vi.mock("@/shared/backend/rpc", async (importOriginal) => {
   const original = await importOriginal<typeof Client>();
   const client = () => {
     if (!browser.client) throw new Error("No browser session");
     return browser.client;
   };
-  return { ...original, getSupabase: client,
+  return {
+    ...original,
+    getSupabase: client,
     rpc: (async (name, args, decode) => actorRpcValue(await client().rpc(name, args), decode)) as typeof original.rpc,
-    rpcVoid: (async (name, args) => actorRpcVoid(await client().rpc(name, args))) as typeof original.rpcVoid };
+    rpcVoid: (async (name, args) => actorRpcVoid(await client().rpc(name, args))) as typeof original.rpcVoid,
+  };
 });
 
 vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({
-  ...await importOriginal<typeof MutationOutcome>(), notify: vi.fn(),
+  ...(await importOriginal<typeof MutationOutcome>()),
+  notify: vi.fn(),
 }));
 
 function openBrowser() {
   let location = new URL("http://localhost:3100");
   const items = new Map<string, string>();
   const localStorage: Storage = {
-    get length() { return items.size; },
+    get length() {
+      return items.size;
+    },
     clear: () => items.clear(),
     getItem: (key) => items.get(key) ?? null,
     key: (index) => [...items.keys()][index] ?? null,
-    removeItem: (key) => { items.delete(key); },
-    setItem: (key, value) => { items.set(key, value); },
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    setItem: (key, value) => {
+      items.set(key, value);
+    },
   };
   const window = {
-    localStorage, get location() { return location; },
-    history: { state: null, replaceState: (_state: unknown, _title: string, url: string) => { location = new URL(url, location); } },
+    localStorage,
+    get location() {
+      return location;
+    },
+    history: {
+      state: null,
+      replaceState: (_state: unknown, _title: string, url: string) => {
+        location = new URL(url, location);
+      },
+    },
   };
   vi.stubGlobal("window", window);
   return window;
@@ -91,54 +115,99 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     const hostWindow = openBrowser();
     const member = await createE2eeActor(bruno);
-    const groupTarget: AssignmentGroupTarget = kind === "new" ? { kind, name: "Viagem" }
-      : { kind, groupId: await createKeyedGroup({ owner: ana, accepted: [bruno] }) };
+    const groupTarget: AssignmentGroupTarget =
+      kind === "new"
+        ? { kind, name: "Viagem" }
+        : { kind, groupId: await createKeyedGroup({ owner: ana, accepted: [bruno] }) };
     const host = await signIn(ana);
-    const draft = await createRoom({ groupTarget,
-      header: { title: "Pizza", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 2, discountCents: 0 },
-      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
-      participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
-    }, "receipt-1");
+    const draft = await createRoom(
+      {
+        groupTarget,
+        header: {
+          title: "Pizza",
+          occurredOn: "2026-11-27",
+          serviceFeeBasisPoints: 0,
+          fixedFeeCents: 2,
+          discountCents: 0,
+        },
+        items: [
+          {
+            description: "Pizza",
+            quantityMilliunits: 1_000,
+            unitPriceCents: 6_000,
+            totalPriceCents: 6_000,
+            splitMode: "per_unit",
+          },
+        ],
+        participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
+      },
+      "receipt-1",
+    );
     const roomId = draft.room.id;
     hostWindow.localStorage.clear();
     await rotateRoomJoin(roomId);
     const fragment = getRoomJoinToken(roomId);
     if (!fragment) throw new Error("No room invite");
     const guestWindow = openBrowser();
-    const anon = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      { auth: { persistSession: false, autoRefreshToken: false } });
+    const anon = createClient<Database>(
+      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
     browser.client = anon;
     guestWindow.history.replaceState(null, "", buildRoomUrl(roomId, fragment));
     const joinToken = captureRoomLink(roomId);
     if (!joinToken) throw new Error("Room link not captured");
     expect(guestWindow.location.hash).toBe("");
     expect(captureRoomLink(roomId)).toBe(joinToken);
-    await expect(joinRoom({ roomId, joinToken, displayName: "x".repeat(81) })).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(joinRoom({ roomId, joinToken, displayName: "x".repeat(81) })).rejects.toMatchObject({
+      code: "invalid_argument",
+    });
     const guest = await joinRoom({ roomId, joinToken, displayName: "Dani" });
     const memberToken = `armm1_${toBase64Url(randomBytes(32))}`;
     const roomKey = await host.openRoomKey(roomId);
     const participantId = crypto.randomUUID();
     const personCt = await sealRoomPerson({
-      roomId, slotId: participantId, key: await importAeadKey(roomKey),
+      roomId,
+      slotId: participantId,
+      key: await importAeadKey(roomKey),
       person: { v: 1, displayName: bruno.name, avatarUrl: null },
     });
-    const accountWire = actorRpcValue(await member.client.rpc("join_assignment_room", {
-      p_room_id: roomId, p_join_token: joinToken, p_member_token: memberToken,
-      p_participant_id: participantId, p_person_ct: toPgBytea(personCt),
-    }), decodeSealedRoomView);
+    const accountWire = actorRpcValue(
+      await member.client.rpc("join_assignment_room", {
+        p_room_id: roomId,
+        p_join_token: joinToken,
+        p_member_token: memberToken,
+        p_participant_id: participantId,
+        p_person_ct: toPgBytea(personCt),
+      }),
+      decodeSealedRoomView,
+    );
     const accountView = await openRoomView(roomId, accountWire, roomKey);
     vi.stubGlobal("window", hostWindow);
     await signIn(ana);
     const [item] = draft.room.items;
-    const claimed = await setRoomItemClaims({ roomId, itemId: item.id, expectedItemRevision: item.revision,
-      shares: [draft, guest, accountView].map(({ room }) => ({ participantId: room.selfParticipantId, ticks: ROOM_TICKS_PER_UNIT / 3 })),
+    const claimed = await setRoomItemClaims({
+      roomId,
+      itemId: item.id,
+      expectedItemRevision: item.revision,
+      shares: [draft, guest, accountView].map(({ room }) => ({
+        participantId: room.selfParticipantId,
+        ticks: ROOM_TICKS_PER_UNIT / 3,
+      })),
     });
     const closed = await closeRoom({ roomId, expectedRevision: claimed.room.revision });
     if (closed.role !== "host") throw new Error("No host view");
-    const planned = await host.prepareRoomFinalize({ view: closed, roomKey,
-      payers: [{ participantIndex: 2, amountCents: 6_002 }] });
-    const input = { roomId, expectedRevision: closed.room.revision, payload: { ...planned.payload,
-      payers: [{ participantIndex: 2, amountCents: 6_002 }] } };
+    const planned = await host.prepareRoomFinalize({
+      view: closed,
+      roomKey,
+      payers: [{ participantIndex: 2, amountCents: 6_002 }],
+    });
+    const input = {
+      roomId,
+      expectedRevision: closed.room.revision,
+      payload: { ...planned.payload, payers: [{ participantIndex: 2, amountCents: 6_002 }] },
+    };
     hostWindow.localStorage.clear();
     hostWindow.history.replaceState(null, "", `/room/${roomId}#${joinToken}~${toBase64Url(roomKey)}`);
     captureRoomLink(roomId);
@@ -147,8 +216,12 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const groupId = ack.groupId;
     expect(ack).toMatchObject({ expenseId: roomId, versionNo: 1 });
     expect((await finalizeRoom(input)).ack).toEqual({ ...ack, eventId: null });
-    expect(await expectRpcError(anon.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }))).toMatch(/permission denied/i);
-    expect(await expectRpcError(member.client.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }))).toBe("room_host_required");
+    expect(await expectRpcError(anon.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }))).toMatch(
+      /permission denied/i,
+    );
+    expect(await expectRpcError(member.client.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }))).toBe(
+      "room_host_required",
+    );
     vi.stubGlobal("window", guestWindow);
     startNewSession();
     browser.client = anon;
@@ -168,66 +241,122 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     await signIn(ana);
     const first = (await host.history(roomId)).versions[0].money;
     if (!first) throw new Error("No opened expense");
-    await editExpense(newEditIntent({ groupId, expenseId: roomId, expectedVersionNo: 1, header: { ...planned.header, title: "Pizza e amigos" },
-      payload: { ...planned.payload, participants: first.participants } }));
+    await editExpense(
+      newEditIntent({
+        groupId,
+        expenseId: roomId,
+        expectedVersionNo: 1,
+        header: { ...planned.header, title: "Pizza e amigos" },
+        payload: { ...planned.payload, participants: first.participants },
+      }),
+    );
     expect((await loadRoomCompletion(roomId)).bill).toMatchObject({ versionNo: 2, title: "Pizza e amigos" });
     await deleteExpense(newDeleteIntent({ groupId, expenseId: roomId }));
-    expect(await loadRoomCompletion(roomId)).toMatchObject({ selfParticipantIndex: null,
-      bill: { status: "deleted", versionNo: 3, participants: [], shares: [], totalCents: 0 } });
+    expect(await loadRoomCompletion(roomId)).toMatchObject({
+      selfParticipantIndex: null,
+      bill: { status: "deleted", versionNo: 3, participants: [], shares: [], totalCents: 0 },
+    });
     await restoreExpense(newRestoreIntent({ groupId, expenseId: roomId }));
     vi.stubGlobal("window", guestWindow);
     browser.client = anon;
     const restored = await loadRoomCompletion(roomId);
-    expect(restored).toMatchObject({ selfParticipantIndex: 2, bill: { ...planned.bill, title: "Pizza e amigos", versionNo: 4 } });
+    expect(restored).toMatchObject({
+      selfParticipantIndex: 2,
+      bill: { ...planned.bill, title: "Pizza e amigos", versionNo: 4 },
+    });
     expect((await expectActorsAgree([host, member, claimant], groupId)).expenses[0].versionNo).toBe(4);
   });
 
-  it.each(["new", "existing"] as const)("finalizes a %s group room for a joiner who replaced their account keys", async (kind) => {
-    const [ana, bruno] = await createTestUsers(2);
-    openBrowser();
-    const joiner = await createE2eeActor(bruno);
-    const groupTarget: AssignmentGroupTarget = kind === "new" ? { kind, name: "Hot pot" }
-      : { kind, groupId: await createKeyedGroup({ owner: ana, accepted: [] }) };
-    const host = await signIn(ana);
-    const draft = await createRoom({ groupTarget,
-      header: { title: "Hot pot", occurredOn: "2026-12-21", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-      items: [{ description: "Hot pot", quantityMilliunits: 1_000, unitPriceCents: 15_352, totalPriceCents: 15_352, splitMode: "shared" }],
-      participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
-    }, "receipt-1");
-    const roomId = draft.room.id;
-    const { rows: pinned } = await withPg((db) => db.query<{ key: string }>(
-      "select '\\x' || encode(identity_public_key, 'hex') as key from public.account_keys where user_id = $1", [bruno.id]));
-    await advancePin(ana.id, { userId: bruno.id, generation: 1, identityPublicRaw: fromPgBytea(pinned[0].key) });
-    await registerGeneration(bruno, 2, "Outro aparelho");
+  it.each(["new", "existing"] as const)(
+    "finalizes a %s group room for a joiner who replaced their account keys",
+    async (kind) => {
+      const [ana, bruno] = await createTestUsers(2);
+      openBrowser();
+      const joiner = await createE2eeActor(bruno);
+      const groupTarget: AssignmentGroupTarget =
+        kind === "new"
+          ? { kind, name: "Hot pot" }
+          : { kind, groupId: await createKeyedGroup({ owner: ana, accepted: [] }) };
+      const host = await signIn(ana);
+      const draft = await createRoom(
+        {
+          groupTarget,
+          header: {
+            title: "Hot pot",
+            occurredOn: "2026-12-21",
+            serviceFeeBasisPoints: 0,
+            fixedFeeCents: 0,
+            discountCents: 0,
+          },
+          items: [
+            {
+              description: "Hot pot",
+              quantityMilliunits: 1_000,
+              unitPriceCents: 15_352,
+              totalPriceCents: 15_352,
+              splitMode: "shared",
+            },
+          ],
+          participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
+        },
+        "receipt-1",
+      );
+      const roomId = draft.room.id;
+      const { rows: pinned } = await withPg((db) =>
+        db.query<{ key: string }>(
+          "select '\\x' || encode(identity_public_key, 'hex') as key from public.account_keys where user_id = $1",
+          [bruno.id],
+        ),
+      );
+      await advancePin(ana.id, { userId: bruno.id, generation: 1, identityPublicRaw: fromPgBytea(pinned[0].key) });
+      await registerGeneration(bruno, 2, "Outro aparelho");
 
-    const fragment = getRoomJoinToken(roomId);
-    if (!fragment) throw new Error("No room invite");
-    const [joinToken] = fragment.replace("#", "").split("~");
-    const participantId = crypto.randomUUID();
-    const personCt = await sealRoomPerson({ roomId, slotId: participantId, key: await importAeadKey(await host.openRoomKey(roomId)),
-      person: { v: 1, displayName: bruno.name, avatarUrl: null } });
-    actorRpcValue(await joiner.client.rpc("join_assignment_room", {
-      p_room_id: roomId, p_join_token: joinToken, p_member_token: `armm1_${toBase64Url(randomBytes(32))}`,
-      p_participant_id: participantId, p_person_ct: toPgBytea(personCt),
-    }), decodeSealedRoomView);
+      const fragment = getRoomJoinToken(roomId);
+      if (!fragment) throw new Error("No room invite");
+      const [joinToken] = fragment.replace("#", "").split("~");
+      const participantId = crypto.randomUUID();
+      const personCt = await sealRoomPerson({
+        roomId,
+        slotId: participantId,
+        key: await importAeadKey(await host.openRoomKey(roomId)),
+        person: { v: 1, displayName: bruno.name, avatarUrl: null },
+      });
+      actorRpcValue(
+        await joiner.client.rpc("join_assignment_room", {
+          p_room_id: roomId,
+          p_join_token: joinToken,
+          p_member_token: `armm1_${toBase64Url(randomBytes(32))}`,
+          p_participant_id: participantId,
+          p_person_ct: toPgBytea(personCt),
+        }),
+        decodeSealedRoomView,
+      );
 
-    const [item] = draft.room.items;
-    await setRoomShareMember({ roomId, itemId: item.id, participantId: draft.room.selfParticipantId, member: true });
-    const shared = await setRoomShareMember({ roomId, itemId: item.id, participantId, member: true });
-    const closed = await closeRoom({ roomId, expectedRevision: shared.room.revision });
-    if (closed.role !== "host") throw new Error("No host view");
-    const payers = [{ participantIndex: 0, amountCents: 5_490 }, { participantIndex: 1, amountCents: 9_862 }];
-    const planned = await host.prepareRoomFinalize({ view: closed, roomKey: await host.openRoomKey(roomId), payers });
+      const [item] = draft.room.items;
+      await setRoomShareMember({ roomId, itemId: item.id, participantId: draft.room.selfParticipantId, member: true });
+      const shared = await setRoomShareMember({ roomId, itemId: item.id, participantId, member: true });
+      const closed = await closeRoom({ roomId, expectedRevision: shared.room.revision });
+      if (closed.role !== "host") throw new Error("No host view");
+      const payers = [
+        { participantIndex: 0, amountCents: 5_490 },
+        { participantIndex: 1, amountCents: 9_862 },
+      ];
+      const planned = await host.prepareRoomFinalize({ view: closed, roomKey: await host.openRoomKey(roomId), payers });
 
-    const { ack } = await finalizeRoom({ roomId, expectedRevision: closed.room.revision, payload: planned.payload });
+      const { ack } = await finalizeRoom({ roomId, expectedRevision: closed.room.revision, payload: planned.payload });
 
-    expect(ack).toMatchObject({ expenseId: roomId, versionNo: 1 });
-    const { rows } = await withPg((db) => db.query<{ status: string; wraps: number }>(
-      `select gm.status::text, (select count(*)::int from public.keyring_wraps w
+      expect(ack).toMatchObject({ expenseId: roomId, versionNo: 1 });
+      const { rows } = await withPg((db) =>
+        db.query<{ status: string; wraps: number }>(
+          `select gm.status::text, (select count(*)::int from public.keyring_wraps w
          where w.group_id = gm.group_id and w.recipient_id = gm.user_id) as wraps
-       from public.group_members gm where gm.group_id = $1 and gm.user_id = $2`, [ack.groupId, bruno.id]));
-    expect(rows).toEqual([{ status: "accepted", wraps: 1 }]);
-  });
+       from public.group_members gm where gm.group_id = $1 and gm.user_id = $2`,
+          [ack.groupId, bruno.id],
+        ),
+      );
+      expect(rows).toEqual([{ status: "accepted", wraps: 1 }]);
+    },
+  );
 
   it.each([
     ["left the group", false],
@@ -243,25 +372,57 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       expect((await owner.client.rpc("invite_member", await inviteArgs(ana, groupId, bruno.id))).error).toBeNull();
     }
     const host = await signIn(ana);
-    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "existing", groupId },
-      header: { title: "Pizza", occurredOn: "2026-12-25", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
+    const room = await openActorRoom(host, {
+      hostName: ana.name,
+      groupTarget: { kind: "existing", groupId },
+      header: {
+        title: "Pizza",
+        occurredOn: "2026-12-25",
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
+      items: [
+        {
+          description: "Pizza",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 6_000,
+          totalPriceCents: 6_000,
+          splitMode: "per_unit",
+        },
+      ],
     });
     const joined = await room.join(joiner.client, bruno.name);
-    await room.claim(0, [room.hostParticipantId, joined.participantId]
-      .map((participantId) => ({ participantId, ticks: ROOM_TICKS_PER_UNIT / 2 })));
+    await room.claim(
+      0,
+      [room.hostParticipantId, joined.participantId].map((participantId) => ({
+        participantId,
+        ticks: ROOM_TICKS_PER_UNIT / 2,
+      })),
+    );
     const closed = await room.close();
-    const { payload } = await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 6_000 }] });
+    const { payload } = await host.prepareRoomFinalize({
+      view: closed,
+      roomKey: room.roomKey,
+      payers: [{ participantIndex: 0, amountCents: 6_000 }],
+    });
 
     const { ack } = await finalizeRoom({ roomId: room.roomId, expectedRevision: closed.room.revision, payload });
 
     expect(ack).toMatchObject({ groupId, expenseId: room.roomId, versionNo: 1 });
     const { balances } = await expectActorsAgree([host, joiner], groupId);
-    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents])))
-      .toEqual(new Map([[ana.id, 3_000], [bruno.id, -3_000]]));
-    const { rows } = await withPg((db) => db.query<{ status: string }>(
-      "select status::text from public.group_members where group_id = $1 and user_id = $2", [groupId, bruno.id]));
+    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+      new Map([
+        [ana.id, 3_000],
+        [bruno.id, -3_000],
+      ]),
+    );
+    const { rows } = await withPg((db) =>
+      db.query<{ status: string }>(
+        "select status::text from public.group_members where group_id = $1 and user_id = $2",
+        [groupId, bruno.id],
+      ),
+    );
     expect(rows).toEqual([{ status: "accepted" }]);
   });
 
@@ -272,11 +433,17 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     await registerGeneration(bruno, 2, "Outro navegador");
     await signIn(ana);
 
-    await vi.waitFor(async () => {
-      const { rows } = await withPg((db) => db.query<{ epoch: number }>(
-        "select epoch from public.keyring_wraps where group_id = $1 and recipient_id = $2 and recipient_generation = 2",
-        [groupId, bruno.id]));
-      expect(rows).toEqual([{ epoch: 1 }]);
-    }, { timeout: 10_000 });
+    await vi.waitFor(
+      async () => {
+        const { rows } = await withPg((db) =>
+          db.query<{ epoch: number }>(
+            "select epoch from public.keyring_wraps where group_id = $1 and recipient_id = $2 and recipient_generation = 2",
+            [groupId, bruno.id],
+          ),
+        );
+        expect(rows).toEqual([{ epoch: 1 }]);
+      },
+      { timeout: 10_000 },
+    );
   });
 });

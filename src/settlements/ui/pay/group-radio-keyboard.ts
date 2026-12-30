@@ -14,10 +14,7 @@ const RADIO_MOVES: Record<string, (index: number, count: number) => number> = {
  * Roving-tabindex keyboard support for a radio group: arrows and Home/End
  * select the neighbouring radio and move focus to it.
  */
-export function handleRadioNav(
-  event: KeyboardEvent<HTMLButtonElement>,
-  onPick: (index: number) => void,
-) {
+export function handleRadioNav(event: KeyboardEvent<HTMLButtonElement>, onPick: (index: number) => void) {
   const move = RADIO_MOVES[event.key];
   if (!move) return;
   const group = event.currentTarget.closest<HTMLElement>('[role="radiogroup"]');

@@ -14,8 +14,7 @@ export const CanonicalTimestamp = z.pipe(
 );
 
 function canonicalTimestampText(raw: string): string | null {
-  const match =
-    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(raw);
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(raw);
   if (!match) return null;
 
   const [, date, time, fraction = "", zone] = match;
@@ -25,9 +24,6 @@ function canonicalTimestampText(raw: string): string | null {
   return `${date}T${time}.${fraction.padEnd(6, "0")}Z`;
 }
 
-export function canonicalizeTimestamp(
-  raw: unknown,
-  path: Path,
-): ValidationResult<string, WireIssue> {
+export function canonicalizeTimestamp(raw: unknown, path: Path): ValidationResult<string, WireIssue> {
   return decodeWire(CanonicalTimestamp, raw, path);
 }

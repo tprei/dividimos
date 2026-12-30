@@ -6,9 +6,17 @@ import { fromPgBytea } from "@/shared/kernel/bytes";
 import { CHAT_COMMITMENT_BYTES, CHAT_SIGNATURE_BYTES, isCanonicalUuid } from "@/groups/infrastructure/message-format";
 import { AppError } from "@/shared/backend/api-error";
 import { enforceRateLimit } from "@/shared/backend/rate-limit";
-import { verifyReportMessageEvidence, type LiveReportChatBinding } from "@/conversations/infrastructure/report-evidence";
+import {
+  verifyReportMessageEvidence,
+  type LiveReportChatBinding,
+} from "@/conversations/infrastructure/report-evidence";
 import { sendBoundReportToTelegram } from "@/conversations/server/deliver-report";
-import { isExactReportRecord, isReportReason, parseBoundReportInput, type BoundReportNotification } from "@/conversations/domain/report";
+import {
+  isExactReportRecord,
+  isReportReason,
+  parseBoundReportInput,
+  type BoundReportNotification,
+} from "@/conversations/domain/report";
 import {
   codeFromMessage,
   RequestError,
@@ -19,10 +27,24 @@ import type { Database } from "@/shared/backend/database";
 
 const MAX_REPORT_BODY_BYTES = 32 * 1024;
 const LIVE_KEYS = [
-  "kind", "groupId", "clientId", "epoch", "senderGeneration", "ctDigest", "commitment", "authorSignature",
+  "kind",
+  "groupId",
+  "clientId",
+  "epoch",
+  "senderGeneration",
+  "ctDigest",
+  "commitment",
+  "authorSignature",
 ] as const;
 const RECEIPT_KEYS = [
-  "report_id", "reason", "details", "message_snapshot", "notified_at", "reporter_handle", "target_handle", "group_id",
+  "report_id",
+  "reason",
+  "details",
+  "message_snapshot",
+  "notified_at",
+  "reporter_handle",
+  "target_handle",
+  "group_id",
 ] as const;
 const HANDLE = /^[a-z0-9_]{3,30}$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
@@ -34,17 +56,21 @@ type NullableWriteArg = "p_message_id" | "p_details" | "p_message_snapshot" | "p
 type WriteInput = { [K in keyof WriteArgs]: K extends NullableWriteArg ? WriteArgs[K] | null : WriteArgs[K] };
 
 function failure(code: RequestErrorCode): Response {
-  const status = code === "unauthenticated" ? 401
-    : code === "not_a_member" || code === "account_deleted" ? 403
-    : code === "message_not_found" || code === "user_not_found" || code === "report_not_found" ? 404
-    : code === "invalid_argument" ? 400
-    : code === "report_rate_limited" ? 429
-    : code === "report_delivery_failed" || code === "report_rate_limit_unavailable" ? 503
-    : 500;
-  return NextResponse.json(
-    { error: { code, message: requestErrorMessage(new RequestError(code)) } },
-    { status },
-  );
+  const status =
+    code === "unauthenticated"
+      ? 401
+      : code === "not_a_member" || code === "account_deleted"
+        ? 403
+        : code === "message_not_found" || code === "user_not_found" || code === "report_not_found"
+          ? 404
+          : code === "invalid_argument"
+            ? 400
+            : code === "report_rate_limited"
+              ? 429
+              : code === "report_delivery_failed" || code === "report_rate_limit_unavailable"
+                ? 503
+                : 500;
+  return NextResponse.json({ error: { code, message: requestErrorMessage(new RequestError(code)) } }, { status });
 }
 
 async function readReportJson(request: Request): Promise<unknown> {
@@ -96,18 +122,27 @@ function isStoredText(value: unknown, min: number, max: number): value is string
 
 function isTimestamp(value: unknown): value is string {
   if (typeof value !== "string" || !TIMESTAMP.test(value)) return false;
-  const iso = value.replace(" ", "T").replace(/([+-]\d{2})(\d{2})?$/, (_, h: string, m?: string) => `${h}:${m ?? "00"}`);
+  const iso = value
+    .replace(" ", "T")
+    .replace(/([+-]\d{2})(\d{2})?$/, (_, h: string, m?: string) => `${h}:${m ?? "00"}`);
   return Number.isFinite(Date.parse(iso));
 }
 
 function decodeReportReceipt(value: unknown): ReportReceipt {
   if (!isExactReportRecord(value, RECEIPT_KEYS)) throw new RequestError("invalid_wire");
   const { report_id, reason, details, message_snapshot, notified_at, reporter_handle, target_handle, group_id } = value;
-  if (!isUuid(report_id) || !isReportReason(reason) || !isStoredText(details, 1, 1000) ||
-      !isStoredText(message_snapshot, 1, 2000) || (group_id !== null && !isUuid(group_id)) ||
-      (notified_at !== null && !isTimestamp(notified_at)) ||
-      typeof reporter_handle !== "string" || !HANDLE.test(reporter_handle) ||
-      typeof target_handle !== "string" || !HANDLE.test(target_handle)) {
+  if (
+    !isUuid(report_id) ||
+    !isReportReason(reason) ||
+    !isStoredText(details, 1, 1000) ||
+    !isStoredText(message_snapshot, 1, 2000) ||
+    (group_id !== null && !isUuid(group_id)) ||
+    (notified_at !== null && !isTimestamp(notified_at)) ||
+    typeof reporter_handle !== "string" ||
+    !HANDLE.test(reporter_handle) ||
+    typeof target_handle !== "string" ||
+    !HANDLE.test(target_handle)
+  ) {
     throw new RequestError("invalid_wire");
   }
   return { report_id, reason, details, message_snapshot, notified_at, reporter_handle, target_handle, group_id };
@@ -121,9 +156,16 @@ function decodeReportChatBinding(value: unknown): ReportChatBinding {
   }
   if (!isExactReportRecord(value, LIVE_KEYS)) throw new RequestError("invalid_wire");
   const { kind, groupId, clientId, epoch, senderGeneration, ctDigest, commitment, authorSignature } = value;
-  if (kind !== "live" || !isUuid(groupId) || !isUuid(clientId) ||
-      !isPositiveInt4(epoch) || !isPositiveInt4(senderGeneration) || !isPgBytea(ctDigest, 32) ||
-      !isPgBytea(commitment, CHAT_COMMITMENT_BYTES) || !isPgBytea(authorSignature, CHAT_SIGNATURE_BYTES)) {
+  if (
+    kind !== "live" ||
+    !isUuid(groupId) ||
+    !isUuid(clientId) ||
+    !isPositiveInt4(epoch) ||
+    !isPositiveInt4(senderGeneration) ||
+    !isPgBytea(ctDigest, 32) ||
+    !isPgBytea(commitment, CHAT_COMMITMENT_BYTES) ||
+    !isPgBytea(authorSignature, CHAT_SIGNATURE_BYTES)
+  ) {
     throw new RequestError("invalid_wire");
   }
   return { kind, groupId, clientId, epoch, senderGeneration, ctDigest, commitment, authorSignature };
@@ -145,9 +187,11 @@ export async function postBoundReport(request: Request): Promise<Response> {
     try {
       await enforceRateLimit("reports.create", callerId);
     } catch (limitError) {
-      return failure(limitError instanceof AppError && limitError.code === "RATE_LIMIT_EXCEEDED"
-        ? "report_rate_limited"
-        : "report_rate_limit_unavailable");
+      return failure(
+        limitError instanceof AppError && limitError.code === "RATE_LIMIT_EXCEEDED"
+          ? "report_rate_limited"
+          : "report_rate_limit_unavailable",
+      );
     }
 
     let body: unknown;
@@ -173,7 +217,8 @@ export async function postBoundReport(request: Request): Promise<Response> {
         if (binding.report.message_snapshot !== evidence.text) return failure("invalid_argument");
         report = binding.report;
       } else {
-        const { data: key, error: keyError } = await admin.from("account_keys")
+        const { data: key, error: keyError } = await admin
+          .from("account_keys")
           .select("identity_public_key")
           .eq("user_id", targetUserId)
           .eq("generation", binding.senderGeneration)

@@ -9,7 +9,11 @@ const caio = { id: "caio", handle: "caio", name: "Caio Nunes", avatarUrl: null, 
 describe("billInPlace", () => {
   it.each([
     ["a group", { kind: "group", snapshot: truco }, "Boteco da Esquina em Truco de quinta"],
-    ["a conversation", { kind: "group", snapshot: { ...truco, dmCounterparty: caio } }, "Boteco da Esquina com Caio Nunes"],
+    [
+      "a conversation",
+      { kind: "group", snapshot: { ...truco, dmCounterparty: caio } },
+      "Boteco da Esquina com Caio Nunes",
+    ],
     ["a new group", { kind: "new", name: "Sexta no bar" }, "Boteco da Esquina em Sexta no bar"],
     ["a new group named after the bill", { kind: "new", name: "Boteco da Esquina" }, "Boteco da Esquina"],
   ] as const)("says the bill goes to %s", (_, place, text) => {
@@ -20,7 +24,9 @@ describe("billInPlace", () => {
 describe("joiningText", () => {
   it("names one person and speaks of more as these members", () => {
     expect(joiningText(["Rafa Moreira"])).toBe("Ao criar essa conta, Rafa Moreira fará parte do grupo.");
-    expect(joiningText(["Bia Ferraz", "Rafa Moreira"])).toBe("Ao criar essa conta, esses membros farão parte do grupo.");
+    expect(joiningText(["Bia Ferraz", "Rafa Moreira"])).toBe(
+      "Ao criar essa conta, esses membros farão parte do grupo.",
+    );
   });
 
   it("names everyone where the marks can't be seen", () => {

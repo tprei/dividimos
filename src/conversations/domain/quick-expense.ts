@@ -4,11 +4,7 @@ import { todayIsoDate } from "@/shared/kernel/dates";
 import type { DivisionMethod, ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Me, Person } from "@/people/domain/person";
 
-export function dmExpenseHeader(
-  title: string,
-  totalCents: number,
-  merchantName: string | null,
-): ExpenseHeader {
+export function dmExpenseHeader(title: string, totalCents: number, merchantName: string | null): ExpenseHeader {
   return {
     occurredOn: todayIsoDate(),
     title,
@@ -49,18 +45,13 @@ export interface ResolvedDraftActors {
 }
 
 export type DraftActorResolution =
-  | { kind: "resolved"; actors: ResolvedDraftActors }
-  | { kind: "error"; message: string };
+  { kind: "resolved"; actors: ResolvedDraftActors } | { kind: "error"; message: string };
 
 function actorResolutionError(message: string): DraftActorResolution {
   return { kind: "error", message };
 }
 
-function resolveActorHandle(
-  rawHandle: string,
-  me: Me,
-  counterparty: Person,
-): string | null | "equal_handles" {
+function resolveActorHandle(rawHandle: string, me: Me, counterparty: Person): string | null | "equal_handles" {
   const normalized = normalizeHandle(rawHandle);
   const meHandle = normalizeHandle(me.handle);
   const counterpartyHandle = normalizeHandle(counterparty.handle);
@@ -70,11 +61,7 @@ function resolveActorHandle(
   return null;
 }
 
-function validateExplicitActors(
-  handles: Array<string | null>,
-  me: Me,
-  counterparty: Person,
-): DraftActorResolution {
+function validateExplicitActors(handles: Array<string | null>, me: Me, counterparty: Person): DraftActorResolution {
   const ids: string[] = [];
   for (const handle of handles) {
     if (handle === null) return actorResolutionError("Não consegui identificar todas as pessoas.");
@@ -88,10 +75,7 @@ function validateExplicitActors(
   }
 
   const isImplicitCurrentUserOnly = ids.length === 1 && ids[0] === counterparty.id;
-  if (
-    !isImplicitCurrentUserOnly &&
-    (ids.length !== 2 || !ids.includes(me.id) || !ids.includes(counterparty.id))
-  ) {
+  if (!isImplicitCurrentUserOnly && (ids.length !== 2 || !ids.includes(me.id) || !ids.includes(counterparty.id))) {
     return actorResolutionError("A conta precisa ter exatamente as duas pessoas da conversa.");
   }
   return {
@@ -100,11 +84,7 @@ function validateExplicitActors(
   };
 }
 
-export function resolveDraftActors(
-  result: TypedExpense,
-  me: Me,
-  counterparty: Person,
-): DraftActorResolution {
+export function resolveDraftActors(result: TypedExpense, me: Me, counterparty: Person): DraftActorResolution {
   const meHandle = normalizeHandle(me.handle);
   const counterpartyHandle = normalizeHandle(counterparty.handle);
   if (meHandle === counterpartyHandle) {

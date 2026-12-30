@@ -96,10 +96,9 @@ describe("useHandleLookup", () => {
 
   it("clears the pending timer when the handle changes", () => {
     lookup.mockResolvedValue(profile("bob"));
-    const { rerender } = renderHook(
-      ({ handle }) => useHandleLookup(handle),
-      { initialProps: { handle: "alice" as string | null } },
-    );
+    const { rerender } = renderHook(({ handle }) => useHandleLookup(handle), {
+      initialProps: { handle: "alice" as string | null },
+    });
 
     act(() => {
       vi.advanceTimersByTime(100);
@@ -117,10 +116,9 @@ describe("useHandleLookup", () => {
     const aliceLookup = deferred<UserProfileWithKey | null>();
     lookup.mockReturnValueOnce(aliceLookup.promise);
     lookup.mockResolvedValueOnce(profile("bob"));
-    const { result, rerender } = renderHook(
-      ({ handle }) => useHandleLookup(handle),
-      { initialProps: { handle: "alice" as string | null } },
-    );
+    const { result, rerender } = renderHook(({ handle }) => useHandleLookup(handle), {
+      initialProps: { handle: "alice" as string | null },
+    });
 
     act(() => {
       vi.advanceTimersByTime(500);
@@ -206,10 +204,9 @@ describe("useHandleLookup", () => {
     lookup.mockResolvedValueOnce(profile("alice"));
     const second = deferred<UserProfileWithKey | null>();
     lookup.mockReturnValueOnce(second.promise);
-    const { result, rerender } = renderHook(
-      ({ handle }) => useHandleLookup(handle),
-      { initialProps: { handle: "alice" as string | null } },
-    );
+    const { result, rerender } = renderHook(({ handle }) => useHandleLookup(handle), {
+      initialProps: { handle: "alice" as string | null },
+    });
 
     act(() => {
       vi.advanceTimersByTime(500);
@@ -247,10 +244,9 @@ describe("useHandleLookup", () => {
     lookup.mockResolvedValueOnce(profile("alice"));
     const second = deferred<UserProfileWithKey | null>();
     lookup.mockReturnValueOnce(second.promise);
-    const { result, rerender } = renderHook(
-      ({ handle }) => useHandleLookup(handle),
-      { initialProps: { handle: "alice" as string | null } },
-    );
+    const { result, rerender } = renderHook(({ handle }) => useHandleLookup(handle), {
+      initialProps: { handle: "alice" as string | null },
+    });
 
     act(() => {
       vi.advanceTimersByTime(500);

@@ -72,7 +72,13 @@ function sealedView({ created, status, joined }: StoredRoom): unknown {
       selfParticipantId: created.p_participants[0].id,
       items: created.p_items.map((item) => ({ ...item, revision: 0 })),
       participants: seats.map(({ id, ct }, ordinal) => ({
-        id, ordinal, isGuest: false, removed: false, erased: false, done: false, personCt: ct,
+        id,
+        ordinal,
+        isGuest: false,
+        removed: false,
+        erased: false,
+        done: false,
+        personCt: ct,
       })),
       claims: [],
       topic: null,
@@ -176,7 +182,11 @@ async function tapCreateAndLoseTheSignal(user: UserEvent, lost: Fate): Promise<v
 
 function unlockGroup(): Promise<void> {
   return commitEpoch({
-    groupId: G1, epoch: 1, raw: new Uint8Array(32).fill(22), session: currentSession(), ownerId: ME,
+    groupId: G1,
+    epoch: 1,
+    raw: new Uint8Array(32).fill(22),
+    session: currentSession(),
+    ownerId: ME,
   });
 }
 
@@ -200,7 +210,10 @@ beforeEach(async () => {
   onTheWay = [];
   announced = [];
   fates = { create_assignment_room: [], get_assignment_room: [] };
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 204 })),
+  );
   vi.mocked(rpc).mockImplementation(async (name: string, args: unknown, decode: DecodeFn) => {
     const decoded = decode(serve(name, args as CreateArgs));
     if (!decoded.ok) throw new RequestError("invalid_wire", { cause: decoded.issue });
@@ -266,7 +279,9 @@ describe("opening a room on a bad signal", () => {
     const roomKey = getRoomKeyBytes(roomId);
     if (roomKey === null) throw new Error("the phone forgot the key of the room it asked for");
     const ct = await sealRoomPerson({
-      roomId, slotId: NIVALDO_SEAT, key: await importAeadKey(roomKey),
+      roomId,
+      slotId: NIVALDO_SEAT,
+      key: await importAeadKey(roomKey),
       person: { v: 1, displayName: "Nivaldo Serra", avatarUrl: null },
     });
     room.joined.push({ id: NIVALDO_SEAT, userId: OTHER, ct: toPgBytea(ct) });
@@ -288,7 +303,8 @@ describe("opening a room on a bad signal", () => {
     fates.create_assignment_room = ["unauthenticated"];
     await tapCreate(user);
     await waitFor(
-      () => expect(screen.getByRole("alert")).toHaveTextContent("Sua sessão expirou. É preciso entrar de novo."), SOON,
+      () => expect(screen.getByRole("alert")).toHaveTextContent("Sua sessão expirou. É preciso entrar de novo."),
+      SOON,
     );
 
     await tapCreate(user);

@@ -20,9 +20,7 @@ export function isNativeSpeechAvailable(): boolean {
 export async function isNativeSpeechSupported(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   try {
-    const { SpeechRecognition } = await import(
-      "@capgo/capacitor-speech-recognition"
-    );
+    const { SpeechRecognition } = await import("@capgo/capacitor-speech-recognition");
     const result = await SpeechRecognition.available();
     return result.available === true;
   } catch {

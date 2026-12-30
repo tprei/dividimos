@@ -13,10 +13,7 @@ function formatNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }
 
-export function describeVersion(
-  version: ExpenseVersion,
-  options: DescribeVersionOptions,
-): string[] {
+export function describeVersion(version: ExpenseVersion, options: DescribeVersionOptions): string[] {
   const who = options.authorName;
   if (version.versionNo === 1) {
     return [`${who} criou a conta`];
@@ -25,9 +22,7 @@ export function describeVersion(
   const summary = version.changeSummary;
   const sentences: string[] = [];
   if (summary?.title) {
-    sentences.push(
-      `${who} mudou o nome de “${summary.title[0]}” para “${summary.title[1]}”`,
-    );
+    sentences.push(`${who} mudou o nome de “${summary.title[0]}” para “${summary.title[1]}”`);
   }
   if (summary?.totalCents) {
     sentences.push(

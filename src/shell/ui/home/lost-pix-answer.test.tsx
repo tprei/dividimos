@@ -34,17 +34,22 @@ vi.mock("react-hot-toast", () => ({
 
 const PATIENCE = { timeout: 15_000 };
 
-const enabled = (name: RegExp, container: HTMLElement = document.body) => waitFor(() => {
-  const button = within(container).getByRole("button", { name });
-  expect(button).toBeEnabled();
-  return button;
-}, PATIENCE);
+const enabled = (name: RegExp, container: HTMLElement = document.body) =>
+  waitFor(() => {
+    const button = within(container).getByRole("button", { name });
+    expect(button).toBeEnabled();
+    return button;
+  }, PATIENCE);
 
 beforeAll(setupMutationRaceKeys);
 beforeEach(async () => {
   await resetMutationRace();
   toastError.mockReset();
-  vi.stubGlobal("navigator", { ...navigator, onLine: true, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    onLine: true,
+    clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+  });
 });
 afterEach(cleanupMutationRace);
 
@@ -74,9 +79,11 @@ it("stores one half when Início asks again about a Pix whose answer was lost", 
   fireEvent.click(await enabled(/^Metade R\$\s37,26$/));
   fireEvent.click(await enabled(/^Copiar Pix de R\$\s37,26$/));
   fireEvent.click(await enabled(/^Já paguei$/, screen.getByRole("dialog")));
-  await waitFor(() => expect(toastError).toHaveBeenCalledWith(
-    "Não deu para falar com o servidor. Tente de novo.", expect.anything(),
-  ), PATIENCE);
+  await waitFor(
+    () =>
+      expect(toastError).toHaveBeenCalledWith("Não deu para falar com o servidor. Tente de novo.", expect.anything()),
+    PATIENCE,
+  );
   expect(server.settlements.size).toBe(1);
 
   await enabled(/^Já paguei$/, screen.getByRole("dialog"));

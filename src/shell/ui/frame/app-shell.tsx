@@ -38,8 +38,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { signIn, recaptureSession } = useAccountSession({ routeOnUnauthenticated, reportBootstrapError });
   // Known-good means this account's own start-up committed in this session, or
   // the persisted cache belongs to the live session's account.
-  const knownGood = me !== null && lastBootstrappedAccountId === me.id
-    && (bootstrapStatus === "ready" || (signIn !== null && signIn.userId === me.id));
+  const knownGood =
+    me !== null &&
+    lastBootstrappedAccountId === me.id &&
+    (bootstrapStatus === "ready" || (signIn !== null && signIn.userId === me.id));
   const signedOut = hydrated && signIn !== null && signIn.userId === null;
   const readyAccountId = hydrated && bootstrapStatus === "ready" && knownGood ? lastBootstrappedAccountId : null;
   const { retrying, retryBootstrap, detectingKeys, retryKeyDetection } = useAccountStartup({
@@ -83,9 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The retry speaks for the account the live session named when the
   // bootstrap reported the deletion; a subject from an older epoch never
   // finishes here.
-  const pendingDeletion = bootstrapErrorCode === "account_deleted"
-    && signIn !== null
-    && signIn.userId !== null;
+  const pendingDeletion = bootstrapErrorCode === "account_deleted" && signIn !== null && signIn.userId !== null;
 
   return (
     <>

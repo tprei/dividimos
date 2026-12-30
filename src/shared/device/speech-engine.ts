@@ -18,13 +18,8 @@ export interface SpeechEngineEnv {
  * can hang without ever firing `onstart`/`onresult`/`onerror`/`onend`),
  * most visibly in standalone PWAs.
  */
-export function isAppleMobileWebKit(
-  nav: Pick<Navigator, "userAgent" | "maxTouchPoints">,
-): boolean {
-  return (
-    /iP(hone|od|ad)/.test(nav.userAgent) ||
-    (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent))
-  );
+export function isAppleMobileWebKit(nav: Pick<Navigator, "userAgent" | "maxTouchPoints">): boolean {
+  return /iP(hone|od|ad)/.test(nav.userAgent) || (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent));
 }
 
 /**

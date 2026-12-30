@@ -53,12 +53,7 @@ export function useChatDraftInit({
       const draftStore = useDraftStore.getState();
       draftStore.setCurrentUser(me);
       onSetIsDmMode(false);
-      draftStore.createExpense(
-        chatDraft.title,
-        chatDraft.expenseType,
-        undefined,
-        chatDraft.groupId,
-      );
+      draftStore.createExpense(chatDraft.title, chatDraft.expenseType, undefined, chatDraft.groupId);
       draftStore.updateExpense({ totalAmountInput: chatDraft.amountCents });
 
       if (actors && users) {
@@ -68,7 +63,11 @@ export function useChatDraftInit({
         if (chatDraft.expenseType === "single_amount") {
           // The chat message already named who splits and who paid, so the
           // draft opens with those actors applied.
-          divideAsInChat(users.map((user) => user.id), chatDraft.amountCents, actors.shareCents);
+          divideAsInChat(
+            users.map((user) => user.id),
+            chatDraft.amountCents,
+            actors.shareCents,
+          );
           draftStore.setPayerFull(actors.payerId);
         }
       } else {

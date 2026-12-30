@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { balance, dmSnapshot, me, member, readyReads, snapshot } from "@/test/store-fixtures";
 import { useAppStore } from "../../store/app-store";
-import {
-  selectConversationListSections,
-  selectUnreadTotal,
-} from "@/conversations/application/conversation-rows";
+import { selectConversationListSections, selectUnreadTotal } from "@/conversations/application/conversation-rows";
 
 beforeEach(() => {
   useAppStore.getState().reset();
@@ -110,9 +107,7 @@ describe("selectConversationListSections", () => {
       groupOrder: ["dm1", "g1"],
     });
 
-    const { active, archived, archivedUnreadCount } = selectConversationListSections(
-      useAppStore.getState(),
-    );
+    const { active, archived, archivedUnreadCount } = selectConversationListSections(useAppStore.getState());
 
     expect(active.map((row) => row.groupId)).toEqual(["dm1", "g1"]);
     expect(active[0]?.kind).toBe("dm");
@@ -147,9 +142,7 @@ describe("selectConversationListSections", () => {
       ledgerRead: readyReads("g2", "g3"),
     });
 
-    const { active, archived, archivedUnreadCount } = selectConversationListSections(
-      useAppStore.getState(),
-    );
+    const { active, archived, archivedUnreadCount } = selectConversationListSections(useAppStore.getState());
 
     expect(active.map((row) => row.groupId)).toEqual(["g1", "dm1"]);
     expect(archived.map((row) => row.groupId)).toEqual(["g2", "g3"]);
@@ -241,7 +234,12 @@ describe("selectConversationListSections", () => {
   it("leaves a row's net balance unknown until its group's money is ready", () => {
     const dm = { ...dmSnapshot("dm1"), balances: [balance(me.id, -400), balance("user-2", 400)] };
     const other = snapshot("g1", { members: [member(me.id, "accepted")] });
-    useAppStore.setState({ me, groups: { dm1: dm, g1: other }, groupOrder: ["dm1", "g1"], ledgerRead: readyReads("g1") });
+    useAppStore.setState({
+      me,
+      groups: { dm1: dm, g1: other },
+      groupOrder: ["dm1", "g1"],
+      ledgerRead: readyReads("g1"),
+    });
     const before = selectConversationListSections(useAppStore.getState());
     expect(before.active[0]?.netCents).toBeNull();
 

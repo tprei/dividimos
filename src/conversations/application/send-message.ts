@@ -105,8 +105,13 @@ useKeyStore.subscribe((state, previous) => {
   const before = previous.account;
   const after = state.account;
   const switchedViewer = previous.userId !== null && previous.userId !== state.userId;
-  const changedAccount = before !== null && before !== after && (after === null || before.userId !== after.userId ||
-    before.generation !== after.generation || !equalBytes(before.identityPublicRaw, after.identityPublicRaw));
+  const changedAccount =
+    before !== null &&
+    before !== after &&
+    (after === null ||
+      before.userId !== after.userId ||
+      before.generation !== after.generation ||
+      !equalBytes(before.identityPublicRaw, after.identityPublicRaw));
   if (!switchedViewer && !changedAccount) return;
   for (const draft of drafts.values()) {
     revokeDraft(draft, switchedViewer ? "unauthenticated" : "stale_account_key");
@@ -169,11 +174,17 @@ async function runChatDraft(key: string, draft: ChatDraft, me: Me): Promise<Chat
     }
   } catch (error) {
     assertDraftAuthority(draft);
-    return rollbackAndReconcile([], groupId, error, async (id) => {
-      if (drafts.get(key) === draft && !draft.abandoned && authorityError(draft) === undefined) {
-        await loadConversation(id);
-      }
-    }, draft.session);
+    return rollbackAndReconcile(
+      [],
+      groupId,
+      error,
+      async (id) => {
+        if (drafts.get(key) === draft && !draft.abandoned && authorityError(draft) === undefined) {
+          await loadConversation(id);
+        }
+      },
+      draft.session,
+    );
   } finally {
     draft.flight = undefined;
     if (draft.abandoned) releaseDraft(key, draft);
@@ -200,7 +211,11 @@ export async function sendMessage(groupId: string, content: string, clientId: st
   let draft = drafts.get(key);
   if (draft === undefined) {
     draft = {
-      session: currentSession(), groupId, senderId: me.id, acceptedAt: membership?.acceptedAt, text: content,
+      session: currentSession(),
+      groupId,
+      senderId: me.id,
+      acceptedAt: membership?.acceptedAt,
+      text: content,
       prepared: prepareSealedChatSend({ groupId, clientId, text: content }),
     };
     drafts.set(key, draft);
@@ -212,6 +227,5 @@ export async function sendMessage(groupId: string, content: string, clientId: st
   // Install the flight before publishing an optimistic row (store subscribers
   // run synchronously). Duplicate submits join the same operation.
   const active = draft;
-  return active.flight ??= Promise.resolve().then(() => runChatDraft(key, active, me));
+  return (active.flight ??= Promise.resolve().then(() => runChatDraft(key, active, me)));
 }
-

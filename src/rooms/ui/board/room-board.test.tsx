@@ -6,7 +6,6 @@ import { RoomBoard, type RoomBoardPicks } from "./room-board";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
-
 function participantView(
   claims: RoomView["room"]["claims"],
   status: RoomView["room"]["status"] = "open",
@@ -48,8 +47,26 @@ function participantView(
         },
       ],
       participants: [
-        { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
-        { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+        {
+          id: "person-a",
+          ordinal: 0,
+          displayName: "Bia",
+          avatarUrl: null,
+          isGuest: true,
+          removed: false,
+          erased: false,
+          done: false,
+        },
+        {
+          id: "person-b",
+          ordinal: 1,
+          displayName: "Caio",
+          avatarUrl: null,
+          isGuest: true,
+          removed: false,
+          erased: false,
+          done: false,
+        },
       ],
       claims,
       topic: null,
@@ -57,10 +74,7 @@ function participantView(
   };
 }
 
-function hostView(
-  claims: RoomView["room"]["claims"],
-  status: RoomView["room"]["status"] = "open",
-): RoomView {
+function hostView(claims: RoomView["room"]["claims"], status: RoomView["room"]["status"] = "open"): RoomView {
   const base = participantView(claims, status);
   return {
     role: "host",
@@ -145,11 +159,38 @@ describe("RoomBoard", () => {
         serviceFeeBasisPoints: 0,
         totalCents: 2_001,
         items: [
-          { id: "beer", ordinal: 0, revision: 2, description: "Cerveja", quantityMilliunits: 1_000, unitPriceCents: 2_000, totalPriceCents: 2_000, splitMode: "per_unit" },
+          {
+            id: "beer",
+            ordinal: 0,
+            revision: 2,
+            description: "Cerveja",
+            quantityMilliunits: 1_000,
+            unitPriceCents: 2_000,
+            totalPriceCents: 2_000,
+            splitMode: "per_unit",
+          },
         ],
         participants: [
-          { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
-          { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+          {
+            id: "person-a",
+            ordinal: 0,
+            displayName: "Bia",
+            avatarUrl: null,
+            isGuest: true,
+            removed: false,
+            erased: false,
+            done: false,
+          },
+          {
+            id: "person-b",
+            ordinal: 1,
+            displayName: "Caio",
+            avatarUrl: null,
+            isGuest: false,
+            removed: false,
+            erased: false,
+            done: false,
+          },
         ],
       },
     };
@@ -176,20 +217,29 @@ describe("RoomBoard", () => {
     expect(footer.getByText(/R\$\s*33,00/)).toBeInTheDocument();
     expect(footer.getByRole("button", { name: "Dividir o resto por 2" })).toBeInTheDocument();
 
-    rerender(board(hostView([
-      { itemId: "beer", participantId: "person-a", ticks: 120_000 },
-      { itemId: "fries", participantId: "person-b", ticks: 360_000 },
-    ])));
+    rerender(
+      board(
+        hostView([
+          { itemId: "beer", participantId: "person-a", ticks: 120_000 },
+          { itemId: "fries", participantId: "person-b", ticks: 360_000 },
+        ]),
+      ),
+    );
     expect(footer.getByText("Total")).toBeInTheDocument();
     expect(footer.getByText(/R\$\s*44,01/)).toBeInTheDocument();
     expect(footer.getByRole("button", { name: "Fechar conta" })).toBeInTheDocument();
   });
 
   it("offers no rail, groups or back to a guest", () => {
-    render(board(participantView([
-      { itemId: "beer", participantId: "person-a", ticks: 60_000 },
-      { itemId: "beer", participantId: "person-b", ticks: 60_000 },
-    ]), { onBack: undefined }));
+    render(
+      board(
+        participantView([
+          { itemId: "beer", participantId: "person-a", ticks: 60_000 },
+          { itemId: "beer", participantId: "person-b", ticks: 60_000 },
+        ]),
+        { onBack: undefined },
+      ),
+    );
     expect(screen.queryByRole("region", { name: "Quem dividiu" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tirar Cerveja" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Cerveja, de/ })).not.toBeInTheDocument();
@@ -242,7 +292,10 @@ describe("RoomBoard", () => {
     const view = participantView([], "open", "person-b");
     const done = {
       ...view,
-      room: { ...view.room, participants: view.room.participants.map((person) => ({ ...person, done: person.id === "person-b" })) },
+      room: {
+        ...view.room,
+        participants: view.room.participants.map((person) => ({ ...person, done: person.id === "person-b" })),
+      },
     };
     render(board(done));
     expect(screen.getByText("Bia fecha a conta quando todo mundo terminar")).toBeInTheDocument();
@@ -276,10 +329,18 @@ describe("RoomBoard", () => {
   it("offers a host closed-room path back to the review", async () => {
     const user = userEvent.setup();
     const onReview = vi.fn();
-    render(board(hostView([
-      { itemId: "beer", participantId: "person-a", ticks: 120_000 },
-      { itemId: "fries", participantId: "person-b", ticks: 360_000 },
-    ], "closed"), { onReview }));
+    render(
+      board(
+        hostView(
+          [
+            { itemId: "beer", participantId: "person-a", ticks: 120_000 },
+            { itemId: "fries", participantId: "person-b", ticks: 360_000 },
+          ],
+          "closed",
+        ),
+        { onReview },
+      ),
+    );
 
     await user.click(screen.getByRole("button", { name: "Voltar à revisão" }));
 
@@ -294,6 +355,8 @@ describe("RoomBoard", () => {
 
     render(board(view));
 
-    expect(within(screen.getByRole("region", { name: "Quem dividiu" })).queryByText("Conta excluída")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Quem dividiu" })).queryByText("Conta excluída"),
+    ).not.toBeInTheDocument();
   });
 });

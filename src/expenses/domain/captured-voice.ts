@@ -22,23 +22,15 @@ import type { ValidationResult } from "@/shared/kernel/result";
 import { ZERO_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";
 import { JsonObject } from "@/shared/kernel/wire";
 
-export type DecodedVoiceExpense<M extends UntrustedParsedExpenseMoney> =
-  Readonly<{
-    source: "voice";
-    title: string;
-    merchantName: string | null;
-    participants: readonly SourceParticipantMatch[];
-    money: M;
-  }>;
+export type DecodedVoiceExpense<M extends UntrustedParsedExpenseMoney> = Readonly<{
+  source: "voice";
+  title: string;
+  merchantName: string | null;
+  participants: readonly SourceParticipantMatch[];
+  money: M;
+}>;
 
-const VOICE_ROOT_KEYS = [
-  "title",
-  "amountCents",
-  "expenseType",
-  "items",
-  "participants",
-  "merchantName",
-] as const;
+const VOICE_ROOT_KEYS = ["title", "amountCents", "expenseType", "items", "participants", "merchantName"] as const;
 
 /**
  * Decode a raw voice provider result. It checks amounts like chat does, but

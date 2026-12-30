@@ -1,11 +1,5 @@
 import "server-only";
-import {
-  createRemoteJWKSet,
-  importPKCS8,
-  jwtVerify,
-  SignJWT,
-  type JWTPayload,
-} from "jose";
+import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT, type JWTPayload } from "jose";
 import * as z from "zod/mini";
 import { JsonObject, WireId, WireString } from "@/shared/kernel/wire";
 
@@ -29,11 +23,7 @@ export interface AppleServerConfig {
   privateKeyPem: string;
 }
 
-export type AppleSignInFailureReason =
-  | "unavailable"
-  | "code_rejected"
-  | "identity_mismatch"
-  | "unexpected_response";
+export type AppleSignInFailureReason = "unavailable" | "code_rejected" | "identity_mismatch" | "unexpected_response";
 
 export class AppleSignInError extends Error {
   readonly reason: AppleSignInFailureReason;
@@ -62,10 +52,7 @@ export function readAppleServerConfig(): AppleServerConfig | null {
  * Mints the per-request client secret: ES256 JWT signed with the .p8,
  * {iss: team, aud: Apple, sub: bundle id}, exp at most five minutes out.
  */
-export async function createAppleClientSecret(
-  config: AppleServerConfig,
-  now: Date = new Date(),
-): Promise<string> {
+export async function createAppleClientSecret(config: AppleServerConfig, now: Date = new Date()): Promise<string> {
   const key = await importPKCS8(config.privateKeyPem, "ES256");
   const iat = Math.floor(now.getTime() / 1000);
   return new SignJWT({})

@@ -71,7 +71,10 @@ describe("SplitPanel", () => {
   it("takes from everyone else what one of three people gains", () => {
     const onSplit = vi.fn();
     render(<Panel state={thirds} onSplit={onSplit} />);
-    expect(screen.getByRole("slider", { name: "Parte de Bia em Pizza" })).toHaveAttribute("aria-valuetext", "33%, R$ 33,33");
+    expect(screen.getByRole("slider", { name: "Parte de Bia em Pizza" })).toHaveAttribute(
+      "aria-valuetext",
+      "33%, R$ 33,33",
+    );
     fireEvent.change(screen.getByRole("slider", { name: "Sua parte em Pizza" }), { target: { value: "60" } });
     expect(onSplit).toHaveBeenLastCalledWith([
       { participantId: "ana", ticks: 72_000 },
@@ -82,12 +85,37 @@ describe("SplitPanel", () => {
 
   it.each([
     { people: "two", state: halves, release: "pointer up", end: (slider: HTMLElement) => fireEvent.pointerUp(slider) },
-    { people: "two", state: halves, release: "pointer cancel", end: (slider: HTMLElement) => fireEvent.pointerCancel(slider) },
-    { people: "two", state: halves, release: "key up", end: (slider: HTMLElement) => fireEvent.keyUp(slider, { key: "ArrowRight" }) },
+    {
+      people: "two",
+      state: halves,
+      release: "pointer cancel",
+      end: (slider: HTMLElement) => fireEvent.pointerCancel(slider),
+    },
+    {
+      people: "two",
+      state: halves,
+      release: "key up",
+      end: (slider: HTMLElement) => fireEvent.keyUp(slider, { key: "ArrowRight" }),
+    },
     { people: "two", state: halves, release: "blur", end: (slider: HTMLElement) => fireEvent.blur(slider) },
-    { people: "three", state: thirds, release: "pointer up", end: (slider: HTMLElement) => fireEvent.pointerUp(slider) },
-    { people: "three", state: thirds, release: "pointer cancel", end: (slider: HTMLElement) => fireEvent.pointerCancel(slider) },
-    { people: "three", state: thirds, release: "key up", end: (slider: HTMLElement) => fireEvent.keyUp(slider, { key: "ArrowRight" }) },
+    {
+      people: "three",
+      state: thirds,
+      release: "pointer up",
+      end: (slider: HTMLElement) => fireEvent.pointerUp(slider),
+    },
+    {
+      people: "three",
+      state: thirds,
+      release: "pointer cancel",
+      end: (slider: HTMLElement) => fireEvent.pointerCancel(slider),
+    },
+    {
+      people: "three",
+      state: thirds,
+      release: "key up",
+      end: (slider: HTMLElement) => fireEvent.keyUp(slider, { key: "ArrowRight" }),
+    },
     { people: "three", state: thirds, release: "blur", end: (slider: HTMLElement) => fireEvent.blur(slider) },
   ])("ends the adjustment between $people people on $release", ({ state, end }) => {
     const heard: string[] = [];
@@ -110,7 +138,9 @@ describe("SplitPanel", () => {
         { participantId: "bia", cents: 2_800, ticks: 33_600 },
       ],
     };
-    render(<Panel state={almost} onSplit={([first]) => heard.push(first.ticks)} onSplitEnd={() => heard.push("end")} />);
+    render(
+      <Panel state={almost} onSplit={([first]) => heard.push(first.ticks)} onSplitEnd={() => heard.push("end")} />,
+    );
 
     fireEvent.pointerUp(screen.getByRole("slider", { name: "Sua parte em Pizza" }));
 

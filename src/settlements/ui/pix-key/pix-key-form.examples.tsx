@@ -21,6 +21,10 @@ export const pixKeyFormExamples: ExampleSet = {
   examples: [
     { id: "email", title: "Offers the account e-mail", render: () => <Demo type="email" email="ana@exemplo.com" /> },
     { id: "random", title: "Random key", render: () => <Demo type="random" /> },
-    { id: "invalid", title: "Refused key", render: () => <Demo type="cpf" error="CPF inválido. Confira os números." /> },
+    {
+      id: "invalid",
+      title: "Refused key",
+      render: () => <Demo type="cpf" error="CPF inválido. Confira os números." />,
+    },
   ],
 };

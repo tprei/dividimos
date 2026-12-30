@@ -92,10 +92,7 @@ function headerOf(
   };
 }
 
-function buildOk(
-  header: ExpenseHeader,
-  payload: ExpensePayload,
-): { money: MoneyV1; content: ExpenseContent } {
+function buildOk(header: ExpenseHeader, payload: ExpensePayload): { money: MoneyV1; content: ExpenseContent } {
   const built = buildFactPayloads({
     header,
     payload,
@@ -107,9 +104,7 @@ function buildOk(
 }
 
 async function sealVersion(money: MoneyV1, content: ExpenseContent): Promise<SealedExpenseVersion> {
-  const participantUserIds = money.participants.flatMap((p) =>
-    p.kind === "user" ? [p.userId] : [],
-  );
+  const participantUserIds = money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : []));
   const metadata: ExpenseVersionMetadata = {
     kind: "expense_version",
     seq: 7,
@@ -178,81 +173,80 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
       discountPercent: fc.constantFrom(0, 1, 14, 50, 100),
       payerCount: fc.integer({ min: 1, max: 3 }),
     })
-    .map(({
-      participantCount, items, feeBps, fixedFeeCents, fixedFeeRule, discountPercent, payerCount,
-    }): ItemizedCase => {
-      const participants = userIds.slice(0, participantCount);
-      const lines = items.map((item) => ({
-        description: "Item",
-        quantityMilliunits: item.quantityMilliunits,
-        unitPriceCents: item.unitPriceCents,
-        totalPriceCents: Math.floor((item.quantityMilliunits * item.unitPriceCents + 500) / 1000),
-        assignedTo: participants
-          .map((_, index) => index)
-          .filter((index) => ((item.assignMask >> index) & 1) === 1),
-      }));
-
-      const itemAssignments = lines.flatMap((line, itemIndex) => {
-        const targets = line.assignedTo.length > 0 ? line.assignedTo : [0];
-        const split = unwrap(allocateEvenly(line.totalPriceCents, targets.length));
-        return targets.map((participantIndex, slot) => ({
-          itemIndex,
-          participantIndex,
-          amountCents: split[slot],
+    .map(
+      ({ participantCount, items, feeBps, fixedFeeCents, fixedFeeRule, discountPercent, payerCount }): ItemizedCase => {
+        const participants = userIds.slice(0, participantCount);
+        const lines = items.map((item) => ({
+          description: "Item",
+          quantityMilliunits: item.quantityMilliunits,
+          unitPriceCents: item.unitPriceCents,
+          totalPriceCents: Math.floor((item.quantityMilliunits * item.unitPriceCents + 500) / 1000),
+          assignedTo: participants.map((_, index) => index).filter((index) => ((item.assignMask >> index) & 1) === 1),
         }));
-      });
 
-      const subtotals = participants.map((_, index) =>
-        itemAssignments
-          .filter((assignment) => assignment.participantIndex === index)
-          .reduce((sum, assignment) => sum + assignment.amountCents, 0),
-      );
-      const itemsSubtotal = subtotals.reduce((sum, value) => sum + value, 0);
-      const serviceFeeCents = unwrapCents(computeServiceFeeCents(itemsSubtotal, feeBps));
-      const feeShares =
-        itemsSubtotal === 0
-          ? participants.map(() => 0)
-          : unwrap(allocateByWeights(serviceFeeCents, subtotals));
-      const discountCents = Math.floor((itemsSubtotal * discountPercent) / 100);
-      const discountShares = unwrap(allocateByWeights(discountCents, subtotals));
-      const sharesCharging = (charged: readonly number[]) => {
-        const fixedShares = unwrap(allocateEvenly(fixedFeeCents, charged.length));
-        return participants.map((_, index) =>
-          subtotals[index] - discountShares[index] + feeShares[index] +
-            (charged.includes(index) ? fixedShares[charged.indexOf(index)] : 0),
-        );
-      };
-      const everyone = participants.map((_, index) => index);
-      const withItem = everyone.filter((index) => itemAssignments.some((row) => row.participantIndex === index));
-      const validShares: ItemizedCase["validShares"] = [sharesCharging(everyone), sharesCharging(withItem)];
-
-      const totalCents = itemsSubtotal + serviceFeeCents + fixedFeeCents - discountCents;
-      const payers = Math.min(payerCount, participants.length);
-      const paid = unwrap(allocateEvenly(totalCents, payers));
-
-      return {
-        totalCents,
-        feeBps,
-        fixedFeeCents,
-        discountCents,
-        validShares,
-        payload: {
-          items: lines.map((line) => ({
-            description: line.description,
-            quantityMilliunits: line.quantityMilliunits,
-            unitPriceCents: line.unitPriceCents,
-            totalPriceCents: line.totalPriceCents,
-          })),
-          participants: participants.map((userId) => ({ kind: "user", userId })),
-          shares: validShares[fixedFeeRule],
-          payers: paid.map((amountCents, participantIndex) => ({
+        const itemAssignments = lines.flatMap((line, itemIndex) => {
+          const targets = line.assignedTo.length > 0 ? line.assignedTo : [0];
+          const split = unwrap(allocateEvenly(line.totalPriceCents, targets.length));
+          return targets.map((participantIndex, slot) => ({
+            itemIndex,
             participantIndex,
-            amountCents,
-          })),
-          itemAssignments,
-        },
-      };
-    })
+            amountCents: split[slot],
+          }));
+        });
+
+        const subtotals = participants.map((_, index) =>
+          itemAssignments
+            .filter((assignment) => assignment.participantIndex === index)
+            .reduce((sum, assignment) => sum + assignment.amountCents, 0),
+        );
+        const itemsSubtotal = subtotals.reduce((sum, value) => sum + value, 0);
+        const serviceFeeCents = unwrapCents(computeServiceFeeCents(itemsSubtotal, feeBps));
+        const feeShares =
+          itemsSubtotal === 0 ? participants.map(() => 0) : unwrap(allocateByWeights(serviceFeeCents, subtotals));
+        const discountCents = Math.floor((itemsSubtotal * discountPercent) / 100);
+        const discountShares = unwrap(allocateByWeights(discountCents, subtotals));
+        const sharesCharging = (charged: readonly number[]) => {
+          const fixedShares = unwrap(allocateEvenly(fixedFeeCents, charged.length));
+          return participants.map(
+            (_, index) =>
+              subtotals[index] -
+              discountShares[index] +
+              feeShares[index] +
+              (charged.includes(index) ? fixedShares[charged.indexOf(index)] : 0),
+          );
+        };
+        const everyone = participants.map((_, index) => index);
+        const withItem = everyone.filter((index) => itemAssignments.some((row) => row.participantIndex === index));
+        const validShares: ItemizedCase["validShares"] = [sharesCharging(everyone), sharesCharging(withItem)];
+
+        const totalCents = itemsSubtotal + serviceFeeCents + fixedFeeCents - discountCents;
+        const payers = Math.min(payerCount, participants.length);
+        const paid = unwrap(allocateEvenly(totalCents, payers));
+
+        return {
+          totalCents,
+          feeBps,
+          fixedFeeCents,
+          discountCents,
+          validShares,
+          payload: {
+            items: lines.map((line) => ({
+              description: line.description,
+              quantityMilliunits: line.quantityMilliunits,
+              unitPriceCents: line.unitPriceCents,
+              totalPriceCents: line.totalPriceCents,
+            })),
+            participants: participants.map((userId) => ({ kind: "user", userId })),
+            shares: validShares[fixedFeeRule],
+            payers: paid.map((amountCents, participantIndex) => ({
+              participantIndex,
+              amountCents,
+            })),
+            itemAssignments,
+          },
+        };
+      },
+    )
     .filter(
       (value) =>
         value.totalCents >= 1 &&
@@ -276,9 +270,7 @@ describe("expense payload parity through the fact pipeline", () => {
             headerOf("itemized", totalCents, feeBps, fixedFeeCents, discountCents),
             payload,
           );
-          const { validation, displayMatches } = await openAndValidate(
-            await sealVersion(money, content),
-          );
+          const { validation, displayMatches } = await openAndValidate(await sealVersion(money, content));
           expect(validation).toEqual({ ok: true });
           expect(displayMatches).toBe(true);
         },
@@ -303,13 +295,11 @@ describe("expense payload parity through the fact pipeline", () => {
           shares[receiver] += 1;
           fc.pre(!validShares.some((valid) => valid.every((cents, index) => cents === shares[index])));
 
-          const { money, content } = buildOk(
-            headerOf("itemized", totalCents, feeBps, fixedFeeCents, discountCents),
-            { ...payload, shares },
-          );
-          const { validation, displayMatches } = await openAndValidate(
-            await sealVersion(money, content),
-          );
+          const { money, content } = buildOk(headerOf("itemized", totalCents, feeBps, fixedFeeCents, discountCents), {
+            ...payload,
+            shares,
+          });
+          const { validation, displayMatches } = await openAndValidate(await sealVersion(money, content));
           expect(validation).toEqual({ ok: true });
           expect(displayMatches).toBe(false);
         },
@@ -327,9 +317,7 @@ describe("expense payload parity through the fact pipeline", () => {
             headerOf("itemized", totalCents, feeBps, fixedFeeCents + 1, discountCents),
             payload,
           );
-          const { validation, displayMatches } = await openAndValidate(
-            await sealVersion(money, content),
-          );
+          const { validation, displayMatches } = await openAndValidate(await sealVersion(money, content));
           expect(validation).toEqual({ ok: true });
           expect(displayMatches).toBe(false);
         },
@@ -358,9 +346,7 @@ describe("expense payload parity through the fact pipeline", () => {
           const header = headerOf("single_amount", totalCents);
 
           const { money, content } = buildOk(header, payload);
-          const { validation, displayMatches } = await openAndValidate(
-            await sealVersion(money, content),
-          );
+          const { validation, displayMatches } = await openAndValidate(await sealVersion(money, content));
           expect(validation).toEqual({ ok: true });
           expect(displayMatches).toBe(true);
 
@@ -389,9 +375,7 @@ describe("expense payload parity through the fact pipeline", () => {
   it("rejects non-canonical item numbers on every field alike", () => {
     const fields = ["quantityMilliunits", "unitPriceCents", "totalPriceCents"] as const;
     const { content } = buildOk(headerOf("itemized", 100), {
-      items: [
-        { description: "Item", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100 },
-      ],
+      items: [{ description: "Item", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100 }],
       participants: [{ kind: "user", userId: USER_IDS[0] }],
       shares: [100],
       payers: [{ participantIndex: 0, amountCents: 100 }],

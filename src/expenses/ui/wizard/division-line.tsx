@@ -29,14 +29,7 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
   useBackHandler(open && expandedId !== null, () => setExpandedId(null));
   const { value, note } = divisionAnswer(form);
   return (
-    <CheckLine
-      label="Divide"
-      value={value}
-      note={note}
-      action="Mudar"
-      open={open}
-      onAct={() => onOpenChange(!open)}
-    >
+    <CheckLine label="Divide" value={value} note={note} action="Mudar" open={open} onAct={() => onOpenChange(!open)}>
       {itemized ? (
         <div className="space-y-3">
           {group && <ItemParticipants form={form} meId={meId} group={group} />}
@@ -89,7 +82,10 @@ function divisionAnswer(form: BillForm): { value: string; note: string | null } 
   if (itemized) {
     if (form.totalCents === 0) return { value: "Por item", note: null };
     if (unassignedCount === 0) return { value: "Por item", note: myPart };
-    return { value: "Por item", note: unassignedCount === 1 ? "1 item sem ninguém" : `${unassignedCount} itens sem ninguém` };
+    return {
+      value: "Por item",
+      note: unassignedCount === 1 ? "1 item sem ninguém" : `${unassignedCount} itens sem ninguém`,
+    };
   }
   const { mode, included } = consumption.draft;
   if (included.length === 0) return { value: "Ninguém ainda", note: null };

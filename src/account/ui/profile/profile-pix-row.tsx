@@ -27,7 +27,13 @@ export function ProfilePixRow({ status, onOpen }: ProfilePixRowProps) {
   if (status.kind === "loading") {
     return (
       <div role="status" aria-label="Carregando sua chave Pix…">
-        <SettingRow icon={QrCode} title="Chave Pix" detail={<Skeleton className="my-0.5 h-4 w-40" />} onClick={onOpen} disabled />
+        <SettingRow
+          icon={QrCode}
+          title="Chave Pix"
+          detail={<Skeleton className="my-0.5 h-4 w-40" />}
+          onClick={onOpen}
+          disabled
+        />
       </div>
     );
   }

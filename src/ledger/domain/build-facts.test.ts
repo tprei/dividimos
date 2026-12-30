@@ -58,7 +58,12 @@ function mintFirstGuest(): { mintGuestId: () => string; minted: () => string } {
 describe("buildFactPayloads", () => {
   it("builds canonical money and content from the payload", () => {
     const { mintGuestId, minted } = mintFirstGuest();
-    const result = buildFactPayloads({ header: header(), payload: itemizedPayload(), mintGuestId, assignmentRoomId: null });
+    const result = buildFactPayloads({
+      header: header(),
+      payload: itemizedPayload(),
+      mintGuestId,
+      assignmentRoomId: null,
+    });
     if (!result.ok) throw new Error(`build failed at ${JSON.stringify(result.issue)}`);
     expect(result.value.money).toEqual({
       v: 1,
@@ -164,7 +169,12 @@ describe("buildFactPayloads", () => {
       ],
       splitMethod: null,
     };
-    const result = buildFactPayloads({ header: header({ totalCents: 1 }), payload, mintGuestId: () => gid(3), assignmentRoomId: null });
+    const result = buildFactPayloads({
+      header: header({ totalCents: 1 }),
+      payload,
+      mintGuestId: () => gid(3),
+      assignmentRoomId: null,
+    });
     expect(result.ok).toBe(true);
   });
 });
@@ -295,7 +305,10 @@ describe("checkContentAgainstMoney", () => {
 
   it("charges the service fee on the items before the discount", () => {
     const rodizio = discountedBill({
-      dishes: [{ cents: 17_980, participantIndex: 0 }, { cents: 1600, participantIndex: 0 }],
+      dishes: [
+        { cents: 17_980, participantIndex: 0 },
+        { cents: 1600, participantIndex: 0 },
+      ],
       serviceFeeBasisPoints: 1200,
       discountCents: 8990,
     });
@@ -315,7 +328,10 @@ describe("checkContentAgainstMoney", () => {
     { split: "somebody without an item got part of the discount", shares: [0, 3351, 3348], matches: false },
   ])("with a person without items, $split: $matches", ({ shares, matches }) => {
     const twoDishes = discountedBill({
-      dishes: [{ cents: 4500, participantIndex: 1 }, { cents: 4500, participantIndex: 2 }],
+      dishes: [
+        { cents: 4500, participantIndex: 1 },
+        { cents: 4500, participantIndex: 2 },
+      ],
       fixedFeeCents: 199,
       discountCents: 2500,
     });
@@ -405,12 +421,15 @@ describe("checkContentAgainstMoney", () => {
       splitMethod: "equal",
     };
     expect(checkContentAgainstMoney(empty, money)).toBe(true);
-    expect(
-      checkContentAgainstMoney({ ...empty, fixedFeeCents: 10 }, money),
-    ).toBe(false);
+    expect(checkContentAgainstMoney({ ...empty, fixedFeeCents: 10 }, money)).toBe(false);
     expect(
       checkContentAgainstMoney(
-        { ...empty, items: [{ description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100, icon: null }] },
+        {
+          ...empty,
+          items: [
+            { description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100, icon: null },
+          ],
+        },
         money,
       ),
     ).toBe(false);

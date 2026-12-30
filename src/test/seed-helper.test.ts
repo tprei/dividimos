@@ -44,8 +44,7 @@ function createMockAdmin(
 function setEnv(): void {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
-  process.env.SUPABASE_JWT_SECRET =
-    "super-secret-jwt-token-with-at-least-32-characters-long";
+  process.env.SUPABASE_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
 }
 
 describe("SeedHelper", () => {
@@ -57,9 +56,7 @@ describe("SeedHelper", () => {
       delete process.env.NEXT_PUBLIC_SUPABASE_URL;
       delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-      expect(() => new SeedHelper(createMockAdmin().admin)).toThrow(
-        "NEXT_PUBLIC_SUPABASE_URL",
-      );
+      expect(() => new SeedHelper(createMockAdmin().admin)).toThrow("NEXT_PUBLIC_SUPABASE_URL");
 
       process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
@@ -98,9 +95,7 @@ describe("SeedHelper", () => {
       const helper = new SeedHelper(admin);
       await helper.createUser({ onboarded: false });
 
-      await expect(helper.cleanup()).rejects.toThrow(
-        /group delete failed: fk violation/,
-      );
+      await expect(helper.cleanup()).rejects.toThrow(/group delete failed: fk violation/);
     });
 
     it("throws when the membership lookup fails", async () => {
@@ -114,9 +109,7 @@ describe("SeedHelper", () => {
       const helper = new SeedHelper(admin);
       await helper.createUser({ onboarded: false });
 
-      await expect(helper.cleanup()).rejects.toThrow(
-        /group membership query failed: timeout/,
-      );
+      await expect(helper.cleanup()).rejects.toThrow(/group membership query failed: timeout/);
     });
   });
 

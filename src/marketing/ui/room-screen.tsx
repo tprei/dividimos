@@ -31,9 +31,16 @@ export function RoomScreen({ view, arriving, picks, done, titleRef, onDone }: Ro
   const held = rows.flatMap((row) => (row.held && row.icon ? [row.icon] : []));
   return (
     <div data-held={held.join(" ")} className="flex min-h-0 flex-1 flex-col">
-      <AppHeader title={room.title} subtitle={boardSubtitle(view, people.labels) ?? "Toque no que é seu"} titleRef={titleRef} />
+      <AppHeader
+        title={room.title}
+        subtitle={boardSubtitle(view, people.labels) ?? "Toque no que é seu"}
+        titleRef={titleRef}
+      />
       <div data-scrolls="" className="min-h-0 flex-1 px-4 pt-2 pb-4">
-        <ul aria-label="Itens" className={cn("isolate divide-y overflow-hidden rounded-2xl border bg-card", arriving && styles.arriving)}>
+        <ul
+          aria-label="Itens"
+          className={cn("isolate divide-y overflow-hidden rounded-2xl border bg-card", arriving && styles.arriving)}
+        >
           {rows.map((row) => (
             <RoomRow key={row.key} row={row} people={people} selfId={room.selfParticipantId} picks={picks} />
           ))}
@@ -52,7 +59,8 @@ export function RoomScreen({ view, arriving, picks, done, titleRef, onDone }: Ro
           className={cn(
             buttonVariants({ variant: done ? "outline" : "default" }),
             "h-12 grow px-5 text-base font-semibold",
-            done && "border-success/40 bg-success/5 text-success-text hover:border-success/70 hover:bg-success/5 hover:text-success-text dark:border-success/40 dark:bg-success/10 dark:hover:bg-success/15",
+            done &&
+              "border-success/40 bg-success/5 text-success-text hover:border-success/70 hover:bg-success/5 hover:text-success-text dark:border-success/40 dark:bg-success/10 dark:hover:bg-success/15",
           )}
         >
           {done ? (

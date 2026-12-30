@@ -211,19 +211,22 @@ const MESSAGES: Record<RequestErrorCode, string> = {
   fact_rejected: "Essa ação conflitou com outra mudança do grupo e não valerá. Atualize e refaça.",
   group_created_expense_failed: "O grupo foi criado. Tente salvar a conta de novo.",
   guest_claimed: "Esse convidado já foi vinculado a alguém do grupo.",
-  guest_receipt_unresolved: "Um recebimento anterior deste convidado ainda não foi confirmado. Registre o mesmo valor para concluí-lo.",
+  guest_receipt_unresolved:
+    "Um recebimento anterior deste convidado ainda não foi confirmado. Registre o mesmo valor para concluí-lo.",
   guest_not_receivable: "Este convidado não tem valor a receber agora.",
   guest_balance_unconfirmed: "Não conseguimos confirmar o saldo deste convidado agora. Tente de novo em instantes.",
   request_obsolete: "Esse pedido de chaves não é mais válido.",
   request_not_found: "Não achamos esse pedido.",
   device_not_found: "Não achamos esse aparelho.",
-  device_disconnect_pending: "Ainda não deu para confirmar a desconexão de outro aparelho. Tente desconectar ele de novo primeiro.",
+  device_disconnect_pending:
+    "Ainda não deu para confirmar a desconexão de outro aparelho. Tente desconectar ele de novo primeiro.",
   backup_not_found: "Não achamos esse backup.",
   keys_rate_limited: "Você fez muitas operações de chaves em pouco tempo. Espere um pouco e tente de novo.",
   epoch_limit: "Esse grupo trocou de chave muitas vezes e chegou ao limite.",
   too_many_devices: "Você tem aparelhos ativos demais. Revogue um antes de registrar outro.",
   too_many_backups: "Você tem backups de chaves demais. Apague um antes de criar outro.",
-  device_approval_rate_limited: "Você pediu muitas aprovações de aparelho em pouco tempo. Espere um pouco e tente de novo.",
+  device_approval_rate_limited:
+    "Você pediu muitas aprovações de aparelho em pouco tempo. Espere um pouco e tente de novo.",
   pix_rate_limited: "Você consultou muitas chaves Pix em pouco tempo. Espere um pouco e tente de novo.",
   pix_changed: "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
   invalid_wire: "Não deu para ler a resposta do servidor.",
@@ -264,7 +267,11 @@ export function isAbandonedRequest(error: unknown): boolean {
   return error instanceof RequestError && error.abandoned;
 }
 
-const SESSION_ENDINGS: ReadonlySet<RequestErrorCode> = new Set(["unauthenticated", "session_revoked", "account_deleted"]);
+const SESSION_ENDINGS: ReadonlySet<RequestErrorCode> = new Set([
+  "unauthenticated",
+  "session_revoked",
+  "account_deleted",
+]);
 
 export function logSyncFailure(context: string, error: unknown): void {
   if (isAbandonedRequest(error)) return;
@@ -287,5 +294,10 @@ export function requestErrorMessage(error: unknown): string {
 export function isUnknownOutcome(error: unknown): boolean {
   if (!(error instanceof RequestError)) return true;
   if (error.code === "group_created_expense_failed") return isUnknownOutcome(error.cause);
-  return error.code === "network" || error.code === "unknown" || error.code === "invalid_wire" || error.code === "write_unconfirmed";
+  return (
+    error.code === "network" ||
+    error.code === "unknown" ||
+    error.code === "invalid_wire" ||
+    error.code === "write_unconfirmed"
+  );
 }

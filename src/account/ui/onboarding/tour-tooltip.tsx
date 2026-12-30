@@ -32,18 +32,35 @@ export function TourTooltip({ nextRef, step, last, spotlight, onNext, onSkip }: 
       animate={{ opacity: 1, y: 0 }}
       transition={springs.snappy}
     >
-      <span aria-hidden="true" className="absolute size-3 rotate-45 bg-card" style={{ left: `calc(${center}px - 0.375rem)`, ...caretEdge }} />
+      <span
+        aria-hidden="true"
+        className="absolute size-3 rotate-45 bg-card"
+        style={{ left: `calc(${center}px - 0.375rem)`, ...caretEdge }}
+      />
       <div
         className="pointer-events-auto absolute w-(--tour-width) rounded-2xl bg-card p-4 text-card-foreground"
-        style={{ left: `clamp(1rem, calc(${center}px - var(--tour-width) / 2), calc(100% - 1rem - var(--tour-width)))`, ...edge }}
+        style={{
+          left: `clamp(1rem, calc(${center}px - var(--tour-width) / 2), calc(100% - 1rem - var(--tour-width)))`,
+          ...edge,
+        }}
       >
         <div aria-live="polite">
-          <h2 id="tour-title" className="text-base font-bold text-balance">{step.title}</h2>
-          <p id="tour-description" className="mt-1 text-sm text-pretty text-muted-foreground">{step.description}</p>
+          <h2 id="tour-title" className="text-base font-bold text-balance">
+            {step.title}
+          </h2>
+          <p id="tour-description" className="mt-1 text-sm text-pretty text-muted-foreground">
+            {step.description}
+          </p>
         </div>
         <div className="mt-3 flex flex-wrap justify-end gap-2">
-          {!last && <Button variant="ghost" onClick={onSkip}>Pular</Button>}
-          <Button ref={nextRef} onClick={onNext}>{last ? "Entendi" : "Próximo"}</Button>
+          {!last && (
+            <Button variant="ghost" onClick={onSkip}>
+              Pular
+            </Button>
+          )}
+          <Button ref={nextRef} onClick={onNext}>
+            {last ? "Entendi" : "Próximo"}
+          </Button>
         </div>
       </div>
     </motion.div>

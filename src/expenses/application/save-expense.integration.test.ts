@@ -26,7 +26,6 @@ type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-
 vi.mock("@/shared/backend/rpc", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -36,13 +35,16 @@ vi.mock("@/shared/backend/rpc", async () => {
   };
   return {
     getSupabase: signedIn,
-    rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
+    rpc: async <T>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
       rpcValue(await signedIn().rpc(name, args as never), decode),
     rpcVoid: async (name: FunctionName, args: unknown) => actorRpcVoid(await signedIn().rpc(name, args as never)),
   };
 });
 
-vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({ ...(await importOriginal<typeof MutationOutcome>()), notify: vi.fn() }));
+vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({
+  ...(await importOriginal<typeof MutationOutcome>()),
+  notify: vi.fn(),
+}));
 
 async function signIn(actor: E2eeActor): Promise<void> {
   startNewSession();
@@ -53,9 +55,13 @@ async function signIn(actor: E2eeActor): Promise<void> {
 async function storedFacts(expenseId: string): Promise<{ versions: number[]; events: string[] }> {
   return withPg(async (db) => {
     const versions = await db.query<{ version_no: number }>(
-      "SELECT version_no FROM public.ledger_expense_versions WHERE expense_id = $1 ORDER BY version_no", [expenseId]);
+      "SELECT version_no FROM public.ledger_expense_versions WHERE expense_id = $1 ORDER BY version_no",
+      [expenseId],
+    );
     const events = await db.query<{ kind: string }>(
-      "SELECT kind::text FROM public.group_events WHERE ledger_expense_id = $1 ORDER BY id", [expenseId]);
+      "SELECT kind::text FROM public.group_events WHERE ledger_expense_id = $1 ORDER BY id",
+      [expenseId],
+    );
     return { versions: versions.rows.map(({ version_no }) => version_no), events: events.rows.map(({ kind }) => kind) };
   });
 }
@@ -63,7 +69,9 @@ async function storedFacts(expenseId: string): Promise<{ versions: number[]; eve
 async function storedEventIds(expenseId: string): Promise<number[]> {
   return withPg(async (db) => {
     const events = await db.query<{ id: string }>(
-      "SELECT id FROM public.group_events WHERE ledger_expense_id = $1 ORDER BY id", [expenseId]);
+      "SELECT id FROM public.group_events WHERE ledger_expense_id = $1 ORDER BY id",
+      [expenseId],
+    );
     return events.rows.map(({ id }) => Number(id));
   });
 }
@@ -91,10 +99,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
         { kind: "user", participantId: bruno.id, netCents: -800 },
       ].sort((a, b) => (a.participantId < b.participantId ? -1 : 1)),
     );
-    const edited = await editExpense(newEditIntent({
-      groupId, expenseId, expectedVersionNo: created.versionNo, header: { ...lunch.header, title: "Almoço e sobremesa", totalCents: 4200 },
-      payload: equalSplitPayload([bruno.id, ana.id], 4200),
-    }));
+    const edited = await editExpense(
+      newEditIntent({
+        groupId,
+        expenseId,
+        expectedVersionNo: created.versionNo,
+        header: { ...lunch.header, title: "Almoço e sobremesa", totalCents: 4200 },
+        payload: equalSplitPayload([bruno.id, ana.id], 4200),
+      }),
+    );
     await Promise.all([readGroup(groupId), loadExpense(expenseId)]);
     await signIn(anaActor);
     await readGroup(groupId);
@@ -107,7 +120,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     await loadExpense(expenseId);
     const deleted = await deleteExpense(newDeleteIntent({ groupId, expenseId }));
     await loadExpense(expenseId);
-    expect(useAppStore.getState().expenseDetails[expenseId]?.expense).toMatchObject({ status: "deleted", deletedBy: ana.id });
+    expect(useAppStore.getState().expenseDetails[expenseId]?.expense).toMatchObject({
+      status: "deleted",
+      deletedBy: ana.id,
+    });
     await readGroup(groupId);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
     await signIn(brunoActor);
@@ -115,8 +131,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     await readGroup(groupId);
 
     const acks = [created, edited, deleted, restored];
-    expect(acks.map(({ groupId: ackGroup, expenseId: ackExpense, versionNo }) => ({ ackGroup, ackExpense, versionNo })))
-      .toEqual([1, 2, 3, 4].map((versionNo) => ({ ackGroup: groupId, ackExpense: expenseId, versionNo })));
+    expect(
+      acks.map(({ groupId: ackGroup, expenseId: ackExpense, versionNo }) => ({ ackGroup, ackExpense, versionNo })),
+    ).toEqual([1, 2, 3, 4].map((versionNo) => ({ ackGroup: groupId, ackExpense: expenseId, versionNo })));
     const eventIds = await storedEventIds(expenseId);
     expect(eventIds).toHaveLength(4);
     expect(acks.map(({ eventId }) => eventId)).toEqual(eventIds);
@@ -147,7 +164,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     const meal = lunchExpense(groupId, [ana.id, bruno.id]);
     await anaActor.createExpense(meal);
     const rival = await anaActor.prepareEdit({
-      groupId, expenseId: meal.expenseId, expectedVersionNo: 1, header: { ...meal.header, totalCents: 3000 },
+      groupId,
+      expenseId: meal.expenseId,
+      expectedVersionNo: 1,
+      header: { ...meal.header, totalCents: 3000 },
       payload: equalSplitPayload([ana.id, bruno.id], 3000),
     });
     await signIn(brunoActor);
@@ -157,29 +177,49 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     const { result, contention } = await forceLockContentionRace(
       databaseUrl,
       {
-        lockSql: "select id from public.groups where id = $1 for update", lockParams: [groupId],
-        queryContains: ["append_expense_version"], expectedRacers: 2, expectedLockWaiters: 2,
+        lockSql: "select id from public.groups where id = $1 for update",
+        lockParams: [groupId],
+        queryContains: ["append_expense_version"],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
       },
-      () => dispatchInOrder({
-        databaseUrl, queryContains: "append_expense_version",
-        first: () => rival.send(),
-        second: () => editExpense(newEditIntent({
-          groupId, expenseId: meal.expenseId, expectedVersionNo: 1, header: { ...meal.header, totalCents: 2000 },
-          payload: equalSplitPayload([bruno.id, ana.id], 2000),
-        })),
-      }),
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: "append_expense_version",
+          first: () => rival.send(),
+          second: () =>
+            editExpense(
+              newEditIntent({
+                groupId,
+                expenseId: meal.expenseId,
+                expectedVersionNo: 1,
+                header: { ...meal.header, totalCents: 2000 },
+                payload: equalSplitPayload([bruno.id, ana.id], 2000),
+              }),
+            ),
+        }),
     );
 
     expect(contention.observed).toBe(true);
     expect(result[0].status).toBe("fulfilled");
     expect(result[1]).toMatchObject({ status: "rejected", reason: { code: "stale_version" } });
-    expect(await storedFacts(meal.expenseId)).toEqual({ versions: [1, 2], events: ["expense_created", "expense_edited"] });
+    expect(await storedFacts(meal.expenseId)).toEqual({
+      versions: [1, 2],
+      events: ["expense_created", "expense_edited"],
+    });
     expect(notify).not.toHaveBeenCalled();
 
     await readGroup(groupId);
     const won: ExpenseFact = {
-      kind: "expense", expenseId: meal.expenseId, clientId: meal.clientId, status: "active", versionNo: 2, rows: [
-        { participantId: ana.id, paidCents: 3000, shareCents: 1500 }, { participantId: bruno.id, paidCents: 0, shareCents: 1500 },
+      kind: "expense",
+      expenseId: meal.expenseId,
+      clientId: meal.clientId,
+      status: "active",
+      versionNo: 2,
+      rows: [
+        { participantId: ana.id, paidCents: 3000, shareCents: 1500 },
+        { participantId: bruno.id, paidCents: 0, shareCents: 1500 },
       ],
     };
     const agreed = await expectActorsAgree([anaActor, brunoActor], groupId, [won]);

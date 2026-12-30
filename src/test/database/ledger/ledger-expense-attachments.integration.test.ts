@@ -39,24 +39,21 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       await expect(
         expectRpcError(
           Promise.resolve(
-            aliceClient.rpc(
-              "append_expense_version",
-              versionArgs(groupId, { clientId: roomId, participants }),
-            ),
+            aliceClient.rpc("append_expense_version", versionArgs(groupId, { clientId: roomId, participants })),
           ),
         ),
       ).resolves.toBe("invalid_argument");
 
       await withPg(async (db) => {
-        await db.query(
-          "update public.assignment_rooms set status = 'closed', closed_at = now() where id = $1",
-          [roomId],
-        );
+        await db.query("update public.assignment_rooms set status = 'closed', closed_at = now() where id = $1", [
+          roomId,
+        ]);
       });
 
       const closedHostArgs = versionArgs(groupId, { clientId: roomId, participants });
-      await expect(expectRpcError(Promise.resolve(brunoClient.rpc("append_expense_version", closedHostArgs))))
-        .resolves.toBe("invalid_argument");
+      await expect(
+        expectRpcError(Promise.resolve(brunoClient.rpc("append_expense_version", closedHostArgs))),
+      ).resolves.toBe("invalid_argument");
     });
 
     it("keeps receipt digests unique per creator", async () => {
@@ -73,10 +70,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       await expect(
         expectRpcError(
           Promise.resolve(
-            aliceClient.rpc(
-              "append_expense_version",
-              versionArgs(groupId, { participants, receiptDigest: digest }),
-            ),
+            aliceClient.rpc("append_expense_version", versionArgs(groupId, { participants, receiptDigest: digest })),
           ),
         ),
       ).resolves.toBe("duplicate_receipt");
@@ -134,14 +128,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         ),
       ).resolves.toBe("duplicate_receipt");
 
-      const states = await withPg(async (db) =>
-        (
-          await db.query<{ status: string }>(
-            "select status::text as status from public.ledger_expenses " +
-              "where creator_id = $1 and receipt_digest = $2 order by created_at, id",
-            [alice.id, digest],
-          )
-        ).rows,
+      const states = await withPg(
+        async (db) =>
+          (
+            await db.query<{ status: string }>(
+              "select status::text as status from public.ledger_expenses " +
+                "where creator_id = $1 and receipt_digest = $2 order by created_at, id",
+              [alice.id, digest],
+            )
+          ).rows,
       );
       expect(states.map((row) => row.status)).toEqual(["deleted", "active"]);
     });
@@ -151,11 +146,22 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const otherGroup = await createAcceptedGroupBySql(alice, [bruno]);
       const participants = sortedIds([alice.id, bruno.id]);
       const guestId = randomUUID();
-      for (const guestIds of [[guestId, guestId], sortedIds([guestId, randomUUID()]).reverse(),
-        Array.from({ length: 49 }, () => randomUUID()).sort()]) {
-        await expect(expectRpcError(aliceClient.rpc("append_expense_version", versionArgs(groupId, {
-          participants, guestIds,
-        })))).resolves.toBe("invalid_argument");
+      for (const guestIds of [
+        [guestId, guestId],
+        sortedIds([guestId, randomUUID()]).reverse(),
+        Array.from({ length: 49 }, () => randomUUID()).sort(),
+      ]) {
+        await expect(
+          expectRpcError(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, {
+                participants,
+                guestIds,
+              }),
+            ),
+          ),
+        ).resolves.toBe("invalid_argument");
       }
 
       const created = await rpcOk<AppendVersionResult>(
@@ -164,13 +170,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         versionArgs(groupId, { participants, guestIds: [guestId] }),
       );
 
-      const guestRows = await withPg(async (db) =>
-        (
-          await db.query<{ group_id: string; created_in_expense_id: string }>(
-            "select group_id::text, created_in_expense_id::text from public.ledger_guests where id = $1",
-            [guestId],
-          )
-        ).rows,
+      const guestRows = await withPg(
+        async (db) =>
+          (
+            await db.query<{ group_id: string; created_in_expense_id: string }>(
+              "select group_id::text, created_in_expense_id::text from public.ledger_guests where id = $1",
+              [guestId],
+            )
+          ).rows,
       );
       expect(guestRows[0]).toMatchObject({ group_id: groupId, created_in_expense_id: created.expenseId });
 
@@ -185,26 +192,25 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
           guestIds: [guestId],
         }),
       );
-      const guestCount = await withPg(async (db) =>
-        (
-          await db.query<{ count: string }>(
-            "select count(*)::text as count from public.ledger_guests where id = $1",
-            [guestId],
-          )
-        ).rows,
+      const guestCount = await withPg(
+        async (db) =>
+          (
+            await db.query<{ count: string }>(
+              "select count(*)::text as count from public.ledger_guests where id = $1",
+              [guestId],
+            )
+          ).rows,
       );
       expect(guestCount[0].count).toBe("1");
       const collision = versionArgs(groupId, { participants, guestIds: [guestId] });
-      await expect(expectRpcError(Promise.resolve(aliceClient.rpc("append_expense_version", collision))))
-        .resolves.toBe("invalid_argument");
+      await expect(expectRpcError(Promise.resolve(aliceClient.rpc("append_expense_version", collision)))).resolves.toBe(
+        "invalid_argument",
+      );
 
       await expect(
         expectRpcError(
           Promise.resolve(
-            aliceClient.rpc(
-              "append_expense_version",
-              versionArgs(otherGroup, { participants, guestIds: [guestId] }),
-            ),
+            aliceClient.rpc("append_expense_version", versionArgs(otherGroup, { participants, guestIds: [guestId] })),
           ),
         ),
       ).resolves.toBe("invalid_argument");
@@ -212,10 +218,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       await expect(
         expectRpcError(
           Promise.resolve(
-            aliceClient.rpc(
-              "append_expense_version",
-              versionArgs(otherGroup, { participants, guestIds: [bruno.id] }),
-            ),
+            aliceClient.rpc("append_expense_version", versionArgs(otherGroup, { participants, guestIds: [bruno.id] })),
           ),
         ),
       ).resolves.toBe("invalid_argument");
@@ -236,15 +239,16 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         versionArgs(sharedGroup, { participants: sortedIds([alice.id, bruno.id]) }),
       );
 
-      const latches = await withPg(async (db) =>
-        (
-          await db.query<{ solo: string | null; shared: string | null }>(
-            "select " +
-              "(select financial_history_shared_at::text from public.groups where id = $1) as solo, " +
-              "(select financial_history_shared_at::text from public.groups where id = $2) as shared",
-            [soloGroup, sharedGroup],
-          )
-        ).rows,
+      const latches = await withPg(
+        async (db) =>
+          (
+            await db.query<{ solo: string | null; shared: string | null }>(
+              "select " +
+                "(select financial_history_shared_at::text from public.groups where id = $1) as solo, " +
+                "(select financial_history_shared_at::text from public.groups where id = $2) as shared",
+              [soloGroup, sharedGroup],
+            )
+          ).rows,
       );
       expect(latches[0].solo).toBeNull();
       expect(latches[0].shared).not.toBeNull();

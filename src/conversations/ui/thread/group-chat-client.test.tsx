@@ -271,9 +271,7 @@ describe("GroupChatClient", () => {
 
     expect(screen.getByText("Churrasco")).toBeDefined();
     expect(screen.getByText("Levo o carvão")).toBeDefined();
-    expect(screen.getByRole("link", { name: "Ver grupo" }).getAttribute("href")).toBe(
-      "/app/groups/group-1",
-    );
+    expect(screen.getByRole("link", { name: "Ver grupo" }).getAttribute("href")).toBe("/app/groups/group-1");
   });
 
   it("shows the viewer's debt with Pagar beside it, and everything money behind the plus", () => {
@@ -294,7 +292,9 @@ describe("GroupChatClient", () => {
     openMenu();
     const menu = within(screen.getByRole("dialog", { name: "Adicionar" }));
     expect(menu.getAllByRole("button").map((item) => item.textContent)).toEqual([
-      "Dividir conta", "Nova cobrança", "Registrar pagamento",
+      "Dividir conta",
+      "Nova cobrança",
+      "Registrar pagamento",
     ]);
   });
 
@@ -316,30 +316,32 @@ describe("GroupChatClient", () => {
     expect(screen.queryByRole("button", { name: /Cobrar|Pagar/ })).toBeNull();
   });
 
-  it.each([["fact_rejected", true], ["network", false]] as const)(
-    "retries a payment with the right operation id after %s",
-    async (code, newOperation) => {
-      seed(makeSnapshot({
+  it.each([
+    ["fact_rejected", true],
+    ["network", false],
+  ] as const)("retries a payment with the right operation id after %s", async (code, newOperation) => {
+    seed(
+      makeSnapshot({
         balances: [
           { kind: "user", participantId: me.id, netCents: -2500 },
           { kind: "user", participantId: carol.id, netCents: 2500 },
         ],
-      }));
-      mutations.recordSettlement.mockRejectedValueOnce(new RequestError(code)).mockResolvedValueOnce({});
-      render(<GroupChatClient groupId="group-1" />);
+      }),
+    );
+    mutations.recordSettlement.mockRejectedValueOnce(new RequestError(code)).mockResolvedValueOnce({});
+    render(<GroupChatClient groupId="group-1" />);
 
-      openPayment();
-      typePayment("12,00");
-      const confirm = screen.getByTestId("group-payment-confirm");
-      fireEvent.click(confirm);
-      await waitFor(() => expect(confirm).toBeEnabled());
-      fireEvent.click(confirm);
-      await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
+    openPayment();
+    typePayment("12,00");
+    const confirm = screen.getByTestId("group-payment-confirm");
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
 
-      const [[first], [retry]] = mutations.recordSettlement.mock.calls;
-      expect(retry.operationId !== first.operationId).toBe(newOperation);
-    },
-  );
+    const [[first], [retry]] = mutations.recordSettlement.mock.calls;
+    expect(retry.operationId !== first.operationId).toBe(newOperation);
+  });
 
   it("keeps a payment's operation id when the amount changes after a network error", async () => {
     seed(

@@ -36,15 +36,11 @@ export function buildChangeSummary(
   const beforePayers = payerMultiset(prev.money);
   const afterPayers = payerMultiset(next.money);
   const payersChanged =
-    beforePayers.length !== afterPayers.length ||
-    beforePayers.some((entry, index) => entry !== afterPayers[index]);
+    beforePayers.length !== afterPayers.length || beforePayers.some((entry, index) => entry !== afterPayers[index]);
 
   return {
     title: prev.title === next.title ? null : [prev.title, next.title],
-    totalCents:
-      prev.money.totalCents === next.money.totalCents
-        ? null
-        : [prev.money.totalCents, next.money.totalCents],
+    totalCents: prev.money.totalCents === next.money.totalCents ? null : [prev.money.totalCents, next.money.totalCents],
     participantsAdded: nextIds.filter((id) => !prevIds.includes(id)),
     participantsRemoved: prevIds.filter((id) => !nextIds.includes(id)),
     payersChanged,

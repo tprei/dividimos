@@ -26,23 +26,14 @@ export interface PopoverProps extends PopoverPrimitive.Root.Props {
   dismissable?: boolean;
 }
 
-export function Popover({
-  dismissable = true,
-  open,
-  onOpenChange,
-  actionsRef,
-  ...props
-}: PopoverProps) {
+export function Popover({ dismissable = true, open, onOpenChange, actionsRef, ...props }: PopoverProps) {
   const ownActions = React.useRef<PopoverPrimitive.Root.Actions | null>(null);
   // Base UI takes a ref object here, so a caller-supplied ref is reused
   // directly rather than wrapped; the back handler reads whichever is active.
   const actions = actionsRef ?? ownActions;
 
   const handleOpenChange = React.useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: PopoverPrimitive.Root.ChangeEventDetails,
-    ) => {
+    (nextOpen: boolean, eventDetails: PopoverPrimitive.Root.ChangeEventDetails) => {
       if (!dismissable && !nextOpen && DISMISSAL_REASONS[eventDetails.reason]) {
         return;
       }
@@ -62,15 +53,7 @@ export function Popover({
 
   useBackHandler(open === true, handleBack);
 
-  return (
-    <PopoverPrimitive.Root
-      modal
-      open={open}
-      onOpenChange={handleOpenChange}
-      actionsRef={actions}
-      {...props}
-    />
-  );
+  return <PopoverPrimitive.Root modal open={open} onOpenChange={handleOpenChange} actionsRef={actions} {...props} />;
 }
 
 export const PopoverTrigger = PopoverPrimitive.Trigger;
@@ -78,10 +61,7 @@ export const PopoverTrigger = PopoverPrimitive.Trigger;
 /** With one inside, the rest of the screen is hidden from screen readers while the surface is open. */
 export const PopoverClose = PopoverPrimitive.Close;
 
-export function PopoverTitle({
-  className,
-  ...props
-}: PopoverPrimitive.Title.Props) {
+export function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   return (
     <PopoverPrimitive.Title
       data-slot="popover-title"
@@ -91,10 +71,7 @@ export function PopoverTitle({
   );
 }
 
-export function PopoverDescription({
-  className,
-  ...props
-}: PopoverPrimitive.Description.Props) {
+export function PopoverDescription({ className, ...props }: PopoverPrimitive.Description.Props) {
   return (
     <PopoverPrimitive.Description
       data-slot="popover-description"
@@ -127,10 +104,7 @@ export function PopoverContent({
 }: PopoverContentProps) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Backdrop
-        data-slot="popover-backdrop"
-        className="fixed inset-0 z-50 bg-transparent"
-      />
+      <PopoverPrimitive.Backdrop data-slot="popover-backdrop" className="fixed inset-0 z-50 bg-transparent" />
       <PopoverPrimitive.Positioner
         anchor={anchor ?? undefined}
         side={side}

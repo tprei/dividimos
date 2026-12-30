@@ -31,14 +31,57 @@ function pastBill({ id, group, deleted, ...bill }: PastBill): ExpenseSummary {
 const bills: ExpenseSummary[] = [
   ...truco.recentExpenses,
   ...vizinhos.recentExpenses,
-  pastBill({ id: "cervejas", group: truco, title: "Cervejas no Bar do Zeca", totalCents: 9_600, daysAgo: 14, payer: marina }),
-  pastBill({ id: "mercado", group: floripa, title: "Mercado da Lagoa", totalCents: 38_640, daysAgo: 18, payer: marina }),
-  pastBill({ id: "uber", group: floripa, title: "Uber do aeroporto", totalCents: 7_200, daysAgo: 18, payer: bia, deleted: true }),
+  pastBill({
+    id: "cervejas",
+    group: truco,
+    title: "Cervejas no Bar do Zeca",
+    totalCents: 9_600,
+    daysAgo: 14,
+    payer: marina,
+  }),
+  pastBill({
+    id: "mercado",
+    group: floripa,
+    title: "Mercado da Lagoa",
+    totalCents: 38_640,
+    daysAgo: 18,
+    payer: marina,
+  }),
+  pastBill({
+    id: "uber",
+    group: floripa,
+    title: "Uber do aeroporto",
+    totalCents: 7_200,
+    daysAgo: 18,
+    payer: bia,
+    deleted: true,
+  }),
   ...floripa.recentExpenses,
-  pastBill({ id: "dedetizacao", group: vizinhos, title: "Dedetização do prédio", totalCents: 18_000, daysAgo: 34, payer: marina }),
+  pastBill({
+    id: "dedetizacao",
+    group: vizinhos,
+    title: "Dedetização do prédio",
+    totalCents: 18_000,
+    daysAgo: 34,
+    payer: marina,
+  }),
   pastBill({ id: "espetinho", group: truco, title: "Espetinho do Zé", totalCents: 14_200, daysAgo: 42, payer: rafa }),
-  pastBill({ id: "interfone", group: vizinhos, title: "Troca do interfone", totalCents: 9_000, daysAgo: 48, payer: nina }),
-  pastBill({ id: "passagens", group: floripa, title: "Passagens pra Floripa", totalCents: 196_000, daysAgo: 55, payer: marina }),
+  pastBill({
+    id: "interfone",
+    group: vizinhos,
+    title: "Troca do interfone",
+    totalCents: 9_000,
+    daysAgo: 48,
+    payer: nina,
+  }),
+  pastBill({
+    id: "passagens",
+    group: floripa,
+    title: "Passagens pra Floripa",
+    totalCents: 196_000,
+    daysAgo: 55,
+    payer: marina,
+  }),
 ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
 export const billHistory: Partial<AppState> = {
@@ -182,12 +225,30 @@ function charge({ received, ...details }: SampleCharge): Charge {
 }
 
 const charges: Charge[] = [
-  charge({ id: "c6", amountCents: 3_500, description: "Brigadeiros da festa", createdAt: minutesAgo(8), received: false }),
+  charge({
+    id: "c6",
+    amountCents: 3_500,
+    description: "Brigadeiros da festa",
+    createdAt: minutesAgo(8),
+    received: false,
+  }),
   charge({ id: "c5", amountCents: 4_200, description: "Pizza do truco", createdAt: minutesAgo(35), received: true }),
   charge({ id: "c4", amountCents: 1_500, description: "Rifa da formatura", createdAt: minutesAgo(70), received: true }),
-  charge({ id: "c3", amountCents: 8_000, description: "Conserto do portão", createdAt: timeDaysAgo(2, 19), received: true }),
+  charge({
+    id: "c3",
+    amountCents: 8_000,
+    description: "Conserto do portão",
+    createdAt: timeDaysAgo(2, 19),
+    received: true,
+  }),
   charge({ id: "c2", amountCents: 12_750, description: null, createdAt: timeDaysAgo(6, 13), received: false }),
-  charge({ id: "c1", amountCents: 6_000, description: "Dedetização do prédio", createdAt: timeDaysAgo(30, 18), received: true }),
+  charge({
+    id: "c1",
+    amountCents: 6_000,
+    description: "Dedetização do prédio",
+    createdAt: timeDaysAgo(30, 18),
+    received: true,
+  }),
 ];
 
 function chargesState(rows: Charge[], receivedTodayCents: number | null): Partial<AppState> {
@@ -208,7 +269,14 @@ export const noCharges = chargesState([], 0);
 export const lockedChargeHistory = chargesState(
   charges.map((row) =>
     row.id === "c3" || row.id === "c1"
-      ? { id: row.id, userId: row.userId, status: row.status, createdAt: row.createdAt, confirmedAt: row.confirmedAt, locked: true }
+      ? {
+          id: row.id,
+          userId: row.userId,
+          status: row.status,
+          createdAt: row.createdAt,
+          confirmedAt: row.confirmedAt,
+          locked: true,
+        }
       : row,
   ),
   5_700,
@@ -236,8 +304,6 @@ const churrasco = sampleGroup("churrasco", "Churrasco da firma", [rafa, marina, 
 export const invitationToChurrasco: GroupSnapshot = {
   ...churrasco,
   members: churrasco.members.map((member) =>
-    member.userId === marina.id
-      ? { ...member, status: "invited", invitedBy: rafa.id, acceptedAt: null }
-      : member,
+    member.userId === marina.id ? { ...member, status: "invited", invitedBy: rafa.id, acceptedAt: null } : member,
   ),
 };

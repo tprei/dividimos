@@ -8,8 +8,7 @@ import { bigSum } from "./allocation-totals";
 import { checkItemAssignments } from "./item-assignment-summary";
 
 export type ParticipantOrderEntry = Readonly<
-  | { kind: "user"; userId: string }
-  | { kind: "guest"; guestLocalId: string }
+  { kind: "user"; userId: string } | { kind: "guest"; guestLocalId: string }
 >;
 
 export type CanonicalShareRow = Readonly<{

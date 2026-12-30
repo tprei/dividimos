@@ -50,10 +50,14 @@ export function RoomBreakdown({
     );
   }
 
-  const selfIndex = selfParticipantIndex != null &&
+  const selfIndex =
+    selfParticipantIndex != null &&
     bill.participants.some((participant) => participant.participantIndex === selfParticipantIndex) &&
-    bill.shares[selfParticipantIndex] !== undefined ? selfParticipantIndex : null;
-  const selfItemCount = bill.itemAssignments?.filter((assignment) => assignment.participantIndex === selfIndex).length ?? 0;
+    bill.shares[selfParticipantIndex] !== undefined
+      ? selfParticipantIndex
+      : null;
+  const selfItemCount =
+    bill.itemAssignments?.filter((assignment) => assignment.participantIndex === selfIndex).length ?? 0;
   const billDetails: AmountHeroDetail[] = [];
   if (bill.serviceFeeBasisPoints > 0) {
     billDetails.push({ label: "Serviço", value: `${serviceFeePercentText(bill.serviceFeeBasisPoints)}%` });
@@ -65,23 +69,38 @@ export function RoomBreakdown({
   if (payerIndexes.length > 1) billDetails.push({ label: "Quem pagou", value: `${payerIndexes.length} pessoas` });
   else if (payerIndexes.length === 1) {
     const payer = bill.participants.find((person) => person.participantIndex === payerIndexes[0]);
-    billDetails.push({ label: "Quem pagou", value: payerIndexes[0] === selfIndex ? "Você" : (payer ? payer.displayName : "—") });
+    billDetails.push({
+      label: "Quem pagou",
+      value: payerIndexes[0] === selfIndex ? "Você" : payer ? payer.displayName : "—",
+    });
   }
 
   return (
     <section className="flex min-h-full flex-1 flex-col" aria-label={heading}>
-      <ScreenHeader back={onBack !== undefined} onBack={onBack} title={heading} subtitle={bill.title} leading={
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-text">
-          <Check aria-hidden className="size-5" />
-        </span>
-      } />
+      <ScreenHeader
+        back={onBack !== undefined}
+        onBack={onBack}
+        title={heading}
+        subtitle={bill.title}
+        leading={
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-text">
+            <Check aria-hidden className="size-5" />
+          </span>
+        }
+      />
       <div className="flex-1 space-y-6 px-4 py-3">
         {justRecorded && (
           <Miniature kind="notinha" sound="nota" className="mx-auto [--size:9rem] compact:[--size:6rem]" />
         )}
 
         {selfIndex === null ? (
-          <AmountHeroCard role="region" aria-label="Total da conta" label="Total da conta" cents={bill.totalCents} details={billDetails} />
+          <AmountHeroCard
+            role="region"
+            aria-label="Total da conta"
+            label="Total da conta"
+            cents={bill.totalCents}
+            details={billDetails}
+          />
         ) : (
           <AmountHeroCard
             role="region"
@@ -98,14 +117,23 @@ export function RoomBreakdown({
         )}
 
         <section className="space-y-3" aria-labelledby="room-final-board-heading">
-          <h2 id="room-final-board-heading" className="text-base font-medium">Quadro final</h2>
+          <h2 id="room-final-board-heading" className="text-base font-medium">
+            Quadro final
+          </h2>
           <RoomFinalBoard bill={bill} selfParticipantIndex={selfIndex} />
         </section>
       </div>
 
       {onAction && (
         <footer className="sticky bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <Button type="button" variant={payment ? "outline" : "default"} className="h-12 w-full whitespace-normal text-sm font-semibold" disabled={actionDisabled} pending={actionPending} onClick={onAction}>
+          <Button
+            type="button"
+            variant={payment ? "outline" : "default"}
+            className="h-12 w-full whitespace-normal text-sm font-semibold"
+            disabled={actionDisabled}
+            pending={actionPending}
+            onClick={onAction}
+          >
             {actionLabel}
           </Button>
         </footer>

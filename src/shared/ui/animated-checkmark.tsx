@@ -14,20 +14,8 @@ export function AnimatedCheckmark({ size = 56, className = "text-success-text" }
 
   if (mounted && reducedMotion === true) {
     return (
-      <svg
-        viewBox="0 0 52 52"
-        width={size}
-        height={size}
-        className={className}
-      >
-        <circle
-          cx="26"
-          cy="26"
-          r="24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-        />
+      <svg viewBox="0 0 52 52" width={size} height={size} className={className}>
+        <circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" strokeWidth="2.5" />
         <path
           d="M16 27l6 6 14-14"
           fill="none"
@@ -41,12 +29,7 @@ export function AnimatedCheckmark({ size = 56, className = "text-success-text" }
   }
 
   return (
-    <motion.svg
-      viewBox="0 0 52 52"
-      width={size}
-      height={size}
-      className={className}
-    >
+    <motion.svg viewBox="0 0 52 52" width={size} height={size} className={className}>
       <motion.circle
         cx="26"
         cy="26"

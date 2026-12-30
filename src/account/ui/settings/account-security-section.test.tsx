@@ -52,7 +52,9 @@ let account: UnlockedAccount;
 
 beforeAll(async () => {
   const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
-  account = await validateAccountBundle(accountBundleBytes(ME.id, 1, identity.privatePkcs8, encryption.privatePkcs8, new Uint8Array(32).fill(7)));
+  account = await validateAccountBundle(
+    accountBundleBytes(ME.id, 1, identity.privatePkcs8, encryption.privatePkcs8, new Uint8Array(32).fill(7)),
+  );
 });
 
 beforeEach(() => {
@@ -198,7 +200,9 @@ describe("AccountSecuritySection", () => {
     await user.click(await screen.findByRole("button", { name: "Remover chaves deste aparelho" }));
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
 
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Remover chaves e sair" })).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Remover chaves e sair" })).not.toBeInTheDocument(),
+    );
     expect(mocks.removeLocal).not.toHaveBeenCalled();
     expect(useKeyStore.getState().account).toBe(account);
   });

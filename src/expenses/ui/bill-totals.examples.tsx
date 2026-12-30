@@ -51,11 +51,7 @@ export const billTotalsExamples: ExampleSet = {
       id: "service-fee",
       title: "Service fee",
       render: () => (
-        <Totals
-          subtotalCents={18_000}
-          serviceFee={{ text: "10", invalid: false, cents: 1800 }}
-          totalCents={19_800}
-        />
+        <Totals subtotalCents={18_000} serviceFee={{ text: "10", invalid: false, cents: 1800 }} totalCents={19_800} />
       ),
     },
     {
@@ -79,11 +75,7 @@ export const billTotalsExamples: ExampleSet = {
       id: "invalid-fee",
       title: "A percentage that cannot be read",
       render: () => (
-        <Totals
-          subtotalCents={18_000}
-          serviceFee={{ text: "120", invalid: true, cents: 0 }}
-          totalCents={18_000}
-        />
+        <Totals subtotalCents={18_000} serviceFee={{ text: "120", invalid: true, cents: 0 }} totalCents={18_000} />
       ),
     },
     {

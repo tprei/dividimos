@@ -9,19 +9,14 @@ let mockFcmPluginAvailable = true;
 let registrationHandler: RegistrationHandler | null = null;
 let registrationErrorHandler: RegistrationErrorHandler | null = null;
 
-const mockAddListener = vi.fn(
-  (
-    event: string,
-    handler: RegistrationHandler | RegistrationErrorHandler,
-  ) => {
-    if (event === "registration") {
-      registrationHandler = handler as RegistrationHandler;
-    } else if (event === "registrationError") {
-      registrationErrorHandler = handler as RegistrationErrorHandler;
-    }
-    return Promise.resolve({ remove: vi.fn() });
-  },
-);
+const mockAddListener = vi.fn((event: string, handler: RegistrationHandler | RegistrationErrorHandler) => {
+  if (event === "registration") {
+    registrationHandler = handler as RegistrationHandler;
+  } else if (event === "registrationError") {
+    registrationErrorHandler = handler as RegistrationErrorHandler;
+  }
+  return Promise.resolve({ remove: vi.fn() });
+});
 const mockRegister = vi.fn();
 const mockUnregister = vi.fn();
 const mockDeleteToken = vi.fn();
@@ -30,8 +25,7 @@ vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: () => mockIsNativePlatform,
     getPlatform: () => mockPlatform,
-    isPluginAvailable: (name: string) =>
-      name === "FcmToken" && mockFcmPluginAvailable,
+    isPluginAvailable: (name: string) => name === "FcmToken" && mockFcmPluginAvailable,
   },
 }));
 
@@ -42,10 +36,7 @@ vi.mock("@/notifications/infrastructure/fcm-token-plugin", () => ({
 vi.mock("@capacitor/push-notifications", () => ({
   PushNotifications: {
     addListener: (...args: unknown[]) =>
-      mockAddListener(
-        args[0] as string,
-        args[1] as RegistrationHandler | RegistrationErrorHandler,
-      ),
+      mockAddListener(args[0] as string, args[1] as RegistrationHandler | RegistrationErrorHandler),
     register: (...args: unknown[]) => mockRegister(...args),
     unregister: (...args: unknown[]) => mockUnregister(...args),
   },
@@ -171,9 +162,7 @@ describe("native-registration", () => {
     expect(await secondPromise).toBe("token-2");
 
     // Listeners should only be attached once across both calls
-    const registrationAdds = mockAddListener.mock.calls.filter(
-      (args) => args[0] === "registration",
-    );
+    const registrationAdds = mockAddListener.mock.calls.filter((args) => args[0] === "registration");
     expect(registrationAdds).toHaveLength(0);
   });
 
@@ -267,9 +256,7 @@ describe("native-registration", () => {
     await promise;
     expect(getCachedFcmToken()).toBe("ios-token");
 
-    const { unregisterNativePushTokenLocally } = await import(
-      "./native-push"
-    );
+    const { unregisterNativePushTokenLocally } = await import("./native-push");
     await unregisterNativePushTokenLocally();
 
     expect(mockUnregister).toHaveBeenCalled();
@@ -284,9 +271,7 @@ describe("native-registration", () => {
     await promise;
 
     mockDeleteToken.mockRejectedValueOnce(new Error("firebase unavailable"));
-    const { unregisterNativePushTokenLocally } = await import(
-      "./native-push"
-    );
+    const { unregisterNativePushTokenLocally } = await import("./native-push");
     await expect(unregisterNativePushTokenLocally()).resolves.toBeUndefined();
 
     expect(getCachedFcmToken()).toBeNull();
@@ -335,9 +320,7 @@ describe("native-registration", () => {
     await registrationHandler!({ value: "old-build-token" });
     await promise;
 
-    const { unregisterNativePushTokenLocally } = await import(
-      "./native-push"
-    );
+    const { unregisterNativePushTokenLocally } = await import("./native-push");
     await unregisterNativePushTokenLocally();
 
     expect(mockUnregister).toHaveBeenCalled();
@@ -352,9 +335,7 @@ describe("native-registration", () => {
     await registrationHandler!({ value: "android-token" });
     await promise;
 
-    const { unregisterNativePushTokenLocally } = await import(
-      "./native-push"
-    );
+    const { unregisterNativePushTokenLocally } = await import("./native-push");
     await unregisterNativePushTokenLocally();
 
     expect(mockUnregister).toHaveBeenCalled();
@@ -370,9 +351,7 @@ describe("native-registration", () => {
     // detach, then Firebase delivers the token A's registration asked for.
     const { startNewSession } = await import("@/shared/backend/session");
     startNewSession();
-    const { unregisterNativePushTokenLocally } = await import(
-      "./native-push"
-    );
+    const { unregisterNativePushTokenLocally } = await import("./native-push");
     await unregisterNativePushTokenLocally();
 
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });

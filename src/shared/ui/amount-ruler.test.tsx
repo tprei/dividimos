@@ -18,7 +18,10 @@ function setup(start: number, maxCents = 17238) {
         maxCents={maxCents}
         valueCents={cents}
         label="Valor"
-        onChange={(next) => { onChange(next); setCents(next); }}
+        onChange={(next) => {
+          onChange(next);
+          setCents(next);
+        }}
       />
     );
   }

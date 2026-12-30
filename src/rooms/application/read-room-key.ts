@@ -26,7 +26,8 @@ export async function openOwnerWrap(input: {
   try {
     return await openRoomOwnerKey({ roomId, hostUserId: account.userId, ownerKey: account.selfDataKey, ct });
   } catch (cause) {
-    if (cause instanceof CryptoError && cause.code === "decrypt_failed") throw new RequestError("room_key_replaced", { cause });
+    if (cause instanceof CryptoError && cause.code === "decrypt_failed")
+      throw new RequestError("room_key_replaced", { cause });
     throw cause;
   }
 }

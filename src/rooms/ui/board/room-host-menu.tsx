@@ -19,7 +19,10 @@ export function RoomHostMenu({ disabled = false, onShowGuide, onCancel }: RoomHo
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger aria-label="Mais" className="flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+        <PopoverTrigger
+          aria-label="Mais"
+          className="flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+        >
           <MoreHorizontal aria-hidden="true" className="size-5" />
         </PopoverTrigger>
         <PopoverContent align="end" className="w-52 gap-1">

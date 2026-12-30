@@ -150,9 +150,13 @@ describe("ledger cache", () => {
 
   it("replaces a fact when the same group seq is saved again", async () => {
     const first = expenseEnvelope(EXPENSE_A, 1, 5, 10);
-    await writeCachedLedger(entry(emptyGroupLedgerState(GROUP), 5, null), [{ kind: "expense_version", envelope: first }]);
+    await writeCachedLedger(entry(emptyGroupLedgerState(GROUP), 5, null), [
+      { kind: "expense_version", envelope: first },
+    ]);
     const second = expenseEnvelope(EXPENSE_A, 1, 5, 99);
-    await writeCachedLedger(entry(emptyGroupLedgerState(GROUP), 5, null), [{ kind: "expense_version", envelope: second }]);
+    await writeCachedLedger(entry(emptyGroupLedgerState(GROUP), 5, null), [
+      { kind: "expense_version", envelope: second },
+    ]);
     const envelopes = await readCachedEnvelopes(EXPENSE_A);
     expect(envelopes).toEqual([second]);
   });

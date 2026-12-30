@@ -101,7 +101,9 @@ function HostActions({ props, alone }: { props: RoomBoardProps; alone: boolean }
         connected={connected}
       />
       <RoomHostMenu
-        disabled={!connected || props.closePending || props.cancelPending || picks.dividing || props.removingIds.length > 0}
+        disabled={
+          !connected || props.closePending || props.cancelPending || picks.dividing || props.removingIds.length > 0
+        }
         onShowGuide={props.onShowGuide}
         onCancel={props.onCancel}
       />
@@ -128,7 +130,10 @@ export function RoomBoard(props: RoomBoardProps) {
     return projection.ok ? projection.value : null;
   }, [room]);
   const { target, openGroupId } = picks;
-  const rows = useMemo(() => (money ? pickRows(view, money, target, openGroupId) : []), [money, target, openGroupId, view]);
+  const rows = useMemo(
+    () => (money ? pickRows(view, money, target, openGroupId) : []),
+    [money, target, openGroupId, view],
+  );
   const { attachBoard, attachLayer, follow, followBack, whenLanded } = useFaceFlights();
   const fly = (line: RoomLine, act: () => void) => follow(lineItems(line)[0].id, target, act);
   const rowOf = (itemId: string) => rows.find(({ line }) => lineItems(line).some(({ id }) => id === itemId));
@@ -146,7 +151,11 @@ export function RoomBoard(props: RoomBoardProps) {
   const alone = people.active.length === 1;
 
   return (
-    <div ref={attachBoard} data-room="" className="flex min-h-full flex-col bg-background [&>header]:mx-auto [&>header]:w-full [&>header]:max-w-lg md:[&>header]:max-w-2xl [&>header_h1]:whitespace-normal">
+    <div
+      ref={attachBoard}
+      data-room=""
+      className="flex min-h-full flex-col bg-background [&>header]:mx-auto [&>header]:w-full [&>header]:max-w-lg md:[&>header]:max-w-2xl [&>header_h1]:whitespace-normal"
+    >
       <ScreenHeader
         title={room.title}
         subtitle={boardSubtitle(view, people.labels)}
@@ -176,7 +185,11 @@ export function RoomBoard(props: RoomBoardProps) {
           />
         )}
         {room.status === "finalized" && <RoomRegistered />}
-        {active && !money && <p role="alert" className="text-sm text-destructive-text">Não foi possível calcular a divisão.</p>}
+        {active && !money && (
+          <p role="alert" className="text-sm text-destructive-text">
+            Não foi possível calcular a divisão.
+          </p>
+        )}
         {active && money && (
           <PickList
             rows={rows}
@@ -224,7 +237,12 @@ export function RoomBoard(props: RoomBoardProps) {
                   nudges={picks.nudge.lineId === null ? picks.nudge.count : 0}
                   onUndo={onUndo}
                   onToggle={(participantId) => light([participantId], () => picks.togglePerson(participantId))}
-                  onToggleEveryone={() => light(people.active.map(({ id }) => id), picks.toggleEveryone)}
+                  onToggleEveryone={() =>
+                    light(
+                      people.active.map(({ id }) => id),
+                      picks.toggleEveryone,
+                    )
+                  }
                   onRemove={(participantId) => void props.onRemoveParticipant(participantId)}
                   whenLanded={whenLanded}
                 />
@@ -248,7 +266,11 @@ export function RoomBoard(props: RoomBoardProps) {
           )}
         </div>
       )}
-      <div ref={attachLayer} aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-30 [--pill:var(--card)]" />
+      <div
+        ref={attachLayer}
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 left-0 z-30 [--pill:var(--card)]"
+      />
     </div>
   );
 }

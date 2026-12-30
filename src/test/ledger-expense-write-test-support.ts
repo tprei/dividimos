@@ -16,11 +16,7 @@ import {
 import { expect, vi } from "vitest";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { sha256 } from "@/keys/infrastructure/hash";
-import {
-  openExpenseContent,
-  openExpenseMoney,
-  type SealedExpenseVersion,
-} from "@/ledger/infrastructure/fact-envelope";
+import { openExpenseContent, openExpenseMoney, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { MoneyV1 } from "@/ledger/domain/facts";
 import { readCachedContents, readCachedEnvelopes } from "@/ledger/infrastructure/ledger-cache";
 import { loadLedger } from "@/ledger/application/load-ledger";
@@ -55,7 +51,13 @@ export async function expenseEnvelopeFromArgs(
 }
 
 export async function seedExpenseAtVersion1() {
-  await appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null });
+  await appendNewExpense({
+    ...newExpense(),
+    header: HEADER,
+    payload: PAYLOAD,
+    assignmentRoomId: null,
+    receiptAccessKey: null,
+  });
   const envelope = await expenseEnvelopeFromArgs(lastCallArgs(), {
     versionNo: 1,
     lifecycle: "active",
@@ -74,7 +76,9 @@ export async function seedExpenseAtVersion1() {
     createdAt: CREATED_AT,
     v1AssignmentRoomId: null,
     lastVersionNo: 1,
-    versions: [{ seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId: ME, money: opened.money }],
+    versions: [
+      { seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId: ME, money: opened.money },
+    ],
     current: {
       versionNo: 1,
       lifecycle: "active",

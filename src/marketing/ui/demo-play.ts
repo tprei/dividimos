@@ -1,10 +1,6 @@
 import { watchOnScreen } from "./on-screen";
 
-export type DemoStep =
-  | { wait: number }
-  | { cue: string }
-  | { tap: string }
-  | { type: string; into: string };
+export type DemoStep = { wait: number } | { cue: string } | { tap: string } | { type: string; into: string };
 
 export interface DemoStage {
   root: HTMLElement;
@@ -121,12 +117,10 @@ export function playDemo({ root, finger, acting, steps, onCue, onLoop }: DemoSta
       if ("wait" in step) {
         if (step.wait >= LONG_WAIT_MS) delete finger.dataset.shown;
         await pause(step.wait);
-      }
-      else if ("cue" in step) {
+      } else if ("cue" in step) {
         onCue(step.cue);
         await pause(0);
-      }
-      else if ("tap" in step) await tap(step.tap);
+      } else if ("tap" in step) await tap(step.tap);
       else await type(step.type, step.into);
     }
     if (!stopped && !still) onLoop();

@@ -62,10 +62,7 @@ async function readStartUp(session: Session): Promise<void> {
   // so a portfolio request that reaches the server first can only miss a change the bootstrap also did not show.
   const requestMark = allGroupsRequestMark();
   try {
-    [wire, blockedUsers] = await Promise.all([
-      readSealedBootstrap(),
-      readUserBlocks().catch(() => null),
-    ]);
+    [wire, blockedUsers] = await Promise.all([readSealedBootstrap(), readUserBlocks().catch(() => null)]);
     data = await openLedgerBootstrap(wire);
   } catch (error) {
     // A failed read must not clear projections; it records why and rethrows so
@@ -75,9 +72,7 @@ async function readStartUp(session: Session): Promise<void> {
       if (document.visibilityState === "visible") void catchUpStartUp().catch(() => undefined);
       return;
     }
-    useAppStore
-      .getState()
-      .setBootstrapError(error instanceof RequestError ? error.code : "unknown");
+    useAppStore.getState().setBootstrapError(error instanceof RequestError ? error.code : "unknown");
     throw error;
   }
 
@@ -91,15 +86,22 @@ async function readStartUp(session: Session): Promise<void> {
   );
   const loadedIds = loadedConversationIds();
   if (blockedUsers !== null && blockListEpoch === epoch) state.applyUserBlocks(blockedUsers);
-  state.applyLedgerBootstrap(data, Object.keys(groupsAtRequest).filter((id) => !startedOver.includes(id)));
+  state.applyLedgerBootstrap(
+    data,
+    Object.keys(groupsAtRequest).filter((id) => !startedOver.includes(id)),
+  );
   for (const id of startedOver) {
     if (readInFlight(groupReadKey(id))) void readGroup(id).catch(() => undefined);
   }
   reloadClearedConversations(loadedIds, session);
   const kept = useAppStore.getState().groups;
-  fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
-  const metadataChanged = Object.keys(kept).length !== Object.keys(state.groups).length
-    || Object.entries(kept).some(([id, group]) => !sameGroupMetadata(state.groups[id], group));
+  fenceDroppedGroupReads(
+    Object.keys(state.groups).filter((id) => kept[id] === undefined),
+    state,
+  );
+  const metadataChanged =
+    Object.keys(kept).length !== Object.keys(state.groups).length ||
+    Object.entries(kept).some(([id, group]) => !sameGroupMetadata(state.groups[id], group));
   void loadVisibleGroups(metadataChanged ? null : requestMark, { ...early, sealed: wire.groups, shown: kept });
 }
 

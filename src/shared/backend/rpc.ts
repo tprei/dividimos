@@ -20,8 +20,11 @@ const BILL_WRITE_DEADLINE_MS = 45_000;
 const DEVICE_APPROVAL_DEADLINE_MS = 15_000;
 
 const APPROVAL_CALLS: Partial<Record<keyof Functions, true>> = {
-  create_device_approval_request: true, get_device_approval: true, reveal_device_approval: true,
-  consume_device_approval: true, register_device: true,
+  create_device_approval_request: true,
+  get_device_approval: true,
+  reveal_device_approval: true,
+  consume_device_approval: true,
+  register_device: true,
 };
 
 const DEADLINE_MS: Partial<Record<keyof Functions, number>> = {
@@ -48,9 +51,12 @@ const DEADLINE_MS: Partial<Record<keyof Functions, number>> = {
   register_device: DEVICE_APPROVAL_DEADLINE_MS,
 };
 
-type VersionedConversation = Extract<Functions["get_ledger_conversation"], { Args: { p_chat_version: number } }>["Args"];
-type ConversationFloor = "p_message_before_created_at" | "p_message_before_id" |
-  "p_event_before_created_at" | "p_event_before_id";
+type VersionedConversation = Extract<
+  Functions["get_ledger_conversation"],
+  { Args: { p_chat_version: number } }
+>["Args"];
+type ConversationFloor =
+  "p_message_before_created_at" | "p_message_before_id" | "p_event_before_created_at" | "p_event_before_id";
 export type SealedConversationArgs = Omit<VersionedConversation, ConversationFloor> & {
   [Field in ConversationFloor]: VersionedConversation[Field] | null;
 };
@@ -77,8 +83,10 @@ type VersionedArg = {
   put_my_pix: "p_owner_id";
   rotate_assignment_room_join: "p_known_revision";
 };
-type CurrentArgs<Fn extends keyof VersionedArg> =
-  Extract<Functions[Fn], { Args: Record<VersionedArg[Fn], unknown> }>["Args"];
+type CurrentArgs<Fn extends keyof VersionedArg> = Extract<
+  Functions[Fn],
+  { Args: Record<VersionedArg[Fn], unknown> }
+>["Args"];
 
 type SealedPixArgs = Omit<CurrentArgs<"put_my_pix">, "p_expected_ct"> & { p_expected_ct: string | null };
 
@@ -88,7 +96,7 @@ type FunctionArgs<Fn extends keyof Functions> = Fn extends "put_my_pix"
     ? CurrentArgs<Fn>
     : [Functions[Fn]["Args"]] extends [never]
       ? Record<string, never> | undefined
-      : Functions[Fn]["Args"]
+      : | Functions[Fn]["Args"]
         | (Fn extends "get_ledger_conversation" ? SealedConversationArgs : never)
         | (Fn extends "complete_onboarding" ? OnboardingArgs : never)
         | (Fn extends "get_vendor_charges" ? SealedChargesArgs : never)
@@ -138,10 +146,7 @@ async function withLedgerDeadline(
   }
 }
 
-export async function rpc<
-  T,
-  Fn extends keyof Functions = keyof Functions,
->(
+export async function rpc<T, Fn extends keyof Functions = keyof Functions>(
   name: Fn,
   args: FunctionArgs<Fn>,
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
@@ -173,12 +178,9 @@ export async function rpc<
   return decoded.value;
 }
 
-export async function rpcVoid<
-  Fn extends keyof Functions = keyof Functions,
->(
+export async function rpcVoid<Fn extends keyof Functions = keyof Functions>(
   name: Fn,
   args: FunctionArgs<Fn>,
 ): Promise<void> {
   await rpc(name, args, (raw) => ({ ok: true, value: raw }));
 }
-

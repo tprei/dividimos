@@ -13,11 +13,7 @@ import {
 import type { GroupProfileV1, GroupProfileWire, InviteProfileV1 } from "@/groups/domain/group-profile";
 import { openInviteKeyring, sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
-import {
-  type RoomBillIndex,
-  type AssignmentBillBreakdown,
-  type RoomLedgerCompletion,
-} from "@/rooms/domain/room";
+import { type RoomBillIndex, type AssignmentBillBreakdown, type RoomLedgerCompletion } from "@/rooms/domain/room";
 import {
   openRoomGroupKey,
   openRoomGuestKeyring,
@@ -88,14 +84,18 @@ export type { ActorSession } from "./e2ee-actor-rpc";
 export type { ActorProjection } from "./e2ee-actor-projection";
 export type { PendingActorWrite, PreparedActorWrite } from "./e2ee-actor-write";
 
-const RotateEpochSchema = z.pipe(z.strictObject({ epoch: WireInt }), z.transform(({ epoch }) => epoch));
+const RotateEpochSchema = z.pipe(
+  z.strictObject({ epoch: WireInt }),
+  z.transform(({ epoch }) => epoch),
+);
 
 type LinkCredential = { token: string; linkKey: string };
 type LinkPreview = { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null };
 type KeyringOpener = (sealed: { groupId: string; epoch: number; ct: Uint8Array }) => Promise<KeyringEpochKey[]>;
 type WrapPin = ActorPublicKey & { identityPublicRaw?: Uint8Array };
 type RoomFinalizeArgs = Extract<
-  Database["public"]["Functions"]["finalize_assignment_room"], { Args: { p_ledger: unknown } }
+  Database["public"]["Functions"]["finalize_assignment_room"],
+  { Args: { p_ledger: unknown } }
 >["Args"];
 
 export type PreparedRoomFinalize = RoomFinalizePlan & {
@@ -133,36 +133,50 @@ export interface E2eeActor {
   prepareEdit(input: AppendExpenseEditInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
   prepareDeletion(input: AppendExpenseDeletionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
   prepareRestore(input: AppendExpenseRestoreInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
-  prepareSettlement(input: AppendSettlementInput): Promise<PreparedActorWrite<SettlementAppendAck, SettlementVersionArgs>>;
+  prepareSettlement(
+    input: AppendSettlementInput,
+  ): Promise<PreparedActorWrite<SettlementAppendAck, SettlementVersionArgs>>;
   prepareVoid(input: AppendSettlementVoidInput): Promise<PreparedActorWrite<SettlementVoidAck, SettlementVoidArgs>>;
   rotate(groupId: string): Promise<number>;
   releaseReshare(groupId: string, recipient: E2eeActor): Promise<void>;
   joinByLink(credential: LinkCredential): Promise<MutationAck>;
   claimGuest(credential: LinkCredential): Promise<MutationAck>;
   prepareKeyring(input: { groupId: string; epoch: number; recipients: readonly ActorPublicKey[] }): Promise<{
-    proof: EpochProof; wraps: WrapInput[]; raw: Uint8Array;
+    proof: EpochProof;
+    wraps: WrapInput[];
+    raw: Uint8Array;
   }>;
   wrapEpochs(groupId: string, recipients: readonly ActorPublicKey[]): Promise<WrapInput[]>;
   wrapsForActive(groupId: string, ids: readonly string[]): Promise<WrapInput[]>;
   sealLinkKeyring(groupId: string, key?: Uint8Array): Promise<{ sealed: Uint8Array; linkKey: string }>;
   openGroupProfileWire(groupId: string, wire: GroupProfileWire): Promise<GroupProfileV1>;
-  sealInviteCapsule(input: { groupId: string; linkKey: Uint8Array }): Promise<{ ct: Uint8Array; epoch: number; revision: number }>;
+  sealInviteCapsule(input: {
+    groupId: string;
+    linkKey: Uint8Array;
+  }): Promise<{ ct: Uint8Array; epoch: number; revision: number }>;
   putOwnPix(pix: PixVaultV1): Promise<void>;
   putGroupPix(groupId: string, pix: PixVaultV1): Promise<void>;
   groupPix(groupId: string, payeeId: string): Promise<PixVaultV1 | null>;
   sealRoomKey(input: { roomId: string; groupId?: string }): Promise<{
-    roomKey: Uint8Array; ownerKeyCt: Uint8Array; groupRoomKey: { epoch: number; ct: Uint8Array } | null;
+    roomKey: Uint8Array;
+    ownerKeyCt: Uint8Array;
+    groupRoomKey: { epoch: number; ct: Uint8Array } | null;
   }>;
   openRoomKey(roomId: string): Promise<Uint8Array>;
   prepareRoomFinalize(input: {
-    view: HostRoomView; roomKey: Uint8Array; payers: readonly ExpensePayerPayload[];
+    view: HostRoomView;
+    roomKey: Uint8Array;
+    payers: readonly ExpensePayerPayload[];
   }): Promise<PreparedRoomFinalize>;
   prepareRoomVersion(input: RoomVersionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
   roomLedgerCompletion(input: { roomId: string; memberToken?: string }): Promise<RoomLedgerCompletion>;
   redeemRoomLedgerGuest(input: { roomId: string; memberToken: string; roomKey: Uint8Array }): Promise<MutationAck>;
 }
 
-export async function openE2eeActor(session: ActorSession, openings: ActorAccountOpenings = new Map()): Promise<E2eeActor> {
+export async function openE2eeActor(
+  session: ActorSession,
+  openings: ActorAccountOpenings = new Map(),
+): Promise<E2eeActor> {
   const { userId, client } = session;
   const account = await openActorAccount(session, openings);
   const ring = createActorKeyring(session, account);
@@ -183,11 +197,16 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       const active = rows.find((row) => row.userId === id && row.supersededAt === null);
       if (!active) throw new RequestError("recipient_has_no_keys");
       const identityPublicRaw = fromPgBytea(active.identityPublicKey);
-      const key = { userId: id, generation: active.generation, encryptionPublicRaw: fromPgBytea(active.encryptionPublicKey) };
+      const key = {
+        userId: id,
+        generation: active.generation,
+        encryptionPublicRaw: fromPgBytea(active.encryptionPublicKey),
+      };
       const pinned = wrapPins.get(id);
-      const unchanged = pinned?.generation === key.generation
-        && equalBytes(pinned.encryptionPublicRaw, key.encryptionPublicRaw)
-        && (!pinned.identityPublicRaw || equalBytes(pinned.identityPublicRaw, identityPublicRaw));
+      const unchanged =
+        pinned?.generation === key.generation &&
+        equalBytes(pinned.encryptionPublicRaw, key.encryptionPublicRaw) &&
+        (!pinned.identityPublicRaw || equalBytes(pinned.identityPublicRaw, identityPublicRaw));
       if (pinned && !unchanged && key.generation <= pinned.generation) throw new RequestError("identity_changed");
       wrapPins.set(id, { ...key, identityPublicRaw });
       return key;
@@ -207,14 +226,17 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     }
     const epochs = await open({ groupId, epoch: preview.currentEpoch, ct: fromPgBytea(preview.sealedKeyring) });
     if (epochs.length !== preview.currentEpoch) throw new RequestError("stale_epoch");
-    const state = actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState);
+    const state = actorRpcValue(
+      await client.rpc("get_group_keyring_state", { p_group_id: groupId }),
+      decodeGroupKeyringState,
+    );
     if (state.currentEpoch !== preview.currentEpoch) throw new RequestError("stale_epoch");
     const verify = await ring.proofVerifier(state.epochs);
     await ring.sync();
     const missing = [];
     for (const entry of epochs) {
-      if (await ring.epochKey(groupId, entry.epoch) !== null) continue;
-      if (!await verify(groupId, entry)) throw new RequestError("group_locked");
+      if ((await ring.epochKey(groupId, entry.epoch)) !== null) continue;
+      if (!(await verify(groupId, entry))) throw new RequestError("group_locked");
       missing.push(entry);
     }
     if (missing.length > 0) {
@@ -244,8 +266,11 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
 
   async function openProfile(groupId: string, wire: GroupProfileWire): Promise<GroupProfileV1> {
     return openGroupProfile({
-      groupId, epoch: wire.epoch, revision: wire.revision,
-      key: await epochKey(groupId, wire.epoch), ct: fromPgBytea(wire.ct),
+      groupId,
+      epoch: wire.epoch,
+      revision: wire.revision,
+      key: await epochKey(groupId, wire.epoch),
+      ct: fromPgBytea(wire.ct),
     });
   }
 
@@ -256,7 +281,11 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     );
     if (ct === null) throw new RequestError("invalid_payload");
     return openGroupPhoto({
-      groupId, epoch, photoId, key: await epochKey(groupId, epoch), ct: fromPgBytea(ct),
+      groupId,
+      epoch,
+      photoId,
+      key: await epochKey(groupId, epoch),
+      ct: fromPgBytea(ct),
     });
   }
 
@@ -271,14 +300,24 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     const key = await epochKey(groupId, epoch);
     const revision = expectedRevision + 1;
     const profileCt = await sealGroupProfile({ groupId, epoch, revision, key, value });
-    const photoArgs = photo === null ? {} : {
-      p_photo_id: photo.photoId,
-      p_photo_ct: toPgBytea(await sealGroupPhoto({ groupId, epoch, photoId: photo.photoId, key, bytes: photo.jpeg })),
-    };
-    actorRpcVoid(await client.rpc("set_group_avatar", {
-      p_group_id: groupId, p_expected_profile_revision: expectedRevision, p_profile_epoch: epoch,
-      p_profile_ct: toPgBytea(profileCt), ...photoArgs,
-    }));
+    const photoArgs =
+      photo === null
+        ? {}
+        : {
+            p_photo_id: photo.photoId,
+            p_photo_ct: toPgBytea(
+              await sealGroupPhoto({ groupId, epoch, photoId: photo.photoId, key, bytes: photo.jpeg }),
+            ),
+          };
+    actorRpcVoid(
+      await client.rpc("set_group_avatar", {
+        p_group_id: groupId,
+        p_expected_profile_revision: expectedRevision,
+        p_profile_epoch: epoch,
+        p_profile_ct: toPgBytea(profileCt),
+        ...photoArgs,
+      }),
+    );
     return { epoch, revision, ct: toPgBytea(profileCt) };
   }
 
@@ -288,15 +327,21 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     await ring.sync();
     // A profile sealed under an older epoch is re-sealed under the current one before use.
     if (wire.epoch === ring.current(groupId).epoch) return { wire, value };
-    const photo = value.avatar.kind === "photo"
-      ? { photoId: value.avatar.photoId, jpeg: await openPhoto(groupId, wire.epoch, value.avatar.photoId) }
-      : null;
+    const photo =
+      value.avatar.kind === "photo"
+        ? { photoId: value.avatar.photoId, jpeg: await openPhoto(groupId, wire.epoch, value.avatar.photoId) }
+        : null;
     return { wire: await setProfile({ groupId, expectedRevision: wire.revision, value, photo }), value };
   }
 
   return {
-    userId, client,
-    publicKey: () => ({ userId, generation: account.generation, encryptionPublicRaw: account.encryptionPublicRaw.slice() }),
+    userId,
+    client,
+    publicKey: () => ({
+      userId,
+      generation: account.generation,
+      encryptionPublicRaw: account.encryptionPublicRaw.slice(),
+    }),
     bundle: () => ({ generation: account.generation, bundle: account.bundle }),
     loadGroupKeys: ring.sync,
     openGroupProfileWire: openProfile,
@@ -309,8 +354,10 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       if (entry?.current?.lifecycle === "deleted") throw new RequestError("expense_deleted");
       return (await writer.expense({ kind: "edit", input })).confirm();
     },
-    deleteExpense: async (input) => (await writer.expense({ kind: "lifecycle", input, lifecycle: "deleted" })).confirm(),
-    restoreExpense: async (input) => (await writer.expense({ kind: "lifecycle", input, lifecycle: "active" })).confirm(),
+    deleteExpense: async (input) =>
+      (await writer.expense({ kind: "lifecycle", input, lifecycle: "deleted" })).confirm(),
+    restoreExpense: async (input) =>
+      (await writer.expense({ kind: "lifecycle", input, lifecycle: "active" })).confirm(),
     recordSettlement: async (input) => (await writer.settlement(input)).confirm(),
     voidSettlement: async (input) => (await writer.voidWrite(input)).confirm(),
     prepareExpense: (input) => writer.expense({ kind: "create", input }),
@@ -320,19 +367,33 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     prepareSettlement: writer.settlement,
     prepareVoid: writer.voidWrite,
     async rotate(groupId) {
-      const state = actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState);
+      const state = actorRpcValue(
+        await client.rpc("get_group_keyring_state", { p_group_id: groupId }),
+        decodeGroupKeyringState,
+      );
       if (state.currentEpoch === null) throw new RequestError("group_locked");
       for (const key of await wrapRecipients(state.pending.map(({ userId: pendingId }) => pendingId))) {
-        actorRpcVoid(await client.rpc("fulfill_reshare", {
-          p_group_id: groupId, p_user_id: key.userId, p_generation: key.generation, p_wraps: await wrapEpochs(groupId, [key]),
-        }));
+        actorRpcVoid(
+          await client.rpc("fulfill_reshare", {
+            p_group_id: groupId,
+            p_user_id: key.userId,
+            p_generation: key.generation,
+            p_wraps: await wrapEpochs(groupId, [key]),
+          }),
+        );
       }
       const recipients = await wrapRecipients(state.members.map((member) => member.userId));
       const epoch = state.currentEpoch + 1;
       const { proof, wraps } = await ring.mint({ groupId, epoch, recipients });
-      const actual = actorRpcValue(await client.rpc("rotate_group_epoch", {
-        p_group_id: groupId, p_expected_epoch: state.currentEpoch, p_wraps: wraps, ...epochProofArgs(proof),
-      }), (raw) => decodeWire(RotateEpochSchema, raw));
+      const actual = actorRpcValue(
+        await client.rpc("rotate_group_epoch", {
+          p_group_id: groupId,
+          p_expected_epoch: state.currentEpoch,
+          p_wraps: wraps,
+          ...epochProofArgs(proof),
+        }),
+        (raw) => decodeWire(RotateEpochSchema, raw),
+      );
       if (actual !== epoch) throw new RequestError("invalid_wire");
       await ring.sync();
       return actual;
@@ -345,9 +406,14 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
         throw new RequestError("identity_changed");
       }
       const wraps = await wrapEpochs(groupId, [key]);
-      actorRpcVoid(await client.rpc("fulfill_reshare", {
-        p_group_id: groupId, p_user_id: key.userId, p_generation: key.generation, p_wraps: wraps,
-      }));
+      actorRpcVoid(
+        await client.rpc("fulfill_reshare", {
+          p_group_id: groupId,
+          p_user_id: key.userId,
+          p_generation: key.generation,
+          p_wraps: wraps,
+        }),
+      );
       const pin = wrapPins.get(key.userId);
       if (!pin || key.generation >= pin.generation) {
         wrapPins.set(key.userId, { ...key, identityPublicRaw: fromPgBytea(row.identityPublicKey) });
@@ -355,7 +421,10 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     },
     async joinByLink({ token: pathToken, linkKey }) {
       const { token, key } = await inviteLinkCredentials(pathToken, linkKey);
-      const preview = actorRpcValue(await client.rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }), decodeInvitePreview);
+      const preview = actorRpcValue(
+        await client.rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }),
+        decodeInvitePreview,
+      );
       const ack = actorRpcValue(await client.rpc("join_via_link", { p_token: token }), decodeMutationAck);
       return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, key, ct) });
     },
@@ -363,7 +432,10 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       const link = await claimLinkCredentials(credential);
       if (link === null) throw new RequestError("invalid_token");
       const { token, key } = link;
-      const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }), decodeLedgerClaimCapability);
+      const preview = actorRpcValue(
+        await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }),
+        decodeLedgerClaimCapability,
+      );
       if (preview.status !== "ready") {
         throw new RequestError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
       }
@@ -395,25 +467,35 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
         await ring.sync();
         const { epoch } = ring.current(groupId);
         const ct = await sealInviteProfile({
-          groupId, profileEpoch: epoch, profileRevision: 1,
-          key: await importAeadKey(linkKey), value: { v: 1, name: "Conversa", avatar: { kind: "initials" } },
+          groupId,
+          profileEpoch: epoch,
+          profileRevision: 1,
+          key: await importAeadKey(linkKey),
+          value: { v: 1, name: "Conversa", avatar: { kind: "initials" } },
         });
         return { ct, epoch, revision: 1 };
       }
       const { wire, value } = await profileAtCurrentEpoch(groupId);
-      const avatar: InviteProfileV1["avatar"] = value.avatar.kind === "photo"
-        ? { kind: "photo", jpeg: toBase64Url(await openPhoto(groupId, wire.epoch, value.avatar.photoId)) }
-        : value.avatar;
+      const avatar: InviteProfileV1["avatar"] =
+        value.avatar.kind === "photo"
+          ? { kind: "photo", jpeg: toBase64Url(await openPhoto(groupId, wire.epoch, value.avatar.photoId)) }
+          : value.avatar;
       const ct = await sealInviteProfile({
-        groupId, profileEpoch: wire.epoch, profileRevision: wire.revision,
-        key: await importAeadKey(linkKey), value: { v: 1, name: value.name, avatar },
+        groupId,
+        profileEpoch: wire.epoch,
+        profileRevision: wire.revision,
+        key: await importAeadKey(linkKey),
+        value: { v: 1, name: value.name, avatar },
       });
       return { ct, epoch: wire.epoch, revision: wire.revision };
     },
     async sealRoomKey({ roomId, groupId }: { roomId: string; groupId?: string }) {
       const roomKey = generateSymmetricKeyBytes();
       const ownerKeyCt = await sealRoomOwnerKey({
-        roomId, hostUserId: userId, roomKey, ownerKey: account.selfDataKey,
+        roomId,
+        hostUserId: userId,
+        roomKey,
+        ownerKey: account.selfDataKey,
       });
       let groupRoomKey: { epoch: number; ct: Uint8Array } | null = null;
       if (groupId !== undefined) {
@@ -423,16 +505,28 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
         groupRoomKey = {
           epoch: current.epoch,
           ct: await sealRoomGroupKey({
-            roomId, groupId, epoch: current.epoch, roomKey, epochKey: await importAeadKey(current.key),
+            roomId,
+            groupId,
+            epoch: current.epoch,
+            roomKey,
+            epochKey: await importAeadKey(current.key),
           }),
         };
       }
       return { roomKey, ownerKeyCt, groupRoomKey };
     },
     async openRoomKey(roomId: string) {
-      const wrap = actorRpcValue(await client.rpc("get_assignment_room_key", { p_room_id: roomId }), decodeLedgerRoomKey);
+      const wrap = actorRpcValue(
+        await client.rpc("get_assignment_room_key", { p_room_id: roomId }),
+        decodeLedgerRoomKey,
+      );
       if (wrap.kind === "owner") {
-        return openRoomOwnerKey({ roomId, hostUserId: userId, ownerKey: account.selfDataKey, ct: fromPgBytea(wrap.ct) });
+        return openRoomOwnerKey({
+          roomId,
+          hostUserId: userId,
+          ownerKey: account.selfDataKey,
+          ct: fromPgBytea(wrap.ct),
+        });
       }
       await ring.sync();
       const epochKey = await ring.epochKey(wrap.groupId, wrap.epoch);
@@ -449,12 +543,20 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       await ring.sync();
       const { epoch, key } = ring.current(groupId);
       const ct = await sealGroupPix({ groupId, userId, epoch, key, pix });
-      actorRpcVoid(await client.rpc("put_group_pix", {
-        p_group_id: groupId, p_epoch: epoch, p_ct: toPgBytea(ct), p_own_ct: toPgBytea(ownPixCt),
-      }));
+      actorRpcVoid(
+        await client.rpc("put_group_pix", {
+          p_group_id: groupId,
+          p_epoch: epoch,
+          p_ct: toPgBytea(ct),
+          p_own_ct: toPgBytea(ownPixCt),
+        }),
+      );
     },
     async groupPix(groupId, payeeId) {
-      const row = actorRpcValue(await client.rpc("get_group_pix", { p_group_id: groupId, p_user_id: payeeId }), decodeGroupPix);
+      const row = actorRpcValue(
+        await client.rpc("get_group_pix", { p_group_id: groupId, p_user_id: payeeId }),
+        decodeGroupPix,
+      );
       if (row === null) return null;
       await ring.sync();
       const key = await ring.epochKey(groupId, row.epoch);
@@ -463,9 +565,13 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     },
     async prepareRoomFinalize({ view, roomKey, payers }) {
       const roomId = view.room.id;
-      const routes = actorRpcValue(await client.rpc("get_room_finalization_participants", {
-        p_room_id: roomId, p_expected_revision: view.room.revision,
-      }), decodeRoomFinalizationParticipants);
+      const routes = actorRpcValue(
+        await client.rpc("get_room_finalization_participants", {
+          p_room_id: roomId,
+          p_expected_revision: view.room.revision,
+        }),
+        decodeRoomFinalizationParticipants,
+      );
       const plan = planRoomFinalize(view, routes, payers);
       const target = view.groupTarget;
       const groupId = target.kind === "existing" ? target.groupId : crypto.randomUUID();
@@ -473,83 +579,148 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       const minted = target.kind === "new" ? await ring.mint({ groupId, epoch: 1, recipients: [self] }) : null;
       if (minted === null) await ring.sync();
       const epochs = minted === null ? ring.allEpochs(groupId) : [{ epoch: 1, key: minted.raw }];
-      const members = minted === null
-        ? actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState)
-          .members.map((member) => member.userId)
-        : [userId];
+      const members =
+        minted === null
+          ? actorRpcValue(
+              await client.rpc("get_group_keyring_state", { p_group_id: groupId }),
+              decodeGroupKeyringState,
+            ).members.map((member) => member.userId)
+          : [userId];
       const epoch = epochs.length;
       const { money, content, bindings } = plan;
       const sealed = await sealExpenseVersion({
         metadata: {
-          kind: "expense_version", groupId, expenseId: roomId, seq: 0, versionNo: 1, authorId: userId,
-          authorGeneration: account.generation, epoch, schemaVersion: 1, lifecycle: "active",
-          participantUserIds: money.participants.flatMap((p) => p.kind === "user" ? [p.userId] : []).sort(),
-          guestIds: money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort(),
+          kind: "expense_version",
+          groupId,
+          expenseId: roomId,
+          seq: 0,
+          versionNo: 1,
+          authorId: userId,
+          authorGeneration: account.generation,
+          epoch,
+          schemaVersion: 1,
+          lifecycle: "active",
+          participantUserIds: money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
+          guestIds: money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
           createdAt: new Date().toISOString(),
         },
-        money, content, epochKey: await importAeadKey(epochs[epoch - 1].key), signingKey: account.signingKey,
+        money,
+        content,
+        epochKey: await importAeadKey(epochs[epoch - 1].key),
+        signingKey: account.signingKey,
         prevHash: new Uint8Array(32),
       });
       const billCt = await sealRoomBill({
-        roomId, key: await importAeadKey(roomKey), bill: plan.bill, participantIndexes: plan.participantIndexes,
+        roomId,
+        key: await importAeadKey(roomKey),
+        bill: plan.bill,
+        participantIndexes: plan.participantIndexes,
       });
       const ledger = { ...expenseVersionArgs(sealed, { clientId: roomId }), p_room_bill_ct: toPgBytea(billCt) };
       const invitees = bindings.flatMap(({ kind, participantId }) =>
-        kind === "user" && !members.includes(participantId) ? [participantId] : []);
+        kind === "user" && !members.includes(participantId) ? [participantId] : [],
+      );
       const guestKeyring = bindings.some(({ kind }) => kind === "guest")
         ? { epoch, ct: toPgBytea(await sealRoomGuestKeyring({ roomId, groupId, roomKey, epochs })) }
         : null;
-      const newGroup = target.kind === "new" && minted !== null ? {
-        profileCt: toPgBytea(await sealCreationProfile({
-          groupId, key: await importAeadKey(minted.raw), name: target.name,
-        })),
-        roomKey: {
-          epoch: 1,
-          ct: toPgBytea(await sealRoomGroupKey({
-            roomId, groupId, epoch: 1, roomKey, epochKey: await importAeadKey(minted.raw),
-          })),
-        },
-      } : null;
+      const newGroup =
+        target.kind === "new" && minted !== null
+          ? {
+              profileCt: toPgBytea(
+                await sealCreationProfile({
+                  groupId,
+                  key: await importAeadKey(minted.raw),
+                  name: target.name,
+                }),
+              ),
+              roomKey: {
+                epoch: 1,
+                ct: toPgBytea(
+                  await sealRoomGroupKey({
+                    roomId,
+                    groupId,
+                    epoch: 1,
+                    roomKey,
+                    epochKey: await importAeadKey(minted.raw),
+                  }),
+                ),
+              },
+            }
+          : null;
       const args: RoomFinalizeArgs = {
         p_room_id: roomId,
         p_expected_revision: view.room.revision,
         p_ledger: ledger,
-        p_group_keyring: minted === null ? null : {
-          groupId, wraps: minted.wraps, creatorGeneration: minted.proof.creatorGeneration,
-          commitment: toPgBytea(minted.proof.commitment), signature: toPgBytea(minted.proof.signature),
-        },
+        p_group_keyring:
+          minted === null
+            ? null
+            : {
+                groupId,
+                wraps: minted.wraps,
+                creatorGeneration: minted.proof.creatorGeneration,
+                commitment: toPgBytea(minted.proof.commitment),
+                signature: toPgBytea(minted.proof.signature),
+              },
         p_invitee_wraps: await sealActorWraps({ groupId, recipients: await wrapRecipients(invitees), epochs }),
         p_guest_keyring: guestKeyring,
         p_bindings: bindings,
-        ...(newGroup === null ? {} : {
-          p_new_group_profile_ct: newGroup.profileCt, p_new_group_room_key: newGroup.roomKey,
-        }),
+        ...(newGroup === null
+          ? {}
+          : {
+              p_new_group_profile_ct: newGroup.profileCt,
+              p_new_group_room_key: newGroup.roomKey,
+            }),
       };
       return {
-        ...plan, ledger, guestKeyring, args, groupId,
-        send: async () => actorRpcValue(await client.rpc("finalize_assignment_room", args), decodeFinalizeSealedRoomResult),
+        ...plan,
+        ledger,
+        guestKeyring,
+        args,
+        groupId,
+        send: async () =>
+          actorRpcValue(await client.rpc("finalize_assignment_room", args), decodeFinalizeSealedRoomResult),
       };
     },
-    prepareRoomVersion: ({ roomId, roomKey, bill, participantIndexes, write }) => writer.expense(write, async (args) => {
-      const billCt = await sealRoomBill({
-        roomId, key: await importAeadKey(roomKey), participantIndexes,
-        bill: { ...bill, versionNo: args.p_version_no, status: args.p_lifecycle },
-      });
-      return actorRpcValue(await client.rpc("append_room_expense_version", {
-        p_room_id: roomId, p_version: args, p_room_bill_ct: toPgBytea(billCt),
-      }), decodeExpenseAppendAck);
-    }),
+    prepareRoomVersion: ({ roomId, roomKey, bill, participantIndexes, write }) =>
+      writer.expense(write, async (args) => {
+        const billCt = await sealRoomBill({
+          roomId,
+          key: await importAeadKey(roomKey),
+          participantIndexes,
+          bill: { ...bill, versionNo: args.p_version_no, status: args.p_lifecycle },
+        });
+        return actorRpcValue(
+          await client.rpc("append_room_expense_version", {
+            p_room_id: roomId,
+            p_version: args,
+            p_room_bill_ct: toPgBytea(billCt),
+          }),
+          decodeExpenseAppendAck,
+        );
+      }),
     async roomLedgerCompletion({ roomId, memberToken }) {
-      return actorRpcValue(await client.rpc("get_assignment_room_ledger_completion", {
-        p_room_id: roomId, ...(memberToken === undefined ? {} : { p_member_token: memberToken }),
-      }), decodeRoomLedgerCompletion);
+      return actorRpcValue(
+        await client.rpc("get_assignment_room_ledger_completion", {
+          p_room_id: roomId,
+          ...(memberToken === undefined ? {} : { p_member_token: memberToken }),
+        }),
+        decodeRoomLedgerCompletion,
+      );
     },
     async redeemRoomLedgerGuest({ roomId, memberToken, roomKey }) {
-      const { ack, keyring } = actorRpcValue(await client.rpc("redeem_assignment_room_ledger_guest", {
-        p_room_id: roomId, p_member_token: memberToken,
-      }), decodeRoomLedgerGuestRedeem);
+      const { ack, keyring } = actorRpcValue(
+        await client.rpc("redeem_assignment_room_ledger_guest", {
+          p_room_id: roomId,
+          p_member_token: memberToken,
+        }),
+        decodeRoomLedgerGuestRedeem,
+      );
       if (keyring === null) return ack;
-      return adoptKeyring({ ack, preview: keyring, open: (sealed) => openRoomGuestKeyring({ ...sealed, roomId, roomKey }) });
+      return adoptKeyring({
+        ack,
+        preview: keyring,
+        open: (sealed) => openRoomGuestKeyring({ ...sealed, roomId, roomKey }),
+      });
     },
   };
 }

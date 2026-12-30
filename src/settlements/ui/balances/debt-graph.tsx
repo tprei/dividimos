@@ -40,28 +40,19 @@ export function DebtGraph({
   const accessibleLabels = displayNames(participants, { style: "full" });
   const hasRawPhase = rawEdges !== undefined;
   const animateRaw = hasRawPhase && !reducedMotion;
-  const mode: EdgeAnimationMode = !hasRawPhase
-    ? "draw"
-    : animateRaw
-      ? "crossfade"
-      : "instant";
+  const mode: EdgeAnimationMode = !hasRawPhase ? "draw" : animateRaw ? "crossfade" : "instant";
   const { showingRaw, toggleRawView } = useRawEdgePhase(animateRaw);
   const displayedEdges = showingRaw && rawEdges ? rawEdges : edges;
 
-  const positions = participants.map((_, i) =>
-    getNodePosition(i, participants.length),
-  );
+  const positions = participants.map((_, i) => getNodePosition(i, participants.length));
 
-  const positionMap = new Map(
-    participants.map((p, i) => [p.id, positions[i]]),
-  );
+  const positionMap = new Map(participants.map((p, i) => [p.id, positions[i]]));
 
   const isHighlighted = (fromId: string, toId: string) =>
     (highlightEdge?.from === fromId && highlightEdge?.to === toId) ||
     (selected !== null && selected.from === fromId && selected.to === toId);
 
-  const isFading = (fromId: string, toId: string) =>
-    fadingEdges.some((e) => e.from === fromId && e.to === toId);
+  const isFading = (fromId: string, toId: string) => fadingEdges.some((e) => e.from === fromId && e.to === toId);
 
   function handleSelectEdge(fromId: string, toId: string) {
     if (!onSelectEdge) return;
@@ -74,9 +65,7 @@ export function DebtGraph({
 
   function handleSelectNode(nodeId: string) {
     if (!onSelectEdge) return;
-    const edge = displayedEdges.find(
-      (e) => e.fromUserId === nodeId || e.toUserId === nodeId,
-    );
+    const edge = displayedEdges.find((e) => e.fromUserId === nodeId || e.toUserId === nodeId);
     if (!edge) {
       onSelectEdge(null);
       return;
@@ -121,11 +110,7 @@ export function DebtGraph({
                 dimmed={dimmed}
                 mode={mode}
                 label={`${fromName} paga ${formatBRL(edge.amountCents)} para ${toName}`}
-                onActivate={
-                  onSelectEdge
-                    ? () => handleSelectEdge(edge.fromUserId, edge.toUserId)
-                    : undefined
-                }
+                onActivate={onSelectEdge ? () => handleSelectEdge(edge.fromUserId, edge.toUserId) : undefined}
               />
             );
           })}
@@ -144,18 +129,8 @@ export function DebtGraph({
       </svg>
       {hasRawPhase && (
         <div className="flex justify-center pt-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={toggleRawView}
-          >
-            {showingRaw ? (
-              <CheckCheck data-icon="inline-start" />
-            ) : (
-              <Eye data-icon="inline-start" />
-            )}
+          <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={toggleRawView}>
+            {showingRaw ? <CheckCheck data-icon="inline-start" /> : <Eye data-icon="inline-start" />}
             {showingRaw ? "Ver plano simplificado" : "Ver dívidas originais"}
           </Button>
         </div>

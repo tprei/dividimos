@@ -49,7 +49,9 @@ describe.skipIf(!isIntegrationTestReady)("chat RPC — send_message replay safet
     expect(await sendSealedFixture(alice, original)).toEqual(first);
 
     const divergent = await sealFixtureMessage(alice, {
-      groupId, text: "conteúdo divergente", clientId: original.args.p_client_id,
+      groupId,
+      text: "conteúdo divergente",
+      clientId: original.args.p_client_id,
     });
     expect(await expectRpcError(invokeFixtureMessage(authenticateAs(alice), divergent.args))).toBe("invalid_argument");
 
@@ -72,7 +74,11 @@ describe.skipIf(!isIntegrationTestReady)("chat RPC — send_message replay safet
 
   it("rejects a client id already used in another group with invalid_argument", async () => {
     const first = await sendFixtureMessage(alice, { groupId, text: "no grupo um" });
-    const elsewhere = await sealFixtureMessage(alice, { groupId: otherGroupId, text: "no grupo dois", clientId: first.clientId });
+    const elsewhere = await sealFixtureMessage(alice, {
+      groupId: otherGroupId,
+      text: "no grupo dois",
+      clientId: first.clientId,
+    });
 
     expect(await expectRpcError(invokeFixtureMessage(authenticateAs(alice), elsewhere.args))).toBe("invalid_argument");
 
@@ -131,102 +137,103 @@ function channelObserver(channel: RealtimeChannel, event: string) {
 }
 
 function sealedDelivery(received: Record<string, unknown>, groupId: string) {
-  expect(Object.keys(received).filter((key) => key !== "id").sort()).toEqual(["group_id", "message"]);
+  expect(
+    Object.keys(received)
+      .filter((key) => key !== "id")
+      .sort(),
+  ).toEqual(["group_id", "message"]);
   expect(received.group_id).toBe(groupId);
   expect(Object.keys(received.message as Record<string, unknown>)).not.toContain("content");
   return actorRpcValue({ data: received.message, error: null }, decodeSealedChatRow);
 }
 
-describe.skipIf(!isIntegrationTestReady)(
-  "chat RPC — private member broadcasts",
-  () => {
-    let alice: TestUser;
-    let bob: TestUser;
-    let carol: TestUser;
-    let clientAlice: SupabaseClient;
-    let clientBob: SupabaseClient;
-    let clientCarol: SupabaseClient;
-    let groupId: string;
+describe.skipIf(!isIntegrationTestReady)("chat RPC — private member broadcasts", () => {
+  let alice: TestUser;
+  let bob: TestUser;
+  let carol: TestUser;
+  let clientAlice: SupabaseClient;
+  let clientBob: SupabaseClient;
+  let clientCarol: SupabaseClient;
+  let groupId: string;
 
-    beforeEach(async () => {
-      [alice, bob, carol] = await createTestUsers(3);
-      clientAlice = authenticateAs(alice);
-      clientBob = authenticateAs(bob);
-      clientCarol = authenticateAs(carol);
-      await Promise.all([
-        clientAlice.realtime.setAuth(alice.accessToken!),
-        clientBob.realtime.setAuth(bob.accessToken!),
-        clientCarol.realtime.setAuth(carol.accessToken!),
+  beforeEach(async () => {
+    [alice, bob, carol] = await createTestUsers(3);
+    clientAlice = authenticateAs(alice);
+    clientBob = authenticateAs(bob);
+    clientCarol = authenticateAs(carol);
+    await Promise.all([
+      clientAlice.realtime.setAuth(alice.accessToken!),
+      clientBob.realtime.setAuth(bob.accessToken!),
+      clientCarol.realtime.setAuth(carol.accessToken!),
+    ]);
+    groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol], name: "Grupo fanout" });
+  });
+
+  it("delivers the sealed message on each accepted member's user topic and never on the shared topics", async () => {
+    const userChannelAlice = clientAlice.channel(`user:${alice.id}`, { config: { private: true } });
+    const userChannelBob = clientBob.channel(`user:${bob.id}`, { config: { private: true } });
+    const userChannelCarol = clientCarol.channel(`user:${carol.id}`, { config: { private: true } });
+    const chatChannel = clientAlice.channel(`chat:${groupId}`, { config: { private: true } });
+    const groupChannel = clientAlice.channel(`group:${groupId}`, { config: { private: true } });
+    const userMessagesAlice = channelObserver(userChannelAlice, "sealed_message");
+    const userMessagesBob = channelObserver(userChannelBob, "sealed_message");
+    const userMessagesCarol = channelObserver(userChannelCarol, "sealed_message");
+    const clearMessagesBob = channelObserver(userChannelBob, "message");
+    const chatMessages = channelObserver(chatChannel, "sealed_message");
+    const groupMessages = channelObserver(groupChannel, "sealed_message");
+    const groupActivity = channelObserver(groupChannel, "chat_activity");
+
+    const channels = [userChannelAlice, userChannelBob, userChannelCarol, chatChannel, groupChannel];
+    try {
+      await Promise.all(channels.map(subscribePrivate));
+      await waitForDelivery(userChannelAlice);
+      const sentMessage = await sendFixtureMessage(alice, { groupId, text: "conteúdo do grupo" });
+      const [receivedByAlice, receivedByBob, receivedByCarol, activity] = await Promise.all([
+        userMessagesAlice.next(),
+        userMessagesBob.next(),
+        userMessagesCarol.next(),
+        groupActivity.next(),
       ]);
-      groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol], name: "Grupo fanout" });
-    });
 
-    it("delivers the sealed message on each accepted member's user topic and never on the shared topics", async () => {
-      const userChannelAlice = clientAlice.channel(`user:${alice.id}`, { config: { private: true } });
-      const userChannelBob = clientBob.channel(`user:${bob.id}`, { config: { private: true } });
-      const userChannelCarol = clientCarol.channel(`user:${carol.id}`, { config: { private: true } });
-      const chatChannel = clientAlice.channel(`chat:${groupId}`, { config: { private: true } });
-      const groupChannel = clientAlice.channel(`group:${groupId}`, { config: { private: true } });
-      const userMessagesAlice = channelObserver(userChannelAlice, "sealed_message");
-      const userMessagesBob = channelObserver(userChannelBob, "sealed_message");
-      const userMessagesCarol = channelObserver(userChannelCarol, "sealed_message");
-      const clearMessagesBob = channelObserver(userChannelBob, "message");
-      const chatMessages = channelObserver(chatChannel, "sealed_message");
-      const groupMessages = channelObserver(groupChannel, "sealed_message");
-      const groupActivity = channelObserver(groupChannel, "chat_activity");
-
-      const channels = [userChannelAlice, userChannelBob, userChannelCarol, chatChannel, groupChannel];
-      try {
-        await Promise.all(channels.map(subscribePrivate));
-        await waitForDelivery(userChannelAlice);
-        const sentMessage = await sendFixtureMessage(alice, { groupId, text: "conteúdo do grupo" });
-        const [receivedByAlice, receivedByBob, receivedByCarol, activity] = await Promise.all([
-          userMessagesAlice.next(),
-          userMessagesBob.next(),
-          userMessagesCarol.next(),
-          groupActivity.next(),
-        ]);
-
-        for (const received of [receivedByAlice, receivedByBob, receivedByCarol]) {
-          expect(sealedDelivery(received, groupId)).toEqual(sentMessage);
-        }
-        expect((await openFixtureMessage(bob, sealedDelivery(receivedByBob, groupId))).content).toBe("conteúdo do grupo");
-        expect(Object.keys(activity).filter((key) => key !== "id")).toEqual(["group_id"]);
-        expect(activity).toMatchObject({ group_id: groupId });
-
-        await Promise.all([chatMessages.expectNone(), groupMessages.expectNone(), clearMessagesBob.expectNone()]);
-      } finally {
-        await Promise.all(channels.map((channel) => channel.unsubscribe()));
+      for (const received of [receivedByAlice, receivedByBob, receivedByCarol]) {
+        expect(sealedDelivery(received, groupId)).toEqual(sentMessage);
       }
-    }, 180_000);
+      expect((await openFixtureMessage(bob, sealedDelivery(receivedByBob, groupId))).content).toBe("conteúdo do grupo");
+      expect(Object.keys(activity).filter((key) => key !== "id")).toEqual(["group_id"]);
+      expect(activity).toMatchObject({ group_id: groupId });
 
-    it("stops delivering to a member removed before the send while accepted members still receive it", async () => {
-      const userChannelCarol = clientCarol.channel(`user:${carol.id}`, { config: { private: true } });
-      const chatChannel = clientCarol.channel(`chat:${groupId}`, { config: { private: true } });
-      const userChannelBob = clientBob.channel(`user:${bob.id}`, { config: { private: true } });
-      const userMessagesBob = channelObserver(userChannelBob, "sealed_message");
-      const userMessagesCarol = channelObserver(userChannelCarol, "sealed_message");
-      const chatMessages = channelObserver(chatChannel, "sealed_message");
+      await Promise.all([chatMessages.expectNone(), groupMessages.expectNone(), clearMessagesBob.expectNone()]);
+    } finally {
+      await Promise.all(channels.map((channel) => channel.unsubscribe()));
+    }
+  }, 180_000);
 
-      const channels = [userChannelBob, userChannelCarol, chatChannel];
-      try {
-        await Promise.all(channels.map(subscribePrivate));
-        await waitForDelivery(userChannelBob);
-        const { error } = await clientAlice.rpc("remove_member", {
-          p_group_id: groupId,
-          p_user_id: carol.id,
-        });
-        expect(error).toBeNull();
-        expect(await (await createE2eeActor(alice)).rotate(groupId)).toBe(2);
-        const sent = await sendFixtureMessage(bob, { groupId, text: "depois da saída" });
-        expect(sent).toMatchObject({ senderId: bob.id, epoch: 2 });
-        expect(sealedDelivery(await userMessagesBob.next(), groupId)).toEqual(sent);
-        expect((await openFixtureMessage(bob, sent)).content).toBe("depois da saída");
+  it("stops delivering to a member removed before the send while accepted members still receive it", async () => {
+    const userChannelCarol = clientCarol.channel(`user:${carol.id}`, { config: { private: true } });
+    const chatChannel = clientCarol.channel(`chat:${groupId}`, { config: { private: true } });
+    const userChannelBob = clientBob.channel(`user:${bob.id}`, { config: { private: true } });
+    const userMessagesBob = channelObserver(userChannelBob, "sealed_message");
+    const userMessagesCarol = channelObserver(userChannelCarol, "sealed_message");
+    const chatMessages = channelObserver(chatChannel, "sealed_message");
 
-        await Promise.all([userMessagesCarol.expectNone(), chatMessages.expectNone()]);
-      } finally {
-        await Promise.all(channels.map((channel) => channel.unsubscribe()));
-      }
-    }, 180_000);
-  },
-);
+    const channels = [userChannelBob, userChannelCarol, chatChannel];
+    try {
+      await Promise.all(channels.map(subscribePrivate));
+      await waitForDelivery(userChannelBob);
+      const { error } = await clientAlice.rpc("remove_member", {
+        p_group_id: groupId,
+        p_user_id: carol.id,
+      });
+      expect(error).toBeNull();
+      expect(await (await createE2eeActor(alice)).rotate(groupId)).toBe(2);
+      const sent = await sendFixtureMessage(bob, { groupId, text: "depois da saída" });
+      expect(sent).toMatchObject({ senderId: bob.id, epoch: 2 });
+      expect(sealedDelivery(await userMessagesBob.next(), groupId)).toEqual(sent);
+      expect((await openFixtureMessage(bob, sent)).content).toBe("depois da saída");
+
+      await Promise.all([userMessagesCarol.expectNone(), chatMessages.expectNone()]);
+    } finally {
+      await Promise.all(channels.map((channel) => channel.unsubscribe()));
+    }
+  }, 180_000);
+});

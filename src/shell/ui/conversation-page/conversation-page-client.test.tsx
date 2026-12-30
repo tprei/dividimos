@@ -105,9 +105,7 @@ function syncHistoryWithSearchParams() {
 }
 
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const me: Me = {
@@ -142,7 +140,6 @@ const incomingMessage: ChatMessage = {
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
-
 
 function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   return {
@@ -187,10 +184,7 @@ function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   };
 }
 
-function seedDm(
-  snapshot: GroupSnapshot,
-  conversation: { messages: ChatMessage[]; events: GroupEvent[] },
-) {
+function seedDm(snapshot: GroupSnapshot, conversation: { messages: ChatMessage[]; events: GroupEvent[] }) {
   useAppStore.setState({
     hydrated: true,
     me,
@@ -210,8 +204,7 @@ function seedDm(
           status: "ready",
           // Mirrors the store reducer: with a complete history, the newest
           // incoming message is the acknowledgeable boundary.
-          readableThroughMessageId:
-            conversation.messages.filter((m) => m.senderId !== me.id).at(-1)?.id ?? null,
+          readableThroughMessageId: conversation.messages.filter((m) => m.senderId !== me.id).at(-1)?.id ?? null,
         },
       },
     },
@@ -232,7 +225,6 @@ function aiDraft(overrides: Partial<TypedExpense> = {}): TypedExpense {
     ...overrides,
   };
 }
-
 
 function openCharge() {
   fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
@@ -296,9 +288,7 @@ describe("ConversationPageClient", () => {
 
     expect(screen.getByRole("button", { name: "Carregar anteriores" })).toBeDisabled();
     older.resolve();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Carregar anteriores" })).toBeEnabled(),
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Carregar anteriores" })).toBeEnabled());
   });
 
   it("keeps the resolve retry pending while the DM is requested again", async () => {
@@ -315,9 +305,7 @@ describe("ConversationPageClient", () => {
     await act(async () => {
       retry.resolve({ groupId: "dm-1", created: false });
     });
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Tentando…" })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Tentando…" })).not.toBeInTheDocument());
   });
 
   it("timeline merges messages and events by createdAt", () => {
@@ -590,9 +578,7 @@ describe("ConversationPageClient", () => {
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
 
     expect(screen.getByText("Conta excluída")).toBeDefined();
-    expect(
-      screen.getByText("Essa pessoa não participa mais desta conversa. O histórico foi mantido."),
-    ).toBeDefined();
+    expect(screen.getByText("Essa pessoa não participa mais desta conversa. O histórico foi mantido.")).toBeDefined();
     expect(screen.queryByText("@bob")).toBeNull();
     expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
     expect(screen.queryByPlaceholderText("Mensagem")).toBeNull();
@@ -750,10 +736,21 @@ describe("ConversationPageClient", () => {
     act(() => chargeAttempts.setState({ entries: {} }));
     forgetLandedAttemptIds(me.id, "dm-1", {
       ...emptyGroupLedgerState("dm-1"),
-      expenses: new Map([[lost.clientId, {
-        creatorId: me.id, createdAt: "2026-01-01T10:00:00Z", v1AssignmentRoomId: null, lastVersionNo: 1,
-        versions: [], current: null, invalidLatest: false, unsupported: false,
-      }]]),
+      expenses: new Map([
+        [
+          lost.clientId,
+          {
+            creatorId: me.id,
+            createdAt: "2026-01-01T10:00:00Z",
+            v1AssignmentRoomId: null,
+            lastVersionNo: 1,
+            versions: [],
+            current: null,
+            invalidLatest: false,
+            unsupported: false,
+          },
+        ],
+      ]),
     });
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));

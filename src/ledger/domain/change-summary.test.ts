@@ -38,11 +38,12 @@ const twoUsers = () =>
 
 describe("buildChangeSummary", () => {
   it("pairs titles only when they changed", () => {
-    expect(buildChangeSummary({ money: twoUsers(), title: "Antigo" }, { money: twoUsers(), title: "Novo" }).title).toEqual([
-      "Antigo",
-      "Novo",
-    ]);
-    expect(buildChangeSummary({ money: twoUsers(), title: "Mesmo" }, { money: twoUsers(), title: "Mesmo" }).title).toBeNull();
+    expect(
+      buildChangeSummary({ money: twoUsers(), title: "Antigo" }, { money: twoUsers(), title: "Novo" }).title,
+    ).toEqual(["Antigo", "Novo"]);
+    expect(
+      buildChangeSummary({ money: twoUsers(), title: "Mesmo" }, { money: twoUsers(), title: "Mesmo" }).title,
+    ).toBeNull();
   });
 
   it("pairs totals only when they changed", () => {
@@ -85,13 +86,19 @@ describe("buildChangeSummary", () => {
     const CARLA = uid(3);
     const claims = new Map([[gid(1), CARLA]]);
     const people = (...participants: ParticipantV1[]) =>
-      money({ participants, shares: participants.map(() => 50), payers: [{ participantIndex: 0, amountCents: 50 * participants.length }] });
+      money({
+        participants,
+        shares: participants.map(() => 50),
+        payers: [{ participantIndex: 0, amountCents: 50 * participants.length }],
+      });
     const alice: ParticipantV1 = { kind: "user", userId: ALICE };
     const carla: ParticipantV1 = { kind: "user", userId: CARLA };
     const ruizinho: ParticipantV1 = { kind: "guest", guestId: gid(1), displayName: "Ruizinho" };
     const changed = (before: ParticipantV1[], after: ParticipantV1[]) => {
       const { participantsAdded, participantsRemoved } = buildChangeSummary(
-        { money: people(...before), title: "t" }, { money: people(...after), title: "t" }, claims,
+        { money: people(...before), title: "t" },
+        { money: people(...after), title: "t" },
+        claims,
       );
       return { participantsAdded, participantsRemoved };
     };
@@ -108,7 +115,8 @@ describe("buildChangeSummary", () => {
 
     it("adds the account when the guest stays on the bill", () => {
       expect(changed([alice, ruizinho], [alice, ruizinho, carla])).toEqual({
-        participantsAdded: [CARLA], participantsRemoved: [],
+        participantsAdded: [CARLA],
+        participantsRemoved: [],
       });
     });
   });

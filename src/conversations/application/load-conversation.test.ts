@@ -14,20 +14,41 @@ import { loadConversation, loadNewEvents } from "./load-conversation";
 vi.mock("@/conversations/infrastructure/chat-rpc", () => ({ readSealedConversation: vi.fn() }));
 
 const ME: Me = {
-  id: "user-me", handle: "me_user", name: "Eu Mesmo", avatarUrl: null, isBot: false, email: "me@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: "user-me",
+  handle: "me_user",
+  name: "Eu Mesmo",
+  avatarUrl: null,
+  isBot: false,
+  email: "me@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
 function event(id: number, kind: LedgerEvent["kind"]): LedgerEvent {
   return {
-    id, groupId: "g1", actorId: "user-other", kind, expenseId: null, settlementId: "s1", subjectUserId: null, payload: {},
-    createdAt: `2026-01-02T10:00:0${id}.000000Z`, actor: null, ledgerPosition: null,
+    id,
+    groupId: "g1",
+    actorId: "user-other",
+    kind,
+    expenseId: null,
+    settlementId: "s1",
+    subjectUserId: null,
+    payload: {},
+    createdAt: `2026-01-02T10:00:0${id}.000000Z`,
+    actor: null,
+    ledgerPosition: null,
   };
 }
 
 function page(events: LedgerEvent[]): SealedLedgerConversation {
   return {
-    messages: [], messageCursor: null, messagesComplete: true, events, eventCursor: null, eventsComplete: true, readWatermark: null,
+    messages: [],
+    messageCursor: null,
+    messagesComplete: true,
+    events,
+    eventCursor: null,
+    eventsComplete: true,
+    readWatermark: null,
   };
 }
 
@@ -48,7 +69,9 @@ beforeEach(() => {
 
 describe("loadNewEvents", () => {
   it("adds the new event to a chat where nobody has written a message", async () => {
-    vi.mocked(readSealedConversation).mockResolvedValueOnce(page([recorded])).mockResolvedValueOnce(page([recorded, voided]));
+    vi.mocked(readSealedConversation)
+      .mockResolvedValueOnce(page([recorded]))
+      .mockResolvedValueOnce(page([recorded, voided]));
     await loadConversation("g1");
 
     loadNewEvents("g1");
@@ -57,7 +80,9 @@ describe("loadNewEvents", () => {
   });
 
   it("adds the first event to a chat that loaded empty", async () => {
-    vi.mocked(readSealedConversation).mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([recorded]));
+    vi.mocked(readSealedConversation)
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page([recorded]));
     await loadConversation("g1");
 
     loadNewEvents("g1");
@@ -74,12 +99,16 @@ describe("loadNewEvents", () => {
   });
 
   it("keeps the events it shows when the read fails", async () => {
-    vi.mocked(readSealedConversation).mockResolvedValueOnce(page([recorded])).mockRejectedValueOnce(new RequestError("network"));
+    vi.mocked(readSealedConversation)
+      .mockResolvedValueOnce(page([recorded]))
+      .mockRejectedValueOnce(new RequestError("network"));
     await loadConversation("g1");
 
     loadNewEvents("g1");
 
-    await vi.waitFor(() => expect(useAppStore.getState().reads[conversationReadKey("g1")]).toEqual({ status: "error", code: "network" }));
+    await vi.waitFor(() =>
+      expect(useAppStore.getState().reads[conversationReadKey("g1")]).toEqual({ status: "error", code: "network" }),
+    );
     expect(shownKinds()).toEqual(["settlement_recorded"]);
   });
 });

@@ -12,7 +12,13 @@ export function InstallPrompt() {
 
   return (
     <>
-      <Button variant="outline" pending={pending} pendingLabel="Instalando…" onClick={() => void start()} className="mt-3 flex text-foreground">
+      <Button
+        variant="outline"
+        pending={pending}
+        pendingLabel="Instalando…"
+        onClick={() => void start()}
+        className="mt-3 flex text-foreground"
+      >
         <Smartphone aria-hidden="true" />
         Instalar no celular
       </Button>

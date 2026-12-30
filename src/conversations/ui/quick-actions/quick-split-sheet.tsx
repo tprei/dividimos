@@ -29,7 +29,14 @@ export interface QuickSplitSheetProps {
   frozen?: QuickSplitForm;
 }
 
-function PeopleFields({ viewerId, people, payerId, onPickPayer, split, payerAlone }: {
+function PeopleFields({
+  viewerId,
+  people,
+  payerId,
+  onPickPayer,
+  split,
+  payerAlone,
+}: {
   viewerId: string;
   people: readonly Person[];
   payerId: string;
@@ -54,10 +61,18 @@ function PeopleFields({ viewerId, people, payerId, onPickPayer, split, payerAlon
         />
       </div>
       <section aria-labelledby={consumedId}>
-        <h3 id={consumedId} className="mb-2 text-sm text-muted-foreground split-typing:hidden">Quem consumiu?</h3>
+        <h3 id={consumedId} className="mb-2 text-sm text-muted-foreground split-typing:hidden">
+          Quem consumiu?
+        </h3>
         <SplitEditor
           label="Quem consumiu"
-          people={people.map(({ id, name, avatarUrl }) => ({ id, name, label: shortNames.get(id) ?? name, avatarUrl, isGuest: false }))}
+          people={people.map(({ id, name, avatarUrl }) => ({
+            id,
+            name,
+            label: shortNames.get(id) ?? name,
+            avatarUrl,
+            isGuest: false,
+          }))}
           mode={draft.mode}
           onModeChange={split.setMode}
           included={draft.included}
@@ -74,7 +89,9 @@ function PeopleFields({ viewerId, people, payerId, onPickPayer, split, payerAlon
           outText="fora"
         />
         {payerAlone && (
-          <p role="status" className="mt-2 px-1 text-xs text-muted-foreground">Escolha mais alguém pra dividir.</p>
+          <p role="status" className="mt-2 px-1 text-xs text-muted-foreground">
+            Escolha mais alguém pra dividir.
+          </p>
         )}
       </section>
     </>
@@ -112,8 +129,13 @@ export function QuickSplitSheet({
   useUnsavedWarning(dirty);
 
   const payerAlone = draft.included.length === 1 && draft.included[0] === payerId;
-  const isValid = title.trim().length > 0 && totalCents > 0 && isAmountValid
-    && draft.included.length > 0 && !payerAlone && remainderCents === 0;
+  const isValid =
+    title.trim().length > 0 &&
+    totalCents > 0 &&
+    isAmountValid &&
+    draft.included.length > 0 &&
+    !payerAlone &&
+    remainderCents === 0;
 
   const handleClose = async () => {
     if (isDisabled) return;
@@ -122,7 +144,13 @@ export function QuickSplitSheet({
   };
 
   return (
-    <Dialog open dismissable={!isDisabled} onOpenChange={(next) => { if (!next) void handleClose(); }}>
+    <Dialog
+      open
+      dismissable={!isDisabled}
+      onOpenChange={(next) => {
+        if (!next) void handleClose();
+      }}
+    >
       {confirmation}
       <DialogContent
         showCloseButton={false}
@@ -152,18 +180,31 @@ export function QuickSplitSheet({
                 autoFocus={false}
               />
               {!isAmountValid && (
-                <p role="alert" className="mt-1 text-xs text-destructive-text">Valor inválido. Escreva assim: 10,50</p>
+                <p role="alert" className="mt-1 text-xs text-destructive-text">
+                  Valor inválido. Escreva assim: 10,50
+                </p>
               )}
             </div>
-            <PeopleFields viewerId={viewerId} people={people} payerId={payerId} onPickPayer={setPayerId} split={split} payerAlone={payerAlone} />
+            <PeopleFields
+              viewerId={viewerId}
+              people={people}
+              payerId={payerId}
+              onPickPayer={setPayerId}
+              split={split}
+              payerAlone={payerAlone}
+            />
           </div>
         </fieldset>
         <div className="shrink-0 space-y-2 px-4 pt-1 pb-4">
           {status === "error" && errorMessage && (
-            <p role="alert" className="text-sm text-destructive-text" data-testid="quick-split-error">{errorMessage}</p>
+            <p role="alert" className="text-sm text-destructive-text" data-testid="quick-split-error">
+              {errorMessage}
+            </p>
           )}
           {isUnknown && (
-            <p role="status" className="text-sm text-muted-foreground" data-testid="quick-split-unknown">{UNKNOWN_OUTCOME_MESSAGE}</p>
+            <p role="status" className="text-sm text-muted-foreground" data-testid="quick-split-unknown">
+              {UNKNOWN_OUTCOME_MESSAGE}
+            </p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button variant="ghost" className="flex-1" onClick={() => void handleClose()} disabled={isDisabled}>
@@ -171,15 +212,17 @@ export function QuickSplitSheet({
             </Button>
             <Button
               className="flex-1"
-              onClick={() => onConfirm({
-                title,
-                totalCents,
-                payerId,
-                mode: draft.mode,
-                included: draft.included,
-                basisPointsById: draft.percent.shares,
-                centsById,
-              })}
+              onClick={() =>
+                onConfirm({
+                  title,
+                  totalCents,
+                  payerId,
+                  mode: draft.mode,
+                  included: draft.included,
+                  basisPointsById: draft.percent.shares,
+                  centsById,
+                })
+              }
               disabled={!isValid || isDisabled}
               pending={isConfirming}
               pendingLabel="Dividindo…"

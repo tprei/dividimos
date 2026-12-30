@@ -31,11 +31,7 @@ const UNAVAILABLE: MaintenanceMessage = {
   action: "Tentar de novo",
 };
 
-export default async function MaintenancePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ reason?: string }>;
-}) {
+export default async function MaintenancePage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
   const { reason } = await searchParams;
   const { title, message, action } = (reason && MESSAGES[reason]) || UNAVAILABLE;
 
@@ -44,7 +40,9 @@ export default async function MaintenancePage({
       <div role="status" className="my-auto">
         <StateMessage art={<MessageMiniature kind="kombi" />} title={title} message={message} level={1}>
           {/* A full load, so the proxy looks at the app's status again. */}
-          <a href="/app" className={buttonVariants()}>{action}</a>
+          <a href="/app" className={buttonVariants()}>
+            {action}
+          </a>
         </StateMessage>
       </div>
       <BrandAbout align="center" />

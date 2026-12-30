@@ -8,11 +8,7 @@ import {
   sortedIds,
   versionArgs,
 } from "@/test/rpc-ledger-facts-test-support";
-import {
-  settlementArgs,
-  type SettlementResult,
-  type VoidResult,
-} from "@/test/rpc-ledger-settlement-test-support";
+import { settlementArgs, type SettlementResult, type VoidResult } from "@/test/rpc-ledger-settlement-test-support";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {
   authenticateAs,
@@ -71,16 +67,17 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(result.settlementId).toBeDefined();
       expect(result.eventId).not.toBeNull();
 
-      const rows = await withPg(async (db) =>
-        (
-          await db.query<{ seq: string; author_id: string; group_version: string; event_kind: string }>(
-            "select s.seq::text, s.author_id::text, g.ledger_version::text as group_version, e.kind::text as event_kind " +
-              "from public.ledger_settlements s join public.groups g on g.id = s.group_id " +
-              "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id) e on true " +
-              "where s.id = $1",
-            [result.settlementId],
-          )
-        ).rows,
+      const rows = await withPg(
+        async (db) =>
+          (
+            await db.query<{ seq: string; author_id: string; group_version: string; event_kind: string }>(
+              "select s.seq::text, s.author_id::text, g.ledger_version::text as group_version, e.kind::text as event_kind " +
+                "from public.ledger_settlements s join public.groups g on g.id = s.group_id " +
+                "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id) e on true " +
+                "where s.id = $1",
+              [result.settlementId],
+            )
+          ).rows,
       );
       expect(rows[0]).toMatchObject({
         seq: result.ledgerVersion.toString(),
@@ -100,13 +97,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       );
       expect(result.settlementId).toBeDefined();
 
-      const row = await withPg(async (db) =>
-        (
-          await db.query<{ from_kind: string }>(
-            "select from_kind::text from public.ledger_settlements where id = $1",
-            [result.settlementId],
-          )
-        ).rows,
+      const row = await withPg(
+        async (db) =>
+          (
+            await db.query<{ from_kind: string }>(
+              "select from_kind::text from public.ledger_settlements where id = $1",
+              [result.settlementId],
+            )
+          ).rows,
       );
       expect(row[0].from_kind).toBe("guest");
     });
@@ -116,16 +114,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const args = settlementArgs(groupId, { fromId: dora.id, toUserId: alice.id });
       const anonymous = await anonymousClient().rpc("append_settlement", args);
       expect(anonymous.error?.message).toMatch(/permission denied/i);
-      await expect(expectRpcError(Promise.resolve(authenticateAs(dora).rpc("append_settlement", args))))
-        .resolves.toBe("not_a_member");
+      await expect(expectRpcError(Promise.resolve(authenticateAs(dora).rpc("append_settlement", args)))).resolves.toBe(
+        "not_a_member",
+      );
 
       await expect(
         expectRpcError(
           Promise.resolve(
-            carlaClient.rpc(
-              "append_settlement",
-              settlementArgs(groupId, { fromId: bruno.id, toUserId: alice.id }),
-            ),
+            carlaClient.rpc("append_settlement", settlementArgs(groupId, { fromId: bruno.id, toUserId: alice.id })),
           ),
         ),
       ).resolves.toBe("not_party");
@@ -145,15 +141,17 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
     });
 
     it("requires both user parties to be accepted members", async () => {
-      const invitedGroup = await createKeyedGroup({ owner: alice, accepted: [], invited: [dora], name: "Com convidada" });
+      const invitedGroup = await createKeyedGroup({
+        owner: alice,
+        accepted: [],
+        invited: [dora],
+        name: "Com convidada",
+      });
 
       await expect(
         expectRpcError(
           Promise.resolve(
-            aliceClient.rpc(
-              "append_settlement",
-              settlementArgs(invitedGroup, { fromId: alice.id, toUserId: dora.id }),
-            ),
+            aliceClient.rpc("append_settlement", settlementArgs(invitedGroup, { fromId: alice.id, toUserId: dora.id })),
           ),
         ),
       ).resolves.toBe("counterparty_not_member");
@@ -163,10 +161,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const { groupId, guestId } = await setupSettlementGroup();
 
       await withPg(async (db) => {
-        const seq = await db.query<{ seq: string }>(
-          "select public.next_ledger_seq($1::uuid)::text as seq",
-          [groupId],
-        );
+        const seq = await db.query<{ seq: string }>("select public.next_ledger_seq($1::uuid)::text as seq", [groupId]);
         await db.query(
           "update public.ledger_guests set claimed_by = $1, claimed_at = now(), claimed_seq = $2::bigint where id = $3",
           [dora.id, seq.rows[0].seq, guestId],
@@ -346,10 +341,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       await expect(
         expectRpcError(
           Promise.resolve(
-            brunoClient.rpc(
-              "append_settlement",
-              settlementArgs(groupId, { fromId: bruno.id, toUserId: bruno.id }),
-            ),
+            brunoClient.rpc("append_settlement", settlementArgs(groupId, { fromId: bruno.id, toUserId: bruno.id })),
           ),
         ),
       ).resolves.toBe("invalid_argument");
@@ -357,9 +349,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       await withPg(async (db) => {
         await db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]);
       });
-      await expect(
-        expectRpcError(Promise.resolve(brunoClient.rpc("append_settlement", args()))),
-      ).resolves.toBe("epoch_rotation_required");
+      await expect(expectRpcError(Promise.resolve(brunoClient.rpc("append_settlement", args())))).resolves.toBe(
+        "epoch_rotation_required",
+      );
     });
 
     it("replays an operation at its original seq despite resealing, blocking and rotation", async () => {
@@ -383,7 +375,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       );
       expect(first.eventId).not.toBeNull();
       await withPg(async (db) => {
-        await db.query("update public.groups set ledger_version = ledger_version + 1, rotation_required_at = now() where id = $1", [groupId]);
+        await db.query(
+          "update public.groups set ledger_version = ledger_version + 1, rotation_required_at = now() where id = $1",
+          [groupId],
+        );
       });
       await rpcOk(aliceClient, "block_user", { p_user_id: bruno.id });
 
@@ -402,8 +397,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(replay.ledgerVersion).toBe(first.ledgerVersion);
       const otherGroup = await createAcceptedGroupBySql(alice, [bruno]);
       const wrongGroup = settlementArgs(otherGroup, { operationId, fromId: bruno.id, toUserId: alice.id });
-      await expect(expectRpcError(Promise.resolve(brunoClient.rpc("append_settlement", wrongGroup))))
-        .resolves.toBe("invalid_argument");
+      await expect(expectRpcError(Promise.resolve(brunoClient.rpc("append_settlement", wrongGroup)))).resolves.toBe(
+        "invalid_argument",
+      );
 
       await expect(
         expectRpcError(
@@ -465,9 +461,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         p_signature: hex(64),
       });
 
-      await expect(
-        expectRpcError(Promise.resolve(brunoClient.rpc("append_settlement", call()))),
-      ).resolves.toBe("settlement_voided");
+      await expect(expectRpcError(Promise.resolve(brunoClient.rpc("append_settlement", call())))).resolves.toBe(
+        "settlement_voided",
+      );
     });
 
     it("acks a settlement retry after an epoch rotation", async () => {
@@ -508,13 +504,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(retry.eventId).toBeNull();
       expect(retry.settlementId).toBe(settlementId);
 
-      const rows = await withPg(async (db) =>
-        (
-          await db.query<{ count: string }>(
-            "select count(*)::text as count from public.ledger_settlements where operation_id = $1",
-            [operationId],
-          )
-        ).rows,
+      const rows = await withPg(
+        async (db) =>
+          (
+            await db.query<{ count: string }>(
+              "select count(*)::text as count from public.ledger_settlements where operation_id = $1",
+              [operationId],
+            )
+          ).rows,
       );
       expect(rows[0].count).toBe("1");
     });

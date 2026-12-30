@@ -19,7 +19,11 @@ import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storag
 import { hpkeSeal } from "@/keys/infrastructure/key-wrapping";
 import { accountBundleBytes, KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { importSigningKey } from "@/keys/infrastructure/signing";
-import type { ExpenseVersionArgs, SettlementVersionArgs, SettlementVoidArgs } from "@/ledger/infrastructure/append-wire";
+import type {
+  ExpenseVersionArgs,
+  SettlementVersionArgs,
+  SettlementVoidArgs,
+} from "@/ledger/infrastructure/append-wire";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { type ExpenseVersionMetadata, sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
@@ -30,7 +34,14 @@ import { fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { invalidateReadAttempts } from "@/store/read-status";
 import {
-  G1 as GROUP, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED,
+  G1 as GROUP,
+  type Generated,
+  keyRow,
+  makeKeys,
+  ME,
+  OTHER,
+  signedProofRow,
+  VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
 import { GroupChatClient } from "./group-chat-client";
 
@@ -59,15 +70,32 @@ let server: {
 function metadata(): SealedGroupLedgerMetadata {
   return {
     group: {
-      id: GROUP, kind: "group", creatorId: OTHER, dmUserA: null, dmUserB: null,
-      ledgerVersion: server.facts.length, createdAt: AT,
+      id: GROUP,
+      kind: "group",
+      creatorId: OTHER,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: server.facts.length,
+      createdAt: AT,
     },
-    dmCounterparty: null, dmState: "normal",
+    dmCounterparty: null,
+    dmState: "normal",
     members: [jandira, osvaldo].map((user) => ({
-      groupId: GROUP, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
+      groupId: GROUP,
+      userId: user.id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
+      user,
     })),
-    lastEventId: server.events.length, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-    financialHistorySharedAt: null, formerMembers: [], profile: null,
+    lastEventId: server.events.length,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: AT,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: null,
   };
 }
 
@@ -90,8 +118,13 @@ function recordEvent(event: Pick<LedgerEvent, "actorId" | "kind" | "expenseId" |
   const seq = server.facts.length;
   const id = server.events.length + 1;
   server.events.push({
-    id, groupId: GROUP, subjectUserId: null, payload: {}, createdAt: AT,
-    ledgerPosition: { seq, versionNo: event.expenseId === null ? null : 1 }, ...event,
+    id,
+    groupId: GROUP,
+    subjectUserId: null,
+    payload: {},
+    createdAt: AT,
+    ledgerPosition: { seq, versionNo: event.expenseId === null ? null : 1 },
+    ...event,
   });
   return id;
 }
@@ -99,15 +132,35 @@ function recordEvent(event: Pick<LedgerEvent, "actorId" | "kind" | "expenseId" |
 function storePayment(args: Args): Reply {
   const settlementId = args.p_settlement_id;
   const prior = server.facts.find((fact) => fact.kind === "settlement" && fact.settlementId === settlementId);
-  if (prior !== undefined) return { data: { settlementId, ledgerVersion: prior.seq, eventId: null }, error: null, status: 200 };
+  if (prior !== undefined)
+    return { data: { settlementId, ledgerVersion: prior.seq, eventId: null }, error: null, status: 200 };
   const seq = server.facts.length + 1;
   server.facts.push({
-    kind: "settlement", seq, groupId: GROUP, settlementId, operationId: args.p_operation_id,
-    fromKind: args.p_from_kind, fromId: args.p_from_id, toUserId: args.p_to_user_id, authorId: ME,
-    authorGeneration: args.p_author_generation, epoch: args.p_epoch, schemaVersion: args.p_schema_version,
-    moneyCt: args.p_money_ct, signature: args.p_signature, allowOverpay: args.p_allow_overpay === true, bill: null, createdAt: AT,
+    kind: "settlement",
+    seq,
+    groupId: GROUP,
+    settlementId,
+    operationId: args.p_operation_id,
+    fromKind: args.p_from_kind,
+    fromId: args.p_from_id,
+    toUserId: args.p_to_user_id,
+    authorId: ME,
+    authorGeneration: args.p_author_generation,
+    epoch: args.p_epoch,
+    schemaVersion: args.p_schema_version,
+    moneyCt: args.p_money_ct,
+    signature: args.p_signature,
+    allowOverpay: args.p_allow_overpay === true,
+    bill: null,
+    createdAt: AT,
   });
-  const eventId = recordEvent({ actorId: ME, kind: "settlement_recorded", expenseId: null, settlementId, actor: jandira });
+  const eventId = recordEvent({
+    actorId: ME,
+    kind: "settlement_recorded",
+    expenseId: null,
+    settlementId,
+    actor: jandira,
+  });
   return { data: { settlementId, ledgerVersion: seq, eventId }, error: null, status: 200 };
 }
 
@@ -118,10 +171,22 @@ function storeVoid(args: Args): Reply {
   }
   const seq = server.facts.length + 1;
   server.facts.push({
-    kind: "settlement_void", seq, groupId: GROUP, settlementId, authorId: ME,
-    authorGeneration: args.p_author_generation, signature: args.p_signature, createdAt: AT,
+    kind: "settlement_void",
+    seq,
+    groupId: GROUP,
+    settlementId,
+    authorId: ME,
+    authorGeneration: args.p_author_generation,
+    signature: args.p_signature,
+    createdAt: AT,
   });
-  const eventId = recordEvent({ actorId: ME, kind: "settlement_voided", expenseId: null, settlementId, actor: jandira });
+  const eventId = recordEvent({
+    actorId: ME,
+    kind: "settlement_voided",
+    expenseId: null,
+    settlementId,
+    actor: jandira,
+  });
   return { data: { ledgerVersion: seq, eventId }, error: null, status: 200 };
 }
 
@@ -134,10 +199,23 @@ async function storeBill(args: Args): Promise<Reply> {
   }
   const seq = server.facts.length + 1;
   server.facts.push({
-    kind: "expense_version", seq, groupId: GROUP, expenseId, versionNo: 1, authorId: ME,
-    authorGeneration: args.p_author_generation, epoch: args.p_epoch, schemaVersion: args.p_schema_version,
-    lifecycle: args.p_lifecycle, participantUserIds: args.p_participant_user_ids, guestIds: args.p_guest_ids,
-    moneyCt: args.p_money_ct, contentHash, prevHash: args.p_prev_hash, signature: args.p_signature, createdAt: AT,
+    kind: "expense_version",
+    seq,
+    groupId: GROUP,
+    expenseId,
+    versionNo: 1,
+    authorId: ME,
+    authorGeneration: args.p_author_generation,
+    epoch: args.p_epoch,
+    schemaVersion: args.p_schema_version,
+    lifecycle: args.p_lifecycle,
+    participantUserIds: args.p_participant_user_ids,
+    guestIds: args.p_guest_ids,
+    moneyCt: args.p_money_ct,
+    contentHash,
+    prevHash: args.p_prev_hash,
+    signature: args.p_signature,
+    createdAt: AT,
   });
   server.contents.push({ expenseId, versionNo: 1, epoch: args.p_epoch, createdAt: AT, contentCt: args.p_content_ct });
   const eventId = recordEvent({ actorId: ME, kind: "expense_created", expenseId, settlementId: null, actor: jandira });
@@ -173,8 +251,13 @@ async function read(name: string, args: Args): Promise<unknown> {
     }
     case "get_ledger_conversation":
       return {
-        messages: [], messageCursor: null, messagesComplete: true,
-        events: server.events, eventCursor: null, eventsComplete: true, readWatermark: null,
+        messages: [],
+        messageCursor: null,
+        messagesComplete: true,
+        events: server.events,
+        eventCursor: null,
+        eventsComplete: true,
+        readWatermark: null,
       };
     default:
       return null;
@@ -219,31 +302,62 @@ vi.mock("react-hot-toast", () => ({
   default: Object.assign(vi.fn(), { error: toastError, success: toastSuccess, dismiss: vi.fn() }),
 }));
 
-async function osvaldoPays(title: string, totalCents: number, shares: [jandira: number, osvaldo: number]): Promise<void> {
+async function osvaldoPays(
+  title: string,
+  totalCents: number,
+  shares: [jandira: number, osvaldo: number],
+): Promise<void> {
   const expenseId = crypto.randomUUID();
   const fact: ExpenseVersionMetadata = {
-    kind: "expense_version", seq: server.facts.length + 1, groupId: GROUP, expenseId, versionNo: 1,
-    authorId: OTHER, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-    participantUserIds: [ME, OTHER], guestIds: [], createdAt: AT,
+    kind: "expense_version",
+    seq: server.facts.length + 1,
+    groupId: GROUP,
+    expenseId,
+    versionNo: 1,
+    authorId: OTHER,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    lifecycle: "active",
+    participantUserIds: [ME, OTHER],
+    guestIds: [],
+    createdAt: AT,
   };
   const sealed = await sealExpenseVersion({
     metadata: fact,
     money: {
-      v: 1, expenseType: "single_amount", totalCents,
-      participants: [{ kind: "user", userId: ME }, { kind: "user", userId: OTHER }],
-      shares, payers: [{ participantIndex: 1, amountCents: totalCents }], assignmentRoomId: null,
+      v: 1,
+      expenseType: "single_amount",
+      totalCents,
+      participants: [
+        { kind: "user", userId: ME },
+        { kind: "user", userId: OTHER },
+      ],
+      shares,
+      payers: [{ participantIndex: 1, amountCents: totalCents }],
+      assignmentRoomId: null,
     },
     content: {
-      v: 1, title, merchantName: null, occurredOn: "2026-12-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
-      items: [], itemAssignments: null, splitMethod: "equal",
+      v: 1,
+      title,
+      merchantName: null,
+      occurredOn: "2026-12-27",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      items: [],
+      itemAssignments: null,
+      splitMethod: "equal",
     },
     epochKey: await importAeadKey(GROUP_KEY),
     signingKey: await importSigningKey(keys.osvaldo.identity.privatePkcs8),
     prevHash: new Uint8Array(32),
   });
   server.facts.push({
-    ...fact, moneyCt: toPgBytea(sealed.moneyCt), contentHash: toPgBytea(sealed.contentHash),
-    prevHash: toPgBytea(sealed.prevHash), signature: toPgBytea(sealed.signature),
+    ...fact,
+    moneyCt: toPgBytea(sealed.moneyCt),
+    contentHash: toPgBytea(sealed.contentHash),
+    prevHash: toPgBytea(sealed.prevHash),
+    signature: toPgBytea(sealed.signature),
   });
   server.contents.push({ expenseId, versionNo: 1, epoch: 1, createdAt: AT, contentCt: toPgBytea(sealed.contentCt) });
   recordEvent({ actorId: OTHER, kind: "expense_created", expenseId, settlementId: null, actor: osvaldo });
@@ -255,11 +369,12 @@ const stored = (kind: "settlement" | "settlement_void" | "expense_version") =>
 const jandiraOwes = (amount: RegExp) =>
   waitFor(() => expect(screen.getByText("Você deve").closest("p")).toHaveTextContent(amount), SOON);
 
-const enabled = (name: RegExp, container: HTMLElement = document.body) => waitFor(() => {
-  const button = within(container).getByRole("button", { name });
-  expect(button).toBeEnabled();
-  return button;
-}, SOON);
+const enabled = (name: RegExp, container: HTMLElement = document.body) =>
+  waitFor(() => {
+    const button = within(container).getByRole("button", { name });
+    expect(button).toBeEnabled();
+    return button;
+  }, SOON);
 
 function freezeWaits(): void {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
@@ -282,9 +397,13 @@ async function fillCharge(amount: string): Promise<void> {
 
 async function storedAndBroadcast(): Promise<void> {
   await waitFor(() => expect(stored("settlement")).toBe(1), SOON);
-  act(() => handleLedgerBroadcast(GROUP, {
-    group_id: GROUP, ledger_version: server.facts.length, event_id: server.events.length,
-  }));
+  act(() =>
+    handleLedgerBroadcast(GROUP, {
+      group_id: GROUP,
+      ledger_version: server.facts.length,
+      event_id: server.events.length,
+    }),
+  );
 }
 
 beforeEach(async () => {
@@ -305,13 +424,28 @@ beforeEach(async () => {
   keys = { jandira: await makeKeys(), osvaldo: await makeKeys() };
   server = {
     facts: [ME, OTHER].map((userId, index) => ({
-      kind: "membership", seq: index + 1, groupId: GROUP, userId, change: "accepted", createdAt: AT,
+      kind: "membership",
+      seq: index + 1,
+      groupId: GROUP,
+      userId,
+      change: "accepted",
+      createdAt: AT,
     })),
-    contents: [], events: [], neverAnswers: null, arrivesLate: null,
+    contents: [],
+    events: [],
+    neverAnswers: null,
+    arrivesLate: null,
   };
   await saveAccountBundle({
-    userId: ME, generation: 1,
-    bundle: accountBundleBytes(ME, 1, keys.jandira.identity.privatePkcs8, keys.jandira.encryption.privatePkcs8, VENDOR_SEED),
+    userId: ME,
+    generation: 1,
+    bundle: accountBundleBytes(
+      ME,
+      1,
+      keys.jandira.identity.privatePkcs8,
+      keys.jandira.encryption.privatePkcs8,
+      VENDOR_SEED,
+    ),
   });
   useAppStore.setState({ me: viewer, hydrated: true });
   useKeyStore.getState().setAccount(await loadAccount(ME));
@@ -319,7 +453,12 @@ beforeEach(async () => {
   await osvaldoPays("Peixada", 25_884, [12_942, 12_942]);
   const { group, ...meta } = metadata();
   useAppStore.getState().applyLedgerMetadata([
-    { ...meta, lastMessage: null, overview: { avatar: { kind: "initials" } }, group: { ...group, name: "Feira de sábado" } },
+    {
+      ...meta,
+      lastMessage: null,
+      overview: { avatar: { kind: "initials" } },
+      group: { ...group, name: "Feira de sábado" },
+    },
   ]);
   await loadGroup(GROUP);
   render(<GroupChatClient groupId={GROUP} />);
@@ -439,8 +578,13 @@ describe("a bill whose request never gets an answer", () => {
     await wait(60_000);
     fireEvent.click(await enabled(/^Salvar conta$/));
 
-    await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/app\/bill\/.+/)), SOON);
-    expect(toastError.mock.calls).toEqual([["Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar."]]);
+    await waitFor(
+      () => expect(nav.router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/app\/bill\/.+/)),
+      SOON,
+    );
+    expect(toastError.mock.calls).toEqual([
+      ["Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar."],
+    ]);
     await server.arrivesLate?.();
     expect(stored("expense_version")).toBe(2);
   });

@@ -49,9 +49,7 @@ export function billCompany(
 
 function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[]): BillCompany {
   const { group, members, overview } = snapshot;
-  const extras = others.filter(
-    ({ id }) => memberOf(members, claimerOf(snapshot, id)?.id ?? id) === undefined,
-  );
+  const extras = others.filter(({ id }) => memberOf(members, claimerOf(snapshot, id)?.id ?? id) === undefined);
   const extraNames = namesInLine(extras.map((person) => person.label));
   return {
     group: snapshot,

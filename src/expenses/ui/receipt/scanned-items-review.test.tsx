@@ -94,8 +94,7 @@ const twoMultiUnitLines: ScannedReceipt["items"] = [
 ];
 
 const innermostText = (text: string) => (_: string, element: Element | null) =>
-  element?.textContent === text &&
-  !Array.from(element.children).some((child) => child.textContent === text);
+  element?.textContent === text && !Array.from(element.children).some((child) => child.textContent === text);
 
 function renderReview(
   result: ScannedReceipt = makeResult(),
@@ -506,11 +505,19 @@ describe("ScannedItemsReview", () => {
 
   describe("fees, discounts and the printed total", () => {
     const dish = (description: string, totalCents: number) => ({
-      description, quantity: 1, unitPriceCents: totalCents, totalCents,
+      description,
+      quantity: 1,
+      unitPriceCents: totalCents,
+      totalCents,
     });
     const dishes = [dish("Strogonoff", 4500), dish("Feijoada", 4500), dish("Parmegiana", 3999), dish("Filé", 4999)];
     const voucher = { label: "Cupom ALMOÇO25", kind: "discount" as const, amountCents: 2500, percentBasisPoints: 0 };
-    const serviceInReais = { label: "Service fee", kind: "service_fee" as const, amountCents: 199, percentBasisPoints: 0 };
+    const serviceInReais = {
+      label: "Service fee",
+      kind: "service_fee" as const,
+      amountCents: 199,
+      percentBasisPoints: 0,
+    };
     const hiddenDish: Partial<ScannedReceipt> = {
       items: [dish("Caldinho", 2990), dish("Baião de dois", 4290)],
       printedSubtotalCents: 10480,
@@ -523,7 +530,9 @@ describe("ScannedItemsReview", () => {
     const amountOf = (name: string | RegExp) => screen.getByRole("textbox", { name });
     const difference = (name: RegExp) => screen.queryByRole("region", { name });
     const choices = (name: RegExp) =>
-      within(screen.getByRole("region", { name })).getAllByRole("button").map((button) => button.textContent);
+      within(screen.getByRole("region", { name }))
+        .getAllByRole("button")
+        .map((button) => button.textContent);
     const confirmed = async (user: UserEvent, onConfirm: Mock) => {
       await user.click(screen.getByRole("button", { name: "Dividir manualmente" }));
       return (onConfirm.mock.calls[0] as [ScannedReceipt])[0];
@@ -533,7 +542,10 @@ describe("ScannedItemsReview", () => {
       const user = userEvent.setup();
       const { onConfirm } = renderReview(
         makeResult({
-          items: dishes, printedSubtotalCents: 17998, adjustments: [voucher, serviceInReais], totalCents: 15697,
+          items: dishes,
+          printedSubtotalCents: 17998,
+          adjustments: [voucher, serviceInReais],
+          totalCents: 15697,
         }),
       );
 
@@ -543,7 +555,8 @@ describe("ScannedItemsReview", () => {
       expect(screen.getByText(/^R\$\s156,97$/)).toBeInTheDocument();
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
       expect(await confirmed(user, onConfirm)).toMatchObject({
-        adjustments: [voucher, serviceInReais], totalCents: 15697,
+        adjustments: [voucher, serviceInReais],
+        totalCents: 15697,
       });
     });
 
@@ -560,7 +573,8 @@ describe("ScannedItemsReview", () => {
       expect(screen.getByRole("button", { name: "Adicionar taxa" })).toHaveFocus();
       expect(difference(/^Sobram R\$\s3,01 em relação à nota$/)).toBeInTheDocument();
       expect(await confirmed(user, onConfirm)).toMatchObject({
-        adjustments: [{ ...voucher, amountCents: 2000 }], totalCents: 15998,
+        adjustments: [{ ...voucher, amountCents: 2000 }],
+        totalCents: 15998,
       });
     });
 
@@ -611,7 +625,10 @@ describe("ScannedItemsReview", () => {
       expect(amountOf("Taxa (valor em R$)")).toHaveValue("1,99");
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
       expect(await confirmed(user, onConfirm)).toMatchObject({
-        adjustments: [{ kind: "discount", amountCents: 2500 }, { kind: "other_fee", amountCents: 199 }],
+        adjustments: [
+          { kind: "discount", amountCents: 2500 },
+          { kind: "other_fee", amountCents: 199 },
+        ],
         totalCents: 15697,
       });
     });
@@ -632,9 +649,7 @@ describe("ScannedItemsReview", () => {
       ["1,00", "Com esse desconto não sobra nada para dividir."],
     ])("does not go on with a discount of %s on an item of R$ 1,00", async (typed, message) => {
       const user = userEvent.setup();
-      const { onConfirm } = renderReview(
-        makeResult({ items: [dish("Água", 100)], adjustments: [], totalCents: 0 }),
-      );
+      const { onConfirm } = renderReview(makeResult({ items: [dish("Água", 100)], adjustments: [], totalCents: 0 }));
 
       await user.click(screen.getByRole("button", { name: "Adicionar desconto" }));
       await user.keyboard(typed);
@@ -778,9 +793,7 @@ describe("ScannedItemsReview", () => {
     await user.click(screen.getByRole("button", { name: "Combinar" }));
     await user.click(screen.getByRole("button", { name: "2 pedidos combinados" }));
 
-    expect(
-      within(screen.getByRole("list", { name: "Pedidos na nota" })).getAllByRole("listitem"),
-    ).toHaveLength(2);
+    expect(within(screen.getByRole("list", { name: "Pedidos na nota" })).getAllByRole("listitem")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Separar" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
 
@@ -878,15 +891,11 @@ describe("ScannedItemsReview", () => {
 
     const quietAction = screen.getByRole("button", { name: "Combinar os 3 pedidos" });
     const combinedToggle = screen.getByRole("button", { name: "2 pedidos combinados" });
-    expect(quietAction.compareDocumentPosition(combinedToggle)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(quietAction.compareDocumentPosition(combinedToggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await user.click(quietAction);
     await user.click(screen.getByRole("button", { name: "3 pedidos combinados" }));
 
-    expect(
-      within(screen.getByRole("list", { name: "Pedidos na nota" })).getAllByRole("listitem"),
-    ).toHaveLength(3);
+    expect(within(screen.getByRole("list", { name: "Pedidos na nota" })).getAllByRole("listitem")).toHaveLength(3);
   });
 
   it("offers no combine action for a group whose lines are all combined", async () => {
@@ -932,9 +941,7 @@ describe("ScannedItemsReview", () => {
     await user.type(nameInput, "Cerveja Brahma 600ml");
 
     expect(screen.getAllByRole("button", { name: "2 pedidos combinados" })).toHaveLength(2);
-    expect(
-      screen.queryByRole("button", { name: /^Combinar os \d+ pedidos$/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Combinar os \d+ pedidos$/ })).not.toBeInTheDocument();
   });
 
   it("drops a combined line's items when the line is removed", async () => {

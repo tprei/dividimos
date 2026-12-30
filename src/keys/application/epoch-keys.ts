@@ -50,7 +50,7 @@ export async function unpinnedCreatorIds(ownerId: string, proofs: readonly Epoch
   const creators = new Map(proofs.map((proof) => [`${proof.creatorId}:${proof.creatorGeneration}`, proof]));
   const unpinned = new Set<string>();
   for (const { creatorId, creatorGeneration } of creators.values()) {
-    if (await getVerificationPin(ownerId, creatorId, creatorGeneration) === null) unpinned.add(creatorId);
+    if ((await getVerificationPin(ownerId, creatorId, creatorGeneration)) === null) unpinned.add(creatorId);
   }
   return [...unpinned];
 }
@@ -95,10 +95,7 @@ export function knownCurrentEpoch(groupId: string): number | undefined {
   return keySession.currentEpochs.get(groupId);
 }
 
-type VerifiedEpochBytes =
-  | { status: "missing" }
-  | { status: "rejected" }
-  | { status: "verified"; raw: Uint8Array };
+type VerifiedEpochBytes = { status: "missing" } | { status: "rejected" } | { status: "verified"; raw: Uint8Array };
 
 async function verifiedEpochBytes(
   groupId: string,
@@ -156,13 +153,16 @@ export async function storedEpochsForUse(groupId: string, epochs: number[]): Pro
     if (cached === undefined) {
       if (!evidence) {
         const proofs = await readGroupProofs(groupId);
-        const creatorRows = proofs ? await fetchDirectoryRows([...new Set(proofs.map((proof) => proof.creatorId))]) : [];
+        const creatorRows = proofs
+          ? await fetchDirectoryRows([...new Set(proofs.map((proof) => proof.creatorId))])
+          : [];
         evidence = { proofs, creatorRows };
       }
       const { proofs, creatorRows } = evidence;
       const proof = proofs?.find((candidate) => candidate.epoch === epoch);
-      const verified = proofs !== null && await verifyProof({ proof, raw, creatorRows, session, ownerId });
-      if (!await recordEpochKey(groupId, epoch, session, verified ? raw : null)) throw new RequestError("group_locked");
+      const verified = proofs !== null && (await verifyProof({ proof, raw, creatorRows, session, ownerId }));
+      if (!(await recordEpochKey(groupId, epoch, session, verified ? raw : null)))
+        throw new RequestError("group_locked");
     }
     stored.push({ epoch, key: raw });
   }

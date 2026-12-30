@@ -5,10 +5,7 @@ import { marina } from "../sample/people";
 import { timeDaysAgo } from "../sample/time";
 import type { RenderedScreen, Screens } from "../screen";
 
-function unlockScreen(
-  keys: Partial<KeyState>,
-  answers?: Record<string, unknown>,
-): RenderedScreen {
+function unlockScreen(keys: Partial<KeyState>, answers?: Record<string, unknown>): RenderedScreen {
   return {
     path: "/auth/unlock",
     shell: "none",

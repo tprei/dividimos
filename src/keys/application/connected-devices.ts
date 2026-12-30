@@ -1,8 +1,5 @@
 import { toPgBytea } from "@/shared/kernel/bytes";
-import {
-  clearPendingDeviceHandover,
-  loadPendingDeviceHandover,
-} from "../infrastructure/device-handover-storage";
+import { clearPendingDeviceHandover, loadPendingDeviceHandover } from "../infrastructure/device-handover-storage";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { listPasskeyBackups, type PasskeyBackupSummary } from "./back-up-account";
 import { rpcVoid } from "@/shared/backend/rpc";
@@ -25,7 +22,8 @@ export async function loadAccountSecurity(): Promise<AccountSecurity> {
   return {
     backups,
     devices: devices.flatMap(({ id, label, lastSeenAt, revokedAt, current }) =>
-      revokedAt === null ? [{ id, label, lastSeenAt, current }] : []),
+      revokedAt === null ? [{ id, label, lastSeenAt, current }] : [],
+    ),
   };
 }
 

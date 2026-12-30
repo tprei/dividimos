@@ -31,9 +31,11 @@ export function GroupPaymentFooter({
     <div className="shrink-0 px-4 pt-1 pb-4">
       <PendingOperationNotice
         show={showPending && isConfirming}
-        body={inConversation
-          ? "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece aqui na conversa. Sair agora não duplica nada."
-          : "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece no grupo. Sair agora não duplica nada."}
+        body={
+          inConversation
+            ? "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece aqui na conversa. Sair agora não duplica nada."
+            : "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece no grupo. Sair agora não duplica nada."
+        }
         onLeave={onLeavePending}
         testId="group-payment-pending"
       />
@@ -48,7 +50,12 @@ export function GroupPaymentFooter({
         {amountCents > 0 ? `Registrar ${formatBRL(amountCents)}` : "Registrar"}
       </Button>
       {overpayLabel !== null && (
-        <Button variant="ghost" className="mt-1 -mb-2 w-full text-muted-foreground" onClick={onToggleOverpaying} data-testid="group-payment-overpay-toggle">
+        <Button
+          variant="ghost"
+          className="mt-1 -mb-2 w-full text-muted-foreground"
+          onClick={onToggleOverpaying}
+          data-testid="group-payment-overpay-toggle"
+        >
           {overpayLabel}
         </Button>
       )}

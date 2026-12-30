@@ -20,7 +20,10 @@ function lineAmounts(text: string, quantity: number) {
 
 /** The amounts as typed. The draft only takes the ones that are valid. */
 export function useItemizedInputs({
-  expense, items, updateExpense, updateItem,
+  expense,
+  items,
+  updateExpense,
+  updateItem,
 }: Pick<DraftState, "expense" | "items" | "updateExpense" | "updateItem">) {
   const [typed, setTyped] = useState<Record<string, { text: string; totalCents: number }>>({});
   const basisPoints = expense?.serviceFeeBasisPoints ?? 0;

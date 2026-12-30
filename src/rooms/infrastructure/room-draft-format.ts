@@ -18,8 +18,12 @@ import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record
 import { CryptoError } from "@/shared/kernel/crypto-error";
 
 export type RoomHeaderV1 = {
-  v: 1; title: string; occurredOn: string;
-  serviceFeeBasisPoints: number; fixedFeeCents: number; newGroupName: string | null;
+  v: 1;
+  title: string;
+  occurredOn: string;
+  serviceFeeBasisPoints: number;
+  fixedFeeCents: number;
+  newGroupName: string | null;
 };
 
 export type RoomHeaderV2 = Omit<RoomHeaderV1, "v"> & { v: 2; discountCents: number };
@@ -27,8 +31,12 @@ export type RoomHeaderV2 = Omit<RoomHeaderV1, "v"> & { v: 2; discountCents: numb
 export type RoomHeader = RoomHeaderV1 | RoomHeaderV2;
 
 export type RoomItemV1 = {
-  v: 1; description: string; quantityMilliunits: number; unitPriceCents: number;
-  totalPriceCents: number; icon: ItemIcon | null;
+  v: 1;
+  description: string;
+  quantityMilliunits: number;
+  unitPriceCents: number;
+  totalPriceCents: number;
+  icon: ItemIcon | null;
 };
 
 export type RoomPersonV1 = { v: 1; displayName: string; avatarUrl: string | null };
@@ -82,7 +90,8 @@ const PersonFields = z.object({ displayName: WireString, avatarUrl: z.nullable(W
 const SummaryFields = z.object({ title: WireString, occurredOn: WireString, totalCents: z.unknown() });
 
 function scopeUuid(value: unknown, field: string): string {
-  if (typeof value !== "string" || !UUID.test(value)) throw new CryptoError("malformed", `${field} is not a canonical uuid`);
+  if (typeof value !== "string" || !UUID.test(value))
+    throw new CryptoError("malformed", `${field} is not a canonical uuid`);
   return value;
 }
 
@@ -96,9 +105,14 @@ function scalarText(value: string, field: string): string {
   for (let i = 0; i < value.length; i++) {
     const unit = value.charCodeAt(i);
     if (unit === 0) throw new CryptoError("malformed", `${field} contains NUL`);
-    const paired = unit >= 0xd800 && unit <= 0xdbff && i + 1 < value.length &&
-      value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff;
-    if (unit >= 0xd800 && unit <= 0xdfff && !paired) throw new CryptoError("malformed", `${field} has a lone surrogate`);
+    const paired =
+      unit >= 0xd800 &&
+      unit <= 0xdbff &&
+      i + 1 < value.length &&
+      value.charCodeAt(i + 1) >= 0xdc00 &&
+      value.charCodeAt(i + 1) <= 0xdfff;
+    if (unit >= 0xd800 && unit <= 0xdfff && !paired)
+      throw new CryptoError("malformed", `${field} has a lone surrogate`);
     if (paired) i++;
   }
   return value;
@@ -121,8 +135,14 @@ function nullableAvatarUrl(value: string | null): string | null {
   } catch {
     throw new CryptoError("malformed", "avatarUrl is not a public profile photo");
   }
-  if (url.href !== raw || url.protocol !== "https:" || url.username || url.password || url.port ||
-      !/^[^.]+\.googleusercontent\.com$/.test(url.hostname)) {
+  if (
+    url.href !== raw ||
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !/^[^.]+\.googleusercontent\.com$/.test(url.hostname)
+  ) {
     throw new CryptoError("malformed", "avatarUrl is not a public profile photo");
   }
   return raw;
@@ -151,7 +171,11 @@ function feeBasisPoints(value: unknown): number {
 
 function capsuleRecord(bytes: Uint8Array, keysByVersion: KeysByVersion, what: string): Record<string, unknown> {
   let raw: unknown;
-  try { raw = JSON.parse(fromUtf8(bytes)); } catch { throw new CryptoError("malformed", `${what} is not JSON`); }
+  try {
+    raw = JSON.parse(fromUtf8(bytes));
+  } catch {
+    throw new CryptoError("malformed", `${what} is not JSON`);
+  }
   const keys = keysByVersion.get(capsuleFields(VersionField, raw, what).v);
   if (keys === undefined) throw new CryptoError("unsupported", `${what} schema is not known`);
   const record = canonicalRecord(raw, keys, what);
@@ -173,8 +197,10 @@ function decodeHeaderRecord(record: Record<string, unknown>): RoomHeader {
     occurredOn: occurredOn(fields.occurredOn),
     serviceFeeBasisPoints: feeBasisPoints(fields.serviceFeeBasisPoints),
     fixedFeeCents: allowedCents(fields.fixedFeeCents, "fixedFeeCents"),
-    newGroupName: fields.newGroupName === null ? null
-      : boundedText(fields.newGroupName, "newGroupName", MAX_GROUP_NAME_CODE_POINTS),
+    newGroupName:
+      fields.newGroupName === null
+        ? null
+        : boundedText(fields.newGroupName, "newGroupName", MAX_GROUP_NAME_CODE_POINTS),
   };
   return record.v === 2 ? { v: 2, ...header, discountCents: headerDiscount(record) } : { v: 1, ...header };
 }
@@ -190,13 +216,21 @@ function decodeItemRecord(record: Record<string, unknown>): RoomItemV1 {
   if (!lineTotal.ok || lineTotal.value !== totalPriceCents) {
     throw new CryptoError("malformed", "totalPriceCents is not the exact line total");
   }
-  return { v: 1, description, quantityMilliunits, unitPriceCents, totalPriceCents, icon: icon === null ? null : icon as ItemIcon };
+  return {
+    v: 1,
+    description,
+    quantityMilliunits,
+    unitPriceCents,
+    totalPriceCents,
+    icon: icon === null ? null : (icon as ItemIcon),
+  };
 }
 
 function decodePersonRecord(record: Record<string, unknown>): RoomPersonV1 {
   const fields = capsuleFields(PersonFields, record, "room draft person");
   return {
-    v: 1, displayName: boundedText(fields.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
+    v: 1,
+    displayName: boundedText(fields.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
     avatarUrl: nullableAvatarUrl(fields.avatarUrl),
   };
 }
@@ -206,27 +240,40 @@ function decodeSummaryRecord(record: Record<string, unknown>): RoomSummaryV1 {
   const totalCents = parseExpenseCents(fields.totalCents, "positive");
   if (!totalCents.ok) throw new CryptoError("malformed", "totalCents is out of bounds");
   return {
-    v: 1, title: boundedText(fields.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
-    occurredOn: occurredOn(fields.occurredOn), totalCents: totalCents.value,
+    v: 1,
+    title: boundedText(fields.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
+    occurredOn: occurredOn(fields.occurredOn),
+    totalCents: totalCents.value,
   };
 }
 
 function encodeHeader(header: RoomHeader): Uint8Array {
-  const bytes = utf8(JSON.stringify({
-    v: header.v, title: header.title, occurredOn: header.occurredOn, serviceFeeBasisPoints: header.serviceFeeBasisPoints,
-    fixedFeeCents: header.fixedFeeCents,
-    ...(header.v === 2 ? { discountCents: header.discountCents } : {}),
-    newGroupName: header.newGroupName,
-  }));
+  const bytes = utf8(
+    JSON.stringify({
+      v: header.v,
+      title: header.title,
+      occurredOn: header.occurredOn,
+      serviceFeeBasisPoints: header.serviceFeeBasisPoints,
+      fixedFeeCents: header.fixedFeeCents,
+      ...(header.v === 2 ? { discountCents: header.discountCents } : {}),
+      newGroupName: header.newGroupName,
+    }),
+  );
   decodeHeaderRecord(capsuleRecord(bytes, HEADER_KEYS, "room draft header"));
   return bytes;
 }
 
 function encodeItem(item: RoomItemV1): Uint8Array {
-  const bytes = utf8(JSON.stringify({
-    v: 1, description: item.description, quantityMilliunits: item.quantityMilliunits, unitPriceCents: item.unitPriceCents,
-    totalPriceCents: item.totalPriceCents, icon: item.icon ?? null,
-  }));
+  const bytes = utf8(
+    JSON.stringify({
+      v: 1,
+      description: item.description,
+      quantityMilliunits: item.quantityMilliunits,
+      unitPriceCents: item.unitPriceCents,
+      totalPriceCents: item.totalPriceCents,
+      icon: item.icon ?? null,
+    }),
+  );
   decodeItemRecord(capsuleRecord(bytes, ITEM_KEYS, "room draft item"));
   return bytes;
 }
@@ -238,19 +285,30 @@ function encodePerson(person: RoomPersonV1): Uint8Array {
 }
 
 function encodeSummary(summary: RoomSummaryV1): Uint8Array {
-  const bytes = utf8(JSON.stringify({
-    v: 1, title: summary.title, occurredOn: summary.occurredOn, totalCents: summary.totalCents,
-  }));
+  const bytes = utf8(
+    JSON.stringify({
+      v: 1,
+      title: summary.title,
+      occurredOn: summary.occurredOn,
+      totalCents: summary.totalCents,
+    }),
+  );
   decodeSummaryRecord(capsuleRecord(bytes, SUMMARY_KEYS, "room draft summary"));
   return bytes;
 }
 
-function headerAad(roomId: string): Uint8Array { return encodeFields("room-draft-header", [roomId]); }
+function headerAad(roomId: string): Uint8Array {
+  return encodeFields("room-draft-header", [roomId]);
+}
 function itemAad(roomId: string, itemId: string, ordinal: number, quantityMilliunits: number): Uint8Array {
   return encodeFields("room-draft-item", [roomId, itemId, ordinal, quantityMilliunits]);
 }
-function personAad(roomId: string, slotId: string): Uint8Array { return encodeFields("room-draft-person", [roomId, slotId]); }
-function summaryAad(roomId: string): Uint8Array { return encodeFields("room-draft-summary", [roomId]); }
+function personAad(roomId: string, slotId: string): Uint8Array {
+  return encodeFields("room-draft-person", [roomId, slotId]);
+}
+function summaryAad(roomId: string): Uint8Array {
+  return encodeFields("room-draft-summary", [roomId]);
+}
 
 function withinCapsuleBound(ct: Uint8Array, what: string): Uint8Array {
   if (!(ct instanceof Uint8Array)) throw new CryptoError("malformed", `${what} is not bytes`);
@@ -259,7 +317,11 @@ function withinCapsuleBound(ct: Uint8Array, what: string): Uint8Array {
 }
 
 async function openDraftCapsule(
-  key: CryptoKey, ct: Uint8Array, aad: Uint8Array, keys: KeysByVersion, what: string,
+  key: CryptoKey,
+  ct: Uint8Array,
+  aad: Uint8Array,
+  keys: KeysByVersion,
+  what: string,
 ): Promise<Record<string, unknown>> {
   return capsuleRecord(await aeadOpen(key, withinCapsuleBound(ct, what), aad), keys, what);
 }
@@ -282,7 +344,9 @@ export function summaryTotal(lineTotals: readonly ExpenseCents[], header: RoomHe
 }
 
 export async function sealRoomDraft(input: {
-  roomId: string; key: CryptoKey; header: RoomHeader;
+  roomId: string;
+  key: CryptoKey;
+  header: RoomHeader;
   items: readonly (RoomItemV1 & { id: string; ordinal: number })[];
   people: readonly (RoomPersonV1 & { id: string })[];
 }): Promise<SealedRoomDraft> {
@@ -324,11 +388,21 @@ export async function sealRoomDraft(input: {
     });
   }
   return {
-    headerCt: withinCapsuleBound(await aeadSeal(input.key, encodeHeader(input.header), headerAad(roomId)), "header capsule"),
+    headerCt: withinCapsuleBound(
+      await aeadSeal(input.key, encodeHeader(input.header), headerAad(roomId)),
+      "header capsule",
+    ),
     summaryCt: withinCapsuleBound(
-      await aeadSeal(input.key, encodeSummary({
-        v: 1, title: input.header.title, occurredOn: input.header.occurredOn, totalCents: summaryTotal(lineTotals, input.header),
-      }), summaryAad(roomId)),
+      await aeadSeal(
+        input.key,
+        encodeSummary({
+          v: 1,
+          title: input.header.title,
+          occurredOn: input.header.occurredOn,
+          totalCents: summaryTotal(lineTotals, input.header),
+        }),
+        summaryAad(roomId),
+      ),
       "summary capsule",
     ),
     items: sealedItems,
@@ -337,7 +411,10 @@ export async function sealRoomDraft(input: {
 }
 
 export async function sealRoomPerson(input: {
-  roomId: string; slotId: string; key: CryptoKey; person: RoomPersonV1;
+  roomId: string;
+  slotId: string;
+  key: CryptoKey;
+  person: RoomPersonV1;
 }): Promise<Uint8Array> {
   const aad = personAad(scopeUuid(input.roomId, "roomId"), scopeUuid(input.slotId, "slotId"));
   return withinCapsuleBound(await aeadSeal(input.key, encodePerson(input.person), aad), "person capsule");
@@ -349,16 +426,32 @@ export async function openRoomHeader(input: { roomId: string; key: CryptoKey; ct
 }
 
 export async function openRoomItem(input: {
-  roomId: string; itemId: string; ordinal: number; quantityMilliunits: number; key: CryptoKey; ct: Uint8Array;
+  roomId: string;
+  itemId: string;
+  ordinal: number;
+  quantityMilliunits: number;
+  key: CryptoKey;
+  ct: Uint8Array;
 }): Promise<RoomItemV1> {
   const roomId = scopeUuid(input.roomId, "roomId");
   const itemId = scopeUuid(input.itemId, "itemId");
-  if (typeof input.ordinal !== "number" || !Number.isInteger(input.ordinal) || input.ordinal < 0 || input.ordinal >= MAX_ITEMS) {
+  if (
+    typeof input.ordinal !== "number" ||
+    !Number.isInteger(input.ordinal) ||
+    input.ordinal < 0 ||
+    input.ordinal >= MAX_ITEMS
+  ) {
     throw new CryptoError("malformed", "ordinal is out of bounds");
   }
   const quantityMilliunits = requireQuantity(input.quantityMilliunits);
   const item = decodeItemRecord(
-    await openDraftCapsule(input.key, input.ct, itemAad(roomId, itemId, input.ordinal, quantityMilliunits), ITEM_KEYS, "room draft item"),
+    await openDraftCapsule(
+      input.key,
+      input.ct,
+      itemAad(roomId, itemId, input.ordinal, quantityMilliunits),
+      ITEM_KEYS,
+      "room draft item",
+    ),
   );
   if (item.quantityMilliunits !== quantityMilliunits) {
     throw new CryptoError("malformed", "item quantity does not match its scope");
@@ -367,13 +460,20 @@ export async function openRoomItem(input: {
 }
 
 export async function openRoomPerson(input: {
-  roomId: string; slotId: string; key: CryptoKey; ct: Uint8Array;
+  roomId: string;
+  slotId: string;
+  key: CryptoKey;
+  ct: Uint8Array;
 }): Promise<RoomPersonV1> {
   const aad = personAad(scopeUuid(input.roomId, "roomId"), scopeUuid(input.slotId, "slotId"));
   return decodePersonRecord(await openDraftCapsule(input.key, input.ct, aad, PERSON_KEYS, "room draft person"));
 }
 
-export async function openRoomSummary(input: { roomId: string; key: CryptoKey; ct: Uint8Array }): Promise<RoomSummaryV1> {
+export async function openRoomSummary(input: {
+  roomId: string;
+  key: CryptoKey;
+  ct: Uint8Array;
+}): Promise<RoomSummaryV1> {
   const aad = summaryAad(scopeUuid(input.roomId, "roomId"));
   return decodeSummaryRecord(await openDraftCapsule(input.key, input.ct, aad, SUMMARY_KEYS, "room draft summary"));
 }

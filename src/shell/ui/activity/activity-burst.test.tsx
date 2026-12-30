@@ -46,14 +46,32 @@ let server: {
 };
 
 /** Stores version `versionNo` of bill `n`, worth R$ 35,08 plus R$ 1,22 per bill and R$ 0,10 per correction. */
-function record({ id, n, versionNo = 1, group = GROUP }: { id: number; n: number; versionNo?: number; group?: string }): void {
+function record({
+  id,
+  n,
+  versionNo = 1,
+  group = GROUP,
+}: {
+  id: number;
+  n: number;
+  versionNo?: number;
+  group?: string;
+}): void {
   const seq = 4 + server.facts.filter((fact) => fact.groupId === group).length;
   const createdAt = new Date(Date.parse(AT) + id * 60_000).toISOString();
   const totalCents = 3_508 + 122 * n + 10 * (versionNo - 1);
   server.facts.push(expenseVersion({ groupId: group, expenseId: billId(n), seq, versionNo, totalCents, createdAt }));
   server.events.push({
-    id, groupId: group, actorId: null, kind: versionNo === 1 ? "expense_created" : "expense_edited",
-    expenseId: billId(n), settlementId: null, subjectUserId: null, payload: {}, createdAt, actor: null,
+    id,
+    groupId: group,
+    actorId: null,
+    kind: versionNo === 1 ? "expense_created" : "expense_edited",
+    expenseId: billId(n),
+    settlementId: null,
+    subjectUserId: null,
+    payload: {},
+    createdAt,
+    actor: null,
     ledgerPosition: { seq, versionNo },
   });
   server.events.sort((a, b) => b.id - a.id);
@@ -61,20 +79,45 @@ function record({ id, n, versionNo = 1, group = GROUP }: { id: number; n: number
 
 function joinsFriends(id: number, kind: "member_joined" | "guest_claimed"): void {
   server.events.unshift({
-    id, groupId: FRIENDS, actorId: ME_ID, kind, expenseId: null, settlementId: null,
-    subjectUserId: ME_ID, payload: {}, createdAt: new Date(Date.parse(AT) + id * 60_000).toISOString(), actor: null,
+    id,
+    groupId: FRIENDS,
+    actorId: ME_ID,
+    kind,
+    expenseId: null,
+    settlementId: null,
+    subjectUserId: ME_ID,
+    payload: {},
+    createdAt: new Date(Date.parse(AT) + id * 60_000).toISOString(),
+    actor: null,
     ledgerPosition: null,
   });
 }
 
 /** The other person pays back their half of every bill, which leaves the group settled, and the viewer archives it. */
 function settleAndArchive(group: string): void {
-  const { lastSeq, rawNets } = ledgerOf(group, null, server.facts.filter((fact) => fact.groupId === group)).state;
+  const { lastSeq, rawNets } = ledgerOf(
+    group,
+    null,
+    server.facts.filter((fact) => fact.groupId === group),
+  ).state;
   const amountCents = rawNets.get(foldKey("user", ME_ID)) ?? 0;
   server.facts.push({
-    kind: "settlement", seq: lastSeq + 1, groupId: group, settlementId: billId(9_999), operationId: billId(9_999),
-    fromKind: "user", fromId: PEER, toUserId: ME_ID, authorId: ME_ID, authorGeneration: 1, epoch: 1, schemaVersion: 1,
-    allowOverpay: false, money: { v: 1, amountCents, allowOverpay: false }, signatureValid: true, createdAt: AT,
+    kind: "settlement",
+    seq: lastSeq + 1,
+    groupId: group,
+    settlementId: billId(9_999),
+    operationId: billId(9_999),
+    fromKind: "user",
+    fromId: PEER,
+    toUserId: ME_ID,
+    authorId: ME_ID,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    allowOverpay: false,
+    money: { v: 1, amountCents, allowOverpay: false },
+    signatureValid: true,
+    createdAt: AT,
   });
   server.archived.push(group);
 }
@@ -127,7 +170,8 @@ async function loadToTheEnd(): Promise<void> {
 
 /** The bill each row opens, top to bottom. */
 function listedBills(): (string | null)[] {
-  return screen.getAllByRole("link")
+  return screen
+    .getAllByRole("link")
     .map((link) => link.getAttribute("href"))
     .filter((href) => href?.startsWith("/app/bill/"));
 }
@@ -137,7 +181,8 @@ function billsOnServer(groups = [GROUP]): string[] {
   return groups.flatMap((id) =>
     server.events
       .filter(({ groupId: owner, expenseId }) => owner === id && expenseId !== null)
-      .map(({ expenseId }) => `/app/bill/${expenseId}`));
+      .map(({ expenseId }) => `/app/bill/${expenseId}`),
+  );
 }
 
 beforeEach(async () => {
@@ -145,13 +190,23 @@ beforeEach(async () => {
   vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
   server = { events: [], facts: [], olderGate: Promise.resolve(), archived: [] };
   vi.mocked(loadLedger).mockImplementation(async (id: string) =>
-    ledgerOf(id, null, server.facts.filter((fact) => fact.groupId === id)));
+    ledgerOf(
+      id,
+      null,
+      server.facts.filter((fact) => fact.groupId === id),
+    ),
+  );
   vi.mocked(loadContentVersions).mockImplementation(async (id, versions) =>
     versions.map(({ expenseId, versionNo }) => ({
-      groupId: id, expenseId, versionNo, content: content(`Compra ${Number(expenseId.slice(-12))}`),
-    })));
+      groupId: id,
+      expenseId,
+      versionNo,
+      content: content(`Compra ${Number(expenseId.slice(-12))}`),
+    })),
+  );
   vi.mocked(rpc).mockImplementation(async (name: unknown, args: unknown): Promise<unknown> =>
-    name === "get_ledger_activity" ? readActivityPage(args) : groupMetadata(args));
+    name === "get_ledger_activity" ? readActivityPage(args) : groupMetadata(args),
+  );
   useAppStore.setState({ hydrated: true });
 });
 
@@ -170,7 +225,9 @@ describe("more events than one page between two reads of Atividade", () => {
 
     expect(listedBills()).toHaveLength(74);
     expect(listedBills()).toEqual(billsOnServer());
-    expect(screen.getByRole("link", { name: /^Compra 6\s*R\$\s42,40\s*Você pagou\s*você adiantou\s*R\$\s21,20$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /^Compra 6\s*R\$\s42,40\s*Você pagou\s*você adiantou\s*R\$\s21,20$/ }),
+    ).toBeInTheDocument();
   });
 
   it("leaves no gap when an older page was still loading as they arrived", async () => {
@@ -211,19 +268,29 @@ describe("a group joined after Atividade was read", () => {
     await loadToTheEnd();
   }
 
-  it.each(["member_joined", "guest_claimed"] as const)("lists its older events between the ones already listed (%s)", async (kind) => {
-    for (const id of [10, 20, 30, 40, 50, 60, 70, 80]) record({ id, n: id });
+  it.each(["member_joined", "guest_claimed"] as const)(
+    "lists its older events between the ones already listed (%s)",
+    async (kind) => {
+      for (const id of [10, 20, 30, 40, 50, 60, 70, 80]) record({ id, n: id });
 
-    await joinThenLoadToTheEnd(Array.from({ length: 69 }, (_, index) => 11 + index).filter((id) => id % 10 !== 0), 81, kind);
+      await joinThenLoadToTheEnd(
+        Array.from({ length: 69 }, (_, index) => 11 + index).filter((id) => id % 10 !== 0),
+        81,
+        kind,
+      );
 
-    expect(listedBills()).toHaveLength(71);
-    expect(listedBills()).toEqual(billsOnServer([FRIENDS, GROUP]));
-  });
+      expect(listedBills()).toHaveLength(71);
+      expect(listedBills()).toEqual(billsOnServer([FRIENDS, GROUP]));
+    },
+  );
 
   it("lists its older events that are all below the ones already listed", async () => {
     for (let id = 101; id <= 149; id += 1) record({ id, n: id });
 
-    await joinThenLoadToTheEnd(Array.from({ length: 30 }, (_, index) => 1 + index), 151);
+    await joinThenLoadToTheEnd(
+      Array.from({ length: 30 }, (_, index) => 1 + index),
+      151,
+    );
 
     expect(listedBills()).toHaveLength(79);
     expect(listedBills()).toEqual(billsOnServer([FRIENDS, GROUP]));

@@ -54,9 +54,10 @@ export function useGroupInvitePicker({ groupId, members, onInvited }: GroupInvit
   let people: Person[];
   if (trimmed !== "") {
     const matches = matchPeople(eligible, query);
-    people = parsed.kind === "explicit"
-      ? matches.filter((person) => person.handle !== parsed.handle && (found === null || person.id !== found.id))
-      : matches;
+    people =
+      parsed.kind === "explicit"
+        ? matches.filter((person) => person.handle !== parsed.handle && (found === null || person.id !== found.id))
+        : matches;
   } else if (showAll) {
     people = eligible;
   } else {

@@ -28,7 +28,12 @@ export interface InviteScreenProps {
   onBack?: () => void;
 }
 
-function InviteLayout({ face, about = false, onBack, children }: Pick<InviteScreenProps, "face" | "about" | "onBack" | "children">) {
+function InviteLayout({
+  face,
+  about = false,
+  onBack,
+  children,
+}: Pick<InviteScreenProps, "face" | "about" | "onBack" | "children">) {
   return (
     <div data-slot="invite-screen" className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
       <div className="relative isolate h-64 shrink-0 overflow-hidden md:rounded-3xl compact:h-40">
@@ -50,7 +55,10 @@ function InviteLayout({ face, about = false, onBack, children }: Pick<InviteScre
 /** Lifts a face off the scenery, in the shape it has everywhere else. */
 export function InviteFace({ shape = "circle", children }: { shape?: "circle" | "group"; children: ReactNode }) {
   return (
-    <div aria-hidden="true" className={cn("bg-card ring-4 ring-card", shape === "group" ? "rounded-group-mark" : "rounded-full")}>
+    <div
+      aria-hidden="true"
+      className={cn("bg-card ring-4 ring-card", shape === "group" ? "rounded-group-mark" : "rounded-full")}
+    >
       {children}
     </div>
   );
@@ -76,16 +84,36 @@ export function InviteExit({ signedIn }: { signedIn: boolean }) {
 }
 
 /** The one screen for answering an invite, whatever it is to and whether or not it still works. */
-export function InviteScreen({ face, title, from, children, status, error, actions, about, onBack }: InviteScreenProps) {
+export function InviteScreen({
+  face,
+  title,
+  from,
+  children,
+  status,
+  error,
+  actions,
+  about,
+  onBack,
+}: InviteScreenProps) {
   return (
     <InviteLayout face={face ?? <DeadLink />} about={about} onBack={onBack}>
       <header role={face === undefined ? "alert" : undefined} className="text-center">
-        <h1 dir="auto" className="text-2xl leading-8 font-bold tracking-tight text-balance wrap-anywhere">{title}</h1>
+        <h1 dir="auto" className="text-2xl leading-8 font-bold tracking-tight text-balance wrap-anywhere">
+          {title}
+        </h1>
         {from && <p className="mt-1 text-base text-pretty text-muted-foreground wrap-anywhere">{from}</p>}
       </header>
       {children && <div className="mt-6">{children}</div>}
-      {status && <p role="status" className="mt-6 text-center text-sm font-semibold">{status}</p>}
-      {error && <p role="alert" className="mt-6 text-center text-sm text-destructive-text">{error}</p>}
+      {status && (
+        <p role="status" className="mt-6 text-center text-sm font-semibold">
+          {status}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-6 text-center text-sm text-destructive-text">
+          {error}
+        </p>
+      )}
       {actions && <div className={cn("flex flex-col gap-2", status || error ? "mt-3" : "mt-6")}>{actions}</div>}
     </InviteLayout>
   );
@@ -93,10 +121,22 @@ export function InviteScreen({ face, title, from, children, status, error, actio
 
 export function InviteScreenSkeleton({ about, onBack }: Pick<InviteScreenProps, "about" | "onBack">) {
   return (
-    <InviteLayout face={<InviteFace><Skeleton className="size-22 rounded-full" /></InviteFace>} about={about} onBack={onBack}>
+    <InviteLayout
+      face={
+        <InviteFace>
+          <Skeleton className="size-22 rounded-full" />
+        </InviteFace>
+      }
+      about={about}
+      onBack={onBack}
+    >
       <div role="status" aria-label="Abrindo convite…" className="flex flex-col items-center">
-        <span className="flex h-8 items-center"><Skeleton className="h-6 w-52" /></span>
-        <span className="mt-1 flex h-6 items-center"><Skeleton className="h-4 w-60" /></span>
+        <span className="flex h-8 items-center">
+          <Skeleton className="h-6 w-52" />
+        </span>
+        <span className="mt-1 flex h-6 items-center">
+          <Skeleton className="h-4 w-60" />
+        </span>
         <Skeleton className="mt-6 h-11 w-full rounded-panel" />
       </div>
     </InviteLayout>

@@ -7,8 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "ai.dividimos.app",
     name: `${BRAND.name} — ${BRAND.tagline}`,
     short_name: "Dividimos",
-    description:
-      "Divida a conta do restaurante e liquide via Pix em segundos.",
+    description: "Divida a conta do restaurante e liquide via Pix em segundos.",
     start_url: "/app",
     display: "fullscreen",
     background_color: INSTALL_THEME_COLOR,

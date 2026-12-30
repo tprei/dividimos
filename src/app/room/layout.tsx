@@ -12,10 +12,7 @@ export default function RoomLayout({ children }: { children: ReactNode }) {
   useAppViewport();
 
   return (
-    <div
-      data-testid="room-scroll"
-      className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain"
-    >
+    <div data-testid="room-scroll" className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
       {children}
     </div>
   );

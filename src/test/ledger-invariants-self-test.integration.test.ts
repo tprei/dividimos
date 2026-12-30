@@ -55,10 +55,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger invariant checker self-test", (
 
   it("accepts the reference model after a settlement", async () => {
     const { groupId, owner, peer, expense, settlement } = await settledLedger();
-    await assertLedgerInvariants([owner, peer], groupId, [
-      expenseFact(expense),
-      paymentFact(settlement),
-    ]);
+    await assertLedgerInvariants([owner, peer], groupId, [expenseFact(expense), paymentFact(settlement)]);
   });
 
   it("accepts the reference model for three members with two nonzero pair debts", async () => {
@@ -69,26 +66,19 @@ describe.skipIf(!isIntegrationTestReady)("ledger invariant checker self-test", (
     const brunoCarla = splitExpense(groupId, [bruno.id, carla.id], [500, 500]);
     await owner.createExpense(aliceBruno);
     await peer.createExpense(brunoCarla);
-    await assertLedgerInvariants([owner, peer, third], groupId, [
-      expenseFact(aliceBruno),
-      expenseFact(brunoCarla),
-    ]);
+    await assertLedgerInvariants([owner, peer, third], groupId, [expenseFact(aliceBruno), expenseFact(brunoCarla)]);
   });
 
   it("rejects a model whose expense amount differs from the ledger", async () => {
     const { alice, bruno, groupId, owner, peer, expense } = await twoUserLedger();
     const inflated = expenseFact({ ...expense, payload: equalSplitPayload([alice.id, bruno.id], 3000) });
-    await expect(
-      assertLedgerInvariants([owner, peer], groupId, [inflated]),
-    ).rejects.toThrow(/balances expected/);
+    await expect(assertLedgerInvariants([owner, peer], groupId, [inflated])).rejects.toThrow(/balances expected/);
   });
 
   it("rejects a model whose payer differs from the ledger", async () => {
     const { alice, bruno, groupId, owner, peer, expense } = await twoUserLedger();
     const misPaid = expenseFact({ ...expense, payload: equalSplitPayload([alice.id, bruno.id], 1600, 1) });
-    await expect(
-      assertLedgerInvariants([owner, peer], groupId, [misPaid]),
-    ).rejects.toThrow(/balances expected/);
+    await expect(assertLedgerInvariants([owner, peer], groupId, [misPaid])).rejects.toThrow(/balances expected/);
   });
 
   it("rejects a model that omits an expense the ledger holds", async () => {
@@ -99,24 +89,22 @@ describe.skipIf(!isIntegrationTestReady)("ledger invariant checker self-test", (
   it("rejects a model that marks an active expense as deleted", async () => {
     const { groupId, owner, peer, expense } = await twoUserLedger();
     const deleted = expenseFact(expense, { versionNo: 1, status: "deleted" });
-    await expect(
-      assertLedgerInvariants([owner, peer], groupId, [deleted]),
-    ).rejects.toThrow(/balances expected/);
+    await expect(assertLedgerInvariants([owner, peer], groupId, [deleted])).rejects.toThrow(/balances expected/);
   });
 
   it("rejects a model that omits a confirmed settlement", async () => {
     const { groupId, owner, peer, expense } = await settledLedger();
-    await expect(
-      assertLedgerInvariants([owner, peer], groupId, [expenseFact(expense)]),
-    ).rejects.toThrow(/balances expected/);
+    await expect(assertLedgerInvariants([owner, peer], groupId, [expenseFact(expense)])).rejects.toThrow(
+      /balances expected/,
+    );
   });
 
   it("rejects a model that marks a confirmed settlement as voided", async () => {
     const { groupId, owner, peer, expense, settlement } = await settledLedger();
     const voided = { ...paymentFact(settlement), status: "voided" as const };
-    await expect(
-      assertLedgerInvariants([owner, peer], groupId, [expenseFact(expense), voided]),
-    ).rejects.toThrow(/balances expected/);
+    await expect(assertLedgerInvariants([owner, peer], groupId, [expenseFact(expense), voided])).rejects.toThrow(
+      /balances expected/,
+    );
   });
 
   it("rejects a model whose pair debts differ while every balance matches", async () => {
@@ -128,8 +116,8 @@ describe.skipIf(!isIntegrationTestReady)("ledger invariant checker self-test", (
     await owner.createExpense(aliceBruno);
     await peer.createExpense(brunoCarla);
     const aliceCarla = splitExpense(groupId, [alice.id, carla.id], [500, 500]);
-    await expect(
-      assertLedgerInvariants([owner, peer, third], groupId, [expenseFact(aliceCarla)]),
-    ).rejects.toThrow(/pairwise edges expected/);
+    await expect(assertLedgerInvariants([owner, peer, third], groupId, [expenseFact(aliceCarla)])).rejects.toThrow(
+      /pairwise edges expected/,
+    );
   });
 });

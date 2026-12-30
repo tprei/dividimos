@@ -14,7 +14,14 @@ interface GroupMembersSettingsProps {
   onLeave: () => void;
 }
 
-export function GroupMembersSettings({ snapshot, meId, archiving, onArchive, onDelete, onLeave }: GroupMembersSettingsProps) {
+export function GroupMembersSettings({
+  snapshot,
+  meId,
+  archiving,
+  onArchive,
+  onDelete,
+  onLeave,
+}: GroupMembersSettingsProps) {
   const archiveAction = groupArchiveAction(snapshot, meId);
 
   return (
@@ -40,7 +47,7 @@ export function GroupMembersSettings({ snapshot, meId, archiving, onArchive, onD
           )}
         </div>
       )}
-      {(canDeleteGroup(snapshot, meId) ? (
+      {canDeleteGroup(snapshot, meId) ? (
         <Button
           variant="outline"
           onClick={onDelete}
@@ -60,7 +67,7 @@ export function GroupMembersSettings({ snapshot, meId, archiving, onArchive, onD
             Sair do grupo
           </Button>
         )
-      ))}
+      )}
     </>
   );
 }

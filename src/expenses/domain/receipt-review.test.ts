@@ -10,14 +10,27 @@ import {
   type ReviewAdjustment,
 } from "./receipt-review";
 
-const voucher: ReceiptAdjustment = { label: "Voucher/promo code", kind: "discount", amountCents: 2500, percentBasisPoints: 0 };
-const serviceInReais: ReceiptAdjustment = { label: "Service fee", kind: "service_fee", amountCents: 199, percentBasisPoints: 0 };
+const voucher: ReceiptAdjustment = {
+  label: "Voucher/promo code",
+  kind: "discount",
+  amountCents: 2500,
+  percentBasisPoints: 0,
+};
+const serviceInReais: ReceiptAdjustment = {
+  label: "Service fee",
+  kind: "service_fee",
+  amountCents: 199,
+  percentBasisPoints: 0,
+};
 
 function receipt(itemsCents: readonly number[], rest: Partial<ScannedReceipt>): ScannedReceipt {
   return {
     merchant: "Keeta",
     items: itemsCents.map((cents, index) => ({
-      description: `Prato ${index}`, quantity: 1, unitPriceCents: cents, totalCents: cents,
+      description: `Prato ${index}`,
+      quantity: 1,
+      unitPriceCents: cents,
+      totalCents: cents,
     })),
     printedSubtotalCents: 0,
     adjustments: [],
@@ -34,7 +47,9 @@ const DISHES = [4500, 4500, 3999, 4999];
 describe("receipt review with fees and discounts", () => {
   it("adds the Keeta receipt up to its printed total", () => {
     const keeta = receipt(DISHES, {
-      printedSubtotalCents: 17998, adjustments: [voucher, serviceInReais], totalCents: 15697,
+      printedSubtotalCents: 17998,
+      adjustments: [voucher, serviceInReais],
+      totalCents: 15697,
     });
     const totals = totalsOf(keeta, reviewAdjustments(keeta));
 
@@ -53,7 +68,11 @@ describe("receipt review with fees and discounts", () => {
     const adjustments = reviewAdjustments(rodizio);
 
     expect(adjustments.map(({ label }) => label)).toEqual(["Cortesia"]);
-    expect(totalsOf(rodizio, adjustments, "12")).toMatchObject({ serviceFeeCents: 2350, totalCents: 12940, valid: true });
+    expect(totalsOf(rodizio, adjustments, "12")).toMatchObject({
+      serviceFeeCents: 2350,
+      totalCents: 12940,
+      valid: true,
+    });
   });
 
   it("points at the items when a dish is missing, and charges it to nobody", () => {

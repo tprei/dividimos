@@ -65,7 +65,10 @@ describe("a dropped connection that comes back", () => {
       requests.push(name);
       const { promise, resolve } = Promise.withResolvers<never>();
       const groups = Object.keys(useAppStore.getState().groups).map((groupId) => ({
-        groupId, digest: "0".repeat(32), currentEpoch: 1, change: null,
+        groupId,
+        digest: "0".repeat(32),
+        currentEpoch: 1,
+        change: null,
       }));
       unanswered.push(() => resolve((name === PORTFOLIO ? { groups } : []) as never));
       return promise;

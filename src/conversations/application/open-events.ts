@@ -23,7 +23,9 @@ export function storeEventOf(input: { event: LedgerEvent; context: EventContext 
   if (position.seq > state.lastSeq) return untitled;
   if (event.expenseId !== null && position.versionNo !== null) {
     const entry = state.expenses.get(event.expenseId);
-    const record = entry?.versions.find(({ seq, versionNo }) => seq === position.seq && versionNo === position.versionNo);
+    const record = entry?.versions.find(
+      ({ seq, versionNo }) => seq === position.seq && versionNo === position.versionNo,
+    );
     if (entry === undefined || record === undefined) return null;
     if (!record.valid) return record.reason === "unsupported_schema" ? untitled : null;
     const head = entry.current === null ? null : contents.get(event.expenseId)?.get(entry.current.versionNo);
@@ -64,7 +66,7 @@ export async function eventContext(
   events: readonly LedgerEvent[],
   open: (groupId: string, refs: readonly ExpenseVersionRef[]) => Promise<ContentVersions>,
 ): Promise<EventContext> {
-  const recorded = events.map((event) => event.groupId === groupId ? event.ledgerPosition?.seq ?? 0 : 0);
+  const recorded = events.map((event) => (event.groupId === groupId ? (event.ledgerPosition?.seq ?? 0) : 0));
   const state = await ledgerThrough(groupId, Math.max(0, ...recorded));
   const heads = new Map<string, number>();
   for (const event of events) {

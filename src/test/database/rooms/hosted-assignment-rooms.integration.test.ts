@@ -1,11 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
-import {
-  type AssignmentGroupTarget,
-  type CreateRoomInput,
-  type SealedRoomSummary,
-} from "@/rooms/domain/room";
+import { type AssignmentGroupTarget, type CreateRoomInput, type SealedRoomSummary } from "@/rooms/domain/room";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
@@ -39,8 +35,20 @@ const HEADER = {
   discountCents: 0,
 };
 const ITEMS: CreateRoomInput["items"] = [
-  { description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" },
-  { description: "Suco", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "per_unit" },
+  {
+    description: "Pizza",
+    quantityMilliunits: 1_000,
+    unitPriceCents: 4_000,
+    totalPriceCents: 4_000,
+    splitMode: "per_unit",
+  },
+  {
+    description: "Suco",
+    quantityMilliunits: 1_000,
+    unitPriceCents: 1_000,
+    totalPriceCents: 1_000,
+    splitMode: "per_unit",
+  },
 ];
 const ROOM_TOTAL_CENTS = 5_600;
 
@@ -97,7 +105,10 @@ async function slotArgs(actor: E2eeActor, roomId: string, displayName: string) {
   const participantId = crypto.randomUUID();
   const key = await importAeadKey(await actor.openRoomKey(roomId));
   const person = await sealRoomPerson({
-    roomId, slotId: participantId, key, person: { v: 1, displayName, avatarUrl: null },
+    roomId,
+    slotId: participantId,
+    key,
+    person: { v: 1, displayName, avatarUrl: null },
   });
   return { participantId, personCt: toPgBytea(person) };
 }
@@ -126,8 +137,16 @@ describe.skipIf(!isIntegrationTestReady)("rooms a host can get back to", () => {
   });
 
   it("lists open rooms with and without a group, newest first, with live progress", async () => {
-    const grouped = await rpcRoom(hostClient, "create_assignment_room", await roomArgs(host, { kind: "existing", groupId }));
-    const standalone = await rpcRoom(hostClient, "create_assignment_room", await roomArgs(host, { kind: "new", name: "Bar do Zé" }));
+    const grouped = await rpcRoom(
+      hostClient,
+      "create_assignment_room",
+      await roomArgs(host, { kind: "existing", groupId }),
+    );
+    const standalone = await rpcRoom(
+      hostClient,
+      "create_assignment_room",
+      await roomArgs(host, { kind: "new", name: "Bar do Zé" }),
+    );
     const pizza = standalone.room.items[0];
     await rpcRoom(hostClient, "set_assignment_room_claim", {
       p_room_id: standalone.room.id,
@@ -169,16 +188,28 @@ describe.skipIf(!isIntegrationTestReady)("rooms a host can get back to", () => {
   });
 
   it("keeps rooms in review and drops finalized and cancelled ones", async () => {
-    const closing = await rpcRoom(hostClient, "create_assignment_room", await roomArgs(host, { kind: "new", name: "Revisão" }));
+    const closing = await rpcRoom(
+      hostClient,
+      "create_assignment_room",
+      await roomArgs(host, { kind: "new", name: "Revisão" }),
+    );
     const closed = await closeRoom(hostClient, await claimEveryItem(hostClient, closing));
 
-    const cancelling = await rpcRoom(hostClient, "create_assignment_room", await roomArgs(host, { kind: "new", name: "Cancelada" }));
+    const cancelling = await rpcRoom(
+      hostClient,
+      "create_assignment_room",
+      await roomArgs(host, { kind: "new", name: "Cancelada" }),
+    );
     await rpcRoom(hostClient, "cancel_assignment_room", {
       p_room_id: cancelling.room.id,
       p_expected_revision: cancelling.room.revision,
     });
 
-    const finalizing = await rpcRoom(hostClient, "create_assignment_room", await roomArgs(host, { kind: "existing", groupId }));
+    const finalizing = await rpcRoom(
+      hostClient,
+      "create_assignment_room",
+      await roomArgs(host, { kind: "existing", groupId }),
+    );
     const toFinalize = await closeRoom(hostClient, await claimEveryItem(hostClient, finalizing));
     const actor = await createE2eeActor(host);
     const roomKey = await actor.openRoomKey(toFinalize.room.id);
@@ -199,7 +230,11 @@ describe.skipIf(!isIntegrationTestReady)("rooms a host can get back to", () => {
   });
 
   it("never lists a room to people who only joined it", async () => {
-    const grouped = await rpcRoom(hostClient, "create_assignment_room", await roomArgs(host, { kind: "existing", groupId }));
+    const grouped = await rpcRoom(
+      hostClient,
+      "create_assignment_room",
+      await roomArgs(host, { kind: "existing", groupId }),
+    );
     const hostActor = await createE2eeActor(host);
     const memberSlot = await slotArgs(hostActor, grouped.room.id, member.name);
     await rpcRoom(memberClient, "enter_group_assignment_room", {
@@ -227,10 +262,17 @@ describe.skipIf(!isIntegrationTestReady)("rooms a host can get back to", () => {
     const [leaver] = await createTestUsers(1);
     const leaverClient = authenticateAs(leaver);
     const { groupId: ownGroupId } = await rpcDecoded(
-      authenticateAs(host), "create_group", await createGroupArgs(host, "Churrasco", [leaver.id]), decodeMutationAck,
+      authenticateAs(host),
+      "create_group",
+      await createGroupArgs(host, "Churrasco", [leaver.id]),
+      decodeMutationAck,
     );
     await acceptInvitation(leaver, ownGroupId);
-    const created = await rpcRoom(leaverClient, "create_assignment_room", await roomArgs(leaver, { kind: "existing", groupId: ownGroupId }));
+    const created = await rpcRoom(
+      leaverClient,
+      "create_assignment_room",
+      await roomArgs(leaver, { kind: "existing", groupId: ownGroupId }),
+    );
     expect((await listHosted(leaverClient))[0]).toMatchObject({ id: created.room.id, groupId: ownGroupId });
 
     const left = await leaverClient.rpc("leave_group", { p_group_id: ownGroupId });
@@ -243,9 +285,7 @@ describe.skipIf(!isIntegrationTestReady)("rooms a host can get back to", () => {
   });
 
   it("denies anonymous callers", async () => {
-    await expect(
-      expectRpcError(anonClient.rpc("list_hosted_assignment_rooms")),
-    ).resolves.toMatch(/permission denied/);
+    await expect(expectRpcError(anonClient.rpc("list_hosted_assignment_rooms"))).resolves.toMatch(/permission denied/);
   });
 });
 
@@ -255,15 +295,30 @@ describe.skipIf(!isIntegrationTestReady)("encrypted rooms a host can get back to
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const host = await createE2eeActor(ana);
     const target = { kind: "existing" as const, groupId };
-    const reviewing = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
-    const finalizing = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    const reviewing = await openActorRoom(host, {
+      hostName: ana.name,
+      groupTarget: target,
+      header: HEADER,
+      items: ITEMS,
+    });
+    const finalizing = await openActorRoom(host, {
+      hostName: ana.name,
+      groupTarget: target,
+      header: HEADER,
+      items: ITEMS,
+    });
     for (const room of [reviewing, finalizing]) {
-      for (const itemIndex of [0, 1]) await room.claim(itemIndex, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
+      for (const itemIndex of [0, 1])
+        await room.claim(itemIndex, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
     }
     await reviewing.close();
-    await (await host.prepareRoomFinalize({
-      view: await finalizing.close(), roomKey: finalizing.roomKey, payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
-    })).send();
+    await (
+      await host.prepareRoomFinalize({
+        view: await finalizing.close(),
+        roomKey: finalizing.roomKey,
+        payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
+      })
+    ).send();
 
     const rooms = await listHosted(host.client);
     expect(rooms.find((room) => room.id === reviewing.roomId)).toMatchObject({ status: "closed", groupId });

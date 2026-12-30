@@ -102,14 +102,10 @@ export type EmptyPersistableDraftMoney = Readonly<{
   ExpenseMoneyEmptyBranch;
 
 /** What `source_parse` may return: a complete expense or an edit-only stub. */
-export type UntrustedParsedExpenseMoney =
-  | CompleteExpenseMoney
-  | EditOnlyParsedExpenseMoney;
+export type UntrustedParsedExpenseMoney = CompleteExpenseMoney | EditOnlyParsedExpenseMoney;
 
 /** What `draft` may return: a complete expense or an empty draft. */
-export type PersistableDraftExpenseMoney =
-  | CompleteExpenseMoney
-  | EmptyPersistableDraftMoney;
+export type PersistableDraftExpenseMoney = CompleteExpenseMoney | EmptyPersistableDraftMoney;
 
 /** Untrusted input envelope; every field is `unknown` until decoded. */
 export type ExpenseMoneyInput = Readonly<{
@@ -122,17 +118,9 @@ export type ExpenseMoneyInput = Readonly<{
 }>;
 
 /** Validation mode; controls which outcomes are acceptable. */
-export type ExpenseMoneyMode =
-  | "source_parse"
-  | "scan_review"
-  | "draft";
+export type ExpenseMoneyMode = "source_parse" | "scan_review" | "draft";
 
-const REQUIRED_ITEM_KEYS = [
-  "description",
-  "quantity",
-  "unitPriceCents",
-  "totalPriceCents",
-] as const;
+const REQUIRED_ITEM_KEYS = ["description", "quantity", "unitPriceCents", "totalPriceCents"] as const;
 
 /**
  * Decode one itemized line: exact key set, nonblank bounded description, valid
@@ -140,10 +128,7 @@ const REQUIRED_ITEM_KEYS = [
  * `computeExpenseLineTotalCents`. Returns the first structural or arithmetic
  * defect as an `ExpenseMoneyIssue`.
  */
-function decodeItem(
-  raw: unknown,
-  itemIndex: number,
-): ValidationResult<NormalizedExpenseItem, ExpenseMoneyIssue> {
+function decodeItem(raw: unknown, itemIndex: number): ValidationResult<NormalizedExpenseItem, ExpenseMoneyIssue> {
   const parsed = JsonObject.safeParse(raw);
   if (!parsed.success) {
     return err({
@@ -216,10 +201,7 @@ function decodeItem(
     return err({ code: "invalid_item_cents", itemIndex, field: "totalPriceCents" });
   }
 
-  const lineTotal = computeExpenseLineTotalCents(
-    quantityResult.value,
-    unitResult.value,
-  );
+  const lineTotal = computeExpenseLineTotalCents(quantityResult.value, unitResult.value);
   if (!lineTotal.ok) {
     return err({
       code: "derived_amount_out_of_range",
@@ -260,9 +242,7 @@ type DecodedExpenseMoney =
  * fixed fee), or the first defect. The caller (`validateExpenseMoney`) maps the
  * empty stub to the mode-specific outcome.
  */
-function decodeExpenseMoney(
-  input: ExpenseMoneyInput,
-): ValidationResult<DecodedExpenseMoney, ExpenseMoneyIssue> {
+function decodeExpenseMoney(input: ExpenseMoneyInput): ValidationResult<DecodedExpenseMoney, ExpenseMoneyIssue> {
   if (input.expenseType !== "single_amount" && input.expenseType !== "itemized") {
     return err({ code: "invalid_expense_shape", reason: "expense_type" });
   }
@@ -372,9 +352,7 @@ function decodeExpenseMoney(
     });
   }
 
-  const subtotalResult = sumExpenseCents(
-    decodedItems.map((it) => it.totalPriceCents),
-  );
+  const subtotalResult = sumExpenseCents(decodedItems.map((it) => it.totalPriceCents));
   if (!subtotalResult.ok) {
     return err({ code: "derived_amount_out_of_range", field: "subtotal" });
   }
@@ -445,15 +423,11 @@ export function validateExpenseMoney(
 export function validateExpenseMoney(
   input: ExpenseMoneyInput,
   mode: ExpenseMoneyMode,
-): ValidationResult<
-  CompleteExpenseMoney | EditOnlyParsedExpenseMoney | EmptyPersistableDraftMoney
-, ExpenseMoneyIssue>;
+): ValidationResult<CompleteExpenseMoney | EditOnlyParsedExpenseMoney | EmptyPersistableDraftMoney, ExpenseMoneyIssue>;
 export function validateExpenseMoney(
   input: ExpenseMoneyInput,
   mode: ExpenseMoneyMode,
-): ValidationResult<
-  CompleteExpenseMoney | EditOnlyParsedExpenseMoney | EmptyPersistableDraftMoney
-, ExpenseMoneyIssue> {
+): ValidationResult<CompleteExpenseMoney | EditOnlyParsedExpenseMoney | EmptyPersistableDraftMoney, ExpenseMoneyIssue> {
   const decoded = decodeExpenseMoney(input);
   if (!decoded.ok) {
     return decoded;
@@ -489,4 +463,3 @@ export function validateExpenseMoney(
   // scan_review rejects an empty/zero expense.
   return err({ code: "incomplete_expense" });
 }
-

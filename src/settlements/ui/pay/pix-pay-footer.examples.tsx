@@ -8,7 +8,8 @@ import { PixPayFooter } from "./pix-pay-footer";
 import type { CopyState } from "./use-pix-copy";
 
 const DEBT_CENTS = 7848;
-const CODE = "00020126360014br.gov.bcb.pix0114+5511987654321520400005303986540578.485802BR5910Bruno Lima6009SAO PAULO62070503***63042B1A";
+const CODE =
+  "00020126360014br.gov.bcb.pix0114+5511987654321520400005303986540578.485802BR5910Bruno Lima6009SAO PAULO62070503***63042B1A";
 const nothing = () => undefined;
 
 function opening(bankId: BankId | null, opened = false): BankOpening {
@@ -28,7 +29,9 @@ function Payment({ copy, copiedEarlier = false, bankOpening, choosing = false }:
   useEffect(() => {
     if (!choosing) return;
     const timer = window.setTimeout(() => {
-      form.current?.querySelector("button[aria-haspopup='dialog']")?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      form.current
+        ?.querySelector("button[aria-haspopup='dialog']")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     });
     return () => window.clearTimeout(timer);
   }, [choosing]);

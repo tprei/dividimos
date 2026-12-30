@@ -49,10 +49,13 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
 
   // Mark-as-read on its own isn't useful in a glance, so a discard also
   // clears the event from the unread count.
-  const discard = useCallback((eventId: number) => {
-    markEventRead(eventId);
-    dismissEvent(eventId);
-  }, [markEventRead, dismissEvent]);
+  const discard = useCallback(
+    (eventId: number) => {
+      markEventRead(eventId);
+      dismissEvent(eventId);
+    },
+    [markEventRead, dismissEvent],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -105,10 +108,7 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
     invitations: previewInvitations,
     events: previewEvents,
     groups,
-    isEmpty:
-      previewApprovals.length === 0 &&
-      previewInvitations.length === 0 &&
-      previewEvents.length === 0,
+    isEmpty: previewApprovals.length === 0 && previewInvitations.length === 0 && previewEvents.length === 0,
   };
 }
 

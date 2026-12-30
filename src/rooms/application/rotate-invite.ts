@@ -40,8 +40,8 @@ export async function rotateRoomJoin(roomId: string): Promise<RoomView> {
           p_join_token: joinToken,
           p_known_revision: useRoomStore.getState().rooms[roomId]?.view?.room.revision ?? 1,
         },
-        decodeSealedRoomView
-      )
+        decodeSealedRoomView,
+      ),
     );
   writeCredentials(roomId, { ...credentials, joinToken });
   try {

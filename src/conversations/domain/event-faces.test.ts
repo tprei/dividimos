@@ -5,8 +5,18 @@ import { facesOf } from "./event-faces";
 
 function event(overrides: Partial<GroupEvent>): GroupEvent {
   return {
-    id: 1, groupId: "g1", actorId: "ana", kind: "expense_created", expenseId: null, settlementId: null, subjectUserId: null,
-    payload: {}, createdAt: "2026-03-10T12:00:00Z", actor: null, expenseTitle: null, ...overrides,
+    id: 1,
+    groupId: "g1",
+    actorId: "ana",
+    kind: "expense_created",
+    expenseId: null,
+    settlementId: null,
+    subjectUserId: null,
+    payload: {},
+    createdAt: "2026-03-10T12:00:00Z",
+    actor: null,
+    expenseTitle: null,
+    ...overrides,
   };
 }
 

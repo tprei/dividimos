@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOOT_SPLASH_HANDOFF_SCRIPT, BOOT_SPLASH_ID, BOOT_SPLASH_START_SCRIPT, LAUNCH_IMAGES } from "@/shared/device/boot-splash";
+import {
+  BOOT_SPLASH_HANDOFF_SCRIPT,
+  BOOT_SPLASH_ID,
+  BOOT_SPLASH_START_SCRIPT,
+  LAUNCH_IMAGES,
+} from "@/shared/device/boot-splash";
 import { applyTheme } from "@/shared/device/theme";
 
 const nativePromise = vi.fn(() => Promise.resolve());

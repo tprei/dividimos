@@ -1,11 +1,5 @@
 export type E2eeSupportReason =
-  | "promise-with-resolvers"
-  | "subtle"
-  | "ed25519"
-  | "x25519"
-  | "aes-gcm"
-  | "hkdf"
-  | "indexeddb";
+  "promise-with-resolvers" | "subtle" | "ed25519" | "x25519" | "aes-gcm" | "hkdf" | "indexeddb";
 
 export type E2eeSupportFailure = { reason: E2eeSupportReason; detail: string };
 
@@ -65,12 +59,8 @@ async function probeEd25519(subtle: SubtleCrypto): Promise<string | null> {
       subtle.exportKey("raw", pair.publicKey),
     ]);
     step = "importKey";
-    const signingKey = await subtle.importKey("pkcs8", privatePkcs8, { name: "Ed25519" }, false, [
-      "sign",
-    ]);
-    const verifyingKey = await subtle.importKey("raw", publicRaw, { name: "Ed25519" }, true, [
-      "verify",
-    ]);
+    const signingKey = await subtle.importKey("pkcs8", privatePkcs8, { name: "Ed25519" }, false, ["sign"]);
+    const verifyingKey = await subtle.importKey("raw", publicRaw, { name: "Ed25519" }, true, ["verify"]);
     const message = new Uint8Array(32);
     step = "sign";
     const signature = await subtle.sign({ name: "Ed25519" }, signingKey, message);
@@ -93,14 +83,10 @@ async function probeX25519(subtle: SubtleCrypto): Promise<string | null> {
       subtle.exportKey("raw", pair.publicKey),
     ]);
     step = "importKey";
-    const privateKey = await subtle.importKey("pkcs8", privatePkcs8, { name: "X25519" }, false, [
-      "deriveBits",
-    ]);
+    const privateKey = await subtle.importKey("pkcs8", privatePkcs8, { name: "X25519" }, false, ["deriveBits"]);
     const publicKey = await subtle.importKey("raw", publicRaw, { name: "X25519" }, true, []);
     step = "deriveBits";
-    const derived = new Uint8Array(
-      await subtle.deriveBits({ name: "X25519", public: publicKey }, privateKey, 256),
-    );
+    const derived = new Uint8Array(await subtle.deriveBits({ name: "X25519", public: publicKey }, privateKey, 256));
     return derived.length === 32 ? null : `deriveBits: ${derived.length} bytes`;
   } catch (error) {
     return `${step}: ${describeProbeError(error)}`;

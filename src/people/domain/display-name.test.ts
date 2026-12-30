@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  avatarToneIndex,
-  displayNames,
-  firstNameOf,
-  initialsOf,
-  sentenceStart,
-  type PersonRef,
-} from "./display-name";
+import { avatarToneIndex, displayNames, firstNameOf, initialsOf, sentenceStart, type PersonRef } from "./display-name";
 
 describe("initialsOf", () => {
   it("uses first and last token initials, skipping PT particles", () => {
@@ -231,18 +224,14 @@ describe("displayNames", () => {
 
   it("honors a custom self label", () => {
     const people: PersonRef[] = [{ id: "me", name: "Ana" }];
-    expect(displayNames(people, { style: "short", viewerId: "me", selfLabel: "Tu" })).toEqual(
-      new Map([["me", "Tu"]]),
-    );
+    expect(displayNames(people, { style: "short", viewerId: "me", selfLabel: "Tu" })).toEqual(new Map([["me", "Tu"]]));
   });
 });
 
 describe("avatarToneIndex", () => {
   it("is stable for the same id and stays within the 8 tones", () => {
     expect(avatarToneIndex("user-42")).toBe(avatarToneIndex("user-42"));
-    const tones = new Set(
-      Array.from({ length: 200 }, (_, i) => avatarToneIndex("id-" + i)),
-    );
+    const tones = new Set(Array.from({ length: 200 }, (_, i) => avatarToneIndex("id-" + i)));
     for (const tone of tones) {
       expect(tone).toBeGreaterThanOrEqual(0);
       expect(tone).toBeLessThanOrEqual(7);

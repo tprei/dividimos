@@ -2,12 +2,7 @@ import { validateActivationAllocationTotals } from "@/expenses/domain/allocation
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { parseDiscountCents } from "@/shared/kernel/discount";
 import { computeServiceFeeCents, parseServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
-import {
-  parseExpenseCents,
-  MAX_EXPENSE_CENTS,
-  brandExpenseCents,
-  type ExpenseCents,
-} from "@/shared/kernel/cents";
+import { parseExpenseCents, MAX_EXPENSE_CENTS, brandExpenseCents, type ExpenseCents } from "@/shared/kernel/cents";
 import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { type ValidationResult } from "@/shared/kernel/result";
 import type { RoomItem, RoomParticipant, RoomSnapshot, RoomView } from "@/rooms/domain/room";
@@ -39,7 +34,11 @@ type RoomDivision = {
 
 const MAX_EXPENSE_CENTS_BIG = BigInt(MAX_EXPENSE_CENTS as number);
 
-function consumeItems({ items, participants, claimsByItemId }: ClosedRoom): ValidationResult<ConsumedItems, ExpenseMoneyIssue> {
+function consumeItems({
+  items,
+  participants,
+  claimsByItemId,
+}: ClosedRoom): ValidationResult<ConsumedItems, ExpenseMoneyIssue> {
   const indexById = new Map(participants.map(({ id }, index) => [id, index]));
   const itemAssignments: ExpenseItemAssignmentPayload[] = [];
   const centsByPerson = participants.map(() => 0);

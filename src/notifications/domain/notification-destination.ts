@@ -49,10 +49,7 @@ export function takeHeldNotificationDestination(): string | null {
  * `next` with the existing `safeRedirect` rules, so onboarding preserves the
  * destination.
  */
-export function notificationTapHref(
-  destination: string,
-  signedIn: boolean,
-): string {
+export function notificationTapHref(destination: string, signedIn: boolean): string {
   const target = safeRedirect(destination, "/app");
   if (!signedIn) return `/auth?next=${encodeURIComponent(target)}`;
   return target;

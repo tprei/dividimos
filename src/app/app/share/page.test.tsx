@@ -58,10 +58,17 @@ const bar = group("bar", "Bar de quinta", {
 const trip = group("trip", "Viagem", {
   members: [mine, namedMember("nina", "accepted", "Nina Teles"), namedMember("bia", "accepted", "Bia Ferraz")],
   guests: [{ id: "leo", displayName: "Leo", expenseId: "e1" }],
-  balances: [balance(me.id, 11_000), balance("nina", -8_000), { kind: "guest", participantId: "leo", netCents: -3_000 }],
+  balances: [
+    balance(me.id, 11_000),
+    balance("nina", -8_000),
+    { kind: "guest", participantId: "leo", netCents: -3_000 },
+  ],
 });
 
-function openWith(groups: GroupSnapshot[], ledgerRead: Record<string, LedgerReadStatus> = readyReads(...groups.map(({ group: { id } }) => id))) {
+function openWith(
+  groups: GroupSnapshot[],
+  ledgerRead: Record<string, LedgerReadStatus> = readyReads(...groups.map(({ group: { id } }) => id)),
+) {
   useAppStore.setState({
     me,
     hydrated: true,
@@ -101,7 +108,10 @@ describe("the image another app shared", () => {
     answer.resolve(new Response(pngFile(), { headers: { "X-Shared-At": String(Date.now()) } }));
 
     expect(await button(/^Uma conta/)).toBeEnabled();
-    expect(screen.getByRole("img", { name: "Imagem que você compartilhou" })).toHaveAttribute("src", expect.stringMatching(/^blob:/));
+    expect(screen.getByRole("img", { name: "Imagem que você compartilhou" })).toHaveAttribute(
+      "src",
+      expect.stringMatching(/^blob:/),
+    );
     expect(await button(/^Eu recebi um Pix de/)).toBeEnabled();
     expect(await button(/^Eu mandei um Pix para/)).toBeEnabled();
   });
@@ -131,9 +141,15 @@ describe("the image another app shared", () => {
     await user.click(sheet().getByTestId("group-payment-confirm"));
 
     expect(await screen.findByRole("heading", { name: "Pagamento registrado" })).toBeInTheDocument();
-    expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      groupId: "bar", from: { kind: "user", id: me.id }, toUserId: "caio", amountCents: 4_200, allowOverpay: false,
-    }));
+    expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        groupId: "bar",
+        from: { kind: "user", id: me.id },
+        toUserId: "caio",
+        amountCents: 4_200,
+        allowOverpay: false,
+      }),
+    );
     expect(toast.success).not.toHaveBeenCalled();
     await waitFor(() => expect(device.kept()).toBe(false));
 
@@ -156,9 +172,14 @@ describe("the image another app shared", () => {
     await user.click(sheet().getByTestId("group-payment-confirm"));
 
     await screen.findByRole("heading", { name: "Pagamento registrado" });
-    expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      groupId: "trip", from: { kind: "user", id: "nina" }, toUserId: me.id, amountCents: 4_000,
-    }));
+    expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        groupId: "trip",
+        from: { kind: "user", id: "nina" },
+        toUserId: me.id,
+        amountCents: 4_000,
+      }),
+    );
   });
 
   it("goes to the other side in one tap, and back to the question from there", async () => {
@@ -205,14 +226,22 @@ describe("the image another app shared", () => {
     await user.click(await button(/^Eu mandei um Pix para/));
     await user.click(await button("Outra pessoa"));
 
-    expect(within(await screen.findByRole("region", { name: "Bar de quinta" })).getByRole("button", { name: /Rafa Moreira/ })).toBeEnabled();
-    expect(within(screen.getByRole("region", { name: "Viagem" })).getAllByRole("button").map((row) => row.textContent)).toEqual([
-      expect.stringContaining("Bia Ferraz"), expect.stringContaining("Nina Teles"),
-    ]);
+    expect(
+      within(await screen.findByRole("region", { name: "Bar de quinta" })).getByRole("button", {
+        name: /Rafa Moreira/,
+      }),
+    ).toBeEnabled();
+    expect(
+      within(screen.getByRole("region", { name: "Viagem" }))
+        .getAllByRole("button")
+        .map((row) => row.textContent),
+    ).toEqual([expect.stringContaining("Bia Ferraz"), expect.stringContaining("Nina Teles")]);
     expect(screen.queryByText("Caio Nunes")).not.toBeInTheDocument();
 
     await user.click(await button(/Nina Teles/));
-    expect(sheet().getByTestId("group-payment-settled")).toHaveTextContent("Nesse grupo, Nina é quem te deve R$ 80,00.");
+    expect(sheet().getByTestId("group-payment-settled")).toHaveTextContent(
+      "Nesse grupo, Nina é quem te deve R$ 80,00.",
+    );
   });
 
   it("puts first who I just copied a Pix from", async () => {
@@ -221,7 +250,9 @@ describe("the image another app shared", () => {
       balances: [balance(me.id, -32_000), balance("duda", 32_000)],
     });
     openWith([bar, second]);
-    useAppStore.setState({ copiedPix: [{ groupId: "floripa", counterpartyId: "duda", copiedAt: new Date().toISOString(), cents: 32_000 }] });
+    useAppStore.setState({
+      copiedPix: [{ groupId: "floripa", counterpartyId: "duda", copiedAt: new Date().toISOString(), cents: 32_000 }],
+    });
     shareImage(pngFile());
     const user = userEvent.setup();
     render(<SharePage />);

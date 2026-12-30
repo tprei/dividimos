@@ -8,7 +8,11 @@ import { cn } from "@/shared/ui/cn";
 
 const PENDING_MODULES = 45;
 const LAST_FINDER = PENDING_MODULES - 7;
-const FINDER_CORNERS = [[0, 0], [LAST_FINDER, 0], [0, LAST_FINDER]] as const;
+const FINDER_CORNERS = [
+  [0, 0],
+  [LAST_FINDER, 0],
+  [0, LAST_FINDER],
+] as const;
 const PENDING_FINDERS = FINDER_CORNERS.map(
   ([x, y]) => `M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5zM${x + 2} ${y + 2}h3v3h-3z`,
 ).join("");
@@ -39,7 +43,13 @@ function PendingQrCode({ className }: { className?: string }) {
 export function QrCodeBlank({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex aspect-square w-full items-center justify-center px-3">
-      <svg viewBox={viewBoxFor(PENDING_MODULES)} aria-hidden="true" className="absolute inset-0 size-full" fill={QR_INK} fillOpacity="0.12">
+      <svg
+        viewBox={viewBoxFor(PENDING_MODULES)}
+        aria-hidden="true"
+        className="absolute inset-0 size-full"
+        fill={QR_INK}
+        fillOpacity="0.12"
+      >
         <path d={PENDING_FINDERS} fillRule="evenodd" />
       </svg>
       <p className="relative text-center text-sm text-balance text-muted-foreground">{children}</p>
@@ -99,7 +109,10 @@ export function QrCode({ value, label, className }: QrCodeProps) {
       aria-label={label}
       viewBox={viewBoxFor(drawn.shape.size)}
       shapeRendering="crispEdges"
-      className={cn("block aspect-square max-w-full motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in-0", className)}
+      className={cn(
+        "block aspect-square max-w-full motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in-0",
+        className,
+      )}
     >
       <path d={drawn.shape.path} fill={QR_INK} />
     </svg>

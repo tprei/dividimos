@@ -96,7 +96,10 @@ describe("SharePanel with a link", () => {
 
   it("reports a share that failed and stays quiet when the person closes the share sheet", async () => {
     const user = userEvent.setup();
-    const share = vi.fn().mockRejectedValueOnce(new DOMException("cancelled", "AbortError")).mockRejectedValueOnce(new Error("failed"));
+    const share = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("cancelled", "AbortError"))
+      .mockRejectedValueOnce(new Error("failed"));
     setNavigator("share", share);
     render(panel({ status: "ready", url: URL_ONE }));
     const button = screen.getByRole("button", { name: "Compartilhar" });
@@ -118,7 +121,10 @@ describe("SharePanel with a link", () => {
 
     await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
-    expect(onWhatsApp).toHaveBeenCalledExactlyOnceWith({ message: "Entre no grupo!", url: "https://dividimos.test/join/one" });
+    expect(onWhatsApp).toHaveBeenCalledExactlyOnceWith({
+      message: "Entre no grupo!",
+      url: "https://dividimos.test/join/one",
+    });
   });
 });
 
@@ -139,7 +145,9 @@ describe("SharePanel without a link to send", () => {
   it("says why there is no link and makes one only when asked", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn();
-    const { rerender } = render(panel({ status: "missing", note: "Este grupo não tem link ativo.", creating: false, onCreate }));
+    const { rerender } = render(
+      panel({ status: "missing", note: "Este grupo não tem link ativo.", creating: false, onCreate }),
+    );
 
     expect(screen.getByText("Este grupo não tem link ativo.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
@@ -171,12 +179,16 @@ describe("ShareLinkControls", () => {
     render(<ShareLinkControls onReplace={onReplace} onDisable={onDisable} />);
 
     await user.click(screen.getByRole("button", { name: action }));
-    await user.click(within(await screen.findByRole("alertdialog", { name: title })).getByRole("button", { name: "Cancelar" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog", { name: title })).getByRole("button", { name: "Cancelar" }),
+    );
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(changed).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: action }));
-    await user.click(within(await screen.findByRole("alertdialog", { name: title })).getByRole("button", { name: verb }));
+    await user.click(
+      within(await screen.findByRole("alertdialog", { name: title })).getByRole("button", { name: verb }),
+    );
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
   });
 

@@ -35,15 +35,10 @@ export function selectHomeRecentBills(state: AppState): RecentExpenseItem[] {
   const rows: RecentExpenseItem[] = [];
   const seen = new Set<string>();
   if (state.me) {
-    const recent = Object.values(state.groups).flatMap(
-      (group) =>
-        selectGroupDisplayedArchived(state, group)
-          ? []
-          : group.recentExpenses.map((expense) => ({ expense, group }))
+    const recent = Object.values(state.groups).flatMap((group) =>
+      selectGroupDisplayedArchived(state, group) ? [] : group.recentExpenses.map((expense) => ({ expense, group })),
     );
-    recent.sort((a, b) =>
-      b.expense.createdAt.localeCompare(a.expense.createdAt)
-    );
+    recent.sort((a, b) => b.expense.createdAt.localeCompare(a.expense.createdAt));
     for (const { expense, group } of recent) {
       if (rows.length === 3) break;
       if (expense.status === "deleted" || seen.has(expense.id)) continue;
@@ -146,11 +141,7 @@ export function selectOpenRoomsFromOthers(state: AppState): OpenRoomCardItem[] {
         });
       }
     }
-    items.sort(
-      (a, b) =>
-        b.room.createdAt.localeCompare(a.room.createdAt) ||
-        b.room.id.localeCompare(a.room.id),
-    );
+    items.sort((a, b) => b.room.createdAt.localeCompare(a.room.createdAt) || b.room.id.localeCompare(a.room.id));
   }
   openRoomsCache = {
     groups: state.groups,
@@ -185,7 +176,10 @@ export function selectHomeRooms(state: AppState): HomeRoomCardItem[] {
 
   const items: HomeRoomCardItem[] = [];
   if (state.me) {
-    const hostNames = displayNames(openRooms.map(({ room }) => room.host), { style: "short" });
+    const hostNames = displayNames(
+      openRooms.map(({ room }) => room.host),
+      { style: "short" },
+    );
     for (const room of state.hostedAssignmentRooms) {
       let placeLabel: string;
       if (room.groupId === null) {
@@ -203,9 +197,7 @@ export function selectHomeRooms(state: AppState): HomeRoomCardItem[] {
         placeLabel,
       });
     }
-    items.sort((a, b) =>
-      b.room.createdAt.localeCompare(a.room.createdAt) || b.room.id.localeCompare(a.room.id),
-    );
+    items.sort((a, b) => b.room.createdAt.localeCompare(a.room.createdAt) || b.room.id.localeCompare(a.room.id));
   }
   homeRoomsCache = {
     openRooms,
@@ -218,7 +210,9 @@ export function selectHomeRooms(state: AppState): HomeRoomCardItem[] {
 }
 
 export function selectShowFirstUseCard(state: AppState): boolean {
-  return selectHomeMode(state) === "first-use"
-    && selectInvitations(state).length === 0
-    && selectHomeRooms(state).length === 0;
+  return (
+    selectHomeMode(state) === "first-use" &&
+    selectInvitations(state).length === 0 &&
+    selectHomeRooms(state).length === 0
+  );
 }

@@ -28,11 +28,7 @@ const eid = (n: number): string => `30000000-0000-0000-0000-${String(n).padStart
 const gid = (n: number): string => `60000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const sid = (n: number): string => `40000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 
-function membershipFact(
-  seq: number,
-  userId: string,
-  change: "invited" | "accepted" | "departed",
-): DecryptedMembership {
+function membershipFact(seq: number, userId: string, change: "invited" | "accepted" | "departed"): DecryptedMembership {
   return { kind: "membership", seq, groupId: GROUP_ID, userId, change, createdAt: CREATED_AT };
 }
 
@@ -226,7 +222,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
         const authorRoll = random();
         const authorId =
           authorRoll < 0.8
-            ? entry.creatorId ?? memberIds[0]
+            ? (entry.creatorId ?? memberIds[0])
             : authorRoll < 0.95
               ? pick(random, current.participantUserIds)
               : pick(random, memberIds);
@@ -265,7 +261,10 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
           const movableShares =
             movableCount === 0
               ? []
-              : evenSplit(Math.max(preservedSharesTotal, preservedPaidTotal) + free - preservedSharesTotal, movableCount);
+              : evenSplit(
+                  Math.max(preservedSharesTotal, preservedPaidTotal) + free - preservedSharesTotal,
+                  movableCount,
+                );
           shares = [...current.money.shares];
           let movableCursor = 0;
           current.money.participants.forEach((_participant, index) => {
@@ -281,10 +280,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
           payers =
             movableCount === 0
               ? [...current.money.payers]
-              : [
-                  ...preservedPayers,
-                  { participantIndex: firstMovable, amountCents: totalAfter - preservedPaidTotal },
-                ];
+              : [...preservedPayers, { participantIndex: firstMovable, amountCents: totalAfter - preservedPaidTotal }];
         }
 
         const nextMoney = moneyOf(
@@ -310,20 +306,12 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
         const authorRoll = random();
         const authorId =
           authorRoll < 0.8
-            ? entry.creatorId ?? memberIds[0]
+            ? (entry.creatorId ?? memberIds[0])
             : authorRoll < 0.95
               ? pick(random, current.participantUserIds)
               : pick(random, memberIds);
         facts.push(
-          expenseFact(
-            ++seq,
-            expenseId,
-            entry.lastVersionNo + 1,
-            authorId,
-            "deleted",
-            current.money,
-            current.moneyJson,
-          ),
+          expenseFact(++seq, expenseId, entry.lastVersionNo + 1, authorId, "deleted", current.money, current.moneyJson),
         );
       });
     }
@@ -381,15 +369,7 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
         const authorId = roll < 0.5 ? debtor.participantId : creditor.participantId;
         const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay: mode === "flagged" };
         facts.push(
-          settlementFact(
-            ++seq,
-            settlementId,
-            "user",
-            debtor.participantId,
-            creditor.participantId,
-            authorId,
-            money,
-          ),
+          settlementFact(++seq, settlementId, "user", debtor.participantId, creditor.participantId, authorId, money),
         );
         settlementIds.push(settlementId);
       });

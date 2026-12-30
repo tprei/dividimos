@@ -200,9 +200,7 @@ describe("summarizeExpenseAllocations — detailed item assignment", () => {
         serviceFeeBasisPoints: 0,
         fixedFeesCents: 0,
         discountCents: 0,
-        items: [
-          { description: "x", quantity: 1, unitPriceCents: 100, totalPriceCents: 100 },
-        ],
+        items: [{ description: "x", quantity: 1, unitPriceCents: 100, totalPriceCents: 100 }],
       },
       "draft",
     );

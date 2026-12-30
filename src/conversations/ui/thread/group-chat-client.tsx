@@ -41,7 +41,11 @@ export interface GroupChatClientProps {
 
 const NO_MONEY_ROWS: never[] = [];
 
-function GroupChatLoadError({ code, retrying, onRetry }: {
+function GroupChatLoadError({
+  code,
+  retrying,
+  onRetry,
+}: {
   code: RequestErrorCode;
   retrying: boolean;
   onRetry: () => void;
@@ -125,7 +129,13 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
             aria-label="Ver grupo"
             className="flex size-11 shrink-0 items-center justify-center rounded-group-mark outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-transform motion-safe:active:scale-[0.92]"
           >
-            <GroupAvatar name={snapshot.group.name} groupId={groupId} avatar={snapshot.overview?.avatar} size="sm" eager />
+            <GroupAvatar
+              name={snapshot.group.name}
+              groupId={groupId}
+              avatar={snapshot.overview?.avatar}
+              size="sm"
+              eager
+            />
           </Link>
         }
         onTitleClick={() => {
@@ -142,9 +152,16 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
           owedLabel="A receber"
           action={<DebtPayButton meId={me.id} debts={debtRows} ready={moneyRead === "ready"} />}
           debts={debtRows}
-          unread={moneyRead === "ready" ? null : (
-            <MoneyReadState status={moneyRead} variant="inline" retrying={refreshing} onRetry={() => refresh([groupId])} />
-          )}
+          unread={
+            moneyRead === "ready" ? null : (
+              <MoneyReadState
+                status={moneyRead}
+                variant="inline"
+                retrying={refreshing}
+                onRetry={() => refresh([groupId])}
+              />
+            )
+          }
         />
       )}
       <ChatHistoryError history={history} />

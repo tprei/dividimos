@@ -1,26 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import {
-  createE2eeActor,
-  createTestUsers,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 
 const mockNotifyUser = vi.hoisted(() =>
-  vi.fn<
-    (
-      userId: string,
-      payload: unknown,
-    ) => Promise<{ sent: number; cleaned: number; failed: number }>
-  >(async () => ({ sent: 1, cleaned: 0, failed: 0 })),
+  vi.fn<(userId: string, payload: unknown) => Promise<{ sent: number; cleaned: number; failed: number }>>(async () => ({
+    sent: 1,
+    cleaned: 0,
+    failed: 0,
+  })),
 );
 
 vi.mock("@/notifications/server/notify-user", () => ({
-  notifyUser: (userId: string, payload: unknown) =>
-    mockNotifyUser(userId, payload),
+  notifyUser: (userId: string, payload: unknown) => mockNotifyUser(userId, payload),
 }));
 
 const actorSession = vi.hoisted(() => ({
@@ -42,11 +35,9 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 import { POST } from "./route";
 
 function browserClient(): SupabaseClient {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }
 
 async function signInAs(user: TestUser): Promise<SupabaseClient> {
@@ -113,7 +104,15 @@ describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
     expect(mockNotifyUser.mock.calls).toEqual([
-      [carla.id, { title: "Dividimos", body: "Nova atividade em um grupo", url: `/app/bill/${expense.expenseId}`, tag: `event-${eventId}` }],
+      [
+        carla.id,
+        {
+          title: "Dividimos",
+          body: "Nova atividade em um grupo",
+          url: `/app/bill/${expense.expenseId}`,
+          tag: `event-${eventId}`,
+        },
+      ],
     ]);
     expect(await notifiedAt(eventId)).not.toBeNull();
   });
@@ -132,20 +131,23 @@ describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", 
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 2, recipients: 2 });
-    expect(mockNotifyUser.mock.calls.map((call) => call[0]).sort()).toEqual(
-      [bruno.id, carla.id].sort(),
-    );
+    expect(mockNotifyUser.mock.calls.map((call) => call[0]).sort()).toEqual([bruno.id, carla.id].sort());
     for (const [, payload] of mockNotifyUser.mock.calls) {
-      expect(payload).toEqual({ title: "Dividimos", body: "Nova atividade em um grupo", url: `/app/bill/${expense.expenseId}`, tag: `event-${eventId}` });
+      expect(payload).toEqual({
+        title: "Dividimos",
+        body: "Nova atividade em um grupo",
+        url: `/app/bill/${expense.expenseId}`,
+        tag: `event-${eventId}`,
+      });
     }
   });
 
   it("keeps notification-preference suppression alongside blocking", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla], name: "Grupo preferências" });
-    const created = await (await createE2eeActor(bruno)).createExpense(
-      splitExpense(groupId, [bruno.id, ana.id, carla.id], [2000, 2000, 2000]),
-    );
+    const created = await (
+      await createE2eeActor(bruno)
+    ).createExpense(splitExpense(groupId, [bruno.id, ana.id, carla.id], [2000, 2000, 2000]));
     const eventId = storedEvent(created.eventId);
 
     const { error } = await adminClient!
@@ -166,9 +168,9 @@ describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", 
   it("returns no targets without disclosing the block and keeps the claim consumed", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo silencioso" });
-    const created = await (await createE2eeActor(bruno)).createExpense(
-      splitExpense(groupId, [bruno.id, ana.id], [2000, 2000]),
-    );
+    const created = await (
+      await createE2eeActor(bruno)
+    ).createExpense(splitExpense(groupId, [bruno.id, ana.id], [2000, 2000]));
     const eventId = storedEvent(created.eventId);
 
     await blockAs(ana, bruno.id);

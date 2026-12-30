@@ -10,8 +10,9 @@ import { decodeLedgerSettlementGroup } from "@/ledger/infrastructure/ledger-wire
 import { beginRead, coalescedRead, trackedRead } from "@/store/read-status";
 
 async function readLedgerSettlement(settlementId: string, groupId: string | undefined): Promise<Settlement> {
-  const scope = groupId
-    ?? (await rpc("get_ledger_settlement_group", { p_settlement_id: settlementId }, decodeLedgerSettlementGroup)).groupId;
+  const scope =
+    groupId ??
+    (await rpc("get_ledger_settlement_group", { p_settlement_id: settlementId }, decodeLedgerSettlementGroup)).groupId;
   const settlement = settlementsOf(await completeLedger(scope)).find(({ id }) => id === settlementId);
   if (settlement === undefined) throw new RequestError("settlement_not_found");
   return settlement;

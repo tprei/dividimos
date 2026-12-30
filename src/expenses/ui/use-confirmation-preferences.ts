@@ -10,9 +10,7 @@ import {
 export function useConfirmationPreferences(
   userId: string,
 ): [ConfirmationPreferences, (patch: Partial<ConfirmationPreferences>) => void] {
-  const [preferences, setPreferences] = useState<ConfirmationPreferences>(() =>
-    readConfirmationPreferences(userId),
-  );
+  const [preferences, setPreferences] = useState<ConfirmationPreferences>(() => readConfirmationPreferences(userId));
   const [prevUserId, setPrevUserId] = useState(userId);
 
   if (prevUserId !== userId) {

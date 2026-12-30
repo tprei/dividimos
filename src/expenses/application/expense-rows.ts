@@ -17,9 +17,7 @@ export function selectRecordedExpenseDetail(
 ): ExpenseDetail | null {
   const detail = state.expenseDetails[expenseId];
   const health = state.expenseHealth[expenseId];
-  return detail && health && health.lastRecordedVersionNo === detail.expense.lastRecordedVersionNo
-    ? detail
-    : null;
+  return detail && health && health.lastRecordedVersionNo === detail.expense.lastRecordedVersionNo ? detail : null;
 }
 
 export function selectExpenseList(state: AppState, groupId: string) {
@@ -93,8 +91,7 @@ export function selectMyExpenseRows(state: AppState): MyExpenseRow[] {
       const summary = state.expenses[id];
       if (summary === undefined) continue;
       const snapshot = state.groups[summary.groupId];
-      const reusable =
-        cache !== null && cache.meId === meId ? cache.entries.get(id) : undefined;
+      const reusable = cache !== null && cache.meId === meId ? cache.entries.get(id) : undefined;
       const entry =
         reusable && reusable.summary === summary && reusable.snapshot === snapshot
           ? reusable
@@ -144,10 +141,7 @@ export interface RecentExpenseItem {
   myPaidCents: number;
 }
 
-export function selectRecentExpenses(
-  state: AppState,
-  limit = 3,
-): RecentExpenseItem[] {
+export function selectRecentExpenses(state: AppState, limit = 3): RecentExpenseItem[] {
   const me = state.me;
   if (!me) return [];
   const result: RecentExpenseItem[] = [];

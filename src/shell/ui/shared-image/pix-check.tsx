@@ -40,10 +40,13 @@ export function PixCheck({ guest, ...check }: PixCheckProps) {
 
 function MemberCheck({ mode, me, groupId, person, proofUrl, onRegistered, onClose }: Omit<PixCheckProps, "guest">) {
   const [registeredCents, setRegisteredCents] = useState<number>();
-  const finish = useCallback((cents: number) => {
-    setRegisteredCents(cents);
-    onRegistered();
-  }, [onRegistered]);
+  const finish = useCallback(
+    (cents: number) => {
+      setRegisteredCents(cents);
+      onRegistered();
+    },
+    [onRegistered],
+  );
   const { paymentStatus, paymentError, handleRegisterPayment } = useGroupPayment({
     groupId,
     me,

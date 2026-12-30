@@ -65,7 +65,15 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
 
   const linkKey = view !== null && view !== "reopen" && view.link?.kind === "invite" ? view.link.linkKey : null;
   useEffect(() => {
-    if (view === null || view === "reopen" || linkKey === null || !preview?.valid || preview.groupId === null || preview.profilePreview === null) return;
+    if (
+      view === null ||
+      view === "reopen" ||
+      linkKey === null ||
+      !preview?.valid ||
+      preview.groupId === null ||
+      preview.profilePreview === null
+    )
+      return;
     const { groupId, profilePreview: wire } = preview;
     let active = true;
     const accept = (profile: InviteProfileV1 | null) => {
@@ -74,7 +82,9 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
     void inviteLinkCredentials(token, linkKey)
       .then(({ key }) => openInviteCapsule({ groupId, linkKey: key, wire }))
       .then(accept, () => accept(null));
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [view, token, linkKey, preview, matches]);
 
   const signedIn = userId !== null;
@@ -85,11 +95,13 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
   if (view === "reopen") return <InviteUnavailable problem="reopen" signedIn={signedIn} onBack={onBack} />;
   if (view === null) return <InviteScreenSkeleton about={!signedIn} onBack={onBack} />;
   if (linkKey === null) return <InviteUnavailable problem="incomplete" signedIn={signedIn} onBack={onBack} />;
-  if (opened?.id !== view.id || opened.preview !== preview) return <InviteScreenSkeleton about={!signedIn} onBack={onBack} />;
+  if (opened?.id !== view.id || opened.preview !== preview)
+    return <InviteScreenSkeleton about={!signedIn} onBack={onBack} />;
   if (opened.profile === null) return <InviteUnavailable problem="unreadable" signedIn={signedIn} onBack={onBack} />;
 
   const current = result?.id === view.id ? result : null;
-  if (current?.code === "invalid_link") return <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />;
+  if (current?.code === "invalid_link")
+    return <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />;
 
   const existingGroupId = current?.existingGroupId;
   const handleJoin = async () => {
@@ -125,21 +137,31 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
     <InviteScreen
       face={<InvitedGroupFace profile={opened.profile} groupId={preview.groupId} />}
       title={opened.profile.name}
-      from={preview.creatorName ? <><bdi>{preview.creatorName}</bdi> te convidou pro grupo.</> : "Te convidaram pro grupo."}
+      from={
+        preview.creatorName ? (
+          <>
+            <bdi>{preview.creatorName}</bdi> te convidou pro grupo.
+          </>
+        ) : (
+          "Te convidaram pro grupo."
+        )
+      }
       status={existingGroupId && "Você já faz parte deste grupo."}
       error={current?.error}
-      actions={current?.code === "member_excluded" ? (
-        <InviteExit signedIn={signedIn} />
-      ) : (
-        <Button
-          size="lg"
-          onClick={handleJoin}
-          pending={current?.joining || current?.signingIn}
-          pendingLabel={existingGroupId ? "Abrindo grupo…" : "Entrando…"}
-        >
-          {existingGroupId ? "Abrir grupo" : "Entrar no grupo"}
-        </Button>
-      )}
+      actions={
+        current?.code === "member_excluded" ? (
+          <InviteExit signedIn={signedIn} />
+        ) : (
+          <Button
+            size="lg"
+            onClick={handleJoin}
+            pending={current?.joining || current?.signingIn}
+            pendingLabel={existingGroupId ? "Abrindo grupo…" : "Entrando…"}
+          >
+            {existingGroupId ? "Abrir grupo" : "Entrar no grupo"}
+          </Button>
+        )
+      }
       about={!signedIn}
       onBack={onBack}
     />

@@ -22,14 +22,7 @@ interface GroupInviteModalProps {
   groupSize: string;
 }
 
-export function GroupInviteModal({
-  open,
-  onClose,
-  groupId,
-  groupName,
-  groupAvatar,
-  groupSize,
-}: GroupInviteModalProps) {
+export function GroupInviteModal({ open, onClose, groupId, groupName, groupAvatar, groupSize }: GroupInviteModalProps) {
   const usesShareSheet = useClientOnly(keyedWhatsAppUsesShareSheet);
   const shareKeyed = useKeyedWhatsAppShare(open);
   const { link, expiresAt, unconfirmed, deactivating, deactivate, regenerate } = useInviteLink({ open, groupId });
@@ -41,7 +34,12 @@ export function GroupInviteModal({
   if (!open) return null;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
       <ShareDialogContent title="Convidar pro grupo">
         <SharePanel
           link={link}
@@ -64,11 +62,7 @@ export function GroupInviteModal({
           }
         >
           {link.status === "loading" && <Skeleton className="mx-auto h-4 w-44" />}
-          {expiresAt && (
-            <p className="text-center text-xs text-muted-foreground">
-              Expira em {fullDate(expiresAt)}
-            </p>
-          )}
+          {expiresAt && <p className="text-center text-xs text-muted-foreground">Expira em {fullDate(expiresAt)}</p>}
           <GroupInviteContacts
             invites={invites}
             disabled={url === null}

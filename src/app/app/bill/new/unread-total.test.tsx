@@ -27,7 +27,9 @@ vi.mock("@/expenses/application/save-expense", () => ({
   expenseGroupId: vi.fn(async () => "g1"),
 }));
 vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({ run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send) }),
+  createWriteSlot: () => ({
+    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
+  }),
   newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));

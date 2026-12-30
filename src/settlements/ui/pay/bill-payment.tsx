@@ -32,7 +32,13 @@ function shownState(
 }
 
 function OwnBillPayment(props: OwnBillPaymentProps) {
-  const { bill: { meId, expenseId }, groupId, snapshot, read, outdated } = props;
+  const {
+    bill: { meId, expenseId },
+    groupId,
+    snapshot,
+    read,
+    outdated,
+  } = props;
   const { refreshing, refresh } = useRefreshGroups();
   const detailFailed = useAppStore((state) => state.reads[expenseReadKey(expenseId)]?.status === "error");
   const state = shownState(props, detailFailed);

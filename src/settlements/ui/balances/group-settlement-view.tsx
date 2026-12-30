@@ -31,7 +31,15 @@ interface GroupSettlementViewProps {
 type PixTarget = { counterpartyId: string; recipientName: string; mode: "pay" | "collect" };
 
 /** Stays mounted while the balances can be read, so a failed read does not replay the celebration. */
-function SettledBalances({ settled, hadExpenses, paying }: { settled: boolean; hadExpenses: boolean; paying: boolean }) {
+function SettledBalances({
+  settled,
+  hadExpenses,
+  paying,
+}: {
+  settled: boolean;
+  hadExpenses: boolean;
+  paying: boolean;
+}) {
   const [openedSettled] = useState(settled);
   return settled && <SettledMessage hadExpenses={hadExpenses} still={openedSettled || paying} />;
 }
@@ -140,7 +148,11 @@ export function GroupSettlementView({ groupId, snapshot, meId, unread }: GroupSe
           the last balance clears and shows its own settled state. */}
       {pixTarget && pixOpen && (
         <PixDebtDialog
-          debt={{ groupId, counterpartyId: pixTarget.counterpartyId, counterpartyAvatarUrl: pixPerson?.avatarUrl ?? null }}
+          debt={{
+            groupId,
+            counterpartyId: pixTarget.counterpartyId,
+            counterpartyAvatarUrl: pixPerson?.avatarUrl ?? null,
+          }}
           mode={pixTarget.mode}
           meId={meId}
           counterpartyName={fullNames.get(pixTarget.counterpartyId) ?? pixTarget.recipientName}
@@ -152,7 +164,7 @@ export function GroupSettlementView({ groupId, snapshot, meId, unread }: GroupSe
           groupId={groupId}
           creditorId={guestReceipt.creditorId}
           guest={guestReceipt}
-          onClose={() => setGuestReceipt((current) => current === guestReceipt ? null : current)}
+          onClose={() => setGuestReceipt((current) => (current === guestReceipt ? null : current))}
         />
       )}
     </>

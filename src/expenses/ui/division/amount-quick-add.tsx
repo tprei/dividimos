@@ -96,22 +96,12 @@ export function AmountQuickAdd(props: AmountQuickAddProps) {
   return (
     <div className="flex flex-wrap items-center gap-x-1">
       {increments.map((inc) => (
-        <PillButton
-          key={inc}
-          onClick={() => handleAdd(inc)}
-          disabled={disabled}
-          aria-label={`Adicionar R$${inc}`}
-        >
+        <PillButton key={inc} onClick={() => handleAdd(inc)} disabled={disabled} aria-label={`Adicionar R$${inc}`}>
           +R${inc}
         </PillButton>
       ))}
       {canUndo && (
-        <PillButton
-          tone="ghost"
-          onClick={handleUndo}
-          disabled={disabled}
-          aria-label="Desfazer"
-        >
+        <PillButton tone="ghost" onClick={handleUndo} disabled={disabled} aria-label="Desfazer">
           <Undo2 />
         </PillButton>
       )}

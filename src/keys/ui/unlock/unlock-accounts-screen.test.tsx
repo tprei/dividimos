@@ -58,7 +58,9 @@ describe("UnlockAccountsScreen", () => {
       "Sem o backup, seus grupos atuais ficam fechados pra você até alguém de cada um abrir o Dividimos.",
     );
     const button = screen.getByRole("button", { name: "Continuar sem backup" });
-    expect(cost.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(cost.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(button).toHaveAccessibleDescription(
       "Sem o backup, seus grupos atuais ficam fechados pra você até alguém de cada um abrir o Dividimos. Grupos em que só você entrou não voltam, e você precisa cadastrar seu Pix de novo.",
     );
@@ -99,7 +101,9 @@ describe("UnlockAccountsScreen", () => {
 
   it("moves the other device to the front after a passkey that can't unlock here", () => {
     renderScreen({ state: { kind: "passkey_failed", reason: "no_prf" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("Essa chave de acesso não consegue desbloquear neste navegador.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Essa chave de acesso não consegue desbloquear neste navegador.",
+    );
     expect(buttonNames()).toEqual(["Aprovar em outro aparelho", "Usar chave de acesso", "Continuar sem backup"]);
   });
 

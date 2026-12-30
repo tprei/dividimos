@@ -40,9 +40,7 @@ type PendingCookie = {
 };
 
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(
-    (p) => pathname === p || (p !== "/" && pathname.startsWith(p + "/")),
-  );
+  return PUBLIC_PATHS.some((p) => pathname === p || (p !== "/" && pathname.startsWith(p + "/")));
 }
 
 function hasSupabaseSessionCookie(request: NextRequest, supabaseUrl: string): boolean {
@@ -54,9 +52,7 @@ function hasSupabaseSessionCookie(request: NextRequest, supabaseUrl: string): bo
   }
   if (!projectRef) return false;
   const prefix = `sb-${projectRef}-auth-token`;
-  return request.cookies.getAll().some(
-    ({ name }) => name === prefix || name.startsWith(`${prefix}.`),
-  );
+  return request.cookies.getAll().some(({ name }) => name === prefix || name.startsWith(`${prefix}.`));
 }
 
 const AuthErrorFields = z.object({
@@ -75,10 +71,7 @@ function isExplicitNoSession(error: unknown): boolean {
     parsed.data.code === "user_not_found"
   );
 }
-function applyPendingCookies(
-  response: NextResponse,
-  cookies: readonly PendingCookie[],
-): NextResponse {
+function applyPendingCookies(response: NextResponse, cookies: readonly PendingCookie[]): NextResponse {
   for (const cookie of cookies) {
     const carrier = NextResponse.next();
     carrier.cookies.set(cookie.name, cookie.value, cookie.options);
@@ -111,10 +104,7 @@ function noStore(response: NextResponse): NextResponse {
   return response;
 }
 
-function authUnavailableResponse(
-  request: NextRequest,
-  cookies: readonly PendingCookie[],
-): NextResponse {
+function authUnavailableResponse(request: NextRequest, cookies: readonly PendingCookie[]): NextResponse {
   if (request.nextUrl.pathname.startsWith("/api/")) {
     return applyPendingCookies(
       NextResponse.json(
@@ -126,16 +116,13 @@ function authUnavailableResponse(
   }
 
   return applyPendingCookies(
-    new NextResponse(
-      "Não foi possível verificar sua sessão. Tente novamente.",
-      {
-        status: 503,
-        headers: {
-          "Cache-Control": "private, no-store",
-          "Content-Type": "text/plain; charset=utf-8",
-        },
+    new NextResponse("Não foi possível verificar sua sessão. Tente novamente.", {
+      status: 503,
+      headers: {
+        "Cache-Control": "private, no-store",
+        "Content-Type": "text/plain; charset=utf-8",
       },
-    ),
+    }),
     cookies,
   );
 }
@@ -166,29 +153,22 @@ export async function updateSession(request: NextRequest) {
     return applyPendingCookies(response, pendingCookies);
   };
 
-  const supabase = createServerClient(
-    supabaseUrl,
-    supabaseKey,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          for (const cookie of cookiesToSet) {
-            request.cookies.set(cookie.name, cookie.value);
-            pendingCookies.push(cookie);
-          }
-          responseVersion++;
-          supabaseResponse = applyPendingCookies(
-            NextResponse.next({ request }),
-            pendingCookies,
-          );
-          appliedVersion = responseVersion;
-        },
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        for (const cookie of cookiesToSet) {
+          request.cookies.set(cookie.name, cookie.value);
+          pendingCookies.push(cookie);
+        }
+        responseVersion++;
+        supabaseResponse = applyPendingCookies(NextResponse.next({ request }), pendingCookies);
+        appliedVersion = responseVersion;
       },
     },
-  );
+  });
 
   const pathname = request.nextUrl.pathname;
   if (AUTH_FREE_PAGES[pathname]) {
@@ -205,16 +185,12 @@ export async function updateSession(request: NextRequest) {
   }
 
   const hasSessionCookie = hasSupabaseSessionCookie(request, supabaseUrl);
-  const verificationUnavailable =
-    threw || (Boolean(error) && !isExplicitNoSession(error));
+  const verificationUnavailable = threw || (Boolean(error) && !isExplicitNoSession(error));
   if (verificationUnavailable && hasSessionCookie) {
     return authUnavailableResponse(request, pendingCookies);
   }
 
-  const user =
-    !verificationUnavailable && data?.claims?.sub
-      ? { id: data.claims.sub }
-      : null;
+  const user = !verificationUnavailable && data?.claims?.sub ? { id: data.claims.sub } : null;
 
   if (isPublicPath(pathname) && pathname !== "/auth" && pathname !== "/") {
     return finish(supabaseResponse);

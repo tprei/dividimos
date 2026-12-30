@@ -43,10 +43,7 @@ export function allocateAssignmentItemCents(
   }
   for (let i = 0; i < claims.length; i++) {
     const claim = claims[i];
-    if (
-      typeof claim.participantId !== "string" ||
-      claim.participantId.length === 0
-    ) {
+    if (typeof claim.participantId !== "string" || claim.participantId.length === 0) {
       return fail({
         code: "invalid_cents",
         path: ["claims", i, "participantId"],
@@ -78,11 +75,7 @@ export function allocateAssignmentItemCents(
   const ordered = claims
     .map((claim, index) => ({ claim, index }))
     .sort((a, b) =>
-      a.claim.ordinal === b.claim.ordinal
-        ? a.index - b.index
-        : a.claim.ordinal < b.claim.ordinal
-          ? -1
-          : 1,
+      a.claim.ordinal === b.claim.ordinal ? a.index - b.index : a.claim.ordinal < b.claim.ordinal ? -1 : 1,
     );
   if (totalCents === 0) {
     return {
@@ -120,13 +113,7 @@ export function allocateAssignmentItemCents(
       const turn = (tied.indexOf(index) - (centsBefore % tied.length) + tied.length) % tied.length;
       return { remainder, index, turn };
     })
-    .sort((a, b) =>
-      a.remainder === b.remainder
-        ? a.turn - b.turn
-        : a.remainder > b.remainder
-          ? -1
-          : 1,
-    );
+    .sort((a, b) => (a.remainder === b.remainder ? a.turn - b.turn : a.remainder > b.remainder ? -1 : 1));
   const amounts = bases.map((base) => Number(base));
   for (let k = 0; k < toDistribute; k++) {
     amounts[order[k].index] += 1;

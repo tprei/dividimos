@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
 import { draftContents } from "@/expenses/domain/draft-content";
 import type { ScanDraftChoice } from "@/expenses/infrastructure/confirmation-preferences";
@@ -50,15 +44,15 @@ export function ReplaceDraftDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onKeep(); }}>
-      <DialogContent
-        showCloseButton={false}
-        className="rounded-2xl bg-card p-5"
-      >
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onKeep();
+      }}
+    >
+      <DialogContent showCloseButton={false} className="rounded-2xl bg-card p-5">
         <DialogHeader className="text-left space-y-2">
-          <DialogTitle className="text-lg font-bold">
-            Substituir a conta em rascunho?
-          </DialogTitle>
+          <DialogTitle className="text-lg font-bold">Substituir a conta em rascunho?</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground wrap-break-word">
             A nota entra no lugar de «{draftTitle}»{contents && ` (${contents})`}. Não dá pra desfazer.
           </DialogDescription>
@@ -74,25 +68,14 @@ export function ReplaceDraftDialog({
               />
               Lembrar minha escolha
             </label>
-            {remember && (
-              <p className="text-xs text-muted-foreground">Dá pra mudar depois em Configurações.</p>
-            )}
+            {remember && <p className="text-xs text-muted-foreground">Dá pra mudar depois em Configurações.</p>}
           </div>
         )}
         <div className="flex flex-col gap-2 pt-2">
-          <Button
-            autoFocus
-            variant="outline"
-            className="w-full rounded-lg"
-            onClick={() => decide("keep")}
-          >
+          <Button autoFocus variant="outline" className="w-full rounded-lg" onClick={() => decide("keep")}>
             Manter rascunho
           </Button>
-          <Button
-            variant="destructive"
-            className="w-full rounded-lg"
-            onClick={() => decide("replace")}
-          >
+          <Button variant="destructive" className="w-full rounded-lg" onClick={() => decide("replace")}>
             Substituir rascunho
           </Button>
         </div>

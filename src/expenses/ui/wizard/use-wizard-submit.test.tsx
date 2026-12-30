@@ -29,7 +29,13 @@ vi.mock("@/expenses/application/save-expense", () => ({
 
 vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newEditIntent: ({ groupId, expenseId, expectedVersionNo, header, payload }: {
+  newEditIntent: ({
+    groupId,
+    expenseId,
+    expectedVersionNo,
+    header,
+    payload,
+  }: {
     groupId: string;
     expenseId: string;
     expectedVersionNo: number;
@@ -54,12 +60,14 @@ vi.mock("@/expenses/application/create-expense-with-group", () => ({
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
 
-const mockToast = vi.hoisted(() => Object.assign(vi.fn(), {
-  error: vi.fn(),
-  custom: vi.fn(),
-  dismiss: vi.fn(),
-  success: vi.fn(),
-}));
+const mockToast = vi.hoisted(() =>
+  Object.assign(vi.fn(), {
+    error: vi.fn(),
+    custom: vi.fn(),
+    dismiss: vi.fn(),
+    success: vi.fn(),
+  }),
+);
 
 vi.mock("react-hot-toast", () => ({
   default: mockToast,
@@ -187,9 +195,7 @@ describe("useWizardSubmit", () => {
     expect(onSaved).toHaveBeenCalledWith(
       expect.objectContaining({
         expenseId: "exp-guest",
-        guests: [
-          { participantIndex: 1, draftId: mari.id, name: "Mari", shareCents: 5000, phone: "11988887777" },
-        ],
+        guests: [{ participantIndex: 1, draftId: mari.id, name: "Mari", shareCents: 5000, phone: "11988887777" }],
       }),
     );
     expect(router.replace).not.toHaveBeenCalled();
@@ -571,7 +577,12 @@ describe("useWizardSubmit", () => {
     useDraftStore.getState().addGuest("Bia");
     const [bia] = useDraftStore.getState().guests;
     useDraftStore.getState().splitBillEqually(["user-alice", bia.id]);
-    mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 1, eventId: null, expenseId: "exp-1" });
+    mockCreateExpense.mockResolvedValueOnce({
+      groupId: "group-1",
+      ledgerVersion: 1,
+      eventId: null,
+      expenseId: "exp-1",
+    });
 
     const { result } = renderHook(() =>
       useWizardSubmit({
@@ -689,9 +700,10 @@ describe("useWizardSubmit", () => {
       const { result } = renderHook(() =>
         useWizardSubmit({ router, editExpenseId: null, expectedVersionNo: null, onStaleVersion, onSaved }),
       );
-      const save = () => act(async () => {
-        await result.current.submit(toGroup);
-      });
+      const save = () =>
+        act(async () => {
+          await result.current.submit(toGroup);
+        });
       await save();
       await save();
       return save;
@@ -702,7 +714,12 @@ describe("useWizardSubmit", () => {
       expect(mockToast.error).toHaveBeenLastCalledWith(requestErrorMessage(refusal));
       useDraftStore.getState().updateExpense({ title: "Almoço" });
 
-      mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 2, eventId: null, expenseId: "exp-1" });
+      mockCreateExpense.mockResolvedValueOnce({
+        groupId: "group-1",
+        ledgerVersion: 2,
+        eventId: null,
+        expenseId: "exp-1",
+      });
       await save();
 
       const [[first], , [last]] = mockCreateExpense.mock.calls;
@@ -731,7 +748,12 @@ describe("useWizardSubmit", () => {
   it("opens the recorded bill when a retry finds it stored, since another tab may have stored it", async () => {
     setupValidSingleExpense();
     mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
-    mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 1, eventId: null, expenseId: "exp-1" });
+    mockCreateExpense.mockResolvedValueOnce({
+      groupId: "group-1",
+      ledgerVersion: 1,
+      eventId: null,
+      expenseId: "exp-1",
+    });
 
     const { result } = renderHook(() =>
       useWizardSubmit({
@@ -854,9 +876,7 @@ describe("useWizardSubmit", () => {
     expect(second).toBe(true);
     // A frozen retry skips planning and resends the saved target.
     expect(planNewGroup).toHaveBeenCalledOnce();
-    const [failedDraft, retriedDraft] = mockCreateFirstGroupExpense.mock.calls.map(
-      (call) => call[0].draft,
-    );
+    const [failedDraft, retriedDraft] = mockCreateFirstGroupExpense.mock.calls.map((call) => call[0].draft);
     expect(failedDraft.groupId).toEqual(expect.any(String));
     expect(retriedDraft).toEqual(failedDraft);
   });

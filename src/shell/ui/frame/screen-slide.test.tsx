@@ -50,7 +50,9 @@ describe("ScreenSlide", () => {
   });
 
   it("does not move when reduced motion is on", () => {
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query.includes("reduce") }) as MediaQueryList);
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query.includes("reduce") }) as MediaQueryList,
+    );
     go("/app/groups", "/app/groups/g1");
     expect(animate).not.toHaveBeenCalled();
   });

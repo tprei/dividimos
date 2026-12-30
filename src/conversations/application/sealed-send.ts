@@ -2,7 +2,12 @@ import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { sealChat } from "@/groups/infrastructure/message-format";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import { decodeSealedChatRow, openSealedChatRow, type OpenedChatMessage, type SealedChatRow } from "@/groups/infrastructure/message-wire";
+import {
+  decodeSealedChatRow,
+  openSealedChatRow,
+  type OpenedChatMessage,
+  type SealedChatRow,
+} from "@/groups/infrastructure/message-wire";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Database } from "@/shared/backend/database";
@@ -16,9 +21,7 @@ import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { currentSession, onSessionChange } from "@/shared/backend/session";
 import { acceptedMember } from "@/groups/domain/membership";
 
-type SendArgs = Readonly<Extract<
-  Database["public"]["Functions"]["send_message"], { Args: { p_ct: string } }
->["Args"]>;
+type SendArgs = Readonly<Extract<Database["public"]["Functions"]["send_message"], { Args: { p_ct: string } }>["Args"]>;
 
 function acceptedMembership(group: GroupSnapshot | undefined, userId: string) {
   return acceptedMember(group?.members, userId);
@@ -52,10 +55,15 @@ useAppStore.subscribe((state, previous) => {
 useKeyStore.subscribe((state, previous) => {
   const before = previous.account;
   const after = state.account;
-  if ((previous.userId !== null && previous.userId !== state.userId) || (before !== null && before !== after && (
-    after === null || before.userId !== after.userId || before.generation !== after.generation ||
-    !equalBytes(before.identityPublicRaw, after.identityPublicRaw)
-  ))) {
+  if (
+    (previous.userId !== null && previous.userId !== state.userId) ||
+    (before !== null &&
+      before !== after &&
+      (after === null ||
+        before.userId !== after.userId ||
+        before.generation !== after.generation ||
+        !equalBytes(before.identityPublicRaw, after.identityPublicRaw)))
+  ) {
     accountRevision += 1;
   }
   if (state.groupEpochs !== previous.groupEpochs) {
@@ -66,7 +74,11 @@ useKeyStore.subscribe((state, previous) => {
 });
 
 /** Own this operation for one composer draft, including every uncertain retry. */
-export function prepareSealedChatSend({ groupId, clientId, text }: {
+export function prepareSealedChatSend({
+  groupId,
+  clientId,
+  text,
+}: {
   groupId: string;
   clientId: string;
   text: string;
@@ -81,8 +93,12 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
   let generation = initialKeys.account?.generation;
   let sent: SendArgs | undefined;
   let refusedEpoch: { epoch: number; error: RequestError } | undefined;
-  let stopped: RequestErrorCode | undefined = senderId !== undefined && initial.groups[groupId] !== undefined &&
-    !acceptedMembership(initial.groups[groupId], senderId) ? "not_a_member" : undefined;
+  let stopped: RequestErrorCode | undefined =
+    senderId !== undefined &&
+    initial.groups[groupId] !== undefined &&
+    !acceptedMembership(initial.groups[groupId], senderId)
+      ? "not_a_member"
+      : undefined;
   let flight: Promise<OpenedChatMessage> | undefined;
 
   function stop(code: RequestErrorCode): never {
@@ -94,17 +110,24 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
   function assertAuthority(): void {
     const app = useAppStore.getState();
     const keys = useKeyStore.getState();
-    if (!session.isCurrent() || viewerRevision !== viewerAtPrepare || (senderId !== undefined && (
-      (app.me !== null && app.me.id !== senderId) ||
-      (keys.userId !== null && keys.userId !== senderId) ||
-      (keys.account !== null && keys.account.userId !== senderId)
-    ))) stop("unauthenticated");
+    if (
+      !session.isCurrent() ||
+      viewerRevision !== viewerAtPrepare ||
+      (senderId !== undefined &&
+        ((app.me !== null && app.me.id !== senderId) ||
+          (keys.userId !== null && keys.userId !== senderId) ||
+          (keys.account !== null && keys.account.userId !== senderId)))
+    )
+      stop("unauthenticated");
     if (accountRevision !== accountAtPrepare || (generation !== undefined && keys.account?.generation !== generation)) {
       stop("stale_account_key");
     }
     const group = app.groups[groupId];
-    if (groupRevocations.get(groupId) !== groupAtPrepare ||
-        (senderId !== undefined && group !== undefined && !acceptedMembership(group, senderId))) stop("not_a_member");
+    if (
+      groupRevocations.get(groupId) !== groupAtPrepare ||
+      (senderId !== undefined && group !== undefined && !acceptedMembership(group, senderId))
+    )
+      stop("not_a_member");
     if (stopped !== undefined) stop(stopped);
   }
 
@@ -130,8 +153,16 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
       if (refusedEpoch !== undefined && current.epoch <= refusedEpoch.epoch) throw refusedEpoch.error;
       key = current.key;
       const sealed = await sealChat({
-        scope: { groupId, clientId, senderId: account.userId, senderGeneration: account.generation, epoch: current.epoch },
-        key, signingKey: account.signingKey, text,
+        scope: {
+          groupId,
+          clientId,
+          senderId: account.userId,
+          senderGeneration: account.generation,
+          epoch: current.epoch,
+        },
+        key,
+        signingKey: account.signingKey,
+        text,
       });
       assertAuthority();
       args = {
@@ -162,8 +193,13 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
       throw new RequestError("invalid_wire");
     }
     if (row.erased) return openSealedChatRow(row);
-    if (row.epoch !== args.p_epoch || row.senderGeneration !== args.p_sender_generation ||
-        row.ct !== args.p_ct || row.commitment !== args.p_commitment || row.signature !== args.p_signature) {
+    if (
+      row.epoch !== args.p_epoch ||
+      row.senderGeneration !== args.p_sender_generation ||
+      row.ct !== args.p_ct ||
+      row.commitment !== args.p_commitment ||
+      row.signature !== args.p_signature
+    ) {
       throw new RequestError("invalid_wire");
     }
 
@@ -217,7 +253,9 @@ export function prepareSealedChatSend({ groupId, clientId, text }: {
   return {
     clientId,
     send() {
-      flight ??= run().finally(() => { flight = undefined; });
+      flight ??= run().finally(() => {
+        flight = undefined;
+      });
       return flight;
     },
   };

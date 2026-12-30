@@ -3,13 +3,7 @@ import * as z from "zod/mini";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import {
-  authenticateAs,
-  createTestUsers,
-  expectRpcError,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { authenticateAs, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { openServerSecret, sealServerSecret } from "@/shared/backend/server-secrets";
 import { WireString } from "@/shared/kernel/wire";
 
@@ -28,25 +22,18 @@ function decodeStored(raw: unknown): StoredCredential | null {
 }
 
 function serviceClient(): SupabaseClient<Database> {
-  return createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } },
-  );
+  return createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false },
+  });
 }
 
 function anonClient(): SupabaseClient<Database> {
-  return createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false } },
-  );
+  return createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false },
+  });
 }
 
-async function readCredential(
-  client: SupabaseClient<Database>,
-  userId: string,
-): Promise<StoredCredential | null> {
+async function readCredential(client: SupabaseClient<Database>, userId: string): Promise<StoredCredential | null> {
   const { data, error } = await client.rpc("read_apple_credential_for_revocation", {
     p_user_id: userId,
   });
@@ -124,10 +111,7 @@ describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () =>
     }
 
     // The row is only ever reachable through the service role.
-    const serviceRow = await service
-      .from("apple_sign_in_credentials")
-      .select("apple_subject")
-      .eq("user_id", user.id);
+    const serviceRow = await service.from("apple_sign_in_credentials").select("apple_subject").eq("user_id", user.id);
     expect(serviceRow.error).toBeNull();
     expect(serviceRow.data?.[0]?.apple_subject).toBe("apple-sub-denied");
   });
@@ -162,10 +146,7 @@ describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () =>
     // The SQL trust boundary itself refuses nulls, regardless of the client.
     await expect(
       withPg(async (pg) => {
-        await pg.query(
-          "SELECT public.store_apple_credential($1, NULL, NULL)",
-          [user.id],
-        );
+        await pg.query("SELECT public.store_apple_credential($1, NULL, NULL)", [user.id]);
       }),
     ).rejects.toThrow(/invalid_argument/);
 

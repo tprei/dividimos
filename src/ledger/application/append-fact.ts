@@ -15,7 +15,8 @@ export async function freshState(groupId: string): Promise<CachedGroupLedger> {
 }
 
 export function assertConfirmed(reason: FactInvalidReason | null | undefined): void {
-  if (reason === undefined) throw new RequestError("invalid_wire", { cause: "Acknowledged fact is missing from the verified fold" });
+  if (reason === undefined)
+    throw new RequestError("invalid_wire", { cause: "Acknowledged fact is missing from the verified fold" });
   if (reason !== null) throw new RequestError("fact_rejected", { cause: reason });
 }
 
@@ -55,7 +56,8 @@ export async function confirmAcknowledgedWrite<T>(session: Session, confirm: () 
     return result;
   } catch (error) {
     session.assertCurrent();
-    if (error instanceof RequestError && (error.code === "fact_rejected" || error.code === "write_unconfirmed")) throw error;
+    if (error instanceof RequestError && (error.code === "fact_rejected" || error.code === "write_unconfirmed"))
+      throw error;
     throw new RequestError("write_unconfirmed", { cause: error });
   }
 }
@@ -104,7 +106,8 @@ const PREFLIGHT_CODES: Partial<Record<FactInvalidReason, RequestErrorCode>> = {
 };
 
 export function assertValid(verdict: FactValidation): void {
-  if (!verdict.ok) throw new RequestError(PREFLIGHT_CODES[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
+  if (!verdict.ok)
+    throw new RequestError(PREFLIGHT_CODES[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
 }
 
 export function joinFlight<T>(flights: Map<string, Promise<T>>, intentId: string, run: () => Promise<T>): Promise<T> {

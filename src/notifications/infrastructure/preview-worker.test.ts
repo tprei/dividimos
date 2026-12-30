@@ -74,7 +74,10 @@ describe("openWebPushPreview", () => {
   it("returns the group name for the lowest event id the wire admits", async () => {
     await storeKeys([7]);
     const sealed = await sealFor(7, 1);
-    expect(await openWebPushPreview(binding({ eventId: 1 }, sealed))).toEqual({ kind: "group_name", groupName: GROUP_NAME });
+    expect(await openWebPushPreview(binding({ eventId: 1 }, sealed))).toEqual({
+      kind: "group_name",
+      groupName: GROUP_NAME,
+    });
   });
 
   it("stays generic for another recipient on the same device", async () => {

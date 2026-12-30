@@ -10,7 +10,13 @@ import { decodeMyKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { fetchDirectoryRowsOrDefer } from "./trusted-keys";
 import { keySession, type KeyringFlight } from "./key-session";
 import { currentSession, type Session } from "@/shared/backend/session";
-import { cachedEpochKey, epochKey, recordEpochKey, unpinnedCreatorIds, verifyProof } from "@/keys/application/epoch-keys";
+import {
+  cachedEpochKey,
+  epochKey,
+  recordEpochKey,
+  unpinnedCreatorIds,
+  verifyProof,
+} from "@/keys/application/epoch-keys";
 import { publishWebPushPreviewKeys } from "@/keys/application/push-preview-keys";
 import { forgetAnsweredReleases, releasePendingReshares } from "@/keys/application/reshare-group-key";
 
@@ -25,7 +31,9 @@ export async function loadGroupKeys(): Promise<void> {
   const state = await rpc("get_my_keyring_state", {}, decodeMyKeyringState);
   if (!session.isCurrent()) return;
   const proofs = state.epochs;
-  const { rows: creatorRows, unreadUserIds } = await fetchDirectoryRowsOrDefer(await unpinnedCreatorIds(ownerId, proofs));
+  const { rows: creatorRows, unreadUserIds } = await fetchDirectoryRowsOrDefer(
+    await unpinnedCreatorIds(ownerId, proofs),
+  );
   if (!session.isCurrent()) return;
   const proofsByEpoch = new Map(proofs.map((proof) => [`${proof.groupId}:${proof.epoch}`, proof]));
   const serverGroups = new Set(state.groups.map((group) => group.groupId));
@@ -54,7 +62,7 @@ export async function loadGroupKeys(): Promise<void> {
         aad: keyringWrapAad(wrap.groupId, wrap.epoch, account.userId, account.generation),
         sealed: fromPgBytea(wrap.sealed),
       });
-      if (!await verifyProof({ proof: proofsByEpoch.get(id), raw, creatorRows, session, ownerId })) continue;
+      if (!(await verifyProof({ proof: proofsByEpoch.get(id), raw, creatorRows, session, ownerId }))) continue;
       if (!session.isCurrent()) return;
       if (cachedEpochKey(id, session) === null) continue;
       await saveEpochKey({ ownerId, groupId: wrap.groupId, epoch: wrap.epoch, raw });
@@ -80,7 +88,7 @@ export async function loadGroupKeys(): Promise<void> {
     if (verifiedWraps.has(id) && cachedEpochKey(id, session)) continue;
     if (cachedEpochKey(id, session) !== null) {
       const raw = await loadEpochKeyBytes({ ownerId, groupId: group.groupId, epoch });
-      if (raw && await verifyProof({ proof, raw, creatorRows, session, ownerId })) {
+      if (raw && (await verifyProof({ proof, raw, creatorRows, session, ownerId }))) {
         if (await recordEpochKey(group.groupId, epoch, session, raw)) continue;
       } else if (raw) {
         await recordEpochKey(group.groupId, epoch, session, null);

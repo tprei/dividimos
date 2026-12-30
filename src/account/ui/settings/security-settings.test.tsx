@@ -41,7 +41,12 @@ describe("SecuritySettings", () => {
   });
 
   it("counts saved passkeys and offers another", () => {
-    renderSettings({ backups: [{ id: "b-1", createdAt: "2026-10-01T12:00:00Z" }, { id: "b-2", createdAt: "2026-11-01T12:00:00Z" }] });
+    renderSettings({
+      backups: [
+        { id: "b-1", createdAt: "2026-10-01T12:00:00Z" },
+        { id: "b-2", createdAt: "2026-11-01T12:00:00Z" },
+      ],
+    });
     expect(screen.getByText("2 chaves de acesso salvas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Adicionar outra chave" })).toBeInTheDocument();
   });

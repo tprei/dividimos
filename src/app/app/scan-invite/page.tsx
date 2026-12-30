@@ -142,7 +142,11 @@ export default function ScanInvitePage() {
             {hasCamera && (
               <QrScannerView onDecode={handleDecode} paused={paused} collapsed={typing} onExpand={showCamera} />
             )}
-            {hint && <p role="status" className="mt-3 text-center text-sm text-pretty text-muted-foreground">{hint}</p>}
+            {hint && (
+              <p role="status" className="mt-3 text-center text-sm text-pretty text-muted-foreground">
+                {hint}
+              </p>
+            )}
             {paused && !typing && (
               <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-muted-foreground">
                 <BrandMark state="working" className="size-5" />
@@ -160,8 +164,19 @@ export default function ScanInvitePage() {
                 openCode(manualCode);
               }}
             >
-              <label htmlFor="invite-code" className="block text-sm font-semibold">Link ou código</label>
-              <Input ref={codeInputRef} id="invite-code" value={manualCode} onChange={(event) => setManualCode(event.target.value)} placeholder="Convite do Dividimos" autoCapitalize="none" autoCorrect="off" enterKeyHint="go" />
+              <label htmlFor="invite-code" className="block text-sm font-semibold">
+                Link ou código
+              </label>
+              <Input
+                ref={codeInputRef}
+                id="invite-code"
+                value={manualCode}
+                onChange={(event) => setManualCode(event.target.value)}
+                placeholder="Convite do Dividimos"
+                autoCapitalize="none"
+                autoCorrect="off"
+                enterKeyHint="go"
+              />
               {/* Keeping focus in the field on press stops the camera from re-expanding under the finger before the click lands. */}
               <Button
                 type={typed ? "submit" : "button"}

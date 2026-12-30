@@ -18,7 +18,8 @@ export const avatarStackExamples: ExampleSet = {
   name: "AvatarStack",
   group: "shared",
   source: "src/people/ui/avatar-stack.tsx",
-  useWhen: "Use it to show in one compact row who is in a bill, a room or a group, and not for a single person or as a way to pick people.",
+  useWhen:
+    "Use it to show in one compact row who is in a bill, a room or a group, and not for a single person or as a way to pick people.",
   examples: [
     {
       id: "default",

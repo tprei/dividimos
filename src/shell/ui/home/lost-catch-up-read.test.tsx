@@ -21,7 +21,15 @@ import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { invalidateReadAttempts } from "@/store/read-status";
 import {
-  G1 as PELADA, G2 as QUADRA, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED,
+  G1 as PELADA,
+  G2 as QUADRA,
+  type Generated,
+  keyRow,
+  makeKeys,
+  ME,
+  OTHER,
+  signedProofRow,
+  VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
 import { RealtimeServer } from "@/test/realtime-server";
 import { DashboardContent } from "./dashboard-content";
@@ -64,14 +72,32 @@ function metadataOf(groupId: string): SealedGroupLedgerMetadata {
   const { facts } = server.groups[groupId];
   return {
     group: {
-      id: groupId, kind: "group", creatorId: OTHER, dmUserA: null, dmUserB: null, ledgerVersion: facts.length, createdAt: AT,
+      id: groupId,
+      kind: "group",
+      creatorId: OTHER,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: facts.length,
+      createdAt: AT,
     },
-    dmCounterparty: null, dmState: "normal",
+    dmCounterparty: null,
+    dmState: "normal",
     members: [profile, genival].map((user) => ({
-      groupId, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
+      groupId,
+      userId: user.id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
+      user,
     })),
-    lastEventId: facts.length, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-    financialHistorySharedAt: null, formerMembers: [], profile: null,
+    lastEventId: facts.length,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: AT,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: null,
   };
 }
 
@@ -84,18 +110,26 @@ async function keyring() {
   const groupIds = Object.keys(server.groups);
   return {
     groups: groupIds.map((groupId) => ({ groupId, currentEpoch: 1, rotationRequiredAt: null })),
-    wraps: await Promise.all(groupIds.map(async (groupId) => ({
-      groupId, epoch: 1,
-      sealed: toPgBytea(await hpkeSeal({
-        recipientPublicRaw: keys.teresinha.encryption.publicRaw,
-        info: utf8(KEYRING_WRAP_INFO),
-        aad: keyringWrapAad(groupId, 1, ME, 1),
-        plaintext: GROUP_KEYS[groupId],
+    wraps: await Promise.all(
+      groupIds.map(async (groupId) => ({
+        groupId,
+        epoch: 1,
+        sealed: toPgBytea(
+          await hpkeSeal({
+            recipientPublicRaw: keys.teresinha.encryption.publicRaw,
+            info: utf8(KEYRING_WRAP_INFO),
+            aad: keyringWrapAad(groupId, 1, ME, 1),
+            plaintext: GROUP_KEYS[groupId],
+          }),
+        ),
       })),
-    }))),
+    ),
     pending: [],
-    epochs: await Promise.all(groupIds.map((groupId) =>
-      signedProofRow(keys.genival, { groupId, epoch: 1, creatorId: OTHER, raw: GROUP_KEYS[groupId] }))),
+    epochs: await Promise.all(
+      groupIds.map((groupId) =>
+        signedProofRow(keys.genival, { groupId, epoch: 1, creatorId: OTHER, raw: GROUP_KEYS[groupId] }),
+      ),
+    ),
   };
 }
 
@@ -123,7 +157,9 @@ async function dataFor(name: string, args: Args): Promise<unknown> {
           const current = String(facts.length).padStart(32, "0");
           const unchanged = digest === current;
           return {
-            groupId, digest: current, currentEpoch: 1,
+            groupId,
+            digest: current,
+            currentEpoch: 1,
             metadata: unchanged ? null : metadataOf(groupId),
             ledger: unchanged ? null : pageAfter(groupId, afterSeq),
             contents: unchanged ? null : contents,
@@ -172,28 +208,56 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/app",
 }));
 
-async function bill(groupId: string, input: {
-  title: string; totalCents: number; paidBy: "teresinha" | "genival"; shares: [teresinha: number, genival: number];
-}): Promise<void> {
+async function bill(
+  groupId: string,
+  input: {
+    title: string;
+    totalCents: number;
+    paidBy: "teresinha" | "genival";
+    shares: [teresinha: number, genival: number];
+  },
+): Promise<void> {
   const group = server.groups[groupId];
   const seq = group.facts.length + 1;
   const fact: ExpenseVersionMetadata = {
-    kind: "expense_version", seq, groupId, expenseId: crypto.randomUUID(), versionNo: 1, authorId: OTHER,
-    authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active", participantUserIds: [ME, OTHER], guestIds: [],
+    kind: "expense_version",
+    seq,
+    groupId,
+    expenseId: crypto.randomUUID(),
+    versionNo: 1,
+    authorId: OTHER,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    lifecycle: "active",
+    participantUserIds: [ME, OTHER],
+    guestIds: [],
     createdAt: new Date(Date.parse(AT) + seq * 60_000).toISOString().replace("Z", "000Z"),
   };
   const sealed = await sealExpenseVersion({
     metadata: fact,
     money: {
-      v: 1, expenseType: "single_amount", totalCents: input.totalCents,
-      participants: [{ kind: "user", userId: ME }, { kind: "user", userId: OTHER }],
+      v: 1,
+      expenseType: "single_amount",
+      totalCents: input.totalCents,
+      participants: [
+        { kind: "user", userId: ME },
+        { kind: "user", userId: OTHER },
+      ],
       shares: input.shares,
       payers: [{ participantIndex: input.paidBy === "teresinha" ? 0 : 1, amountCents: input.totalCents }],
       assignmentRoomId: null,
     },
     content: {
-      v: 1, title: input.title, merchantName: null, occurredOn: "2026-12-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
-      items: [], itemAssignments: null, splitMethod: "equal",
+      v: 1,
+      title: input.title,
+      merchantName: null,
+      occurredOn: "2026-12-27",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      items: [],
+      itemAssignments: null,
+      splitMethod: "equal",
     },
     epochKey: await importAeadKey(GROUP_KEYS[groupId]),
     signingKey: await importSigningKey(keys.genival.identity.privatePkcs8),
@@ -201,8 +265,11 @@ async function bill(groupId: string, input: {
   });
   const { expenseId, versionNo, epoch, createdAt } = fact;
   group.facts.push({
-    ...fact, moneyCt: toPgBytea(sealed.moneyCt), contentHash: toPgBytea(sealed.contentHash),
-    prevHash: toPgBytea(sealed.prevHash), signature: toPgBytea(sealed.signature),
+    ...fact,
+    moneyCt: toPgBytea(sealed.moneyCt),
+    contentHash: toPgBytea(sealed.contentHash),
+    prevHash: toPgBytea(sealed.prevHash),
+    signature: toPgBytea(sealed.signature),
   });
   group.contents.push({ expenseId, versionNo, epoch, createdAt, contentCt: toPgBytea(sealed.contentCt) });
 }
@@ -231,7 +298,8 @@ async function signalDropsAndReturnsSlow(): Promise<void> {
 
 beforeEach(async () => {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], shouldAdvanceTime: true,
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    shouldAdvanceTime: true,
   });
   startNewSession();
   invalidateReadAttempts();
@@ -245,18 +313,35 @@ beforeEach(async () => {
   });
   keys = { teresinha: await makeKeys(), genival: await makeKeys() };
   server = {
-    groups: Object.fromEntries([PELADA, QUADRA].map((groupId) => [groupId, {
-      facts: [ME, OTHER].map((userId, index) => ({
-        kind: "membership", seq: index + 1, groupId, userId, change: "accepted", createdAt: AT,
-      })),
-      contents: [],
-    }])),
-    loses: null, lost: 0, answered: {},
+    groups: Object.fromEntries(
+      [PELADA, QUADRA].map((groupId) => [
+        groupId,
+        {
+          facts: [ME, OTHER].map((userId, index) => ({
+            kind: "membership",
+            seq: index + 1,
+            groupId,
+            userId,
+            change: "accepted",
+            createdAt: AT,
+          })),
+          contents: [],
+        },
+      ]),
+    ),
+    loses: null,
+    lost: 0,
+    answered: {},
   };
   await saveAccountBundle({
-    userId: ME, generation: 1,
+    userId: ME,
+    generation: 1,
     bundle: accountBundleBytes(
-      ME, 1, keys.teresinha.identity.privatePkcs8, keys.teresinha.encryption.privatePkcs8, VENDOR_SEED,
+      ME,
+      1,
+      keys.teresinha.identity.privatePkcs8,
+      keys.teresinha.encryption.privatePkcs8,
+      VENDOR_SEED,
     ),
   });
   useAppStore.setState({ me: teresinha, hydrated: true });

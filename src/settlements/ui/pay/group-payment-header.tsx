@@ -28,14 +28,21 @@ export function GroupPaymentHeader({ titleRef, person, name, guest, proof, payer
   }
   return (
     <DialogHeader className="shrink-0 flex-row items-center gap-3 px-4 pt-4 pb-1">
-      {person && (guest
-        ? <GuestAvatar id={person.id} name={name} />
-        : <UserAvatar id={person.id} name={name} avatarUrl={person.avatarUrl} size="md" />)}
+      {person &&
+        (guest ? (
+          <GuestAvatar id={person.id} name={name} />
+        ) : (
+          <UserAvatar id={person.id} name={name} avatarUrl={person.avatarUrl} size="md" />
+        ))}
       <div className="min-w-0 flex-1">
         <DialogTitle ref={titleRef} tabIndex={-1} className="text-lg leading-6 outline-none">
           {guest ? "Registrar recebimento" : "Registrar pagamento"}
         </DialogTitle>
-        {person && <p className="truncate text-sm text-muted-foreground" title={name}>{name}</p>}
+        {person && (
+          <p className="truncate text-sm text-muted-foreground" title={name}>
+            {name}
+          </p>
+        )}
       </div>
     </DialogHeader>
   );

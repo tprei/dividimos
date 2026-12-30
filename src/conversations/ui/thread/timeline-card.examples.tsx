@@ -40,7 +40,14 @@ export const timelineCardExamples: ExampleSet = {
           title="Mercadinho do centro"
           amount={<Money cents={1234567} size="sm" />}
           detail="Duda mudou o valor"
-          note={<>era <s><Money cents={34650} size="sm" className="font-normal" /></s></>}
+          note={
+            <>
+              era{" "}
+              <s>
+                <Money cents={34650} size="sm" className="font-normal" />
+              </s>
+            </>
+          }
         />
       ),
     },

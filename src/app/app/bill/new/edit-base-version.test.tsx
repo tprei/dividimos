@@ -6,12 +6,7 @@ import { expenseReadKey } from "@/store/read-keys";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { RequestError } from "@/shared/kernel/request-error";
-import {
-  makeExpenseDetail,
-  makeUserParticipant,
-  userAlice,
-  userBob,
-} from "@/test/fixtures";
+import { makeExpenseDetail, makeUserParticipant, userAlice, userBob } from "@/test/fixtures";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
@@ -45,7 +40,13 @@ vi.mock("@/expenses/application/save-expense", () => ({
 
 vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newEditIntent: ({ groupId, expenseId, expectedVersionNo, header, payload }: {
+  newEditIntent: ({
+    groupId,
+    expenseId,
+    expectedVersionNo,
+    header,
+    payload,
+  }: {
     groupId: string;
     expenseId: string;
     expectedVersionNo: number;
@@ -288,8 +289,7 @@ describe("edit base version", () => {
     render(<NewBillPage />);
   }
 
-  const discardQuestion = () =>
-    screen.findByRole("heading", { name: "Descartar a edição de «Almoço de Trabalho»?" });
+  const discardQuestion = () => screen.findByRole("heading", { name: "Descartar a edição de «Almoço de Trabalho»?" });
 
   async function typeNewBillAndFinish(user: ReturnType<typeof userEvent.setup>) {
     await user.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Água de coco");
@@ -375,12 +375,7 @@ describe("edit base version", () => {
         expenseHealth: { [EDIT_ID]: readHealth(3) },
       });
     });
-    const arrivedDetail = editDetail(
-      6,
-      7000,
-      "Almoço de Trabalho atualizado",
-      userBob.id,
-    );
+    const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id);
     mocks.loadExpense.mockImplementationOnce(async () => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: arrivedDetail },
@@ -416,9 +411,7 @@ describe("edit base version", () => {
       snapshot: { expectedVersionNo: 3 },
     });
 
-    expect(
-      await screen.findByText("Bob Santos alterou esta conta enquanto você editava"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Bob Santos alterou esta conta enquanto você editava")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeDisabled();
 
     act(() => {
@@ -479,9 +472,7 @@ describe("edit base version", () => {
 
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
-    expect(
-      await screen.findByText("Bob Santos alterou esta conta enquanto você editava"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Bob Santos alterou esta conta enquanto você editava")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Carregar versão mais recente" }));
 
     expect(await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho atualizado,/ })).toBeInTheDocument();
@@ -552,9 +543,7 @@ describe("edit base version", () => {
 
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
-    expect(
-      await screen.findByText("Bob Santos alterou esta conta enquanto você editava"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Bob Santos alterou esta conta enquanto você editava")).toBeInTheDocument();
 
     const otherId = "exp-edit-2";
     const otherDetail = {

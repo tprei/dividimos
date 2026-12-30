@@ -81,10 +81,7 @@ export type PendingGroupKeyring = {
  * it for every member (the creator included). `commit` stores the key locally
  * and must run only after the server accepted the group with these wraps.
  */
-export async function newGroupKeyring(input: {
-  groupId: string;
-  memberIds: string[];
-}): Promise<PendingGroupKeyring> {
+export async function newGroupKeyring(input: { groupId: string; memberIds: string[] }): Promise<PendingGroupKeyring> {
   const session = currentSession();
   const account = await unlockedAccount();
   session.assertCurrent();
@@ -179,8 +176,8 @@ async function releaseBeforeRotation(input: {
     if (!recipient) continue;
     if (recipient.generation !== generation) throw new RequestError("incomplete_wraps");
     await sendGroupKeys({ groupId, userId, generation, recipient, epoch }).catch((error: unknown) => {
-      const answered = error instanceof RequestError
-        && (error.code === "request_obsolete" || error.code === "invalid_operation");
+      const answered =
+        error instanceof RequestError && (error.code === "request_obsolete" || error.code === "invalid_operation");
       if (!answered) throw error;
     });
   }

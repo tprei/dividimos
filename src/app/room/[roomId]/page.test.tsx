@@ -38,9 +38,9 @@ describe("/room/[roomId]", () => {
   });
 
   it("rejects malformed room ids before evaluating the financial gate", async () => {
-    await expect(
-      AssignmentRoomPage({ params: Promise.resolve({ roomId: "not-a-room" }) }),
-    ).rejects.toThrow("NOT_FOUND");
+    await expect(AssignmentRoomPage({ params: Promise.resolve({ roomId: "not-a-room" }) })).rejects.toThrow(
+      "NOT_FOUND",
+    );
 
     expect(mocks.gate).not.toHaveBeenCalled();
   });
@@ -48,8 +48,8 @@ describe("/room/[roomId]", () => {
   it("redirects every visitor when the financial compatibility gate is closed", async () => {
     mocks.gate.mockReturnValue({ compatible: false, issue: { code: "schema_outdated" } });
 
-    await expect(
-      AssignmentRoomPage({ params: Promise.resolve({ roomId: ROOM_ID }) }),
-    ).rejects.toThrow("REDIRECT:/manutencao?reason=schema_outdated");
+    await expect(AssignmentRoomPage({ params: Promise.resolve({ roomId: ROOM_ID }) })).rejects.toThrow(
+      "REDIRECT:/manutencao?reason=schema_outdated",
+    );
   });
 });

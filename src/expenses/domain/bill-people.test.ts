@@ -4,7 +4,10 @@ import { guestLinkNote, inviteNote } from "./bill-people";
 
 const bob = namedMember("user-2", "accepted", "Bob Reis");
 const carla = namedMember("user-3", "accepted", "Carla Dias");
-const LABELS = new Map([["user-2", "Bob"], ["user-3", "Carla"]]);
+const LABELS = new Map([
+  ["user-2", "Bob"],
+  ["user-3", "Carla"],
+]);
 
 describe("inviteNote", () => {
   const group = snapshot("g1", { members: [namedMember(me.id, "accepted", me.name), bob] });

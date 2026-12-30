@@ -48,7 +48,9 @@ describe("updateProfile", () => {
   });
 
   it("still sends the newer save when the older one fails", async () => {
-    rpcMock.mockRejectedValueOnce(new RequestError("handle_taken")).mockResolvedValueOnce({ ...me, handle: "ana_dois" });
+    rpcMock
+      .mockRejectedValueOnce(new RequestError("handle_taken"))
+      .mockResolvedValueOnce({ ...me, handle: "ana_dois" });
 
     const olderSave = updateProfile({ handle: "ana_um" });
     const newerSave = updateProfile({ handle: "ana_dois" });

@@ -160,7 +160,7 @@ export function usePullGesture(options: {
         }
 
         const next = PULL_MAX * (1 - Math.exp(-deltaY / PULL_RESISTANCE));
-        if ((damped.current < PULL_THRESHOLD) !== (next < PULL_THRESHOLD)) haptics.selectionChanged();
+        if (damped.current < PULL_THRESHOLD !== next < PULL_THRESHOLD) haptics.selectionChanged();
         damped.current = next;
         setDistance(next);
       };

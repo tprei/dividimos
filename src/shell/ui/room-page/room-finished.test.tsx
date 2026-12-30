@@ -101,7 +101,13 @@ function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsG
             items: [],
             itemAssignments: null,
             participants: [
-              { participantIndex: 0, displayName: "Alice", avatarUrl: null, isGuest: action.kind === "sign_in", erased: false },
+              {
+                participantIndex: 0,
+                displayName: "Alice",
+                avatarUrl: null,
+                isGuest: action.kind === "sign_in",
+                erased: false,
+              },
               { participantIndex: 1, displayName: "Caio", avatarUrl: null, isGuest: otherIsGuest, erased: false },
             ],
             shares: [4200, 4200],
@@ -192,7 +198,12 @@ describe("paying from a finished room", () => {
   it("reads the group and bill again when the room shows a newer version, and waits for both", async () => {
     const shown = useAppStore.getState().groups.g1;
     const paid = {
-      id: "p1", expenseId: "exp-1", fromId: me.id, toUserId: "caio", amountCents: 4200, createdAt: "2026-09-19T13:00:00Z",
+      id: "p1",
+      expenseId: "exp-1",
+      fromId: me.id,
+      toUserId: "caio",
+      amountCents: 4200,
+      createdAt: "2026-09-19T13:00:00Z",
     };
     useAppStore.setState({ groups: { g1: { ...shown, payments: [paid], expenseVersions: { "exp-1": 1 } } } });
     const { rerender } = show(viewExpense);

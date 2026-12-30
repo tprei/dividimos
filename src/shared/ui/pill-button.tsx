@@ -15,7 +15,14 @@ export interface PillButtonProps extends Omit<ComponentProps<"button">, "type"> 
 }
 
 /** A 32px action pill inside a 44px button, for rows of small one-tap actions. */
-export function PillButton({ tone = "muted", pending = false, disabled, className, children, ...props }: PillButtonProps) {
+export function PillButton({
+  tone = "muted",
+  pending = false,
+  disabled,
+  className,
+  children,
+  ...props
+}: PillButtonProps) {
   return (
     <button
       type="button"

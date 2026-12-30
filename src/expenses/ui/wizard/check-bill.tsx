@@ -36,8 +36,19 @@ export interface CheckBillProps {
 
 /** The whole bill on one card: every line opens in place, then one button saves it. */
 export function CheckBill({
-  form, meId, company, open, onOpen, onChangeCompany, onAddPerson, typeSwitch,
-  isEditing, submitting, pendingSave, onDiscardRequest, onSave,
+  form,
+  meId,
+  company,
+  open,
+  onOpen,
+  onChangeCompany,
+  onAddPerson,
+  typeSwitch,
+  isEditing,
+  submitting,
+  pendingSave,
+  onDiscardRequest,
+  onSave,
 }: CheckBillProps) {
   const { store, people, blocker, netCents } = form;
   const toggle = (line: BillLine) => (isOpen: boolean) => onOpen(isOpen ? line : null);
@@ -45,15 +56,24 @@ export function CheckBill({
   const notes = [
     inviteNote(
       company.group,
-      newcomers(people.others.filter(({ id }) => involved.has(id)), store.expense, isEditing),
+      newcomers(
+        people.others.filter(({ id }) => involved.has(id)),
+        store.expense,
+        isEditing,
+      ),
       people.labels,
     ),
-    guestLinkNote(store.guests.filter(({ id, remoteId }) => remoteId === null && involved.has(id)), people.labels),
+    guestLinkNote(
+      store.guests.filter(({ id, remoteId }) => remoteId === null && involved.has(id)),
+      people.labels,
+    ),
   ].filter((note) => note !== null);
 
   return (
     <div className="space-y-4">
-      <h2 tabIndex={-1} data-question className="sr-only">Confira e salve</h2>
+      <h2 tabIndex={-1} data-question className="sr-only">
+        Confira e salve
+      </h2>
       <SectionCard className="gradient-mesh" inert={submitting || pendingSave}>
         <WhatLine
           form={form}
@@ -83,7 +103,9 @@ export function CheckBill({
       <div className="space-y-3">
         {pendingSave && <SavePendingNotice onDiscardRequest={onDiscardRequest} />}
         {!pendingSave && blocker !== null && (
-          <p role="status" className="px-1 text-sm text-muted-foreground">{blocker}</p>
+          <p role="status" className="px-1 text-sm text-muted-foreground">
+            {blocker}
+          </p>
         )}
         {blocker === null && netCents !== 0 && (
           <p className="flex flex-wrap items-baseline justify-between gap-x-3 px-1">
@@ -105,32 +127,34 @@ export function CheckBill({
         >
           {isEditing ? "Salvar alterações" : "Salvar conta"}
         </Button>
-        {!pendingSave && notes.map((note) => (
-          <p key={note} className="px-1 text-center text-sm text-muted-foreground">{note}</p>
-        ))}
+        {!pendingSave &&
+          notes.map((note) => (
+            <p key={note} className="px-1 text-center text-sm text-muted-foreground">
+              {note}
+            </p>
+          ))}
       </div>
     </div>
   );
 }
 
-function WhatLine({ form, open, onOpen, onDone, typeSwitch }: {
+function WhatLine({
+  form,
+  open,
+  onOpen,
+  onDone,
+  typeSwitch,
+}: {
   form: BillForm;
   open: boolean;
   onOpen: () => void;
   onDone: () => void;
   typeSwitch: ReactNode;
 }) {
-  const { store, title, occurredOn, totalCents, itemized, itemInputs, serviceFeeCents, fixedFees, discountCents } = form;
+  const { store, title, occurredOn, totalCents, itemized, itemInputs, serviceFeeCents, fixedFees, discountCents } =
+    form;
   if (!open) {
-    return (
-      <BillHead
-        title={title}
-        occurredOn={occurredOn}
-        totalCents={totalCents}
-        expanded={false}
-        onOpen={onOpen}
-      />
-    );
+    return <BillHead title={title} occurredOn={occurredOn} totalCents={totalCents} expanded={false} onOpen={onOpen} />;
   }
   const answered = itemized ? itemInputs.valid : form.amountValid;
   const ready = title.trim() !== "" && totalCents > 0 && answered;
@@ -163,7 +187,9 @@ function WhatLine({ form, open, onOpen, onDone, typeSwitch }: {
       />
       {itemized && (
         <div className="border-t border-border p-3">
-          <Button type="button" className="w-full text-base" disabled={!ready} onClick={onDone}>OK</Button>
+          <Button type="button" className="w-full text-base" disabled={!ready} onClick={onDone}>
+            OK
+          </Button>
         </div>
       )}
     </>

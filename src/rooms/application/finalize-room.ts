@@ -47,25 +47,37 @@ export interface FinalizeRoomOutput {
 }
 
 async function replayFinalization(view: HostRoomView, session: Session): Promise<FinalizeRoomOutput> {
-  const [wire] = await confirmAcknowledgedWrite(session, () => Promise.all([readCompletion(view.room.id), loadGroupKeys()]));
+  const [wire] = await confirmAcknowledgedWrite(session, () =>
+    Promise.all([readCompletion(view.room.id), loadGroupKeys()]),
+  );
   if (wire.lifecycle === "deleted") throw new RequestError("expense_deleted");
-  if (wire.action.kind !== "view_expense" || wire.action.expenseId !== view.room.id) throw new RequestError("not_a_member");
+  if (wire.action.kind !== "view_expense" || wire.action.expenseId !== view.room.id)
+    throw new RequestError("not_a_member");
   const { groupId, expenseId } = wire.action;
   const first = await confirmAcknowledgedWrite(session, async () => {
     const ledger = await loadLedger(groupId);
     if (ledger.blockedAtSeq !== null) throw new RequestError("group_locked");
     const entry = ledger.state.expenses.get(expenseId);
     const recorded = entry?.versions[0];
-    if (!recorded?.valid || recorded.versionNo !== 1 || entry?.v1AssignmentRoomId !== view.room.id) throw new RequestError("invalid_wire");
+    if (!recorded?.valid || recorded.versionNo !== 1 || entry?.v1AssignmentRoomId !== view.room.id)
+      throw new RequestError("invalid_wire");
     return recorded;
   });
   forgetRoomJoinToken(view.room.id);
   return { room: view, ack: { groupId, expenseId, versionNo: 1, ledgerVersion: first.seq, eventId: null } };
 }
 
-export function readRoomFinalizationRoutes(roomId: string, expectedRevision: number): Promise<RoomFinalizationParticipant[]> {
-  return withinDeadline(rpc("get_room_finalization_participants",
-    { p_room_id: roomId, p_expected_revision: expectedRevision }, decodeRoomFinalizationParticipants));
+export function readRoomFinalizationRoutes(
+  roomId: string,
+  expectedRevision: number,
+): Promise<RoomFinalizationParticipant[]> {
+  return withinDeadline(
+    rpc(
+      "get_room_finalization_participants",
+      { p_room_id: roomId, p_expected_revision: expectedRevision },
+      decodeRoomFinalizationParticipants,
+    ),
+  );
 }
 
 export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRoomOutput> {
@@ -87,10 +99,12 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
   ]);
   const plan = planRoomFinalize(view, routes, input.payload.payers);
   const billKey = await importAeadKey(roomKey);
-  const billCt = toPgBytea(await sealRoomBill({ roomId, key: billKey, bill: plan.bill, participantIndexes: plan.participantIndexes }));
+  const billCt = toPgBytea(
+    await sealRoomBill({ roomId, key: billKey, bill: plan.bill, participantIndexes: plan.participantIndexes }),
+  );
   const { money, content } = plan;
-  const participantUserIds = money.participants.flatMap((p) => p.kind === "user" ? [p.userId] : []).sort();
-  const guestIds = money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort();
+  const participantUserIds = money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort();
+  const guestIds = money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort();
   const { userId, generation, signingKey } = roomAccount();
   const send = async () => {
     session.assertCurrent();
@@ -101,19 +115,46 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
     const invitees = joiners.filter((id) => state.members.get(id) !== "invited");
     const pending = target.kind === "new" ? await newGroupKeyring({ groupId, memberIds: invitees }) : null;
     const { epoch, key } = pending ? { epoch: 1, key: await pending.encryptionKey() } : await currentEpochKey(groupId);
-    const newGroup = target.kind === "new" ? {
-      profileCt: toPgBytea(await sealCreationProfile({ groupId, key, name: target.name })),
-      roomKey: { epoch, ct: toPgBytea(await sealRoomGroupKey({ roomId, groupId, epoch, roomKey, epochKey: key })) },
-    } : null;
+    const newGroup =
+      target.kind === "new"
+        ? {
+            profileCt: toPgBytea(await sealCreationProfile({ groupId, key, name: target.name })),
+            roomKey: {
+              epoch,
+              ct: toPgBytea(await sealRoomGroupKey({ roomId, groupId, epoch, roomKey, epochKey: key })),
+            },
+          }
+        : null;
     const createdAt = new Date().toISOString();
     const newMembers = ledger ? joiners : [userId, ...joiners];
-    const preflight = applyFacts(state, newMembers.map((id, index) => ({
-      kind: "membership", seq: state.lastSeq + index + 1, groupId, userId: id, change: "accepted", createdAt,
-    })));
+    const preflight = applyFacts(
+      state,
+      newMembers.map((id, index) => ({
+        kind: "membership",
+        seq: state.lastSeq + index + 1,
+        groupId,
+        userId: id,
+        change: "accepted",
+        createdAt,
+      })),
+    );
     const candidate: DecryptedExpenseVersion = {
-      kind: "expense_version", seq: preflight.lastSeq + 1, groupId, expenseId: roomId, versionNo: 1,
-      authorId: userId, authorGeneration: generation, epoch, schemaVersion: 1, lifecycle: "active",
-      participantUserIds, guestIds, createdAt, money, moneyJson: encodeMoneyV1(money), signatureValid: true,
+      kind: "expense_version",
+      seq: preflight.lastSeq + 1,
+      groupId,
+      expenseId: roomId,
+      versionNo: 1,
+      authorId: userId,
+      authorGeneration: generation,
+      epoch,
+      schemaVersion: 1,
+      lifecycle: "active",
+      participantUserIds,
+      guestIds,
+      createdAt,
+      money,
+      moneyJson: encodeMoneyV1(money),
+      signatureValid: true,
     };
     const verdict = validateExpenseVersion(preflight, candidate);
     if (!verdict.ok && state.expenses.get(roomId)?.v1AssignmentRoomId !== roomId) {
@@ -123,32 +164,63 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
     const existingInviteeWraps = async () => {
       if (invitees.length === 0) return [];
       const identities = await identitiesFor(invitees);
-      return (await Promise.all(invitees.map((id) => {
-        const recipient = identities.get(id);
-        if (recipient === undefined) throw new RequestError("recipient_has_no_keys");
-        if (recipient === null) throw new RequestError("identity_changed");
-        return wrapEpochsFor({ groupId, recipient, epochs });
-      }))).flat();
+      return (
+        await Promise.all(
+          invitees.map((id) => {
+            const recipient = identities.get(id);
+            if (recipient === undefined) throw new RequestError("recipient_has_no_keys");
+            if (recipient === null) throw new RequestError("identity_changed");
+            return wrapEpochsFor({ groupId, recipient, epochs });
+          }),
+        )
+      ).flat();
     };
     const [inviteeWraps, guestKeyring] = await Promise.all([
       pending ? pending.wraps.filter(({ recipientId }) => recipientId !== userId) : existingInviteeWraps(),
-      guestIds.length === 0 ? null : (async () => {
-        const ct = pending
-          ? await pending.sealKeyring({ key: billKey, aad: roomGuestKeyringAad(roomId, groupId, epoch) })
-          : await sealRoomGuestKeyring({ roomId, roomKey, groupId, epochs: await storedEpochsForUse(groupId, epochs) });
-        return { epoch, ct: toPgBytea(ct) };
-      })(),
+      guestIds.length === 0
+        ? null
+        : (async () => {
+            const ct = pending
+              ? await pending.sealKeyring({ key: billKey, aad: roomGuestKeyringAad(roomId, groupId, epoch) })
+              : await sealRoomGuestKeyring({
+                  roomId,
+                  roomKey,
+                  groupId,
+                  epochs: await storedEpochsForUse(groupId, epochs),
+                });
+            return { epoch, ct: toPgBytea(ct) };
+          })(),
     ]);
-    const sealed = await sealExpenseVersion({ metadata: candidate, money, content, epochKey: key, signingKey, prevHash: new Uint8Array(32) });
+    const sealed = await sealExpenseVersion({
+      metadata: candidate,
+      money,
+      content,
+      epochKey: key,
+      signingKey,
+      prevHash: new Uint8Array(32),
+    });
     session.assertCurrent();
-    const result = await rpc("finalize_assignment_room", {
-      p_room_id: roomId, p_expected_revision: input.expectedRevision,
-      p_ledger: { ...expenseVersionArgs(sealed, { clientId: roomId }), p_room_bill_ct: billCt },
-      p_group_keyring: pending && { groupId, wraps: pending.wraps.filter(({ recipientId }) => recipientId === userId),
-        creatorGeneration: generation, commitment: toPgBytea(pending.proof.commitment), signature: toPgBytea(pending.proof.signature) },
-      p_invitee_wraps: inviteeWraps, p_guest_keyring: guestKeyring, p_bindings: plan.bindings,
-      p_new_group_profile_ct: newGroup?.profileCt, p_new_group_room_key: newGroup?.roomKey,
-    }, decodeFinalizeSealedRoomResult);
+    const result = await rpc(
+      "finalize_assignment_room",
+      {
+        p_room_id: roomId,
+        p_expected_revision: input.expectedRevision,
+        p_ledger: { ...expenseVersionArgs(sealed, { clientId: roomId }), p_room_bill_ct: billCt },
+        p_group_keyring: pending && {
+          groupId,
+          wraps: pending.wraps.filter(({ recipientId }) => recipientId === userId),
+          creatorGeneration: generation,
+          commitment: toPgBytea(pending.proof.commitment),
+          signature: toPgBytea(pending.proof.signature),
+        },
+        p_invitee_wraps: inviteeWraps,
+        p_guest_keyring: guestKeyring,
+        p_bindings: plan.bindings,
+        p_new_group_profile_ct: newGroup?.profileCt,
+        p_new_group_room_key: newGroup?.roomKey,
+      },
+      decodeFinalizeSealedRoomResult,
+    );
     session.assertCurrent();
     return confirmAcknowledgedWrite(session, async () => {
       const opened = await openRoomView(roomId, result.room, roomKey);

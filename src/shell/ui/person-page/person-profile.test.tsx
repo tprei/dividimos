@@ -168,9 +168,17 @@ function withoutCarol(id: string): GroupSnapshot {
 }
 
 function shareSpending(expenseCount: number, lastBills: SharedBillRef[] = []) {
-  useAppStore.getState().applySharedSpending(CAROL, {
-    expenseCount, totalCents: 12000, myShareCents: 4000, theirShareCents: 3000, lastBills,
-  }, []);
+  useAppStore.getState().applySharedSpending(
+    CAROL,
+    {
+      expenseCount,
+      totalCents: 12000,
+      myShareCents: 4000,
+      theirShareCents: 3000,
+      lastBills,
+    },
+    [],
+  );
 }
 
 function renderPage() {
@@ -324,7 +332,10 @@ describe("PersonProfile payments", () => {
     expect(screen.getByText("Carol Souza saiu do grupo")).toBeInTheDocument();
     expect(screen.queryByText("Vocês estão quites")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Cobrar/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Grupo g1.*Carol saiu do grupo/ })).toHaveAttribute("href", "/app/groups/g1");
+    expect(screen.getByRole("link", { name: /Grupo g1.*Carol saiu do grupo/ })).toHaveAttribute(
+      "href",
+      "/app/groups/g1",
+    );
   });
 
   it("names and pays only what can be paid, with the frozen balance on its own line", async () => {
@@ -377,10 +388,25 @@ describe("PersonProfile payments", () => {
 
 describe("chat balance strip", () => {
   const frozen: DebtRow = {
-    groupId: "g1", groupName: "Viagem", isDm: false, counterpartyKind: "user", counterpartyId: CAROL, counterpartyName: "Carol Souza",
-    counterpartyHandle: "carol", counterpartyAvatarUrl: null, counterpartyDeparted: true, amountCents: 8000, direction: "owes",
+    groupId: "g1",
+    groupName: "Viagem",
+    isDm: false,
+    counterpartyKind: "user",
+    counterpartyId: CAROL,
+    counterpartyName: "Carol Souza",
+    counterpartyHandle: "carol",
+    counterpartyAvatarUrl: null,
+    counterpartyDeparted: true,
+    amountCents: 8000,
+    direction: "owes",
   };
-  const open: DebtRow = { ...frozen, counterpartyId: "user-3", counterpartyName: "Dave", counterpartyDeparted: false, amountCents: 3000 };
+  const open: DebtRow = {
+    ...frozen,
+    counterpartyId: "user-3",
+    counterpartyName: "Dave",
+    counterpartyDeparted: false,
+    amountCents: 3000,
+  };
 
   it("states what can be paid and puts the frozen balance on its own line", () => {
     render(<ChatBalanceStrip owedLabel="A receber" debts={[frozen, open]} unread={null} />);
@@ -393,15 +419,28 @@ describe("chat balance strip", () => {
 describe("PersonProfile bills", () => {
   function bill(id: string, title: string): ExpenseSummary {
     return {
-      id, groupId: "g1", creatorId: me.id, status: "active", occurredOn: "2026-12-19", createdAt: "2026-12-19T12:00:00Z",
-      versionNo: 1, title, merchantName: null, expenseType: "single_amount", totalCents: 9000, myShareCents: 3000,
-      myPaidCents: 9000, participantCount: 3,
+      id,
+      groupId: "g1",
+      creatorId: me.id,
+      status: "active",
+      occurredOn: "2026-12-19",
+      createdAt: "2026-12-19T12:00:00Z",
+      versionNo: 1,
+      title,
+      merchantName: null,
+      expenseType: "single_amount",
+      totalCents: 9000,
+      myShareCents: 3000,
+      myPaidCents: 9000,
+      participantCount: 3,
     };
   }
 
   it("lists the last bills you are both in, and skips one this device has not read", () => {
     seedReady([group("g1", CAROL_OWES)]);
-    useAppStore.setState({ expenses: { e1: bill("e1", "Aluguel"), e2: bill("e2", "Mercado"), e3: bill("e3", "Só meu") } });
+    useAppStore.setState({
+      expenses: { e1: bill("e1", "Aluguel"), e2: bill("e2", "Mercado"), e3: bill("e3", "Só meu") },
+    });
     shareSpending(9, [
       { id: "e2", createdAt: "2026-12-20T12:00:00Z" },
       { id: "missing", createdAt: "2026-12-19T13:00:00Z" },
@@ -446,7 +485,9 @@ describe("PersonProfile shared spending", () => {
 
   it("does not say nothing is shared with someone invited before the read finishes", () => {
     const billed = conversation([], 1);
-    seedReady([{ ...billed, members: billed.members.map((row) => row.userId === CAROL ? { ...row, status: "invited" } : row) }]);
+    seedReady([
+      { ...billed, members: billed.members.map((row) => (row.userId === CAROL ? { ...row, status: "invited" } : row)) },
+    ]);
     renderPage();
 
     expect(screen.queryByText("Vocês ainda não dividiram nada.")).not.toBeInTheDocument();
@@ -470,7 +511,10 @@ describe("PersonProfile with nothing shared yet", () => {
     const groups = within(screen.getByRole("region", { name: "Chamar pra um grupo" }));
     await user.click(groups.getByRole("button", { name: "Convidar Carol Souza pra Grupo g3" }));
     expect(inviteMember).toHaveBeenCalledExactlyOnceWith("g3", CAROL);
-    expect(groups.getByRole("button", { name: "Convidar Carol Souza pra Grupo g3" })).toHaveAttribute("aria-busy", "true");
+    expect(groups.getByRole("button", { name: "Convidar Carol Souza pra Grupo g3" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
 
     await act(async () => answer.resolve({ groupId: "g3", ledgerVersion: 2, eventId: 4 }));
     expect(groups.getByText("Convite enviado")).toBeInTheDocument();

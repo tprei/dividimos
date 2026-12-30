@@ -1,10 +1,4 @@
-import type {
-  GroupSnapshot,
-  GroupLedgerMetadata,
-  Group,
-  GroupAvatar,
-  LedgerBootstrap,
-} from "@/groups/domain/group";
+import type { GroupSnapshot, GroupLedgerMetadata, Group, GroupAvatar, LedgerBootstrap } from "@/groups/domain/group";
 import type { ChatLastMessage } from "./message";
 import type { GroupSpending } from "@/ledger/domain/spending";
 import { equalBytes } from "@/shared/kernel/bytes";
@@ -12,8 +6,19 @@ import { departedMembersOf } from "./membership";
 
 export type GroupMoney = Pick<
   GroupSnapshot,
-  "balances" | "guests" | "formerGuests" | "settlements" | "voidedSettlementIds" | "payments" | "undoingPayments" |
-  "expenseVersions" | "expenseBalances" | "editRefusals" | "recentExpenses" | "expenseCount" | "pairwiseEdges"
+  | "balances"
+  | "guests"
+  | "formerGuests"
+  | "settlements"
+  | "voidedSettlementIds"
+  | "payments"
+  | "undoingPayments"
+  | "expenseVersions"
+  | "expenseBalances"
+  | "editRefusals"
+  | "recentExpenses"
+  | "expenseCount"
+  | "pairwiseEdges"
 > & { spending: GroupSpending | null };
 
 export const EMPTY_GROUP_MONEY: GroupMoney = {
@@ -99,9 +104,7 @@ export function moneylessSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
     recentExpenses: [],
     expenseCount: 0,
     pairwiseEdges: [],
-    overview: snapshot.overview === undefined
-      ? undefined
-      : { avatar: snapshot.overview.avatar, spending: null },
+    overview: snapshot.overview === undefined ? undefined : { avatar: snapshot.overview.avatar, spending: null },
   };
 }
 
@@ -112,9 +115,7 @@ export function withoutOpenedIdentity(snapshot: GroupSnapshot): GroupSnapshot {
   return {
     ...snapshot,
     group: { ...snapshot.group, name: UNOPENED_GROUP_NAME },
-    overview: snapshot.overview === undefined
-      ? undefined
-      : { ...snapshot.overview, avatar: { kind: "initials" } },
+    overview: snapshot.overview === undefined ? undefined : { ...snapshot.overview, avatar: { kind: "initials" } },
   };
 }
 
@@ -141,12 +142,19 @@ export function sameMetadataValue(left: unknown, right: unknown): boolean {
     return left instanceof Uint8Array && right instanceof Uint8Array && equalBytes(left, right);
   }
   if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
-      && left.every((value, index) => sameMetadataValue(value, right[index]));
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameMetadataValue(value, right[index]))
+    );
   }
   if (!(left instanceof Object) || !(right instanceof Object)) return false;
   for (const key in left) {
-    if (Object.hasOwn(left, key) && (!Object.hasOwn(right, key) || !sameMetadataValue(Reflect.get(left, key), Reflect.get(right, key)))) {
+    if (
+      Object.hasOwn(left, key) &&
+      (!Object.hasOwn(right, key) || !sameMetadataValue(Reflect.get(left, key), Reflect.get(right, key)))
+    ) {
       return false;
     }
   }
@@ -158,8 +166,9 @@ export function sameMetadataValue(left: unknown, right: unknown): boolean {
 
 export function sameGroupMetadata(left: GroupSnapshot | undefined, right: GroupSnapshot | undefined): boolean {
   if (left === right) return true;
-  return left !== undefined && right !== undefined
-    && sameMetadataValue(metadataOfSnapshot(left), metadataOfSnapshot(right));
+  return (
+    left !== undefined && right !== undefined && sameMetadataValue(metadataOfSnapshot(left), metadataOfSnapshot(right))
+  );
 }
 
 export function computeGroupOrder(groups: Record<string, GroupSnapshot>): string[] {
@@ -176,9 +185,13 @@ export function mergeChatPreview(
   incoming: ChatLastMessage | null,
 ): ChatLastMessage | null {
   if (
-    held === null || held === undefined || incoming === null
-    || held.senderId !== incoming.senderId || held.createdAt !== incoming.createdAt
-  ) return incoming;
+    held === null ||
+    held === undefined ||
+    incoming === null ||
+    held.senderId !== incoming.senderId ||
+    held.createdAt !== incoming.createdAt
+  )
+    return incoming;
   if (held.erased) return held;
   return !incoming.erased && incoming.content === null && held.content !== null ? held : incoming;
 }

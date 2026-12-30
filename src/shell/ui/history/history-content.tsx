@@ -81,15 +81,11 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
   }, [loadingMore]);
 
   const query = foldForSearch(search);
-  const filtered = useMemo(
-    () => (query ? bills.filter((bill) => expenseMatches(bill, query)) : bills),
-    [bills, query],
-  );
+  const filtered = useMemo(() => (query ? bills.filter((bill) => expenseMatches(bill, query)) : bills), [bills, query]);
 
   // Cursor/total/complete record that a page was already read, so a cached
   // empty history renders as the empty state instead of flashing skeletons.
-  const historyNeverLoaded =
-    myExpenses.cursor === null && !myExpenses.complete && myExpenses.total === null;
+  const historyNeverLoaded = myExpenses.cursor === null && !myExpenses.complete && myExpenses.total === null;
   const readPending = read.status === "idle" || read.status === "loading";
 
   if (!hydrated || !me || (tab === "contas" && bills.length === 0 && readPending && historyNeverLoaded)) {
@@ -119,12 +115,10 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
           </p>
         )}
 
-        <div
-          aria-label="Contas"
-          hidden={tab !== "contas"}
-        >
-          {tab === "contas" && bills.length === 0 && (
-            read.status === "error" ? (
+        <div aria-label="Contas" hidden={tab !== "contas"}>
+          {tab === "contas" &&
+            bills.length === 0 &&
+            (read.status === "error" ? (
               <SyncErrorState message={requestErrorMessage(new RequestError(read.code))} onRetry={load} />
             ) : (
               <EmptyState
@@ -134,8 +128,7 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
                 actionIcon={Plus}
                 onAction={() => router.push("/app/bill/new")}
               />
-            )
-          )}
+            ))}
           {tab === "contas" && bills.length > 0 && (
             <>
               <div className="mt-3">
@@ -148,7 +141,17 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
                     onChange={(e) => setSearch(e.target.value)}
                     className="pl-9 pr-12"
                   />
-                  {search && <Button variant="ghost" size="icon" aria-label="Limpar busca" className="absolute right-0 top-0" onClick={() => setSearch("")}><X className="size-4" /></Button>}
+                  {search && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Limpar busca"
+                      className="absolute right-0 top-0"
+                      onClick={() => setSearch("")}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -177,10 +180,7 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
           )}
         </div>
 
-        <div
-          aria-label="Cobranças"
-          hidden={tab !== "cobrancas"}
-        >
+        <div aria-label="Cobranças" hidden={tab !== "cobrancas"}>
           {tab === "cobrancas" && <ChargeHistoryList />}
         </div>
       </SwipeTabs>

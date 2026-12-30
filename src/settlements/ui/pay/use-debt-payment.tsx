@@ -97,10 +97,17 @@ export function useDebtPayment({ meId, debts, ready, by, title, bill, billOutdat
                   <ListRow
                     key={`${debt.groupId}:${debt.counterpartyId}:${debt.direction}`}
                     className="rounded-xl"
-                    leading={person && (
-                      <UserAvatar id={debt.counterpartyId} name={debt.counterpartyName} avatarUrl={debt.counterpartyAvatarUrl} size="sm" />
-                    )}
-                    title={person ? names.get(debt.counterpartyId) ?? debt.counterpartyName : groupName}
+                    leading={
+                      person && (
+                        <UserAvatar
+                          id={debt.counterpartyId}
+                          name={debt.counterpartyName}
+                          avatarUrl={debt.counterpartyAvatarUrl}
+                          size="sm"
+                        />
+                      )
+                    }
+                    title={person ? (names.get(debt.counterpartyId) ?? debt.counterpartyName) : groupName}
                     subtitle={owes ? "você deve" : "te deve"}
                     amount={<Money cents={debt.amountCents} size="sm" tone={owes ? "negative" : "positive"} />}
                     note={

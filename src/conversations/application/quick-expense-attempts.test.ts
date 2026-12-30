@@ -28,8 +28,14 @@ type Send = (input: DmExpenseSend & { clientId: string }) => Promise<MutationAck
 const sent: DmExpenseSend = {
   groupId: "dm-1",
   header: {
-    occurredOn: "2026-01-10", title: "Pizza", merchantName: null, expenseType: "single_amount",
-    totalCents: 10000, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
+    occurredOn: "2026-01-10",
+    title: "Pizza",
+    merchantName: null,
+    expenseType: "single_amount",
+    totalCents: 10000,
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    discountCents: 0,
   },
   payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
 };
@@ -37,8 +43,13 @@ const sent: DmExpenseSend = {
 const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
 
 const form: QuickSplitForm = {
-  title: "Pizza", totalCents: 10000, payerId: "me-1", mode: "equal", included: ["me-1", "bob-1"],
-  basisPointsById: { "me-1": 5000, "bob-1": 5000 }, centsById: { "me-1": 5000, "bob-1": 5000 },
+  title: "Pizza",
+  totalCents: 10000,
+  payerId: "me-1",
+  mode: "equal",
+  included: ["me-1", "bob-1"],
+  basisPointsById: { "me-1": 5000, "bob-1": 5000 },
+  centsById: { "me-1": 5000, "bob-1": 5000 },
 };
 
 const ack: MutationAck = { groupId: "dm-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
@@ -83,9 +94,11 @@ describe("confirmDmAttempt", () => {
   });
 
   describe("when the retry of an unanswered bill is refused", () => {
-    const loseThenRefuse = () => vi.fn<Send>()
-      .mockRejectedValueOnce(new RequestError("network"))
-      .mockRejectedValueOnce(new RequestError("dm_closed"));
+    const loseThenRefuse = () =>
+      vi
+        .fn<Send>()
+        .mockRejectedValueOnce(new RequestError("network"))
+        .mockRejectedValueOnce(new RequestError("dm_closed"));
 
     it("reports it saved when the first send was stored", async () => {
       vi.mocked(isExpenseRecorded).mockResolvedValueOnce(true);
@@ -146,7 +159,11 @@ describe("confirmDmAttempt", () => {
       await confirmSplit(send);
 
       const { clientId } = send.mock.calls[0][0];
-      expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual({ kind: "saved", expenseId: clientId, notice });
+      expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual({
+        kind: "saved",
+        expenseId: clientId,
+        notice,
+      });
     });
 
     it("keeps it as it was sent when it cannot be read", async () => {

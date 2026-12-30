@@ -4,7 +4,13 @@ import { ConfirmationDialog } from "./confirmation-dialog";
 
 function question(open: boolean) {
   return (
-    <ConfirmationDialog open={open} title="Excluir?" confirmLabel="Excluir" onConfirm={() => undefined} onCancel={() => undefined}>
+    <ConfirmationDialog
+      open={open}
+      title="Excluir?"
+      confirmLabel="Excluir"
+      onConfirm={() => undefined}
+      onCancel={() => undefined}
+    >
       <button type="button">Desfazer</button>
     </ConfirmationDialog>
   );

@@ -3,11 +3,7 @@ import { fireEvent, render, screen, waitFor, act, within } from "@testing-librar
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { ReceiptText } from "lucide-react";
 import { ChatAiInput } from "./chat-ai-input";
-import {
-  __resetAiConsentForTests,
-  grantAiConsent,
-  revokeAiConsent,
-} from "@/expenses/infrastructure/ai-consent";
+import { __resetAiConsentForTests, grantAiConsent, revokeAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
@@ -64,7 +60,6 @@ afterEach(() => {
 });
 
 describe("ChatAiInput", () => {
-
   it("lists AI by name after the chat's own actions, behind the plus", async () => {
     const onSelect = vi.fn();
     const { user } = setup({ menu: [{ label: "Dividir conta", icon: ReceiptText, onSelect }] });
@@ -129,10 +124,7 @@ describe("ChatAiInput", () => {
     await user.click(screen.getByTestId("send-button"));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/chat/parse",
-        expect.objectContaining({ method: "POST" }),
-      );
+      expect(fetchMock).toHaveBeenCalledWith("/api/chat/parse", expect.objectContaining({ method: "POST" }));
     });
   });
 
@@ -265,7 +257,10 @@ describe("ChatAiInput", () => {
   it("disables the confirm button while a confirmation is in flight (blocks duplicate submits)", async () => {
     let resolveConfirm: (value: { expenseId: string }) => void = () => {};
     const onConfirmDraft = vi.fn(
-      () => new Promise<{ expenseId: string }>((resolve) => { resolveConfirm = resolve; }),
+      () =>
+        new Promise<{ expenseId: string }>((resolve) => {
+          resolveConfirm = resolve;
+        }),
     );
     vi.stubGlobal(
       "fetch",
@@ -427,13 +422,14 @@ describe("ChatAiInput", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mockResult) }));
     const onConfirmDraft = vi.fn().mockResolvedValue({ unresolved: true });
     const { user, rerender } = setup({ onConfirmDraft });
-    const show = (status: "confirming" | "unknown" | null) => rerender(
-      <ChatAiInput
-        {...defaultProps}
-        onConfirmDraft={onConfirmDraft}
-        pendingDraft={status === null ? null : { view: mockResult, status }}
-      />,
-    );
+    const show = (status: "confirming" | "unknown" | null) =>
+      rerender(
+        <ChatAiInput
+          {...defaultProps}
+          onConfirmDraft={onConfirmDraft}
+          pendingDraft={status === null ? null : { view: mockResult, status }}
+        />,
+      );
     await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
@@ -490,9 +486,7 @@ describe("send acknowledgement", () => {
   });
 
   it("preserves the exact text and shows a retry when the send fails", async () => {
-    const onSend = vi
-      .fn()
-      .mockResolvedValue({ ok: false, message: "Sem conexão." });
+    const onSend = vi.fn().mockResolvedValue({ ok: false, message: "Sem conexão." });
     const { user } = setup({ onSend });
 
     const input = screen.getByTestId("chat-input") as HTMLInputElement;
@@ -642,10 +636,7 @@ describe("ChatAiInput AI consent gate", () => {
     await user.click(screen.getByRole("button", { name: "Permitir uso de IA" }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/chat/parse",
-        expect.anything(),
-      );
+      expect(fetchMock).toHaveBeenCalledWith("/api/chat/parse", expect.anything());
     });
   });
 });

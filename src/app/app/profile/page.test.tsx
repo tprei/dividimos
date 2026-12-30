@@ -48,15 +48,7 @@ vi.mock("@/shared/device/status-bar", () => ({
 }));
 
 vi.mock("@/account/ui/profile/profile-share-modal", () => ({
-  ProfileShareModal: ({
-    open,
-    onClose,
-    handle,
-  }: {
-    open: boolean;
-    onClose: () => void;
-    handle: string;
-  }) =>
+  ProfileShareModal: ({ open, onClose, handle }: { open: boolean; onClose: () => void; handle: string }) =>
     open ? (
       <div data-testid="share-modal">
         <span>@{handle}</span>
@@ -338,9 +330,7 @@ describe("ProfilePage Pix key row", () => {
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
 
-    expect(
-      await screen.findByDisplayValue("(11) 99999-8888"),
-    ).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("(11) 99999-8888")).toBeInTheDocument();
   });
 
   it("submits the phone key with a +55 prefix and shows the success toast", async () => {
@@ -370,9 +360,7 @@ describe("ProfilePage Pix key row", () => {
     await user.type(screen.getByLabelText("Chave"), "52998224725");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(
-      await screen.findByRole("alert"),
-    ).toHaveTextContent("Alguns dados estão inválidos.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Alguns dados estão inválidos.");
     expect(screen.getByLabelText("Chave")).toHaveValue("529.982.247-25");
     expect(toastSuccessMock).not.toHaveBeenCalled();
   });
@@ -386,19 +374,14 @@ describe("ProfilePage identity-keyed state", () => {
 
     await user.click(screen.getByRole("button", { name: "Chave Pix" }));
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
-    await user.type(
-      screen.getByPlaceholderText("(11) 99999-9999"),
-      "11999998888",
-    );
+    await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
     expect(screen.getByDisplayValue("(11) 99999-8888")).toBeInTheDocument();
 
     useAppStore.setState({ hydrated: true, me: userB });
     rerender(<ProfilePage />);
 
     expect(screen.queryByDisplayValue("(11) 99999-8888")).not.toBeInTheDocument();
-    expect(
-      screen.queryByPlaceholderText("(11) 99999-9999"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("(11) 99999-9999")).not.toBeInTheDocument();
   });
 
   it("ignores a save result that resolves after the identity changed", async () => {
@@ -411,10 +394,7 @@ describe("ProfilePage identity-keyed state", () => {
 
     await user.click(screen.getByRole("button", { name: "Chave Pix" }));
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
-    await user.type(
-      screen.getByPlaceholderText("(11) 99999-9999"),
-      "11999998888",
-    );
+    await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
     expect(saveVaultProfilePixMock).toHaveBeenCalledTimes(1);
@@ -458,9 +438,7 @@ describe("ProfilePage identity-keyed state", () => {
 
   it("keeps the profile open and retries without asking again after sign out failure", async () => {
     const user = userEvent.setup();
-    mockSignOut
-      .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValueOnce({ error: null });
+    mockSignOut.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ error: null });
     render(<ProfilePage />);
 
     await user.click(screen.getByRole("button", { name: "Sair" }));

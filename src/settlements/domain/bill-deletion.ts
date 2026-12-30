@@ -38,7 +38,10 @@ type Nets = Map<string, number>;
 
 function recordedPayments(snapshot: GroupSnapshot, expenseId: string, viewerId: string): RecordedPayment[] {
   const found: RecordedPayment[] = [];
-  const lists = [["counted", snapshot.payments], ["undoing", snapshot.undoingPayments]] as const;
+  const lists = [
+    ["counted", snapshot.payments],
+    ["undoing", snapshot.undoingPayments],
+  ] as const;
   for (const [state, payments = []] of lists) {
     for (const { id, expenseId: billId, fromId, toUserId, amountCents, createdAt } of payments) {
       if (billId !== expenseId) continue;
@@ -77,9 +80,11 @@ function departedInTheWay(
 ): GroupPerson | undefined {
   const leftOpen = billPeople.filter((id) => after.has(id));
   const touched = [...payments.flatMap(({ payer, receiver }) => [payer.id, receiver.id]), ...leftOpen];
-  const id = touched.find((personId) =>
-    !isAcceptedMember(snapshot.members, personId)
-    && departedMembersOf(snapshot).some((person) => person.id === personId));
+  const id = touched.find(
+    (personId) =>
+      !isAcceptedMember(snapshot.members, personId) &&
+      departedMembersOf(snapshot).some((person) => person.id === personId),
+  );
   return id === undefined ? undefined : personOf(snapshot, id);
 }
 
@@ -98,7 +103,12 @@ export function billDeletion(
 
   let block: DeletionBlock | null = null;
   const refusal = snapshot.editRefusals?.[expenseId];
-  const departed = departedInTheWay(snapshot, payments, billBalances.map(({ participantId }) => participantId), after);
+  const departed = departedInTheWay(
+    snapshot,
+    payments,
+    billBalances.map(({ participantId }) => participantId),
+    after,
+  );
   if (refusal !== undefined) block = { kind: refusal === "assignment_room_editor" ? "room" : "outsider" };
   else if (departed !== undefined) block = { kind: "departed", person: departed };
 

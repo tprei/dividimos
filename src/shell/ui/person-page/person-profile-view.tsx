@@ -97,7 +97,12 @@ export function PersonProfileView({
   const actions = block.blocked ? (
     <UnblockPersonButton block={block} />
   ) : (
-    <PersonActions layout={nothingShared ? "lead" : "pair"} starting={starting} onSplit={onSplit} onMessage={onMessage} />
+    <PersonActions
+      layout={nothingShared ? "lead" : "pair"}
+      starting={starting}
+      onSplit={onSplit}
+      onMessage={onMessage}
+    />
   );
 
   return (
@@ -136,9 +141,7 @@ export function PersonProfileView({
           <PersonInviteSection person={person} displayName={displayName} groups={invitableGroups} />
         )}
         {!nothingShared && (lastBills === null || lastBills.length > 0) && <PersonBillsSection bills={lastBills} />}
-        {!nothingShared && (
-          <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />
-        )}
+        {!nothingShared && <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />}
       </motion.div>
       {payment.surfaces}
       {block.confirmation}

@@ -73,7 +73,10 @@ function entriesOf(items: readonly Item[]): { at: string; entry: TimelineEntry }
   for (const item of items) {
     if (item.kind === "message") {
       flush();
-      entries.push({ at: item.at, entry: { kind: "message", key: item.message.id, message: item.message, startsRun: true } });
+      entries.push({
+        at: item.at,
+        entry: { kind: "message", key: item.message.id, message: item.message, startsRun: true },
+      });
       continue;
     }
     if (neighbours.length > 0 && !sameDay(neighbours[0].createdAt, item.at)) flush();

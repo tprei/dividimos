@@ -205,10 +205,7 @@ describe("selectHomeRecentBills", () => {
     expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.id)).toEqual(["e2"]);
 
     useAppStore.setState({ ledgerRead: {} });
-    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.id)).toEqual([
-      "e1",
-      "e2",
-    ]);
+    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.id)).toEqual(["e1", "e2"]);
 
     useAppStore.setState({
       groups: {
@@ -221,10 +218,7 @@ describe("selectHomeRecentBills", () => {
       },
       ledgerRead: readyReads("g2"),
     });
-    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.id)).toEqual([
-      "e1",
-      "e2",
-    ]);
+    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.id)).toEqual(["e1", "e2"]);
   });
 });
 
@@ -245,11 +239,7 @@ describe("selectRecentExpenses", () => {
 
     const recent = selectRecentExpenses(useAppStore.getState(), 3);
 
-    expect(recent.map((bill) => bill.title)).toEqual([
-      "Expense e1",
-      "Expense e3",
-      "Expense e4",
-    ]);
+    expect(recent.map((bill) => bill.title)).toEqual(["Expense e1", "Expense e3", "Expense e4"]);
     expect(recent[0]?.occurredOn).toBe("2026-01-01");
     expect(recent[0]?.groupName).toBe("Group g1");
   });
@@ -281,28 +271,18 @@ describe("selectRecordedExpenseDetail", () => {
 
   it("returns the detail when health records the same version", () => {
     expect(
-      selectRecordedExpenseDetail(
-        { expenseDetails: { e1: detail }, expenseHealth: { e1: healthAt(5) } },
-        "e1",
-      ),
+      selectRecordedExpenseDetail({ expenseDetails: { e1: detail }, expenseHealth: { e1: healthAt(5) } }, "e1"),
     ).toBe(detail);
   });
 
   it("refuses a detail that health has moved past", () => {
     expect(
-      selectRecordedExpenseDetail(
-        { expenseDetails: { e1: detail }, expenseHealth: { e1: healthAt(6) } },
-        "e1",
-      ),
+      selectRecordedExpenseDetail({ expenseDetails: { e1: detail }, expenseHealth: { e1: healthAt(6) } }, "e1"),
     ).toBeNull();
   });
 
   it("refuses a detail without a read health or without the detail itself", () => {
-    expect(
-      selectRecordedExpenseDetail({ expenseDetails: {}, expenseHealth: { e1: healthAt(5) } }, "e1"),
-    ).toBeNull();
-    expect(
-      selectRecordedExpenseDetail({ expenseDetails: { e1: detail }, expenseHealth: {} }, "e1"),
-    ).toBeNull();
+    expect(selectRecordedExpenseDetail({ expenseDetails: {}, expenseHealth: { e1: healthAt(5) } }, "e1")).toBeNull();
+    expect(selectRecordedExpenseDetail({ expenseDetails: { e1: detail }, expenseHealth: {} }, "e1")).toBeNull();
   });
 });
