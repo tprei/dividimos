@@ -16,9 +16,10 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  place-items: center;
+  gap: 18px;
+  justify-items: center;
   width: min(100%, 460px);
-  min-height: 560px;
+  padding-block: 150px 156px;
 }
 
 .table::before {
@@ -60,6 +61,21 @@
 
 .bill .sign {
   font-size: 40px;
+}
+
+.appStore {
+  --badge: 48px;
+  padding: calc(var(--badge) / 4);
+  border-radius: 20px;
+}
+
+.appStore:focus-visible {
+  outline: 3px solid var(--primary-foreground);
+}
+
+.appStore img {
+  width: auto;
+  height: var(--badge);
 }
 
 .litrao {
@@ -108,6 +124,16 @@
   .bill {
     width: 226px;
   }
+
+  .fritas {
+    left: 0;
+    width: 132px;
+  }
+
+  .half {
+    right: 106px;
+    width: 72px;
+  }
 }
 
 @media (min-width: 700px) {
@@ -116,8 +142,13 @@
   }
 
   .table {
+    gap: 20px;
     width: min(100%, 940px);
-    min-height: 540px;
+    padding-block: 84px 44px;
+  }
+
+  .appStore {
+    --badge: 56px;
   }
 
   .bill {
@@ -174,6 +205,10 @@
 }
 
 @media (min-width: 700px) and (max-width: 859px) {
+  .table {
+    padding-top: 98px;
+  }
+
   .bill {
     width: 320px;
   }
@@ -189,5 +224,12 @@
   .fritas,
   .cofrinho {
     width: 180px;
+  }
+
+  .half {
+    top: 170px;
+    right: auto;
+    bottom: auto;
+    left: 24px;
   }
 }

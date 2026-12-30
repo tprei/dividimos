@@ -1,4 +1,7 @@
+import Image from "next/image";
+import { BRAND } from "@/shared/kernel/brand";
 import { cn } from "@/shared/ui/cn";
+import appStoreBadge from "./art/app-store-badge-pt-br.svg";
 import styles from "./closing-section.module.css";
 import { LandingLink } from "./landing-link";
 import { Prop } from "./prop";
@@ -16,6 +19,9 @@ export function ClosingSection() {
             Bora rachar
           </LandingLink>
         </div>
+        <a href={BRAND.appStoreUrl} className={styles.appStore}>
+          <Image src={appStoreBadge} alt="Baixar na App Store" width={119.66407} height={40} />
+        </a>
         <Prop name="copo" className={styles.copo} />
         <Prop name="caipi" className={styles.caipi} />
         <Prop name="litrao" className={styles.litrao} />
