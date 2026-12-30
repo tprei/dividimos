@@ -164,7 +164,7 @@ describe("assignment room realtime sync", () => {
     stop();
   });
 
-  it("coalesces a burst into one active and one pending snapshot read", async () => {
+  it("reads a burst once at its first tap and once more for the rest", async () => {
     mocks.topic = `assignment:${ROOM_ID}:${"D".repeat(43)}`;
     mocks.refresh.mockImplementationOnce(successfulRefresh(1));
     const stop = startRoomRealtime(ROOM_ID);
@@ -178,9 +178,108 @@ describe("assignment room realtime sync", () => {
     expect(mocks.refresh).toHaveBeenCalledTimes(2);
 
     active.resolve(view(4));
-    await settle();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
     expect(mocks.refresh).toHaveBeenCalledTimes(3);
     stop();
+  });
+
+  describe("while other people tap", () => {
+    async function openRoom(): Promise<() => void> {
+      mocks.topic = `assignment:${ROOM_ID}:${"P".repeat(43)}`;
+      mocks.refresh.mockImplementation(successfulRefresh(1));
+      const stop = startRoomRealtime(ROOM_ID);
+      await settle();
+      mocks.channels[0].status("SUBSCRIBED");
+      await vi.advanceTimersByTimeAsync(0);
+      mocks.refresh.mockClear();
+      return stop;
+    }
+
+    function shownRevision(): number | undefined {
+      return useRoomStore.getState().rooms[ROOM_ID].view?.room.revision;
+    }
+
+    it("shows a tap at once when the table was quiet", async () => {
+      const stop = await openRoom();
+      for (const revision of [2, 3]) {
+        mocks.refresh.mockImplementation(successfulRefresh(revision));
+        mocks.channels[0].emit("assignment", { revision });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(shownRevision()).toBe(revision);
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      expect(mocks.refresh).toHaveBeenCalledTimes(2);
+      stop();
+    });
+
+    it("reads at most once a second and still ends on the last tap", async () => {
+      const stop = await openRoom();
+      let latest = 1;
+      mocks.refresh.mockImplementation(async () => successfulRefresh(latest)());
+      for (let tap = 0; tap < 20; tap += 1) {
+        latest += 1;
+        mocks.channels[0].emit("assignment", { revision: latest });
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(shownRevision()).toBe(21);
+      expect(mocks.refresh).toHaveBeenCalledTimes(3);
+      stop();
+    });
+
+    it("skips the read when the answer to an own tap already brought the rest", async () => {
+      const stop = await openRoom();
+      mocks.refresh.mockImplementation(successfulRefresh(2));
+      mocks.channels[0].emit("assignment", { revision: 2 });
+      await vi.advanceTimersByTimeAsync(0);
+
+      mocks.channels[0].emit("assignment", { revision: 3 });
+      useRoomStore.getState().install(view(4));
+      mocks.channels[0].emit("assignment", { revision: 4 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(mocks.refresh).toHaveBeenCalledOnce();
+      stop();
+    });
+
+    it("does not read again for a tap that a slow read already covers", async () => {
+      const stop = await openRoom();
+      const slow = Promise.withResolvers<RoomView>();
+      mocks.refresh.mockReturnValueOnce(slow.promise);
+      mocks.channels[0].emit("assignment", { revision: 2 });
+      await vi.advanceTimersByTimeAsync(3_000);
+      useRoomStore.getState().install(view(2));
+      slow.resolve(view(2));
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(mocks.refresh).toHaveBeenCalledOnce();
+      stop();
+    });
+
+    it("does not wait to read a room whose access changed", async () => {
+      const stop = await openRoom();
+      mocks.refresh.mockImplementation(successfulRefresh(2));
+      mocks.channels[0].emit("assignment", { revision: 2 });
+      await vi.advanceTimersByTimeAsync(0);
+      mocks.channels[0].emit("access_changed", {});
+
+      expect(mocks.refresh).toHaveBeenCalledTimes(2);
+      stop();
+    });
+
+    it("drops the waiting read when the person leaves the room", async () => {
+      const stop = await openRoom();
+      mocks.refresh.mockImplementation(successfulRefresh(2));
+      mocks.channels[0].emit("assignment", { revision: 2 });
+      mocks.channels[0].emit("assignment", { revision: 3 });
+      stop();
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(mocks.refresh).toHaveBeenCalledOnce();
+    });
   });
 
   it("recovers a channel error through a snapshot and successor topic", async () => {
