@@ -8,7 +8,13 @@ const marina = namedMember("marina", "accepted", "Marina Prado");
 const bia = namedMember("bia", "accepted", "Bia Ferraz");
 const caio = namedMember("caio", "accepted", "Caio Nunes");
 
-function payment(id: string, fromId: string, toUserId: string, amountCents: number, expenseId: string | null): PaymentRecord {
+function payment(
+  id: string,
+  fromId: string,
+  toUserId: string,
+  amountCents: number,
+  expenseId: string | null,
+): PaymentRecord {
   return { id, expenseId, fromId, toUserId, amountCents, createdAt: "2026-12-20T10:00:00Z" };
 }
 
@@ -33,8 +39,11 @@ function blockOf(shown: GroupSnapshot) {
 }
 
 function owedAfter(shown: GroupSnapshot, expenseId = "teste"): [from: string, to: string, cents: number][] | undefined {
-  return billDeletion(shown, expenseId, "marina")
-    ?.debtsAfter.map(({ from, to, amountCents }) => [from.id, to.id, amountCents]);
+  return billDeletion(shown, expenseId, "marina")?.debtsAfter.map(({ from, to, amountCents }) => [
+    from.id,
+    to.id,
+    amountCents,
+  ]);
 }
 
 /** Caio left the group, and the snapshot still knows him from what he took part in. */
@@ -98,13 +107,17 @@ describe("a deletion the ledger would refuse", () => {
 
   it("names whoever left with a payment of the bill, because it cannot be undone anymore", () => {
     const payments = [payment("p1", "marina", "bia", 3000, "teste"), payment("p2", "caio", "bia", 3000, "teste")];
-    expect(blockOf(group({ ...caioLeft, payments })))
-      .toEqual({ kind: "departed", person: expect.objectContaining({ id: "caio" }) });
+    expect(blockOf(group({ ...caioLeft, payments }))).toEqual({
+      kind: "departed",
+      person: expect.objectContaining({ id: "caio" }),
+    });
   });
 
   it("names whoever left and would end with an open balance", () => {
-    expect(blockOf(group({ ...caioLeft, balances: [balance("bia", 3000), balance("marina", -3000)] })))
-      .toEqual({ kind: "departed", person: expect.objectContaining({ id: "caio" }) });
+    expect(blockOf(group({ ...caioLeft, balances: [balance("bia", 3000), balance("marina", -3000)] }))).toEqual({
+      kind: "departed",
+      person: expect.objectContaining({ id: "caio" }),
+    });
   });
 
   it("is not there when the deletion settles whoever left", () => {
@@ -137,7 +150,10 @@ describe("the debts after the deletion", () => {
       balances: [balance("marina", -6000), balance("bia", 6000)],
       expenseBalances: { teste: [balance("marina", 2000), balance("bia", 3000), balance("caio", -5000)] },
     });
-    expect(owedAfter(shown)).toEqual([["marina", "caio", 5000], ["marina", "bia", 3000]]);
+    expect(owedAfter(shown)).toEqual([
+      ["marina", "caio", 5000],
+      ["marina", "bia", 3000],
+    ]);
   });
 
   it("leaves out a debt that only changes hands", () => {

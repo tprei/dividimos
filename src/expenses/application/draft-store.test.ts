@@ -75,7 +75,9 @@ describe("addParticipant / addGuest (zero share, no payer, eligibility)", () => 
     s.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useDraftStore.getState().items[0].id;
     // Alice consumes the whole item; Bob is added afterward with no assignment.
-    useDraftStore.getState().setItemDivision(itemId, { mode: "fixed", shares: [{ participantId: "user-alice", cents: 10000 }] });
+    useDraftStore
+      .getState()
+      .setItemDivision(itemId, { mode: "fixed", shares: [{ participantId: "user-alice", cents: 10000 }] });
     s.addParticipant(userBob);
 
     const state = useDraftStore.getState();
@@ -135,7 +137,9 @@ describe("assignItemsEqually", () => {
 
   it("splits 100 cents equally among 2 people", () => {
     const s = setupItemizedExpense();
-    useDraftStore.getState().updateItem(useDraftStore.getState().items[0].id, { totalPriceCents: 100, unitPriceCents: 100 });
+    useDraftStore
+      .getState()
+      .updateItem(useDraftStore.getState().items[0].id, { totalPriceCents: 100, unitPriceCents: 100 });
     const itemId = useDraftStore.getState().items[0].id;
     s.addParticipant(userBob);
     s.assignItemsEqually([itemId], ["user-alice", "user-bob"]);
@@ -146,12 +150,17 @@ describe("assignItemsEqually", () => {
 
   it("splits 100 cents among 3 people with remainder distribution", () => {
     const s = setupItemizedExpense();
-    useDraftStore.getState().updateItem(useDraftStore.getState().items[0].id, { totalPriceCents: 100, unitPriceCents: 100 });
+    useDraftStore
+      .getState()
+      .updateItem(useDraftStore.getState().items[0].id, { totalPriceCents: 100, unitPriceCents: 100 });
     const itemId = useDraftStore.getState().items[0].id;
     s.addParticipant(userBob);
     s.addParticipant(userCarlos);
     s.assignItemsEqually([itemId], ["user-alice", "user-bob", "user-carlos"]);
-    const amounts = useDraftStore.getState().splits.map((s) => s.computedAmountCents).sort((a, b) => b - a);
+    const amounts = useDraftStore
+      .getState()
+      .splits.map((s) => s.computedAmountCents)
+      .sort((a, b) => b - a);
     expect(amounts).toEqual([34, 33, 33]);
     expect(amounts.reduce((a, b) => a + b, 0)).toBe(100);
   });
@@ -170,7 +179,8 @@ describe("assignItemsEqually", () => {
     s.assignItemsEqually(itemIds.slice(0, 3), people);
     const { splits } = useDraftStore.getState();
     const spent = people.map((id) =>
-      splits.filter(({ userId }) => userId === id).reduce((sum, split) => sum + split.computedAmountCents, 0));
+      splits.filter(({ userId }) => userId === id).reduce((sum, split) => sum + split.computedAmountCents, 0),
+    );
     expect(spent).toEqual([2_400, 2_400, 2_400]);
   });
 
@@ -315,7 +325,10 @@ describe("splitBillEqually", () => {
   it("applies remainder to first person when not evenly divisible", () => {
     const s = setupSingleAmountExpense(10001);
     s.splitBillEqually(["user-alice", "user-bob"]);
-    const amounts = useDraftStore.getState().billSplits.map((s) => s.computedAmountCents).sort((a, b) => b - a);
+    const amounts = useDraftStore
+      .getState()
+      .billSplits.map((s) => s.computedAmountCents)
+      .sort((a, b) => b - a);
     expect(amounts[0]).toBe(5001);
     expect(amounts[1]).toBe(5000);
   });
@@ -365,9 +378,7 @@ describe("split writes are idempotent", () => {
       { userId: "user-bob", amountCents: 4000 },
     ]);
 
-    expect(
-      useDraftStore.getState().billSplits.map((split) => split.computedAmountCents),
-    ).toEqual([6000, 4000]);
+    expect(useDraftStore.getState().billSplits.map((split) => split.computedAmountCents)).toEqual([6000, 4000]);
   });
 });
 
@@ -459,7 +470,9 @@ describe("getGrandTotal", () => {
 
   it("returns items + service fee + fixed fees for itemized expense", () => {
     setup().createExpense("Test", "itemized");
-    useDraftStore.getState().addItem({ description: "X", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "X", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     useDraftStore.getState().updateExpense({ fixedFees: 500 });
     // 10000 items + 10% service fee (1000) + 500 fixed = 11500
     expect(useDraftStore.getState().getGrandTotal()).toBe(11500);
@@ -496,7 +509,8 @@ describe("getParticipantTotal", () => {
 
   it("sum of all participant totals equals getGrandTotal (invariant)", () => {
     setup().createExpense("Test", "itemized");
-    const { addParticipant, addItem, assignItemsEqually, getGrandTotal, getParticipantTotal } = useDraftStore.getState();
+    const { addParticipant, addItem, assignItemsEqually, getGrandTotal, getParticipantTotal } =
+      useDraftStore.getState();
     addParticipant(userBob);
     addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useDraftStore.getState().items[0].id;
@@ -509,7 +523,8 @@ describe("getParticipantTotal", () => {
   it("participant totals sum exactly to grandTotal with 3-way split and service fee", () => {
     const s = setup();
     s.createExpense("Test", "itemized");
-    const { addParticipant, addItem, assignItemsEqually, getGrandTotal, getParticipantTotal } = useDraftStore.getState();
+    const { addParticipant, addItem, assignItemsEqually, getGrandTotal, getParticipantTotal } =
+      useDraftStore.getState();
     addParticipant(userBob);
     addParticipant(userCarlos);
     addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
@@ -517,7 +532,8 @@ describe("getParticipantTotal", () => {
     assignItemsEqually([itemId], ["user-alice", "user-bob", "user-carlos"]);
     const grandTotal = getGrandTotal();
     const participantSum = ["user-alice", "user-bob", "user-carlos"].reduce(
-      (sum, id) => sum + getParticipantTotal(id), 0,
+      (sum, id) => sum + getParticipantTotal(id),
+      0,
     );
     expect(participantSum).toBe(grandTotal);
   });
@@ -526,15 +542,14 @@ describe("getParticipantTotal", () => {
     const s = setup();
     s.createExpense("Test", "itemized");
     useDraftStore.getState().updateExpense({ fixedFees: 100 });
-    const { addParticipant, addItem, assignItemsEqually, getGrandTotal, getParticipantTotal } = useDraftStore.getState();
+    const { addParticipant, addItem, assignItemsEqually, getGrandTotal, getParticipantTotal } =
+      useDraftStore.getState();
     addParticipant(userBob);
     addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useDraftStore.getState().items[0].id;
     assignItemsEqually([itemId], ["user-alice", "user-bob"]);
     const grandTotal = getGrandTotal();
-    const participantSum = ["user-alice", "user-bob"].reduce(
-      (sum, id) => sum + getParticipantTotal(id), 0,
-    );
+    const participantSum = ["user-alice", "user-bob"].reduce((sum, id) => sum + getParticipantTotal(id), 0);
     expect(participantSum).toBe(grandTotal);
   });
 });
@@ -834,16 +849,14 @@ describe("hydrateFromVoice", () => {
       totalPriceCents: 1000,
     });
 
-    useDraftStore.getState().hydrateFromVoice(
-      {
-        title: "New",
-        amountCents: 500,
-        expenseType: "single_amount",
-        items: [],
-        participants: [],
-        merchantName: null,
-      },
-    );
+    useDraftStore.getState().hydrateFromVoice({
+      title: "New",
+      amountCents: 500,
+      expenseType: "single_amount",
+      items: [],
+      participants: [],
+      merchantName: null,
+    });
 
     const { expense, items } = useDraftStore.getState();
     expect(expense?.title).toBe("New");
@@ -854,32 +867,28 @@ describe("hydrateFromVoice", () => {
     useDraftStore.getState().reset();
     useDraftStore.setState({ currentUser: null });
 
-    useDraftStore.getState().hydrateFromVoice(
-      {
-        title: "Test",
-        amountCents: 1000,
-        expenseType: "single_amount",
-        items: [],
-        participants: [],
-        merchantName: null,
-      },
-    );
+    useDraftStore.getState().hydrateFromVoice({
+      title: "Test",
+      amountCents: 1000,
+      expenseType: "single_amount",
+      items: [],
+      participants: [],
+      merchantName: null,
+    });
 
     expect(useDraftStore.getState().expense).toBeNull();
   });
 
   it("uses fallback title when voice result title is empty", () => {
     setup();
-    useDraftStore.getState().hydrateFromVoice(
-      {
-        title: "",
-        amountCents: 1000,
-        expenseType: "single_amount",
-        items: [],
-        participants: [],
-        merchantName: null,
-      },
-    );
+    useDraftStore.getState().hydrateFromVoice({
+      title: "",
+      amountCents: 1000,
+      expenseType: "single_amount",
+      items: [],
+      participants: [],
+      merchantName: null,
+    });
 
     expect(useDraftStore.getState().expense?.title).toBe("Conta por voz");
   });
@@ -1003,7 +1012,9 @@ describe("guests in splits and ledger", () => {
     setup().createExpense("Test", "itemized");
     useDraftStore.getState().addParticipant(userBob);
     const guestId = useDraftStore.getState().addGuest("Diana");
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
     const itemId = useDraftStore.getState().items[0].id;
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", "user-bob", guestId]);
     useDraftStore.getState().setPayerFull("user-alice");
@@ -1026,7 +1037,9 @@ describe("guests in splits and ledger", () => {
   it("getParticipantTotal works for guest IDs", () => {
     setup().createExpense("Test", "itemized");
     const guestId = useDraftStore.getState().addGuest("Diana");
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useDraftStore.getState().items[0].id;
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", guestId]);
     const guestTotal = useDraftStore.getState().getParticipantTotal(guestId);
@@ -1040,12 +1053,15 @@ describe("guests in splits and ledger", () => {
     useDraftStore.getState().updateExpense({ fixedFees: 300 });
     useDraftStore.getState().addParticipant(userBob);
     const guestId = useDraftStore.getState().addGuest("Diana");
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useDraftStore.getState().items[0].id;
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", "user-bob", guestId]);
     const grandTotal = useDraftStore.getState().getGrandTotal();
     const sum = ["user-alice", "user-bob", guestId].reduce(
-      (s, id) => s + useDraftStore.getState().getParticipantTotal(id), 0,
+      (s, id) => s + useDraftStore.getState().getParticipantTotal(id),
+      0,
     );
     expect(sum).toBe(grandTotal);
   });
@@ -1054,7 +1070,9 @@ describe("guests in splits and ledger", () => {
 describe("participant and guest removal flows", () => {
   it("guest removal after itemized split shrinks splits to remaining participants", () => {
     setup().createExpense("Test", "itemized");
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useDraftStore.getState().items[0].id;
     const guestId = useDraftStore.getState().addGuest("Diana");
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", guestId]);
@@ -1090,10 +1108,7 @@ describe("participant and guest removal flows", () => {
     const registeredUserPayer = useDraftStore.getState().payers[0];
     const expenseId = useDraftStore.getState().expense!.id;
     useDraftStore.setState((state) => ({
-      payers: [
-        ...state.payers,
-        { expenseId, userId: guestId, amountCents: 3000 },
-      ],
+      payers: [...state.payers, { expenseId, userId: guestId, amountCents: 3000 }],
     }));
 
     s.removeGuest(guestId);
@@ -1106,7 +1121,9 @@ describe("participant and guest removal flows", () => {
   it("participant removal after itemized split removes that participant's splits", () => {
     setup().createExpense("Test", "itemized");
     useDraftStore.getState().addParticipant(userBob);
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const itemId = useDraftStore.getState().items[0].id;
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", "user-bob"]);
     expect(useDraftStore.getState().splits).toHaveLength(2);
@@ -1142,7 +1159,9 @@ describe("participant and guest removal flows", () => {
     setup().createExpense("Test", "itemized");
     useDraftStore.getState().addParticipant(userBob);
     useDraftStore.getState().addParticipant(userCarlos);
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
     const itemId = useDraftStore.getState().items[0].id;
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", "user-bob", "user-carlos"]);
     expect(useDraftStore.getState().splits).toHaveLength(3);
@@ -1164,7 +1183,9 @@ describe("participant and guest removal flows", () => {
     setup().createExpense("Test", "itemized");
     useDraftStore.getState().addParticipant(userBob);
     useDraftStore.getState().addParticipant(userCarlos);
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
     const itemId = useDraftStore.getState().items[0].id;
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", "user-bob", "user-carlos"]);
     useDraftStore.getState().setPayerFull("user-alice");
@@ -1184,7 +1205,9 @@ describe("participant and guest removal flows", () => {
     setup().createExpense("Test", "itemized");
     useDraftStore.getState().addParticipant(userBob);
     useDraftStore.getState().addParticipant(userCarlos);
-    useDraftStore.getState().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 9000, totalPriceCents: 9000 });
     const itemId = useDraftStore.getState().items[0].id;
     useDraftStore.getState().assignItemsEqually([itemId], ["user-alice", "user-bob", "user-carlos"]);
 
@@ -1197,7 +1220,6 @@ describe("participant and guest removal flows", () => {
     expect(splits.find((s) => s.userId === "user-bob")).toBeUndefined();
     expect(splits.find((s) => s.userId === "user-carlos")).toBeUndefined();
   });
-
 
   it("guest removal then re-add produces clean state with no stale references", () => {
     setup().createExpense("Test", "single_amount");
@@ -1277,7 +1299,6 @@ describe("createExpenseFromDm", () => {
   });
 });
 
-
 describe("participant totals and preview debts", () => {
   it("participant totals add up to the grand total after the preview was read", () => {
     const s = setup();
@@ -1291,9 +1312,7 @@ describe("participant totals and preview debts", () => {
     selectPreviewDebts(useDraftStore.getState());
 
     const state = useDraftStore.getState();
-    expect(state.getParticipantTotal("user-alice") + state.getParticipantTotal("user-bob")).toBe(
-      state.getGrandTotal(),
-    );
+    expect(state.getParticipantTotal("user-alice") + state.getParticipantTotal("user-bob")).toBe(state.getGrandTotal());
   });
 
   it("the preview follows a changed split", () => {
@@ -1373,9 +1392,7 @@ describe("hydrateFromDetail", () => {
     const current = makeVersion({
       merchantName: "Cantina do Zé",
       payload: {
-        items: [
-          { description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 10000, totalPriceCents: 10000 },
-        ],
+        items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 10000, totalPriceCents: 10000 }],
         participants: [
           { kind: "user", userId: "user-alice" },
           { kind: "guest", guestId: "guest-uuid-1", displayName: "Maria" },
@@ -1403,10 +1420,7 @@ describe("hydrateFromDetail", () => {
       },
       current,
       versions: [current],
-      participants: [
-        makeUserParticipant(0, 5500, 11000),
-        makeGuestParticipant(1, 5500),
-      ],
+      participants: [makeUserParticipant(0, 5500, 11000), makeGuestParticipant(1, 5500)],
       group: { id: "group-1", name: "Amigos", kind: "group" },
     };
 
@@ -1478,7 +1492,13 @@ describe("hydrateFromDetail", () => {
       versions: [current],
       participants: [
         makeUserParticipant(0, 4000, 10000),
-        makeUserParticipant(1, 6000, 0, { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false }),
+        makeUserParticipant(1, 6000, 0, {
+          id: "user-bob",
+          handle: "bob",
+          name: "Bob Santos",
+          avatarUrl: null,
+          isBot: false,
+        }),
       ],
       group: { id: "group-2", name: "Casa", kind: "group" },
     };
@@ -1502,9 +1522,7 @@ describe("hydrateFromDetail", () => {
       totalCents: 5000,
       serviceFeeBasisPoints: 0,
       payload: {
-        items: [
-          { description: "Petisco", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
-        ],
+        items: [{ description: "Petisco", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 }],
         participants: [
           { kind: "user", userId: "user-alice" },
           { kind: "user", userId: "user-bob" },
@@ -1531,7 +1549,13 @@ describe("hydrateFromDetail", () => {
       versions: [current],
       participants: [
         makeUserParticipant(0, 2500, 5000),
-        makeUserParticipant(1, 2500, 0, { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false }),
+        makeUserParticipant(1, 2500, 0, {
+          id: "user-bob",
+          handle: "bob",
+          name: "Bob Santos",
+          avatarUrl: null,
+          isBot: false,
+        }),
       ],
       group: { id: "group-1", name: "Amigos", kind: "group" },
     };
@@ -1579,7 +1603,11 @@ describe("hydrateFromDetail", () => {
 
     useDraftStore.getState().hydrateFromDetail(detail, [makeMember("user-bob", "Bob Santos")]);
 
-    expect(useDraftStore.getState().participants[0]).toMatchObject({ id: "user-bob", name: "Bob Santos", handle: "bob" });
+    expect(useDraftStore.getState().participants[0]).toMatchObject({
+      id: "user-bob",
+      name: "Bob Santos",
+      handle: "bob",
+    });
   });
 });
 
@@ -1648,10 +1676,9 @@ describe("pending create", () => {
     const persisted = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? "{}");
     expect(persisted.state.pendingCreate.clientId).toBe(pending.clientId);
 
-    const hydrated = useDraftStore.persist.getOptions().merge?.(
-      { pendingCreate: pending, draftKey: "stale-key" },
-      useDraftStore.getState(),
-    );
+    const hydrated = useDraftStore.persist
+      .getOptions()
+      .merge?.({ pendingCreate: pending, draftKey: "stale-key" }, useDraftStore.getState());
     expect(hydrated?.draftKey).toBe(pending.clientId);
   });
 
@@ -1669,7 +1696,9 @@ describe("pending create", () => {
 
   it("opens a draft kept since before discounts existed without one", async () => {
     setup().createExpense("Churrasco", "itemized");
-    useDraftStore.getState().addItem({ description: "Picanha", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
+    useDraftStore
+      .getState()
+      .addItem({ description: "Picanha", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
     const { version, state } = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? "{}");
     delete state.expense.discountCents;
     useDraftStore.setState(useDraftStore.getInitialState(), true);

@@ -11,12 +11,17 @@ const LOCK_RECEIPT_SQL = "select pg_advisory_xact_lock(hashtextextended($1::text
 
 describe.skipIf(!isIntegrationTestReady)("receipt keys across groups", () => {
   async function receiptRows(creatorId: string, digest: string): Promise<Array<{ groupId: string; id: string }>> {
-    return withPg(async (db) => (await db.query<{ groupId: string; id: string }>(
-      `SELECT group_id AS "groupId", id FROM public.ledger_expenses
+    return withPg(
+      async (db) =>
+        (
+          await db.query<{ groupId: string; id: string }>(
+            `SELECT group_id AS "groupId", id FROM public.ledger_expenses
         WHERE creator_id = $1 AND receipt_digest = decode($2, 'hex') AND status = 'active'
         ORDER BY id`,
-      [creatorId, digest],
-    )).rows);
+            [creatorId, digest],
+          )
+        ).rows,
+    );
   }
 
   function digestHex(args: { p_receipt_digest?: string | null }): string {
@@ -80,12 +85,13 @@ describe.skipIf(!isIntegrationTestReady)("receipt keys across groups", () => {
           queryContains: ["append_expense_version"],
           expectedRacers: 2,
         },
-        () => dispatchInOrder({
-          databaseUrl,
-          queryContains: "append_",
-          first: () => ahead.send(),
-          second: () => behind.send(),
-        }),
+        () =>
+          dispatchInOrder({
+            databaseUrl,
+            queryContains: "append_",
+            first: () => ahead.send(),
+            second: () => behind.send(),
+          }),
       );
 
       expect(contention.observed).toBe(true);

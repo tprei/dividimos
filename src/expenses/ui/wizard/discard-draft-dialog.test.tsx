@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { DiscardDraftDialog } from "./discard-draft-dialog";
 
 describe("DiscardDraftDialog", () => {
-
   it("calls onKeep when clicking Manter rascunho", async () => {
     const user = userEvent.setup();
     const onDiscard = vi.fn();
@@ -51,12 +50,28 @@ describe("DiscardDraftDialog", () => {
 
   it("names what is lost, and only what the draft has", () => {
     const { rerender } = render(
-      <DiscardDraftDialog open draftTitle="Pizza" itemCount={3} totalCents={8000} mode="new-bill" onDiscard={vi.fn()} onKeep={vi.fn()} />,
+      <DiscardDraftDialog
+        open
+        draftTitle="Pizza"
+        itemCount={3}
+        totalCents={8000}
+        mode="new-bill"
+        onDiscard={vi.fn()}
+        onKeep={vi.fn()}
+      />,
     );
     expect(screen.getByRole("dialog")).toHaveTextContent(/«Pizza» \(3 itens, R\$\s80,00\)/);
 
     rerender(
-      <DiscardDraftDialog open draftTitle="Pizza" itemCount={0} totalCents={0} mode="new-bill" onDiscard={vi.fn()} onKeep={vi.fn()} />,
+      <DiscardDraftDialog
+        open
+        draftTitle="Pizza"
+        itemCount={0}
+        totalCents={0}
+        mode="new-bill"
+        onDiscard={vi.fn()}
+        onKeep={vi.fn()}
+      />,
     );
     expect(screen.getByRole("dialog")).toHaveTextContent("Isso apaga «Pizza» do rascunho.");
   });
@@ -66,7 +81,15 @@ describe("DiscardDraftDialog", () => {
     const onDiscard = vi.fn();
     const onKeep = vi.fn();
     render(
-      <DiscardDraftDialog open draftTitle="Pizza" itemCount={1} totalCents={2000} mode="type-switch" onDiscard={onDiscard} onKeep={onKeep} />,
+      <DiscardDraftDialog
+        open
+        draftTitle="Pizza"
+        itemCount={1}
+        totalCents={2000}
+        mode="type-switch"
+        onDiscard={onDiscard}
+        onKeep={onKeep}
+      />,
     );
     expect(screen.getByRole("dialog")).toHaveTextContent(/1 item sai da conta e fica só o total de R\$\s20,00/);
     await user.click(screen.getByRole("button", { name: "Manter itens" }));
@@ -78,7 +101,17 @@ describe("DiscardDraftDialog", () => {
     const user = userEvent.setup();
     const onKeep = vi.fn();
     const onDiscard = vi.fn();
-    render(<DiscardDraftDialog open draftTitle="Pizza" itemCount={0} totalCents={8000} mode="banner-discard" onDiscard={onDiscard} onKeep={onKeep} />);
+    render(
+      <DiscardDraftDialog
+        open
+        draftTitle="Pizza"
+        itemCount={0}
+        totalCents={8000}
+        mode="banner-discard"
+        onDiscard={onDiscard}
+        onKeep={onKeep}
+      />,
+    );
     await user.keyboard("{Escape}");
     expect(onKeep).toHaveBeenCalledOnce();
     expect(onDiscard).not.toHaveBeenCalled();

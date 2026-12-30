@@ -31,10 +31,7 @@ function isSmallOrderEncoding(encoding: Uint8Array): boolean {
 }
 
 export async function generateIdentityKeyPair(): Promise<KeyPairBytes> {
-  const pair = await globalThis.crypto.subtle.generateKey({ name: "Ed25519" }, true, [
-    "sign",
-    "verify",
-  ]);
+  const pair = await globalThis.crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   if (!("privateKey" in pair)) {
     throw new CryptoError("unsupported", "Ed25519 generateKey did not return a key pair");
   }
@@ -46,13 +43,9 @@ export async function generateIdentityKeyPair(): Promise<KeyPairBytes> {
 }
 
 export async function importSigningKey(privatePkcs8: Uint8Array): Promise<CryptoKey> {
-  return globalThis.crypto.subtle.importKey(
-    "pkcs8",
-    asBufferSource(privatePkcs8),
-    { name: "Ed25519" },
-    false,
-    ["sign"],
-  );
+  return globalThis.crypto.subtle.importKey("pkcs8", asBufferSource(privatePkcs8), { name: "Ed25519" }, false, [
+    "sign",
+  ]);
 }
 
 export async function sign(key: CryptoKey, message: Uint8Array): Promise<Uint8Array> {
@@ -77,13 +70,9 @@ export async function verifySignature(
     return false;
   }
   try {
-    const key = await globalThis.crypto.subtle.importKey(
-      "raw",
-      asBufferSource(publicRaw),
-      { name: "Ed25519" },
-      true,
-      ["verify"],
-    );
+    const key = await globalThis.crypto.subtle.importKey("raw", asBufferSource(publicRaw), { name: "Ed25519" }, true, [
+      "verify",
+    ]);
     return await globalThis.crypto.subtle.verify(
       { name: "Ed25519" },
       key,

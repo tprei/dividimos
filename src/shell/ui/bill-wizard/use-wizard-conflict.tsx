@@ -54,12 +54,9 @@ export function useWizardConflict({
     dispatch({ type: "conflict", conflict: { status: "ready", expenseId: editId, staleVersionNo } });
   }, [activeEditId, effectiveBaseVersionNo, dispatch]);
 
-  const scopedConflict =
-    conflict.status !== "none" && conflict.expenseId === activeEditId ? conflict : NO_CONFLICT;
+  const scopedConflict = conflict.status !== "none" && conflict.expenseId === activeEditId ? conflict : NO_CONFLICT;
 
-  const conflictDetail = useAppStore((s) =>
-    activeEditId ? s.expenseDetails[activeEditId] ?? null : null,
-  );
+  const conflictDetail = useAppStore((s) => (activeEditId ? (s.expenseDetails[activeEditId] ?? null) : null));
   const conflictRead = useAppStore((s) =>
     activeEditId ? (s.reads[expenseReadKey(activeEditId)] ?? IDLE_READ) : IDLE_READ,
   );
@@ -80,18 +77,16 @@ export function useWizardConflict({
     toast.success("Conta atualizada.");
   }, [latestConflictDetail, dispatch]);
 
-  const conflictPanel = scopedConflict.status !== "none" ? (
-    <ExpenseConflictPanel
-      status={conflictPanelStatus(scopedConflict, latestConflictDetail, conflictRead)}
-      detail={latestConflictDetail}
-      onRetry={handleStaleVersion}
-      onAccept={handleAcceptConflict}
-    />
-  ) : null;
-  const conflictBlockedReason =
-    scopedConflict.status !== "none"
-      ? "Tem uma versão mais recente desta conta."
-      : null;
+  const conflictPanel =
+    scopedConflict.status !== "none" ? (
+      <ExpenseConflictPanel
+        status={conflictPanelStatus(scopedConflict, latestConflictDetail, conflictRead)}
+        detail={latestConflictDetail}
+        onRetry={handleStaleVersion}
+        onAccept={handleAcceptConflict}
+      />
+    ) : null;
+  const conflictBlockedReason = scopedConflict.status !== "none" ? "Tem uma versão mais recente desta conta." : null;
 
   return {
     handleStaleVersion,

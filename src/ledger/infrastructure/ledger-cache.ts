@@ -268,10 +268,7 @@ export function deleteCachedLedger(groupId: string): Promise<void> {
 export function readCachedEnvelopes(expenseId: string): Promise<ExpenseEnvelope[]> {
   return runExclusive(async () => {
     const database = await connect();
-    const index = database
-      .transaction(FACTS_STORE, "readonly")
-      .objectStore(FACTS_STORE)
-      .index(EXPENSE_ID_INDEX);
+    const index = database.transaction(FACTS_STORE, "readonly").objectStore(FACTS_STORE).index(EXPENSE_ID_INDEX);
     const rows = await readRequest<unknown[]>(index.getAll(expenseId));
     const versions = rows.map((row) => parseExpenseVersionFact(row));
     return versions.sort((a, b) => a.versionNo - b.versionNo).map((version) => version.envelope);
@@ -306,8 +303,11 @@ export function readCachedContents(expenseIds: readonly string[]): Promise<Map<s
     const database = await connect();
     const store = database.transaction(CONTENTS_STORE, "readonly").objectStore(CONTENTS_STORE);
     const contents = new Map<string, Map<number, ExpenseContent>>();
-    const rowsByExpense = await Promise.all(expenseIds.map(async (expenseId) =>
-      [expenseId, await readRequest<unknown[]>(store.getAll(contentsRange(expenseId)))] as const));
+    const rowsByExpense = await Promise.all(
+      expenseIds.map(
+        async (expenseId) => [expenseId, await readRequest<unknown[]>(store.getAll(contentsRange(expenseId)))] as const,
+      ),
+    );
     for (const [expenseId, rows] of rowsByExpense) {
       const byVersion = new Map<number, ExpenseContent>();
       for (const row of rows) {

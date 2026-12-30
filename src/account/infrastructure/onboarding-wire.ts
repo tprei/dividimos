@@ -7,9 +7,6 @@ const OnboardingAckSchema = z.strictObject({
   kind: z.enum(["completed", "already_completed"]),
 }) satisfies z.ZodMiniType<OnboardingAck>;
 
-export function decodeOnboardingAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<OnboardingAck, WireIssue> {
+export function decodeOnboardingAck(raw: unknown, path: Path = []): ValidationResult<OnboardingAck, WireIssue> {
   return decodeWire(OnboardingAckSchema, raw, path);
 }

@@ -5,9 +5,7 @@ type TestSubscription = {
   endpoint: string;
   keys: { p256dh: string; auth: string };
 };
-type TestValidation =
-  | { ok: true; value: TestSubscription }
-  | { ok: false; reason: "invalid" | "resolution_failed" };
+type TestValidation = { ok: true; value: TestSubscription } | { ok: false; reason: "invalid" | "resolution_failed" };
 
 const mockValidateWebSubscription = vi.hoisted(() =>
   vi.fn<(value: unknown) => Promise<TestValidation>>(async (value) => ({
@@ -15,9 +13,7 @@ const mockValidateWebSubscription = vi.hoisted(() =>
     value: value as TestSubscription,
   })),
 );
-const mockCreateAgent = vi.hoisted(() =>
-  vi.fn(() => new https.Agent({ keepAlive: false })),
-);
+const mockCreateAgent = vi.hoisted(() => vi.fn(() => new https.Agent({ keepAlive: false })));
 const webPushMock = vi.hoisted(() => ({
   setVapidDetails: vi.fn(),
   sendNotification: vi.fn(),
@@ -37,8 +33,7 @@ describe("web-push", () => {
   const subscription = JSON.stringify({
     endpoint: "https://fcm.googleapis.com/fcm/send/abc123",
     keys: {
-      p256dh:
-        "BCNXu22ndNATY-RZtaeIvbY2I92MODTxto2tmvWhhpTM-FgTfREXkh2l8LyhFkoPOtCnMUE3ultxDvWJtINvgF8",
+      p256dh: "BCNXu22ndNATY-RZtaeIvbY2I92MODTxto2tmvWhhpTM-FgTfREXkh2l8LyhFkoPOtCnMUE3ultxDvWJtINvgF8",
       auth: "AQEBAQEBAQEBAQEBAQEBAQ",
     },
   });
@@ -156,21 +151,19 @@ describe("web-push", () => {
     vi.mocked(webpush.default.sendNotification).mockRejectedValue({ statusCode });
     const { sendPushNotification } = await import("./send-web-push");
 
-    await expect(
-      sendPushNotification(subscription, { title: "Test", body: "Gone" }),
-    ).resolves.toEqual({ status: "stale" });
+    await expect(sendPushNotification(subscription, { title: "Test", body: "Gone" })).resolves.toEqual({
+      status: "stale",
+    });
   });
 
   it("returns failed for transient provider errors", async () => {
     const webpush = await import("web-push");
-    vi.mocked(webpush.default.sendNotification).mockRejectedValue(
-      new Error("network failure"),
-    );
+    vi.mocked(webpush.default.sendNotification).mockRejectedValue(new Error("network failure"));
     const { sendPushNotification } = await import("./send-web-push");
 
-    await expect(
-      sendPushNotification(subscription, { title: "Test", body: "Fail" }),
-    ).resolves.toEqual({ status: "failed" });
+    await expect(sendPushNotification(subscription, { title: "Test", body: "Fail" })).resolves.toEqual({
+      status: "failed",
+    });
   });
 
   it.each([{ statusCode: "410" }, { code: 410 }, { statusCode: 500 }, null])(
@@ -180,9 +173,9 @@ describe("web-push", () => {
       vi.mocked(webpush.default.sendNotification).mockRejectedValue(error);
       const { sendPushNotification } = await import("./send-web-push");
 
-      await expect(
-        sendPushNotification(subscription, { title: "Test", body: "Fail" }),
-      ).resolves.toEqual({ status: "failed" });
+      await expect(sendPushNotification(subscription, { title: "Test", body: "Fail" })).resolves.toEqual({
+        status: "failed",
+      });
     },
   );
 
@@ -193,9 +186,9 @@ describe("web-push", () => {
     );
     const { sendPushNotification } = await import("./send-web-push");
 
-    await expect(
-      sendPushNotification(subscription, { title: "Test", body: "Gone" }),
-    ).resolves.toEqual({ status: "stale" });
+    await expect(sendPushNotification(subscription, { title: "Test", body: "Gone" })).resolves.toEqual({
+      status: "stale",
+    });
   });
 
   it("returns failed for invalid stored subscriptions", async () => {
@@ -206,9 +199,9 @@ describe("web-push", () => {
     const webpush = await import("web-push");
     const { sendPushNotification } = await import("./send-web-push");
 
-    await expect(
-      sendPushNotification("not-json", { title: "Test", body: "Invalid" }),
-    ).resolves.toEqual({ status: "failed" });
+    await expect(sendPushNotification("not-json", { title: "Test", body: "Invalid" })).resolves.toEqual({
+      status: "failed",
+    });
     expect(webpush.default.sendNotification).not.toHaveBeenCalled();
   });
 
@@ -219,9 +212,9 @@ describe("web-push", () => {
     });
     const { sendPushNotification } = await import("./send-web-push");
 
-    await expect(
-      sendPushNotification(subscription, { title: "Test", body: "DNS" }),
-    ).resolves.toEqual({ status: "failed" });
+    await expect(sendPushNotification(subscription, { title: "Test", body: "DNS" })).resolves.toEqual({
+      status: "failed",
+    });
   });
 
   it("isWebPushConfigured reflects VAPID configuration", async () => {

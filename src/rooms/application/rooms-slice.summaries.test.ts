@@ -94,9 +94,9 @@ describe("applyAssignmentRoomSummaries", () => {
   it("patches a listed open room and keeps joined", () => {
     useAppStore.setState({ openAssignmentRoomsByGroupId: { g1: [listed({ joined: true })] } });
 
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      summary({ revision: 3, ownedItemCount: 1, claimers: [anaClaim] }),
-    ]);
+    useAppStore
+      .getState()
+      .applyAssignmentRoomSummaries([summary({ revision: 3, ownedItemCount: 1, claimers: [anaClaim] })]);
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([
       listed({ revision: 3, ownedItemCount: 1, claimers: [anaClaim], joined: true }),
@@ -106,9 +106,7 @@ describe("applyAssignmentRoomSummaries", () => {
   it("marks the room joined when the viewer shows up among the claimers", () => {
     useAppStore.setState({ openAssignmentRoomsByGroupId: { g1: [listed()] } });
 
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      summary({ revision: 3, claimers: [myClaim] }),
-    ]);
+    useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 3, claimers: [myClaim] })]);
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1?.[0]?.joined).toBe(true);
   });
@@ -116,9 +114,7 @@ describe("applyAssignmentRoomSummaries", () => {
   it("never adds a room the viewer's list read left out", () => {
     useAppStore.getState().applyOpenAssignmentRooms("g1", []);
 
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      summary({ revision: 4, claimers: [anaClaim] }),
-    ]);
+    useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 4, claimers: [anaClaim] })]);
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([]);
   });
@@ -132,9 +128,9 @@ describe("applyAssignmentRoomSummaries", () => {
   it("drops a room from the open list once it leaves the open status", () => {
     useAppStore.setState({ openAssignmentRoomsByGroupId: { g1: [listed()] } });
 
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      summary({ revision: 9, status: "finalized", expenseId: "expense-1" }),
-    ]);
+    useAppStore
+      .getState()
+      .applyAssignmentRoomSummaries([summary({ revision: 9, status: "finalized", expenseId: "expense-1" })]);
 
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([]);
     expect(useAppStore.getState().assignmentRoomSummaries["room-1"]?.status).toBe("finalized");
@@ -183,9 +179,7 @@ describe("assignment room selectors", () => {
 
     expect(selectRoomAccess(state, summary(), me.id, undefined)).toBe("joined");
     expect(selectRoomAccess(state, summary({ id: "room-2" }), me.id, undefined)).toBe("none");
-    expect(
-      selectRoomAccess(state, summary({ id: "room-2", claimers: [myClaim] }), me.id, undefined),
-    ).toBe("joined");
+    expect(selectRoomAccess(state, summary({ id: "room-2", claimers: [myClaim] }), me.id, undefined)).toBe("joined");
     expect(selectRoomAccess(state, summary({ id: "room-2" }), me.id, "removed")).toBe("removed");
 
     useAppStore.getState().setAssignmentRoomAccess([{ roomId: "room-1", access: "removed" }]);

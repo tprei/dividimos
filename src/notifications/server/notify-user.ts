@@ -86,10 +86,7 @@ export async function notifyUser(
 
   let cleaned = 0;
   if (staleIds.length > 0) {
-    const { error: deleteError } = await createAdminClient()
-      .from("push_subscriptions")
-      .delete()
-      .in("id", staleIds);
+    const { error: deleteError } = await createAdminClient().from("push_subscriptions").delete().in("id", staleIds);
     if (deleteError === null) cleaned = staleIds.length;
   }
 

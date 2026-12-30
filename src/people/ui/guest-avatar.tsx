@@ -14,5 +14,13 @@ export function GuestAvatar({
   className?: string;
   standalone?: boolean;
 }) {
-  return <UserAvatar id={id} name={name} size={size} standalone={standalone} className={cn("border border-dashed border-current", className)} />;
+  return (
+    <UserAvatar
+      id={id}
+      name={name}
+      size={size}
+      standalone={standalone}
+      className={cn("border border-dashed border-current", className)}
+    />
+  );
 }

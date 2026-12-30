@@ -15,7 +15,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleLedgerBroadcast } from "@/account/application/live-broadcasts";
 import { loadExpense } from "@/expenses/application/load-expenses";
 import { loadGroup } from "@/groups/application/load-group";
-import { loadContentVersions, loadExpenseHistory, loadLedger, type ExpenseHistory } from "@/ledger/application/load-ledger";
+import {
+  loadContentVersions,
+  loadExpenseHistory,
+  loadLedger,
+  type ExpenseHistory,
+} from "@/ledger/application/load-ledger";
 import { readCachedContents, readCachedLedger, type CachedContent } from "@/ledger/infrastructure/ledger-cache";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
@@ -33,35 +38,67 @@ const FIREWOOD = billId(2);
 const MARKET = billId(3);
 const BOAT = billId(4);
 
-const titles = new Map([[FIREWOOD, "Lenha do sítio"], [MARKET, "Mercado em Ibiúna"], [BOAT, "Passeio de barco"]]);
+const titles = new Map([
+  [FIREWOOD, "Lenha do sítio"],
+  [MARKET, "Mercado em Ibiúna"],
+  [BOAT, "Passeio de barco"],
+]);
 let facts: DecryptedFact[];
 
-function dudaRecords(input: { n: number; seq: number; versionNo: number; totalCents: number }): DecryptedExpenseVersion {
+function dudaRecords(input: {
+  n: number;
+  seq: number;
+  versionNo: number;
+  totalCents: number;
+}): DecryptedExpenseVersion {
   const { n, seq, versionNo, totalCents } = input;
   const half = totalCents / 2;
   const money: MoneyV1 = {
-    v: 1, expenseType: "single_amount", totalCents,
-    participants: [{ kind: "user", userId: PEER }, { kind: "user", userId: ME_ID }],
-    shares: [half, half], payers: [{ participantIndex: 0, amountCents: totalCents }], assignmentRoomId: null,
+    v: 1,
+    expenseType: "single_amount",
+    totalCents,
+    participants: [
+      { kind: "user", userId: PEER },
+      { kind: "user", userId: ME_ID },
+    ],
+    shares: [half, half],
+    payers: [{ participantIndex: 0, amountCents: totalCents }],
+    assignmentRoomId: null,
   };
   return {
     ...expenseVersion({
-      groupId: GROUP, expenseId: billId(n), seq, versionNo, totalCents,
+      groupId: GROUP,
+      expenseId: billId(n),
+      seq,
+      versionNo,
+      totalCents,
       createdAt: new Date(Date.parse(AT) + n * 60_000).toISOString(),
     }),
-    authorId: PEER, money, moneyJson: encodeMoneyV1(money),
+    authorId: PEER,
+    money,
+    moneyJson: encodeMoneyV1(money),
   };
 }
 
 function boatWithGuest(seq: number): DecryptedExpenseVersion {
   const money: MoneyV1 = {
-    v: 1, expenseType: "single_amount", totalCents: 9_000,
-    participants: [{ kind: "user", userId: PEER }, { kind: "guest", guestId: GUEST, displayName: "Ana" }],
-    shares: [4_500, 4_500], payers: [{ participantIndex: 0, amountCents: 9_000 }], assignmentRoomId: null,
+    v: 1,
+    expenseType: "single_amount",
+    totalCents: 9_000,
+    participants: [
+      { kind: "user", userId: PEER },
+      { kind: "guest", guestId: GUEST, displayName: "Ana" },
+    ],
+    shares: [4_500, 4_500],
+    payers: [{ participantIndex: 0, amountCents: 9_000 }],
+    assignmentRoomId: null,
   };
   return {
     ...dudaRecords({ n: 4, seq, versionNo: 1, totalCents: 9_000 }),
-    participantUserIds: [PEER], guestIds: [GUEST], money, moneyJson: encodeMoneyV1(money),
+    participantUserIds: [PEER],
+    guestIds: [GUEST],
+    money,
+    moneyJson: encodeMoneyV1(money),
   };
 }
 
@@ -77,7 +114,9 @@ async function lands(fact: DecryptedFact) {
   const { ledgerVersion } = useAppStore.getState().groups[GROUP].group;
   await act(async () => {
     handleLedgerBroadcast(GROUP, { group_id: GROUP, ledger_version: ledgerVersion + 1, event_id: 4 });
-    await vi.waitFor(() => expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: fact.seq }));
+    await vi.waitFor(() =>
+      expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: fact.seq }),
+    );
   });
 }
 
@@ -85,7 +124,9 @@ async function openWholeList() {
   render(<GroupExpensesSection groupId={GROUP} members={[]} />);
   expect(screen.queryByRole("link", { name: /Mercado em Ibiúna/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
-  expect(await screen.findByRole("link", { name: /Mercado em Ibiúna.*R\$\s129,68.*sua parte\s*R\$\s64,84/ })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("link", { name: /Mercado em Ibiúna.*R\$\s129,68.*sua parte\s*R\$\s64,84/ }),
+  ).toBeInTheDocument();
   expect(screen.getAllByRole("link")).toHaveLength(BILLS + 1);
 }
 
@@ -101,8 +142,12 @@ beforeEach(async () => {
   vi.mocked(readCachedContents).mockImplementation(keptContents);
   vi.mocked(loadContentVersions).mockImplementation(async (id, versions) =>
     versions.map(({ expenseId, versionNo }) => ({
-      groupId: id, expenseId, versionNo, content: content(titles.get(expenseId) ?? "Parada"),
-    })));
+      groupId: id,
+      expenseId,
+      versionNo,
+      content: content(titles.get(expenseId) ?? "Parada"),
+    })),
+  );
   useAppStore.setState({ hydrated: true });
   await loadGroup(GROUP);
 });
@@ -113,7 +158,9 @@ describe("a change to a bill below the newest twenty", () => {
 
     await lands(dudaRecords({ n: 3, seq: nextSeq(), versionNo: 2, totalCents: 15_480 }));
 
-    expect(await screen.findByRole("link", { name: /Mercado em Ibiúna.*R\$\s154,80.*sua parte\s*R\$\s77,40/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: /Mercado em Ibiúna.*R\$\s154,80.*sua parte\s*R\$\s77,40/ }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(BILLS + 1);
     expect(loadContentVersions).toHaveBeenCalledExactlyOnceWith(GROUP, [{ expenseId: MARKET, versionNo: 2 }]);
   });
@@ -146,7 +193,9 @@ describe("a change to a bill below the newest twenty", () => {
       await promise;
     });
 
-    expect(screen.getByRole("link", { name: /Mercado em Ibiúna.*R\$\s162,96.*sua parte\s*R\$\s81,48/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Mercado em Ibiúna.*R\$\s162,96.*sua parte\s*R\$\s81,48/ }),
+    ).toBeInTheDocument();
   });
 
   it("shows the new amount when the edit lands while its page is loading", async () => {
@@ -161,7 +210,9 @@ describe("a change to a bill below the newest twenty", () => {
 
     await act(async () => page.resolve());
 
-    expect(await screen.findByRole("link", { name: /Mercado em Ibiúna.*R\$\s154,80.*sua parte\s*R\$\s77,40/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: /Mercado em Ibiúna.*R\$\s154,80.*sua parte\s*R\$\s77,40/ }),
+    ).toBeInTheDocument();
   });
 
   it("still opens when the edit lands while its details are loading", async () => {
@@ -177,7 +228,10 @@ describe("a change to a bill below the newest twenty", () => {
     if (recorded.kind !== "expense_version") throw new Error("The third bill is an expense");
     await act(async () => {
       history.resolve({
-        versions: [recorded], contents: new Map([[1, content("Mercado em Ibiúna")]]), contentHashes: new Map(), chainValid: true,
+        versions: [recorded],
+        contents: new Map([[1, content("Mercado em Ibiúna")]]),
+        contentHashes: new Map(),
+        chainValid: true,
       });
       await opening;
     });

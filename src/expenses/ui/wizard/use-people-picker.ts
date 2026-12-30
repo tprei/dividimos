@@ -10,13 +10,7 @@ import { rankKnownPeople } from "@/groups/application/known-people";
 import type { Person } from "@/people/domain/person";
 import type { PeoplePickerProps } from "./people-picker";
 
-export function usePeoplePicker({
-  me,
-  selectedIds,
-  showSuggestions,
-  onAddPerson,
-  onAddGuest,
-}: PeoplePickerProps) {
+export function usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson, onAddGuest }: PeoplePickerProps) {
   const [query, setQuery] = useState("");
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,10 +34,9 @@ export function usePeoplePicker({
   const normalizedQuery = trimmedQuery.replace(/^@/, "").toLowerCase();
   const handleQuery = parseHandleQuery(query);
   const isMyHandle = normalizedQuery !== "" && normalizedQuery === me.handle.toLowerCase();
-  const isKnownHandle = normalizedQuery !== "" && knownPeople.some((profile) => profile.handle.toLowerCase() === normalizedQuery);
-  const remoteHandle = handleQuery.kind === "explicit" && !isKnownHandle && !isMyHandle
-    ? handleQuery.handle
-    : null;
+  const isKnownHandle =
+    normalizedQuery !== "" && knownPeople.some((profile) => profile.handle.toLowerCase() === normalizedQuery);
+  const remoteHandle = handleQuery.kind === "explicit" && !isKnownHandle && !isMyHandle ? handleQuery.handle : null;
   const { lookup, retry } = useHandleLookup(remoteHandle);
   const foundProfile = lookup.status === "found" ? lookup.profile : null;
   const isFoundHandle = foundProfile !== null && foundProfile.handle.toLowerCase() === normalizedQuery;
@@ -58,7 +51,8 @@ export function usePeoplePicker({
   } else if (idleSuggestions) {
     visiblePeople = suggestions.slice(0, 6);
   }
-  const hasResults = visiblePeople.length > 0 || isMyHandle || lookup.status !== "idle" || showGuest || showHandleAction;
+  const hasResults =
+    visiblePeople.length > 0 || isMyHandle || lookup.status !== "idle" || showGuest || showHandleAction;
 
   const focusInput = () => {
     const input = inputRef.current;

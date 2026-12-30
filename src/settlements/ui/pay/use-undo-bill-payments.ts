@@ -57,19 +57,24 @@ export function useUndoBillPayments({ onUndone, onRefused }: UndoOutcome) {
 
   const withUndos = (listed: readonly RecordedPayment[], expenseId: string): RecordedPayment[] => {
     const listedIds = new Set(listed.map(({ id }) => id));
-    const gone = [...undos.values()].filter(({ payment }) => payment.expenseId === expenseId && !listedIds.has(payment.id));
+    const gone = [...undos.values()].filter(
+      ({ payment }) => payment.expenseId === expenseId && !listedIds.has(payment.id),
+    );
     return [
       ...listed.map((payment): RecordedPayment => {
         const own = undos.get(payment.id)?.state;
         return own === undefined || own === "refused" ? payment : { ...payment, state: own };
       }),
-      ...gone.map(({ payment, state }): RecordedPayment => ({ ...payment, state: state === "undoing" ? state : "undone" })),
+      ...gone.map(({ payment, state }): RecordedPayment => ({
+        ...payment,
+        state: state === "undoing" ? state : "undone",
+      })),
     ].sort(oldestFirst);
   };
 
   const refusalAmong = (listed: readonly RecordedPayment[]): string | null => {
     const refused = listed.find(({ id, state }) => state === "counted" && undos.get(id)?.state === "refused");
-    return refused === undefined ? null : undos.get(refused.id)?.message ?? null;
+    return refused === undefined ? null : (undos.get(refused.id)?.message ?? null);
   };
 
   return { undo, forgetSettled, withUndos, refusalAmong };

@@ -30,7 +30,9 @@ export function useAppListeners({
     void useAppStore.persist.rehydrate();
     void dropForgottenSharedImage();
 
-    const refreshApprovals = () => { void loadDeviceApprovals().catch(() => {}); };
+    const refreshApprovals = () => {
+      void loadDeviceApprovals().catch(() => {});
+    };
     const stopRealtime = startLiveUpdates(refreshApprovals);
     const stopWatchingKeys = useKeyStore.subscribe((state, previous) => {
       if (state.status === "ready" && (previous.status !== "ready" || previous.userId !== state.userId)) {

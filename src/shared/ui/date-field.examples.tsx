@@ -25,11 +25,7 @@ function ShortcutDate({ daysAgo }: { daysAgo: number }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {shortcuts.map((shortcut) => (
-        <ChoiceChip
-          key={shortcut.iso}
-          selected={shortcut.iso === value}
-          onClick={() => setValue(shortcut.iso)}
-        >
+        <ChoiceChip key={shortcut.iso} selected={shortcut.iso === value} onClick={() => setValue(shortcut.iso)}>
           {shortcut.label}
         </ChoiceChip>
       ))}

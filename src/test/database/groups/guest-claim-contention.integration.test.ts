@@ -33,12 +33,13 @@ describe.skipIf(!isIntegrationTestReady)("guest claim contention", () => {
         queryContains: ["resolve_ledger_guest_claim"],
         expectedRacers: 2,
       },
-      () => dispatchInOrder({
-        databaseUrl,
-        queryContains: "resolve_ledger_guest_claim",
-        first: () => actorA.claimGuest(credential),
-        second: () => actorB.claimGuest(credential),
-      }),
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: "resolve_ledger_guest_claim",
+          first: () => actorA.claimGuest(credential),
+          second: () => actorB.claimGuest(credential),
+        }),
     );
 
     expect(contention.observed).toBe(true);
@@ -48,10 +49,9 @@ describe.skipIf(!isIntegrationTestReady)("guest claim contention", () => {
       reason: { code: "already_claimed" },
     });
 
-    const guestRows = await withPg((pg) => pg.query<{ claimed_by: string | null }>(
-      "SELECT claimed_by FROM public.ledger_guests WHERE id = $1",
-      [guestId],
-    ));
+    const guestRows = await withPg((pg) =>
+      pg.query<{ claimed_by: string | null }>("SELECT claimed_by FROM public.ledger_guests WHERE id = $1", [guestId]),
+    );
     const claimedBy = guestRows.rows.map((row) => row.claimed_by);
     expect(claimedBy).toHaveLength(1);
     expect([claimantA.id, claimantB.id]).toContain(claimedBy[0]);
@@ -67,10 +67,12 @@ describe.skipIf(!isIntegrationTestReady)("guest claim contention", () => {
     expect(balances.some((row) => row.kind === "guest")).toBe(false);
     expect(balances.reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
 
-    const loserMemberships = await withPg((pg) => pg.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM public.group_members WHERE group_id = $1 AND user_id = $2",
-      [groupId, loserUser.id],
-    ));
+    const loserMemberships = await withPg((pg) =>
+      pg.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM public.group_members WHERE group_id = $1 AND user_id = $2",
+        [groupId, loserUser.id],
+      ),
+    );
     expect(loserMemberships.rows).toEqual([{ count: 0 }]);
   });
 });

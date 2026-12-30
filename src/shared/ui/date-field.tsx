@@ -52,23 +52,10 @@ const MONTH_NAMES = [
 
 const WEEKDAY_LETTERS = ["D", "S", "T", "Q", "Q", "S", "S"] as const;
 
-const WEEKDAY_NAMES = [
-  "domingo",
-  "segunda",
-  "terça",
-  "quarta",
-  "quinta",
-  "sexta",
-  "sábado",
-] as const;
+const WEEKDAY_NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"] as const;
 
 /** One visual state per day: fill beats the today ring beats the mutes. */
-function dayCellClass(state: {
-  selected: boolean;
-  isToday: boolean;
-  adjacent: boolean;
-  weekend: boolean;
-}): string {
+function dayCellClass(state: { selected: boolean; isToday: boolean; adjacent: boolean; weekend: boolean }): string {
   if (state.selected) return "bg-primary font-bold text-primary-foreground hover:bg-primary/80";
   if (state.isToday) return "ring-2 ring-primary text-primary-text";
   if (state.adjacent) return "text-muted-foreground/50";
@@ -104,10 +91,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        initialFocus={() =>
-          gridRef.current?.querySelector<HTMLButtonElement>('[data-iso][tabindex="0"]') ??
-          true
-        }
+        initialFocus={() => gridRef.current?.querySelector<HTMLButtonElement>('[data-iso][tabindex="0"]') ?? true}
         className="w-82 max-w-[calc(100%-1rem)] gap-0 overflow-hidden p-0"
       >
         <div className="gradient-mesh border-b border-primary/20 bg-primary/15 px-1 pt-1 pb-3 dark:bg-primary/10">
@@ -139,7 +123,11 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
               <ChevronRight />
             </Button>
           </div>
-          <div role="group" aria-label="Atalhos de data" className="flex gap-1.5 px-1.5 pt-1 large-text:flex-wrap large-text:gap-y-0">
+          <div
+            role="group"
+            aria-label="Atalhos de data"
+            className="flex gap-1.5 px-1.5 pt-1 large-text:flex-wrap large-text:gap-y-0"
+          >
             {calendar.shortcuts.map((shortcut) => (
               <ChoiceChip
                 key={shortcut.label}
@@ -153,12 +141,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
             ))}
           </div>
         </div>
-        <div
-          ref={gridRef}
-          role="grid"
-          aria-labelledby={calendar.titleId}
-          className="p-2"
-        >
+        <div ref={gridRef} role="grid" aria-labelledby={calendar.titleId} className="p-2">
           <div role="row" className="grid grid-cols-7">
             {WEEKDAY_LETTERS.map((letter, index) => (
               <div
@@ -188,12 +171,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
                   const isWeekend = dayIndex === 0 || dayIndex === 6;
                   const selected = cell.iso === value;
                   return (
-                    <div
-                      key={cell.iso}
-                      role="gridcell"
-                      aria-selected={selected}
-                      className="flex justify-center"
-                    >
+                    <div key={cell.iso} role="gridcell" aria-selected={selected} className="flex justify-center">
                       <button
                         type="button"
                         data-iso={cell.iso}
@@ -209,7 +187,12 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
                         onKeyDown={calendar.handleGridKeyDown}
                         className={cn(
                           "inline-flex h-11 w-full min-w-11 large-text:min-w-0 items-center justify-center rounded-xl text-sm font-semibold transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
-                          dayCellClass({ selected, isToday: cell.iso === calendar.today, adjacent: cell.adjacent, weekend: isWeekend }),
+                          dayCellClass({
+                            selected,
+                            isToday: cell.iso === calendar.today,
+                            adjacent: cell.adjacent,
+                            weekend: isWeekend,
+                          }),
                         )}
                       >
                         {cell.dayNumber}

@@ -13,9 +13,7 @@ interface NotificationNavigateMessage {
 
 const NotificationNavigateSchema = z.object({ type: z.literal("notification-navigate"), url: WireString });
 
-function isNotificationNavigateMessage(
-  data: unknown,
-): data is NotificationNavigateMessage {
+function isNotificationNavigateMessage(data: unknown): data is NotificationNavigateMessage {
   return NotificationNavigateSchema.safeParse(data).success;
 }
 

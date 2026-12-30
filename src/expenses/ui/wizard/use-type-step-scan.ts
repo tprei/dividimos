@@ -123,29 +123,32 @@ export function useTypeStepScan({
     }
   }, [reviewClearSignal, resetScanState]);
 
-  const handleScanProcess = useCallback(async (file: File) => {
-    const previous = attemptRef.current;
-    previous?.controller.abort();
-    const attempt: ScanAttempt = {
-      accountId: accountRef.current,
-      accountEpoch: accountEpochRef.current,
-      controller: new AbortController(),
-    };
-    attemptRef.current = attempt;
-    setReading(true);
-    setFailure(null);
-    try {
-      const result = await scanReceipt(file, attempt.controller.signal);
-      if (!isCurrentAttempt(attempt)) return;
-      setScanResult(result);
-      setShowScanner(false);
-    } catch (err) {
-      if (!isCurrentAttempt(attempt)) return;
-      setFailure(scanFailure(err));
-    } finally {
-      if (isCurrentAttempt(attempt)) setReading(false);
-    }
-  }, [isCurrentAttempt]);
+  const handleScanProcess = useCallback(
+    async (file: File) => {
+      const previous = attemptRef.current;
+      previous?.controller.abort();
+      const attempt: ScanAttempt = {
+        accountId: accountRef.current,
+        accountEpoch: accountEpochRef.current,
+        controller: new AbortController(),
+      };
+      attemptRef.current = attempt;
+      setReading(true);
+      setFailure(null);
+      try {
+        const result = await scanReceipt(file, attempt.controller.signal);
+        if (!isCurrentAttempt(attempt)) return;
+        setScanResult(result);
+        setShowScanner(false);
+      } catch (err) {
+        if (!isCurrentAttempt(attempt)) return;
+        setFailure(scanFailure(err));
+      } finally {
+        if (isCurrentAttempt(attempt)) setReading(false);
+      }
+    },
+    [isCurrentAttempt],
+  );
 
   const openedRef = useRef(false);
   useEffect(() => {

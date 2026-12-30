@@ -11,12 +11,7 @@ import { rpc } from "@/shared/backend/rpc";
 import type * as EncryptedLedgerRefresh from "@/groups/application/read-group";
 import { readGroup } from "@/groups/application/read-group";
 import { loadGroup } from "@/groups/application/load-group";
-import {
-  invalidateSyncReads,
-  loadHostedRooms,
-  loadMyOpenRooms,
-  loadOpenRooms,
-} from "@/rooms/application/load-rooms";
+import { invalidateSyncReads, loadHostedRooms, loadMyOpenRooms, loadOpenRooms } from "@/rooms/application/load-rooms";
 import { loadCharges } from "@/settlements/application/load-charges";
 import type * as VendorCharges from "@/settlements/application/open-charges";
 import { loadReceivedTodayCents, openChargePage, vendorAccount } from "@/settlements/application/open-charges";
@@ -178,20 +173,12 @@ describe("loadGroup", () => {
 
     await loadGroup("g1");
     await loadOpenRooms("g1");
-    expect(rpc).not.toHaveBeenCalledWith(
-      "list_open_assignment_rooms",
-      expect.anything(),
-      expect.anything(),
-    );
+    expect(rpc).not.toHaveBeenCalledWith("list_open_assignment_rooms", expect.anything(), expect.anything());
 
     useAppStore.setState({ groups: { g1: dm } });
     await loadGroup("g1");
     await vi.waitFor(() => {
-      expect(rpc).toHaveBeenCalledWith(
-        "list_open_assignment_rooms",
-        { p_group_id: "g1" },
-        expect.any(Function),
-      );
+      expect(rpc).toHaveBeenCalledWith("list_open_assignment_rooms", { p_group_id: "g1" }, expect.any(Function));
     });
   });
 
@@ -201,11 +188,7 @@ describe("loadGroup", () => {
     await loadGroup("g1");
 
     await vi.waitFor(() => {
-      expect(rpc).toHaveBeenCalledWith(
-        "list_open_assignment_rooms",
-        { p_group_id: "g1" },
-        expect.any(Function),
-      );
+      expect(rpc).toHaveBeenCalledWith("list_open_assignment_rooms", { p_group_id: "g1" }, expect.any(Function));
     });
   });
 
@@ -213,9 +196,7 @@ describe("loadGroup", () => {
     useAppStore.setState({ me: ME, groups: { g1: memberSnapshot("g1", 2) } });
     const staleRooms = Promise.withResolvers<OpenRoom[]>();
     const freshRooms = Promise.withResolvers<OpenRoom[]>();
-    vi.mocked(rpc)
-      .mockReturnValueOnce(staleRooms.promise)
-      .mockReturnValueOnce(freshRooms.promise);
+    vi.mocked(rpc).mockReturnValueOnce(staleRooms.promise).mockReturnValueOnce(freshRooms.promise);
 
     const stale = loadOpenRooms("g1");
     startNewSession();
@@ -249,11 +230,7 @@ describe("loadOpenRooms", () => {
 
     await loadOpenRooms("g1");
 
-    expect(rpc).toHaveBeenCalledWith(
-      "list_open_assignment_rooms",
-      { p_group_id: "g1" },
-      expect.any(Function),
-    );
+    expect(rpc).toHaveBeenCalledWith("list_open_assignment_rooms", { p_group_id: "g1" }, expect.any(Function));
     expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([openRoom()]);
     expect(useAppStore.getState().reads[openRoomsReadKey("g1")]).toEqual({
       status: "ready",
@@ -282,11 +259,7 @@ describe("loadOpenRooms", () => {
       name === "list_open_assignment_rooms" ? [] : snapshot("g1", 2),
     );
     await loadOpenRooms("g1");
-    expect(rpc).toHaveBeenCalledWith(
-      "list_open_assignment_rooms",
-      { p_group_id: "g1" },
-      expect.any(Function),
-    );
+    expect(rpc).toHaveBeenCalledWith("list_open_assignment_rooms", { p_group_id: "g1" }, expect.any(Function));
 
     useAppStore.setState({ groups: { g1: invited } });
     vi.mocked(rpc).mockClear();
@@ -409,11 +382,7 @@ describe("loadMyOpenRooms", () => {
 
     await loadMyOpenRooms();
 
-    expect(rpc).toHaveBeenCalledWith(
-      "list_my_open_assignment_rooms",
-      {},
-      expect.any(Function),
-    );
+    expect(rpc).toHaveBeenCalledWith("list_my_open_assignment_rooms", {}, expect.any(Function));
     expect(useAppStore.getState().openAssignmentRoomsByGroupId).toEqual({
       g1: [openRoom()],
       g2: [{ ...openRoom(), id: "00000000-0000-4000-8000-000000000010", groupId: "g2" }],
@@ -442,9 +411,7 @@ describe("loadMyOpenRooms", () => {
     second.resolve([{ ...openRoom(), revision: 2 }]);
     await followUp;
 
-    expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([
-      { ...openRoom(), revision: 2 },
-    ]);
+    expect(useAppStore.getState().openAssignmentRoomsByGroupId.g1).toEqual([{ ...openRoom(), revision: 2 }]);
   });
 
   it("keeps a group's fresh per-group list over a stale aggregate response", async () => {

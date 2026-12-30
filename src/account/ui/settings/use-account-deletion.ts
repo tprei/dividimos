@@ -67,7 +67,11 @@ export interface UseAccountDeletionResult {
   confirmAccountDeletion: () => Promise<void>;
 }
 
-export function useAccountDeletion({ me, router, initialDeletionOpen }: UseAccountDeletionOptions): UseAccountDeletionResult {
+export function useAccountDeletion({
+  me,
+  router,
+  initialDeletionOpen,
+}: UseAccountDeletionOptions): UseAccountDeletionResult {
   const [deletionOpen, setDeletionOpen] = useState(initialDeletionOpen);
   const [deletionConfirmed, setDeletionConfirmed] = useState(false);
   const [warningConfirmed, setWarningConfirmed] = useState(false);
@@ -106,7 +110,11 @@ export function useAccountDeletion({ me, router, initialDeletionOpen }: UseAccou
   const confirmAccountDeletion = useCallback(async () => {
     if (deletionState.status === "loading" || deletionState.status === "checking") return;
     // The confirmed deletion repeats as is: after an unknown outcome the account may already be gone, so no new preview.
-    if (deletionState.status === "warning" || deletionState.status === "unknown" || (deletionState.status === "error" && deletionState.committed)) {
+    if (
+      deletionState.status === "warning" ||
+      deletionState.status === "unknown" ||
+      (deletionState.status === "error" && deletionState.committed)
+    ) {
       await runDeletion();
       return;
     }

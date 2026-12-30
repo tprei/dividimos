@@ -34,12 +34,15 @@ export function useChatAiInput({
   const { parse: parseText, isParsing, result, error, reset } = useAiExpenseParse();
   const [confirmStatus, setConfirmStatus] = useState<ChatDraftStatus>("idle");
   const [confirmError, setConfirmError] = useState<string | undefined>();
-  const parse = useCallback(async (draftText: string, members?: MemberContext[]) => {
-    setConfirmStatus("idle");
-    setConfirmError(undefined);
-    onStartDraft();
-    await parseText(draftText, members);
-  }, [onStartDraft, parseText]);
+  const parse = useCallback(
+    async (draftText: string, members?: MemberContext[]) => {
+      setConfirmStatus("idle");
+      setConfirmError(undefined);
+      onStartDraft();
+      await parseText(draftText, members);
+    },
+    [onStartDraft, parseText],
+  );
   const { requestConsent, dialogProps } = useAiConsentGate();
   const { messageIdFor, draftEdited, draftSent } = useDraftMessageId(groupId);
   const { confirm, confirmation } = useConfirmation();
@@ -73,13 +76,10 @@ export function useChatAiInput({
       return;
     }
     if (!isAiMode) {
-      requestConsent(
-        () => {
-          setMode("ai");
-          setTimeout(() => inputRef.current?.focus(), 50);
-        },
-        declineToNormal,
-      );
+      requestConsent(() => {
+        setMode("ai");
+        setTimeout(() => inputRef.current?.focus(), 50);
+      }, declineToNormal);
       return;
     }
     setMode("normal");

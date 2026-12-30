@@ -12,7 +12,8 @@ const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const WITHOUT_PREVIEW: Record<string, string> = {
   "src/account/ui/intro/table-preload.tsx": "Asks the browser for the first picture early and shows nothing.",
-  "src/shell/ui/frame/app-shell.tsx": "Signs the person in and loads the account around the pages, which previews replace with sample data.",
+  "src/shell/ui/frame/app-shell.tsx":
+    "Signs the person in and loads the account around the pages, which previews replace with sample data.",
   "src/shell/ui/frame/boot-splash.tsx": "Covers the native app only until its first paint.",
   "src/shell/ui/frame/native-version-gate.tsx": "Asks the native app for its version, which a browser does not have.",
   "src/shell/ui/frame/register-sw.tsx": "Registers the service worker and shows nothing.",
@@ -50,7 +51,13 @@ function importsOnlyTypes({ importClause }: ts.ImportDeclaration): boolean {
 }
 
 function importsOf(file: string): string[] {
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(file, "utf8"),
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TSX,
+  );
   const specifiers: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && !importsOnlyTypes(node) && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -108,7 +115,11 @@ describe("page previews", () => {
       page.kind === "server"
         ? [...SERVER_PAGES.keys()].filter((ref) => ref.startsWith(`${page.slug}/`))
         : Object.keys((await page.load()).screens).map((id) => `${page.slug}/${id}`);
-    expect(drawn.sort()).toEqual(screenEntries(page).map(({ ref }) => ref).sort());
+    expect(drawn.sort()).toEqual(
+      screenEntries(page)
+        .map(({ ref }) => ref)
+        .sort(),
+    );
   });
 
   it("only build flows out of screens that exist", () => {

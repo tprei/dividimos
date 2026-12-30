@@ -5,20 +5,8 @@ import tableNight from "./art/mesa-night.webp";
 export function TablePreload() {
   return (
     <>
-      <link
-        rel="preload"
-        as="image"
-        href={tableDay.src}
-        media="(prefers-color-scheme: light)"
-        fetchPriority="high"
-      />
-      <link
-        rel="preload"
-        as="image"
-        href={tableNight.src}
-        media="(prefers-color-scheme: dark)"
-        fetchPriority="high"
-      />
+      <link rel="preload" as="image" href={tableDay.src} media="(prefers-color-scheme: light)" fetchPriority="high" />
+      <link rel="preload" as="image" href={tableNight.src} media="(prefers-color-scheme: dark)" fetchPriority="high" />
     </>
   );
 }

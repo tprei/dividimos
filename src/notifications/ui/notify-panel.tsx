@@ -32,7 +32,13 @@ export function NotifyPanel({ open, push, onAllowed, onDecline, onClose }: Notif
   }, [allowed]);
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }} dismissable={!push.isLoading}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      dismissable={!push.isLoading}
+    >
       <DialogContent showCloseButton={false} className="max-w-sm">
         <DialogHeader>
           <DialogTitle>{blocked ? "As notificações estão bloqueadas" : "Quer saber na hora?"}</DialogTitle>
@@ -64,18 +70,29 @@ export function NotifyPanel({ open, push, onAllowed, onDecline, onClose }: Notif
           </>
         )}
         {!blocked && failure && (
-          <p role="alert" className="text-sm font-medium text-destructive-text">{pushFailureMessage(failure)}</p>
+          <p role="alert" className="text-sm font-medium text-destructive-text">
+            {pushFailureMessage(failure)}
+          </p>
         )}
         {blocked ? (
           <div className="flex flex-col gap-2">
             {push.isNative && opensAppSettings() && <OpenAppSettingsButton />}
-            <Button variant="secondary" onClick={onClose}>Fechar</Button>
+            <Button variant="secondary" onClick={onClose}>
+              Fechar
+            </Button>
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" disabled={push.isLoading} onClick={onDecline}>Agora não</Button>
+            <Button variant="outline" className="flex-1" disabled={push.isLoading} onClick={onDecline}>
+              Agora não
+            </Button>
             {(failure === null || failure.retryable) && (
-              <Button className="flex-1" pending={push.isLoading} pendingLabel="Ativando…" onClick={() => void (failure === null ? push.subscribe() : push.retry())}>
+              <Button
+                className="flex-1"
+                pending={push.isLoading}
+                pendingLabel="Ativando…"
+                onClick={() => void (failure === null ? push.subscribe() : push.retry())}
+              >
                 {failure === null ? "Ativar" : "Tentar de novo"}
               </Button>
             )}

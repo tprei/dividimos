@@ -25,9 +25,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
 }));
 
-const toastMock = vi.hoisted(() =>
-  Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
-);
+const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 
 vi.mock("react-hot-toast", () => ({ default: toastMock }));
 
@@ -115,9 +113,7 @@ function snapshot(): GroupSnapshot {
   };
 }
 
-function makeDetail(
-  status: "active" | "deleted" = "active",
-): ExpenseDetailType {
+function makeDetail(status: "active" | "deleted" = "active"): ExpenseDetailType {
   return {
     expense: {
       id: "e1",
@@ -251,10 +247,7 @@ function makeDetail(
   };
 }
 
-function seedStore(
-  status: "active" | "deleted" = "active",
-  assignmentRoom?: { id: string; hostUserId: string },
-) {
+function seedStore(status: "active" | "deleted" = "active", assignmentRoom?: { id: string; hostUserId: string }) {
   const d = makeDetail(status);
   useAppStore.setState({
     hydrated: true,
@@ -272,8 +265,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue({
-    token: "gst1_token", linkKey: "K".repeat(43), expiresAt: "2099-01-01T00:00:00.000Z",
-    sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 2,
+    token: "gst1_token",
+    linkKey: "K".repeat(43),
+    expiresAt: "2099-01-01T00:00:00.000Z",
+    sealedAt: { groupId: "g1", epoch: 1 },
+    versionNo: 2,
   });
   window.localStorage.clear();
 });
@@ -286,9 +282,7 @@ describe("ExpenseDetail", () => {
     expect(screen.getByText("Convidado")).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(screen.getByText("Alice criou a conta")).toBeInTheDocument();
-    expect(
-      screen.getByText("Carol Souza mudou o nome de “Almoço” para “Jantar”"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Carol Souza mudou o nome de “Almoço” para “Jantar”")).toBeInTheDocument();
   });
 
   it("names a guest who was taken off the bill in its history", () => {
@@ -299,13 +293,20 @@ describe("ExpenseDetail", () => {
       ...edited,
       payload: { ...edited.payload, participants: [{ kind: "user" as const, userId: "user-1" }], shares: [12000] },
       changeSummary: {
-        title: null, totalCents: null, participantsAdded: [], participantsRemoved: ["guest-1"], payersChanged: false,
+        title: null,
+        totalCents: null,
+        participantsAdded: [],
+        participantsRemoved: ["guest-1"],
+        payersChanged: false,
       },
     };
     useAppStore.setState({
       expenseDetails: {
         e1: {
-          ...detail, current: withoutBruno, versions: [created, withoutBruno], participants: detail.participants.slice(0, 1),
+          ...detail,
+          current: withoutBruno,
+          versions: [created, withoutBruno],
+          participants: detail.participants.slice(0, 1),
         },
       },
     });
@@ -342,7 +343,11 @@ describe("ExpenseDetail", () => {
     const carol: Person = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
     detail.participants = [
       alice,
-      { ...bruno, user: carol, guest: { id: "guest-1", displayName: "Bruno", claimedBy: carol.id, claimLinkGeneration: 1 } },
+      {
+        ...bruno,
+        user: carol,
+        guest: { id: "guest-1", displayName: "Bruno", claimedBy: carol.id, claimLinkGeneration: 1 },
+      },
     ];
     useAppStore.setState({ expenseDetails: { e1: detail } });
     const { unmount } = render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
@@ -364,7 +369,11 @@ describe("ExpenseDetail", () => {
     const detail = makeDetail("active");
     const carol: Person = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
     const claimed = (participantIndex: number, id: string, displayName: string) => ({
-      participantIndex, kind: "guest" as const, shareCents: 4000, paidCents: 0, user: carol,
+      participantIndex,
+      kind: "guest" as const,
+      shareCents: 4000,
+      paidCents: 0,
+      user: carol,
       guest: { id, displayName, claimedBy: carol.id, claimLinkGeneration: 1 },
     });
     detail.participants = [
@@ -415,7 +424,9 @@ describe("ExpenseDetail", () => {
     useAppStore.setState({ expenseDetails: { e1: detail } });
     render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
 
-    const lines = screen.queryAllByText("Desconto").map((label) => label.parentElement?.textContent.replace("\u00a0", " "));
+    const lines = screen
+      .queryAllByText("Desconto")
+      .map((label) => label.parentElement?.textContent.replace("\u00a0", " "));
     expect(lines).toEqual(shown);
   });
 
@@ -424,14 +435,10 @@ describe("ExpenseDetail", () => {
     seedStore("active");
     render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
 
-    await user.click(
-      screen.getByRole("button", { name: "Convidar Bruno" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Convidar Bruno" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByText("Convidar Bruno"),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Convidar Bruno")).toBeInTheDocument();
     expect(dialog).toHaveTextContent("Parte de R$ 50,00");
     // Opening a surface must not mint a credential.
     expect(createGuestClaimToken).not.toHaveBeenCalled();
@@ -439,7 +446,11 @@ describe("ExpenseDetail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Gerar link" }));
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1", onSend: expect.any(Function) });
+      expect(createGuestClaimToken).toHaveBeenCalledWith({
+        guestId: "guest-1",
+        groupId: "g1",
+        onSend: expect.any(Function),
+      });
     });
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");
@@ -474,9 +485,7 @@ describe("ExpenseDetail", () => {
     render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Restaurar" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restaurar" })).toBeInTheDocument();
   });
 
   it("toasts once when another member deletes the bill being viewed", () => {
@@ -509,9 +518,7 @@ describe("ExpenseDetail", () => {
           g1: {
             ...snapshot(),
             formerGuests: [],
-            formerMembers: [
-              { id: "user-9", handle: "duda", name: "Duda Lima", avatarUrl: null, isBot: false },
-            ],
+            formerMembers: [{ id: "user-9", handle: "duda", name: "Duda Lima", avatarUrl: null, isBot: false }],
           },
         },
         reads: { [expenseReadKey("e1")]: { status: "ready" } },
@@ -664,12 +671,14 @@ describe("ExpenseDetail", () => {
     seedStore("active", { id: "room-1", hostUserId: me.id });
     const detail = makeDetail();
     detail.current.expenseType = "itemized";
-    detail.current.payload.items = [{
-      description: "Jantar completo",
-      quantityMilliunits: 1000,
-      unitPriceCents: 12000,
-      totalPriceCents: 12000,
-    }];
+    detail.current.payload.items = [
+      {
+        description: "Jantar completo",
+        quantityMilliunits: 1000,
+        unitPriceCents: 12000,
+        totalPriceCents: 12000,
+      },
+    ];
     detail.current.payload.itemAssignments = [
       { itemIndex: 0, participantIndex: 0, amountCents: 7000 },
       { itemIndex: 0, participantIndex: 1, amountCents: 5000 },
@@ -705,16 +714,12 @@ describe("ExpenseDetail", () => {
   });
 
   it("renders EmptyState when expense is not found", async () => {
-    vi.mocked(loadExpense).mockRejectedValueOnce(
-      new RequestError("expense_not_found"),
-    );
+    vi.mocked(loadExpense).mockRejectedValueOnce(new RequestError("expense_not_found"));
 
     render(<ExpenseDetail expenseId="e-missing" onDelete={vi.fn()} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("Essa conta não está mais disponível"),
-      ).toBeInTheDocument();
+      expect(screen.getByText("Essa conta não está mais disponível")).toBeInTheDocument();
     });
     expect(screen.queryByRole("status", { name: "Carregando conta" })).not.toBeInTheDocument();
   });

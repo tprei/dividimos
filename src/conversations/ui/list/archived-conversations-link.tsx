@@ -9,11 +9,7 @@ interface ArchivedConversationsLinkProps {
   onOpen: () => void;
 }
 
-export function ArchivedConversationsLink({
-  count,
-  unreadCount,
-  onOpen,
-}: ArchivedConversationsLinkProps) {
+export function ArchivedConversationsLink({ count, unreadCount, onOpen }: ArchivedConversationsLinkProps) {
   return (
     <SectionCard>
       <ListRow

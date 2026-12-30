@@ -14,9 +14,21 @@ describe("sealCreateRoomDraft", () => {
     const sealed = await sealCreateRoomDraft(
       {
         groupTarget: { kind: "new", name: "Almoço" },
-        header: { title: "Entrega", occurredOn: "2026-12-29", serviceFeeBasisPoints: 0, fixedFeeCents: 199, discountCents },
+        header: {
+          title: "Entrega",
+          occurredOn: "2026-12-29",
+          serviceFeeBasisPoints: 0,
+          fixedFeeCents: 199,
+          discountCents,
+        },
         items: [
-          { description: "Feijoada", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500, splitMode: "shared" },
+          {
+            description: "Feijoada",
+            quantityMilliunits: 1_000,
+            unitPriceCents: 4_500,
+            totalPriceCents: 4_500,
+            splitMode: "shared",
+          },
         ],
         participants: [{ id: "1b3f9a02-77c4-4a5e-8a30-2f5b1c6d9e40", displayName: "Ana", userId: "user-host" }],
       },
@@ -24,7 +36,12 @@ describe("sealCreateRoomDraft", () => {
       roomKey,
     );
     expect(await openRoomHeader({ roomId, key: await importAeadKey(roomKey), ct: sealed.headerCt })).toEqual({
-      title: "Entrega", occurredOn: "2026-12-29", serviceFeeBasisPoints: 0, fixedFeeCents: 199, newGroupName: "Almoço", ...stored,
+      title: "Entrega",
+      occurredOn: "2026-12-29",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 199,
+      newGroupName: "Almoço",
+      ...stored,
     });
   });
 });
@@ -41,9 +58,27 @@ describe("keyedRoomArgs", () => {
         discountCents: 0,
       },
       items: [
-        { description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" },
-        { description: "Refrigerante", quantityMilliunits: 2_000, unitPriceCents: 500, totalPriceCents: 1_000, splitMode: "shared" },
-        { description: "Sobremesa", quantityMilliunits: 1_000, unitPriceCents: 3_000, totalPriceCents: 3_000, splitMode: "per_unit" },
+        {
+          description: "Pizza",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 6_000,
+          totalPriceCents: 6_000,
+          splitMode: "per_unit",
+        },
+        {
+          description: "Refrigerante",
+          quantityMilliunits: 2_000,
+          unitPriceCents: 500,
+          totalPriceCents: 1_000,
+          splitMode: "shared",
+        },
+        {
+          description: "Sobremesa",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 3_000,
+          totalPriceCents: 3_000,
+          splitMode: "per_unit",
+        },
       ],
       participants: [{ id: "participant-host", displayName: "Ana", userId: "user-host" }],
     };

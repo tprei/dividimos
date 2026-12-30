@@ -19,7 +19,6 @@ function member(id: string, name: string): GroupMember {
 beforeEach(() => useAppStore.getState().reset());
 
 describe("VoidSettlementDialog", () => {
-
   it("calls onSkipFutureConfirmations before onConfirm when checkbox is checked", () => {
     const onSkipFutureConfirmations = vi.fn();
     const onConfirm = vi.fn();
@@ -86,10 +85,25 @@ describe("VoidSettlementDialog", () => {
   it("calls the viewer você and keeps the initials of their name", () => {
     useAppStore.setState({
       me: { id: "alice" } as Me,
-      groups: { g1: { members: [member("alice", "Alice Prado"), member("bob", "Bob Reis")], guests: [], formerGuests: [] } as unknown as GroupSnapshot },
+      groups: {
+        g1: {
+          members: [member("alice", "Alice Prado"), member("bob", "Bob Reis")],
+          guests: [],
+          formerGuests: [],
+        } as unknown as GroupSnapshot,
+      },
     });
     render(
-      <VoidSettlementDialog open amountCents={5000} groupId="g1" payerId="alice" recipientId="bob" busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      <VoidSettlementDialog
+        open
+        amountCents={5000}
+        groupId="g1"
+        payerId="alice"
+        recipientId="bob"
+        busy={false}
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
     );
 
     expect(screen.getByText("Você")).toBeInTheDocument();

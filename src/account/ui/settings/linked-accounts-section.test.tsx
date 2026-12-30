@@ -2,7 +2,16 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LinkedAccountsSection } from "./linked-accounts-section";
 
-const base = { providers: { apple: false, google: false }, loadFailed: false, onRetryLoad: vi.fn(), linkable: { apple: true, google: true }, pendingProvider: null, error: null, onLink: vi.fn(), onDismissError: vi.fn() };
+const base = {
+  providers: { apple: false, google: false },
+  loadFailed: false,
+  onRetryLoad: vi.fn(),
+  linkable: { apple: true, google: true },
+  pendingProvider: null,
+  error: null,
+  onLink: vi.fn(),
+  onDismissError: vi.fn(),
+};
 
 describe("LinkedAccountsSection", () => {
   it("offers no connect action for a provider this build cannot link", () => {
@@ -40,7 +49,9 @@ describe("LinkedAccountsSection", () => {
 
   it("keeps an error dismissible while providers are loading", () => {
     const onDismissError = vi.fn();
-    render(<LinkedAccountsSection {...base} providers={null} error="Falha na conexão" onDismissError={onDismissError} />);
+    render(
+      <LinkedAccountsSection {...base} providers={null} error="Falha na conexão" onDismissError={onDismissError} />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent("Falha na conexão");
     fireEvent.click(screen.getByRole("button", { name: "Dispensar aviso de conexão" }));
     expect(onDismissError).toHaveBeenCalledOnce();

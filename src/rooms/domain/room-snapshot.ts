@@ -3,9 +3,7 @@ import type { RoomParticipant, RoomSnapshot } from "@/rooms/domain/room";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
 
 export function activeParticipants(room: RoomSnapshot): RoomParticipant[] {
-  return room.participants
-    .filter((participant) => !participant.removed)
-    .sort((a, b) => a.ordinal - b.ordinal);
+  return room.participants.filter((participant) => !participant.removed).sort((a, b) => a.ordinal - b.ordinal);
 }
 
 export function participantNames(room: RoomSnapshot): Map<string, string> {

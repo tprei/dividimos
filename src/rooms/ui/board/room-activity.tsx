@@ -28,7 +28,10 @@ export function RoomActivity({ activity, participants, items, selfParticipantId,
     <div className="flex min-w-0 items-center gap-3 border-l-2 border-primary py-2 pl-3 text-sm text-muted-foreground">
       {joinParticipants.length > 0 ? (
         <span aria-hidden="true">
-          <AvatarStack people={joinParticipants.map((person) => ({ ...person, name: person.displayName }))} surface="muted" />
+          <AvatarStack
+            people={joinParticipants.map((person) => ({ ...person, name: person.displayName }))}
+            surface="muted"
+          />
         </span>
       ) : (
         <Activity className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
@@ -44,11 +47,7 @@ export function RoomActivity({ activity, participants, items, selfParticipantId,
         {time}
       </time>
       {connected && (
-        <span
-          className="size-2 shrink-0 rounded-full bg-success"
-          aria-label="Conectado"
-          title="Conectado"
-        />
+        <span className="size-2 shrink-0 rounded-full bg-success" aria-label="Conectado" title="Conectado" />
       )}
     </div>
   );

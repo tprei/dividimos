@@ -1,9 +1,4 @@
-import {
-  MAX_EXPENSE_CENTS,
-  brandExpenseCents,
-  type ZeroPolicy,
-  type ExpenseCents,
-} from "@/shared/kernel/cents";
+import { MAX_EXPENSE_CENTS, brandExpenseCents, type ZeroPolicy, type ExpenseCents } from "@/shared/kernel/cents";
 import { brandAllocationBasisPoints, type AllocationBasisPoints } from "@/shared/kernel/allocation";
 import type { ValidationResult } from "@/shared/kernel/result";
 import {
@@ -121,9 +116,7 @@ export function parseServiceFeeBasisPointsText(
  * Parse allocation percent text into `AllocationBasisPoints` in `[0, 10_000]`.
  * Same grammar as the service-fee parser; never uses `parseFloat` or rounding.
  */
-export function parseAllocationPercentText(
-  text: string,
-): ValidationResult<AllocationBasisPoints, ExpenseTextIssue> {
+export function parseAllocationPercentText(text: string): ValidationResult<AllocationBasisPoints, ExpenseTextIssue> {
   const parsed = parseServiceFeeBasisPointsText(text);
   if (!parsed.ok) {
     return parsed;

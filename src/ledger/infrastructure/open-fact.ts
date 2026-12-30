@@ -24,7 +24,16 @@ export async function openLedgerFact(fact: CachedFact, keys: LedgerFactKeys): Pr
   if (fact.kind === "settlement_void") {
     const signatureValid = await verifySettlementVoid(fact.envelope, author);
     const { seq, groupId, settlementId, authorId, authorGeneration, createdAt } = fact.envelope;
-    return { kind: "settlement_void", seq, groupId, settlementId, authorId, authorGeneration, signatureValid, createdAt };
+    return {
+      kind: "settlement_void",
+      seq,
+      groupId,
+      settlementId,
+      authorId,
+      authorGeneration,
+      signatureValid,
+      createdAt,
+    };
   }
   const key = await keys.epochKey(fact.envelope.groupId, fact.envelope.epoch);
   if (key === null) return null;

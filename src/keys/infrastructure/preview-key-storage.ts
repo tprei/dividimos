@@ -174,10 +174,7 @@ function isAccountKeyRecord(
   return owner.success && owner.data.namespace === namespace && owner.data.userId === userId;
 }
 
-export async function closeWebPushPreviewSession(input: {
-  namespace: string;
-  userId: string;
-}): Promise<void> {
+export async function closeWebPushPreviewSession(input: { namespace: string; userId: string }): Promise<void> {
   assertAccountScope(input);
   const { namespace, userId } = input;
   await runTransaction("readwrite", async ({ active, keys }) => {

@@ -14,19 +14,16 @@ const CHAT_EXPENSE_SCHEMA = {
   properties: {
     title: {
       type: "string",
-      description:
-        "Título curto da despesa (ex: 'Uber', 'Pizza', 'Mercado'). Não inclua nomes de pessoas.",
+      description: "Título curto da despesa (ex: 'Uber', 'Pizza', 'Mercado'). Não inclua nomes de pessoas.",
     },
     amountCents: {
       type: "integer",
-      description:
-        "Valor total em centavos. R$ 25,00 = 2500. R$ 12,50 = 1250. 0 se não mencionado.",
+      description: "Valor total em centavos. R$ 25,00 = 2500. R$ 12,50 = 1250. 0 se não mencionado.",
     },
     expenseType: {
       type: "string",
       enum: ["single_amount", "itemized"],
-      description:
-        "single_amount para um valor único, itemized se múltiplos itens foram mencionados.",
+      description: "single_amount para um valor único, itemized se múltiplos itens foram mencionados.",
     },
     splitType: {
       type: "string",
@@ -44,8 +41,7 @@ const CHAT_EXPENSE_SCHEMA = {
         properties: {
           participantHandle: {
             type: "string",
-            description:
-              "\"SELF\" para o remetente, ou o handle exato (sem @) da outra pessoa da lista de membros.",
+            description: '"SELF" para o remetente, ou o handle exato (sem @) da outra pessoa da lista de membros.',
           },
           shareAmountCents: {
             type: "integer",
@@ -57,8 +53,7 @@ const CHAT_EXPENSE_SCHEMA = {
     },
     items: {
       type: "array",
-      description:
-        "Itens individuais (só para itemized). Vazio para single_amount.",
+      description: "Itens individuais (só para itemized). Vazio para single_amount.",
       items: {
         type: "object",
         properties: {
@@ -88,8 +83,7 @@ const CHAT_EXPENSE_SCHEMA = {
           },
           matchedHandle: {
             type: "string",
-            description:
-              "Handle (@) do membro correspondente, ou null se não encontrado.",
+            description: "Handle (@) do membro correspondente, ou null se não encontrado.",
             nullable: true,
           },
           confidence: {
@@ -103,14 +97,12 @@ const CHAT_EXPENSE_SCHEMA = {
     },
     payerHandle: {
       type: "string",
-      description:
-        "Handle de quem pagou. Null se ambíguo ou não mencionado.",
+      description: "Handle de quem pagou. Null se ambíguo ou não mencionado.",
       nullable: true,
     },
     merchantName: {
       type: "string",
-      description:
-        "Nome do estabelecimento, se mencionado. Null se não mencionado.",
+      description: "Nome do estabelecimento, se mencionado. Null se não mencionado.",
       nullable: true,
     },
     confidence: {
@@ -191,11 +183,7 @@ corresponder com um membro desse array.
  * @param members - Optional list of known conversation members for name resolution
  * @returns Parsed expense data with confidence score
  */
-export async function parseChatExpense(
-  text: string,
-  apiKey: string,
-  members?: MemberContext[],
-): Promise<TypedExpense> {
+export async function parseChatExpense(text: string, apiKey: string, members?: MemberContext[]): Promise<TypedExpense> {
   const ai = new GoogleGenAI({ apiKey });
 
   const response = await ai.models.generateContent({
@@ -235,18 +223,14 @@ export async function parseChatExpense(
   const decoded = decodeChatExpenseResult(parsed);
   if (!decoded.ok) {
     // Invalid output is refused before it reaches review, never repaired.
-    throw new Error(
-      `Gemini returned invalid expense data: ${JSON.stringify(toModelContractIssue(decoded.issue))}`,
-    );
+    throw new Error(`Gemini returned invalid expense data: ${JSON.stringify(toModelContractIssue(decoded.issue))}`);
   }
 
   return typedExpenseOf(decoded.value);
 }
 
 /** `items[].quantity` stays in milliunits, as every reader expects. */
-function typedExpenseOf(
-  decoded: DecodedChatExpense<UntrustedParsedExpenseMoney>,
-): TypedExpense {
+function typedExpenseOf(decoded: DecodedChatExpense<UntrustedParsedExpenseMoney>): TypedExpense {
   const money = decoded.money;
   const amountCents = money.outcome === "complete" ? money.totalAmountCents : 0;
   const items: ParsedItem[] =

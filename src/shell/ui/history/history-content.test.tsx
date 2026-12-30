@@ -37,9 +37,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const me: Me = {
@@ -187,9 +185,7 @@ const seededExpenses = {
 };
 
 function rowLinks(container: HTMLElement): Array<string | null> {
-  return Array.from(container.querySelectorAll("a[href^='/app/bill/']")).map((a) =>
-    a.getAttribute("href"),
-  );
+  return Array.from(container.querySelectorAll("a[href^='/app/bill/']")).map((a) => a.getAttribute("href"));
 }
 
 describe("HistoryContent", () => {
@@ -231,11 +227,7 @@ describe("HistoryContent", () => {
     seedStore(seededExpenses, { ids: ["e-old", "e-dm", "e-newer"] });
     const { container } = render(<HistoryContent />);
 
-    expect(rowLinks(container)).toEqual([
-      "/app/bill/e-old",
-      "/app/bill/e-dm",
-      "/app/bill/e-newer",
-    ]);
+    expect(rowLinks(container)).toEqual(["/app/bill/e-old", "/app/bill/e-dm", "/app/bill/e-newer"]);
   });
 
   it("reports the server total and offers more while history is incomplete", () => {
@@ -250,7 +242,6 @@ describe("HistoryContent", () => {
 
     expect(screen.getByRole("button", { name: "Carregar mais" })).toBeInTheDocument();
   });
-
 
   it("navigates to the new bill flow from the empty state", async () => {
     seedStore({});
@@ -278,8 +269,7 @@ describe("HistoryContent", () => {
   it("filters by title and merchant name", () => {
     seedStore(seededExpenses);
     render(<HistoryContent />);
-    const query = (val: string) =>
-      fireEvent.change(screen.getByPlaceholderText(/buscar/i), { target: { value: val } });
+    const query = (val: string) => fireEvent.change(screen.getByPlaceholderText(/buscar/i), { target: { value: val } });
 
     query("mercado");
     expect(screen.getByText("Mercado")).toBeInTheDocument();

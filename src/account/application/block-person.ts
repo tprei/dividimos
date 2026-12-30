@@ -56,4 +56,3 @@ export async function loadUserBlocks(): Promise<Person[]> {
   if (session.isCurrent()) await publishBlocks(users, epoch);
   return users;
 }
-

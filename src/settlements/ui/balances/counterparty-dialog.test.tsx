@@ -28,9 +28,7 @@ vi.mock("@/expenses/ui/detail/guest-invite-dialog", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const me: Me = {
@@ -163,7 +161,11 @@ function renderDialog(row: DebtRow, nudgeState: "idle" | "sending" | "sent" = "i
     onReceiveGuest: vi.fn(),
     onNudge: vi.fn(),
   };
-  const { getByRole, rerender } = render(<><button type="button">trigger</button></>);
+  const { getByRole, rerender } = render(
+    <>
+      <button type="button">trigger</button>
+    </>,
+  );
   const anchor = getByRole("button", { name: "trigger" });
   rerender(
     <>
@@ -238,13 +240,15 @@ describe("CounterpartyDialog", () => {
 
     act(() => {
       useAppStore.setState({
-        groups: { g1: {
-          ...snapshot(),
-          balances: [
-            { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
-            { kind: "user", participantId: me.id, netCents: 302 },
-          ],
-        } },
+        groups: {
+          g1: {
+            ...snapshot(),
+            balances: [
+              { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
+              { kind: "user", participantId: me.id, netCents: 302 },
+            ],
+          },
+        },
       });
     });
     await user.click(await screen.findByRole("button", { name: "Recebi do convidado" }));
@@ -256,13 +260,15 @@ describe("CounterpartyDialog", () => {
     renderDialog(guestRow);
     act(() => {
       useAppStore.setState({
-        groups: { g1: {
-          ...snapshot(),
-          balances: [
-            { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
-            { kind: "user", participantId: me.id, netCents: 302 },
-          ],
-        } },
+        groups: {
+          g1: {
+            ...snapshot(),
+            balances: [
+              { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
+              { kind: "user", participantId: me.id, netCents: 302 },
+            ],
+          },
+        },
       });
     });
     expect(await screen.findByRole("button", { name: "Recebi do convidado" })).toBeInTheDocument();
@@ -298,9 +304,7 @@ describe("CounterpartyDialog", () => {
 
     expect(onPay).toHaveBeenCalledWith(row);
     expect(onClose).toHaveBeenCalled();
-    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(
-      onPay.mock.invocationCallOrder[0],
-    );
+    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(onPay.mock.invocationCallOrder[0]);
   });
 
   it("an outside dismiss tap closes the surface without firing row actions", async () => {

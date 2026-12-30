@@ -68,7 +68,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group transfers", () => {
     ]);
     const guestId = crypto.randomUUID();
     const expense = splitExpense(
-      groupId, [ana.id, bruno.id, { guestId, displayName: "Convidada" }], [1000, 2000, 6000],
+      groupId,
+      [ana.id, bruno.id, { guestId, displayName: "Convidada" }],
+      [1000, 2000, 6000],
     );
     const created = await anaActor.createExpense(expense);
     expect(transfersOf(await anaActor.sync(groupId))).toEqual([

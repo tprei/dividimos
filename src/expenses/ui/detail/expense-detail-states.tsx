@@ -11,11 +11,7 @@ export function ExpenseUnavailableView() {
   const router = useRouter();
   return (
     <div className="mx-auto max-w-lg pb-6">
-      <ScreenHeader
-        back
-        title="Conta"
-        onBack={() => router.push("/app")}
-      />
+      <ScreenHeader back title="Conta" onBack={() => router.push("/app")} />
       <EmptyState
         miniature="chinelo"
         title="Essa conta não está mais disponível"

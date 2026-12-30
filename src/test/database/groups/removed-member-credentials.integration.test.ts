@@ -27,11 +27,7 @@ interface MutationAck {
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown> = {},
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
   if (error) {
     throw new Error(`${fn} failed: ${error.message}`);
@@ -39,18 +35,11 @@ async function rpcOk<T>(
   return data as T;
 }
 
-async function rpcErrorCode(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown> = {},
-): Promise<string> {
+async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<string> {
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
-async function membershipRows(
-  groupId: string,
-  userId: string,
-): Promise<Array<{ status: string }>> {
+async function membershipRows(groupId: string, userId: string): Promise<Array<{ status: string }>> {
   return withPg(async (client) => {
     const result = await client.query<{ status: string }>(
       "select status from public.group_members where group_id = $1 and user_id = $2",
@@ -108,10 +97,16 @@ describe.skipIf(!isIntegrationTestReady)(
         p_user_id: carol.id,
       });
 
-      await expectMembershipDenied(() => sockpuppetClient.rpc("join_via_link", { p_token: link.token }),
-        "invalid_link", groupId);
-      await expectMembershipDenied(() => carolClient.rpc("join_via_link", { p_token: link.token }),
-        "invalid_link", groupId);
+      await expectMembershipDenied(
+        () => sockpuppetClient.rpc("join_via_link", { p_token: link.token }),
+        "invalid_link",
+        groupId,
+      );
+      await expectMembershipDenied(
+        () => carolClient.rpc("join_via_link", { p_token: link.token }),
+        "invalid_link",
+        groupId,
+      );
       expect(await linkIsActive(groupId, link.token)).toBe(false);
       expect(await membershipRows(groupId, sockpuppet.id)).toEqual([]);
     });
@@ -126,8 +121,11 @@ describe.skipIf(!isIntegrationTestReady)(
 
       await rpcOk<MutationAck>(bobClient, "leave_group", { p_group_id: groupId });
 
-      await expectMembershipDenied(() => sockpuppetClient.rpc("join_via_link", { p_token: link.token }),
-        "invalid_link", groupId);
+      await expectMembershipDenied(
+        () => sockpuppetClient.rpc("join_via_link", { p_token: link.token }),
+        "invalid_link",
+        groupId,
+      );
       expect(await linkIsActive(groupId, link.token)).toBe(false);
       expect(await membershipRows(groupId, sockpuppet.id)).toEqual([]);
     });
@@ -184,9 +182,7 @@ describe.skipIf(!isIntegrationTestReady)(
 
       const joined = await (await createE2eeActor(sockpuppet)).joinByLink(bobLink);
       expect(joined.groupId).toBe(groupId);
-      expect(
-        (await membershipRows(groupId, sockpuppet.id)).map((row) => row.status),
-      ).toEqual(["accepted"]);
+      expect((await membershipRows(groupId, sockpuppet.id)).map((row) => row.status)).toEqual(["accepted"]);
     });
 
     it("revokes every guest claim token when a removal flags rotation, and a reissued token claims after the rotation", async () => {
@@ -288,9 +284,7 @@ describe.skipIf(!isIntegrationTestReady)(
       await rpcDecoded(aliceClient, "invite_member", await inviteArgs(alice, groupId, carol.id), decodeMutationAck);
       expect(await exclusionCount(groupId, carol.id)).toBe(0);
       await acceptInvitation(carol, groupId);
-      expect(
-        (await membershipRows(groupId, carol.id)).map((row) => row.status),
-      ).toEqual(["accepted"]);
+      expect((await membershipRows(groupId, carol.id)).map((row) => row.status)).toEqual(["accepted"]);
 
       await (await createE2eeActor(alice)).rotate(groupId);
       const newLink = await createLink(carol, groupId);

@@ -41,8 +41,7 @@ export function SettlementDetailPopover({
   }, [settlementId, groupId]);
 
   const readError = read?.status === "error" ? read : null;
-  const denied =
-    readError !== null && (readError.code === "not_a_member" || readError.code === "settlement_not_found");
+  const denied = readError !== null && (readError.code === "not_a_member" || readError.code === "settlement_not_found");
   const notFound = readError !== null && readError.code === "settlement_not_found";
   const failed = readError !== null && !denied;
 
@@ -97,9 +96,7 @@ export function SettlementDetailPopover({
           </div>
         ) : denied ? (
           <div className="space-y-1 py-4 text-center" data-testid="settlement-detail-unavailable">
-            <p className="text-sm font-medium">
-              {notFound ? "Pagamento não encontrado" : "Pagamento indisponível"}
-            </p>
+            <p className="text-sm font-medium">{notFound ? "Pagamento não encontrado" : "Pagamento indisponível"}</p>
             <p className="text-xs text-muted-foreground">
               {notFound
                 ? "Este registro não existe ou foi removido."

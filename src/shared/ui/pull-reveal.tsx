@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  animate,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useTransform,
-  type MotionValue,
-} from "framer-motion";
+import { animate, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from "framer-motion";
 import { createContext, useContext, useLayoutEffect, type ReactNode, type Ref } from "react";
 import { PULL_IGNORE_FIELDS, PULL_THRESHOLD, usePullGesture } from "@/shared/device/use-pull-gesture";
 import { springs } from "@/shared/ui/animations";
@@ -96,5 +89,9 @@ export function PullScale({ to = 1.5, children }: { to?: number; children: React
   const resting = useMotionValue(0);
   const scale = useTransform(progress ?? resting, [0, 1], [1, to]);
   if (reduced || progress === null) return <>{children}</>;
-  return <motion.span style={{ scale }} className="block">{children}</motion.span>;
+  return (
+    <motion.span style={{ scale }} className="block">
+      {children}
+    </motion.span>
+  );
 }

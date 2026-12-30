@@ -1,10 +1,6 @@
 import type { ParticipantKind } from "@/ledger/domain/balances";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import {
-  activeCurrentOf,
-  compareParticipantRows,
-  partOf,
-} from "@/ledger/domain/group-balances";
+import { activeCurrentOf, compareParticipantRows, partOf } from "@/ledger/domain/group-balances";
 import { foldKey } from "@/ledger/domain/nets";
 import type { SharedBillRef, SharedSpending } from "@/ledger/domain/spending";
 
@@ -62,7 +58,10 @@ export function groupSpendingOf(state: GroupLedgerState): GroupSpendingFold {
     expenseCount += 1;
     current.money.participants.forEach((participant, index) => {
       const shareCents = current.money.shares[index] ?? 0;
-      const paidCents = current.money.payers.reduce((sum, payer) => sum + (payer.participantIndex === index ? payer.amountCents : 0), 0);
+      const paidCents = current.money.payers.reduce(
+        (sum, payer) => sum + (payer.participantIndex === index ? payer.amountCents : 0),
+        0,
+      );
       if (participant.kind === "user") {
         addShare("user", participant.userId, shareCents, paidCents);
         return;
@@ -87,11 +86,7 @@ export function groupSpendingOf(state: GroupLedgerState): GroupSpendingFold {
   };
 }
 
-export function sharedSpendingBetween(
-  state: GroupLedgerState,
-  viewerId: string,
-  otherUserId: string,
-): SharedSpending {
+export function sharedSpendingBetween(state: GroupLedgerState, viewerId: string, otherUserId: string): SharedSpending {
   let expenseCount = 0;
   let totalCents = 0;
   let myShareCents = 0;

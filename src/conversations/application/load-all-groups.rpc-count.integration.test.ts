@@ -32,12 +32,13 @@ import { startNewSession } from "@/shared/backend/session";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
-const browser = vi.hoisted((): {
-  client: SupabaseClient<Database> | null;
-  calls: string[];
-  portfolioResponses: unknown[];
-} => ({ client: null, calls: [], portfolioResponses: [] }));
-
+const browser = vi.hoisted(
+  (): {
+    client: SupabaseClient<Database> | null;
+    calls: string[];
+    portfolioResponses: unknown[];
+  } => ({ client: null, calls: [], portfolioResponses: [] }),
+);
 
 vi.mock("@/shared/backend/rpc", async () => {
   // Vitest runs the mock factory before this file's static imports are bound.
@@ -48,7 +49,7 @@ vi.mock("@/shared/backend/rpc", async () => {
   };
   return {
     getSupabase: signedIn,
-    rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) => {
+    rpc: async <T>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) => {
       const response = await signedIn().rpc(name, args as never);
       if (name === "get_ledger_portfolio_since") browser.portfolioResponses.push(response.data);
       return rpcValue(response, decode);
@@ -74,8 +75,11 @@ function counted(client: SupabaseClient<Database>): SupabaseClient<Database> {
 
 const DAY = "2026-11-20";
 const PER_GROUP = [
-  "get_group_ledger_metadata", "get_ledger_since", "get_ledger_conversation",
-  "list_open_assignment_rooms", "get_expense_content_versions",
+  "get_group_ledger_metadata",
+  "get_ledger_since",
+  "get_ledger_conversation",
+  "list_open_assignment_rooms",
+  "get_expense_content_versions",
 ];
 
 async function signIn(actor: E2eeActor): Promise<void> {
@@ -98,11 +102,21 @@ async function unlock(actor: E2eeActor): Promise<void> {
 function bill(input: { groupId: string; title: string; payload: ExpensePayload }): AppendNewExpenseInput {
   const totalCents = input.payload.shares.reduce((sum, cents) => sum + cents, 0);
   return {
-    groupId: input.groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(),
-    assignmentRoomId: null, receiptAccessKey: null, payload: input.payload,
+    groupId: input.groupId,
+    expenseId: crypto.randomUUID(),
+    clientId: crypto.randomUUID(),
+    assignmentRoomId: null,
+    receiptAccessKey: null,
+    payload: input.payload,
     header: {
-      title: input.title, occurredOn: DAY, expenseType: "single_amount", merchantName: null, totalCents,
-      serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
+      title: input.title,
+      occurredOn: DAY,
+      expenseType: "single_amount",
+      merchantName: null,
+      totalCents,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      discountCents: 0,
     },
   };
 }
@@ -130,12 +144,15 @@ async function postMessage(user: TestUser, groupId: string, text: string): Promi
 async function settle(): Promise<void> {
   let previous = -1;
   let quietChecks = 0;
-  await vi.waitFor(() => {
-    const current = browser.calls.length;
-    quietChecks = current === previous ? quietChecks + 1 : 0;
-    previous = current;
-    if (quietChecks < 2) throw new Error("still calling");
-  }, { interval: 1000, timeout: 120_000 });
+  await vi.waitFor(
+    () => {
+      const current = browser.calls.length;
+      quietChecks = current === previous ? quietChecks + 1 : 0;
+      previous = current;
+      if (quietChecks < 2) throw new Error("still calling");
+    },
+    { interval: 1000, timeout: 120_000 },
+  );
 }
 
 function tally(names: readonly string[]): Record<string, number> {
@@ -160,7 +177,9 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
       const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla], name: `Viagem ${index + 1}` });
       groupIds.push(groupId);
       await Promise.all([
-        anaActor.createExpense(bill({ groupId, title: `Jantar ${index + 1}`, payload: equalSplitPayload(people, 3000) })),
+        anaActor.createExpense(
+          bill({ groupId, title: `Jantar ${index + 1}`, payload: equalSplitPayload(people, 3000) }),
+        ),
         postMessage(ana, groupId, `oi ${index + 1}`),
       ]);
     }
@@ -199,9 +218,16 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
       doc.dispatchEvent(new Event("visibilitychange"));
       await settle();
       const focusAfterBootstrap = tally(browser.calls);
-      const unchangedGroups = expect.arrayContaining(groupIds.map((groupId) => expect.objectContaining({
-        groupId, metadata: null, ledger: null, contents: null,
-      })));
+      const unchangedGroups = expect.arrayContaining(
+        groupIds.map((groupId) =>
+          expect.objectContaining({
+            groupId,
+            metadata: null,
+            ledger: null,
+            contents: null,
+          }),
+        ),
+      );
       expect(browser.portfolioResponses).toEqual([{ groups: unchangedGroups }]);
 
       browser.calls = [];
@@ -227,17 +253,19 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
       const [chatGroup, expenseGroup] = groupIds;
       const brunoActor = await createE2eeActor(bruno);
       const expense = bill({ groupId: expenseGroup, title: "Café", payload: equalSplitPayload(people, 1200) });
-      await Promise.all([
-        postMessage(bruno, chatGroup, "Cheguei!"),
-        brunoActor.createExpense(expense),
-      ]);
+      await Promise.all([postMessage(bruno, chatGroup, "Cheguei!"), brunoActor.createExpense(expense)]);
 
       browser.calls = [];
       doc.dispatchEvent(new Event("visibilitychange"));
       await settle();
       const changedFocus = tally(browser.calls);
       console.info("Conversations RPC counts", {
-        coldOpen, unchangedFocus, warmOpen, focusAfterBootstrap, staleFocus, changedFocus,
+        coldOpen,
+        unchangedFocus,
+        warmOpen,
+        focusAfterBootstrap,
+        staleFocus,
+        changedFocus,
       });
 
       expect(coldOpen.get_ledger_portfolio_since).toBe(1);

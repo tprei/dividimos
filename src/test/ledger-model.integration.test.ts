@@ -4,12 +4,7 @@ import { allocateByWeights } from "@/shared/kernel/allocation";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
-import {
-  createE2eeActor,
-  createTestUsers,
-  resetRateLimit,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, resetRateLimit, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { propertyConfig } from "@/test/property";
 import { ledgerActionId } from "@/test/walk-driver";
@@ -62,14 +57,12 @@ const settlementSpec = fc
     amountCents: fc.integer({ min: 1, max: 20_000 }),
     voided: fc.boolean(),
   })
-  .map(
-    ({ from, offset, amountCents, voided }): SettlementSpec => ({
-      from,
-      to: (from + 1 + offset) % USER_COUNT,
-      amountCents,
-      voided,
-    }),
-  );
+  .map(({ from, offset, amountCents, voided }): SettlementSpec => ({
+    from,
+    to: (from + 1 + offset) % USER_COUNT,
+    amountCents,
+    voided,
+  }));
 
 const scriptSpec = fc.record({
   expenses: fc.array(expenseSpec, { minLength: 1, maxLength: 4 }),
@@ -135,11 +128,22 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
       const expenseId = ledgerActionId(groupId, `expense:${index}`);
       const clientId = ledgerActionId(groupId, `client:${index}`);
       const header: ExpenseHeader = {
-        title: `Parity ${index}`, occurredOn: "2026-01-01", expenseType: "single_amount", merchantName: null,
-        totalCents: spec.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
+        title: `Parity ${index}`,
+        occurredOn: "2026-01-01",
+        expenseType: "single_amount",
+        merchantName: null,
+        totalCents: spec.totalCents,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
       };
       const created = await actor.createExpense({
-        groupId, expenseId, clientId, header, assignmentRoomId: null, receiptAccessKey: null,
+        groupId,
+        expenseId,
+        clientId,
+        header,
+        assignmentRoomId: null,
+        receiptAccessKey: null,
         payload: payloadFor(participantIds, shares, payers),
       });
 
@@ -152,7 +156,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
         edited[0] -= 1;
         edited[1] += 1;
         await actor.editExpense({
-          groupId, expenseId, expectedVersionNo: versionNo,
+          groupId,
+          expenseId,
+          expectedVersionNo: versionNo,
           header: { ...header, title: `${header.title} revisado` },
           payload: payloadFor(participantIds, edited, payers),
         });
@@ -189,8 +195,14 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
       const settlementId = ledgerActionId(groupId, `settlement:${index}`);
       const operationId = ledgerActionId(groupId, `operation:${index}`);
       await payer.recordSettlement({
-        groupId, settlementId, operationId, fromKind: "user", fromId: payer.userId, toUserId: payee.userId,
-        amountCents: spec.amountCents, allowOverpay: true,
+        groupId,
+        settlementId,
+        operationId,
+        fromKind: "user",
+        fromId: payer.userId,
+        toUserId: payee.userId,
+        amountCents: spec.amountCents,
+        allowOverpay: true,
       });
       if (spec.voided) {
         await payer.voidSettlement({ groupId, settlementId });
@@ -218,20 +230,47 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
         const facts = await applyScript(groupId, script);
         const projection = await expectActorsAgree(actors, groupId, facts);
 
-        expect(projection.expenses).toEqual(facts.flatMap((fact) => fact.kind === "expense"
-          ? [{
-            expenseId: fact.expenseId, versionNo: fact.versionNo, lifecycle: fact.status,
-            shares: fact.rows.map(({ participantId: id, shareCents, paidCents }) => ({
-              kind: "user", id, shareCents, paidCents,
-            })).sort((a, b) => a.id.localeCompare(b.id)),
-          }]
-          : []).sort((a, b) => a.expenseId.localeCompare(b.expenseId)));
-        expect(projection.settlements).toEqual(facts.flatMap((fact) => fact.kind === "settlement"
-          ? [{
-            id: fact.settlementId, fromKind: "user", fromId: fact.fromUserId, toUserId: fact.toUserId,
-            amountCents: fact.amountCents, voided: fact.status === "voided",
-          }]
-          : []).sort((a, b) => a.id.localeCompare(b.id)));
+        expect(projection.expenses).toEqual(
+          facts
+            .flatMap((fact) =>
+              fact.kind === "expense"
+                ? [
+                    {
+                      expenseId: fact.expenseId,
+                      versionNo: fact.versionNo,
+                      lifecycle: fact.status,
+                      shares: fact.rows
+                        .map(({ participantId: id, shareCents, paidCents }) => ({
+                          kind: "user",
+                          id,
+                          shareCents,
+                          paidCents,
+                        }))
+                        .sort((a, b) => a.id.localeCompare(b.id)),
+                    },
+                  ]
+                : [],
+            )
+            .sort((a, b) => a.expenseId.localeCompare(b.expenseId)),
+        );
+        expect(projection.settlements).toEqual(
+          facts
+            .flatMap((fact) =>
+              fact.kind === "settlement"
+                ? [
+                    {
+                      id: fact.settlementId,
+                      fromKind: "user",
+                      fromId: fact.fromUserId,
+                      toUserId: fact.toUserId,
+                      amountCents: fact.amountCents,
+                      voided: fact.status === "voided",
+                    },
+                  ]
+                : [],
+            )
+            .sort((a, b) => a.id.localeCompare(b.id)),
+        );
       }),
       propertyConfig(50),
     );

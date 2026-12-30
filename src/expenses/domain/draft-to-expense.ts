@@ -205,9 +205,7 @@ export function buildExpensePayload(
   // cannot distinguish "split equally" from a custom split that happens to
   // come out even.
   const splitMethod: DivisionMethod | null =
-    expense.expenseType === "single_amount"
-      ? (state.billSplits[0]?.splitType ?? null)
-      : null;
+    expense.expenseType === "single_amount" ? (state.billSplits[0]?.splitType ?? null) : null;
 
   return {
     ok: true,

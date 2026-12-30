@@ -58,7 +58,15 @@ export function avatarStyle(id: string) {
 }
 
 export function UserAvatar({
-  id, name, avatarUrl, size = "md", className, priority, isBot, mark, standalone = false,
+  id,
+  name,
+  avatarUrl,
+  size = "md",
+  className,
+  priority,
+  isBot,
+  mark,
+  standalone = false,
 }: UserAvatarProps) {
   const { photoState, photoClassName, attachPhoto, handleLoad, handleError } = useAvatarPhoto(avatarUrl);
   const sizeClass = sizeClasses[size];
@@ -79,40 +87,35 @@ export function UserAvatar({
     </div>
   );
 
-  const avatar =
-    photoUrl ? (
-      <div
-        className={cn("relative shrink-0 overflow-hidden rounded-full", sizeClass, className)}
-        aria-hidden={standalone ? undefined : true}
-      >
-        {toneLayer}
-        <Image
-          src={photoUrl}
-          fill
-          alt={standalone ? name : ""}
-          sizes={`${px}px`}
-          priority={priority}
-          ref={attachPhoto}
-          onLoad={handleLoad}
-          onError={handleError}
-          className={photoClassName}
-        />
-      </div>
-    ) : (
-      <div
-        role={standalone ? "img" : undefined}
-        aria-label={standalone ? name : undefined}
-        aria-hidden={standalone ? undefined : true}
-        style={avatarStyle(id)}
-        className={cn(
-          "flex shrink-0 items-center justify-center rounded-full font-bold",
-          sizeClass,
-          className,
-        )}
-      >
-        {initialsOf(name)}
-      </div>
-    );
+  const avatar = photoUrl ? (
+    <div
+      className={cn("relative shrink-0 overflow-hidden rounded-full", sizeClass, className)}
+      aria-hidden={standalone ? undefined : true}
+    >
+      {toneLayer}
+      <Image
+        src={photoUrl}
+        fill
+        alt={standalone ? name : ""}
+        sizes={`${px}px`}
+        priority={priority}
+        ref={attachPhoto}
+        onLoad={handleLoad}
+        onError={handleError}
+        className={photoClassName}
+      />
+    </div>
+  ) : (
+    <div
+      role={standalone ? "img" : undefined}
+      aria-label={standalone ? name : undefined}
+      aria-hidden={standalone ? undefined : true}
+      style={avatarStyle(id)}
+      className={cn("flex shrink-0 items-center justify-center rounded-full font-bold", sizeClass, className)}
+    >
+      {initialsOf(name)}
+    </div>
+  );
 
   if (size === "xs" || (!isBot && !mark)) return avatar;
 

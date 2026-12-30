@@ -9,27 +9,23 @@ export interface RoomRevisionInput {
   expectedRevision: number;
 }
 
-export function closeRoom(
-  input: RoomRevisionInput
-): Promise<RoomView> {
+export function closeRoom(input: RoomRevisionInput): Promise<RoomView> {
   return changeRoom(input.roomId, () =>
     rpc(
       "close_assignment_room",
       { p_room_id: input.roomId, p_expected_revision: input.expectedRevision },
-      decodeSealedRoomView
-    )
+      decodeSealedRoomView,
+    ),
   );
 }
 
-export async function cancelRoom(
-  input: RoomRevisionInput
-): Promise<RoomView> {
+export async function cancelRoom(input: RoomRevisionInput): Promise<RoomView> {
   const view = await changeRoom(input.roomId, () =>
     rpc(
       "cancel_assignment_room",
       { p_room_id: input.roomId, p_expected_revision: input.expectedRevision },
-      decodeSealedRoomView
-    )
+      decodeSealedRoomView,
+    ),
   );
   forgetRoomCredentials(input.roomId);
   return view;

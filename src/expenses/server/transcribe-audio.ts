@@ -25,10 +25,7 @@ export async function transcribeVoiceAudio(input: {
     contents: [
       {
         role: "user",
-        parts: [
-          { inlineData: { mimeType: input.mimeType, data: input.audioBase64 } },
-          { text: TRANSCRIBE_PROMPT },
-        ],
+        parts: [{ inlineData: { mimeType: input.mimeType, data: input.audioBase64 } }, { text: TRANSCRIBE_PROMPT }],
       },
     ],
     config: {

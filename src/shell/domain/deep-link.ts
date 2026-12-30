@@ -62,9 +62,5 @@ export function resolveDeepLinkTarget(url: string): string | null {
 
 /** Does this target carry a credential that must be consumed exactly once? */
 export function isSingleUseTarget(target: string): boolean {
-  return (
-    target.startsWith("/claim#") ||
-    target.startsWith("/join/") ||
-    parseRoomQrCode(target) !== null
-  );
+  return target.startsWith("/claim#") || target.startsWith("/join/") || parseRoomQrCode(target) !== null;
 }

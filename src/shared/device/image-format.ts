@@ -21,10 +21,7 @@ const WEBP_FORM = [0x57, 0x45, 0x42, 0x50] as const;
 export function detectImageMimeType(bytes: Uint8Array): DetectedImageType | null {
   if (JPEG_MAGIC.every((byte, i) => bytes[i] === byte)) return "image/jpeg";
   if (PNG_MAGIC.every((byte, i) => bytes[i] === byte)) return "image/png";
-  if (
-    WEBP_RIFF.every((byte, i) => bytes[i] === byte) &&
-    WEBP_FORM.every((byte, i) => bytes[8 + i] === byte)
-  ) {
+  if (WEBP_RIFF.every((byte, i) => bytes[i] === byte) && WEBP_FORM.every((byte, i) => bytes[8 + i] === byte)) {
     return "image/webp";
   }
   return null;

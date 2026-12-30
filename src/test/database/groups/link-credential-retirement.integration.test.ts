@@ -43,7 +43,12 @@ function preview(token: string): Promise<unknown> {
 
 async function keyedGroup(creator: TestUser): Promise<string> {
   const owner = await createE2eeActor(creator);
-  const { groupId } = await rpcDecoded(owner.client, "create_group", await createGroupArgs(creator, "Pizza"), decodeMutationAck);
+  const { groupId } = await rpcDecoded(
+    owner.client,
+    "create_group",
+    await createGroupArgs(creator, "Pizza"),
+    decodeMutationAck,
+  );
   return groupId;
 }
 
@@ -59,7 +64,9 @@ async function createLink(
 
 async function linkState(token: string): Promise<LinkState> {
   return withPg(async (db) => {
-    const { rows: [row] } = await db.query<LinkState>(
+    const {
+      rows: [row],
+    } = await db.query<LinkState>(
       "SELECT is_active AS active, use_count AS uses, sealed_keyring IS NOT NULL AS sealed FROM public.group_invite_links WHERE token = $1",
       [token],
     );
@@ -69,10 +76,9 @@ async function linkState(token: string): Promise<LinkState> {
 
 async function currentEpoch(groupId: string): Promise<number> {
   return withPg(async (db) => {
-    const { rows: [row] } = await db.query<{ epoch: number }>(
-      "SELECT current_epoch AS epoch FROM public.groups WHERE id = $1",
-      [groupId],
-    );
+    const {
+      rows: [row],
+    } = await db.query<{ epoch: number }>("SELECT current_epoch AS epoch FROM public.groups WHERE id = $1", [groupId]);
     return row.epoch;
   });
 }
@@ -225,9 +231,9 @@ describe.skipIf(!isIntegrationTestReady)("link credential retirement", () => {
     const groupId = await keyedGroup(ana);
     const { token } = await createLink(ana, groupId);
 
-    await expect(withPg((db) => db.query(
-      "UPDATE public.group_invite_links SET is_active = false WHERE token = $1", [token],
-    ))).rejects.toMatchObject({ code: "23514", constraint: "group_invite_links_inactive_without_keyring" });
+    await expect(
+      withPg((db) => db.query("UPDATE public.group_invite_links SET is_active = false WHERE token = $1", [token])),
+    ).rejects.toMatchObject({ code: "23514", constraint: "group_invite_links_inactive_without_keyring" });
     expect(await linkState(token)).toEqual({ active: true, uses: 0, sealed: true });
   });
 });

@@ -235,15 +235,12 @@ describe("attempt ids", () => {
     expect(page.attemptIdFor("group-payment", attemptScope("user-carol", GROUP), "pay")).toBe(carol);
   });
 
-  it.each(["not json", JSON.stringify({ input: "pay" })])(
-    "replaces a corrupt stored value %s",
-    (raw) => {
-      localStorage.setItem(storedKey("group-payment", SCOPE), raw);
-      const id = attemptIdFor("group-payment", SCOPE, "pay");
-      expect(id).toMatch(UUID);
-      expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
-    },
-  );
+  it.each(["not json", JSON.stringify({ input: "pay" })])("replaces a corrupt stored value %s", (raw) => {
+    localStorage.setItem(storedKey("group-payment", SCOPE), raw);
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    expect(id).toMatch(UUID);
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+  });
 
   it("keeps the id for a retry when the browser refuses to store it", () => {
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {

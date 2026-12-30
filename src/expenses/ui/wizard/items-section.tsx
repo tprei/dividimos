@@ -28,12 +28,7 @@ export interface ItemsSectionProps {
   onAmountChange: (itemId: string, text: string) => void;
   onServiceFeeChange: (text: string) => void;
   onRemoveItem: (itemId: string) => void;
-  onAddItem: (item: {
-    description: string;
-    quantity: number;
-    unitPriceCents: number;
-    totalPriceCents: number;
-  }) => void;
+  onAddItem: (item: { description: string; quantity: number; unitPriceCents: number; totalPriceCents: number }) => void;
 }
 
 export function ItemsSection({

@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import type { Me, Person } from "@/people/domain/person";
-import {
-  dmExpenseHeader,
-  resolveDraftActors,
-  resolveDraftExpense,
-  type ResolvedDraftActors,
-} from "./quick-expense";
+import { dmExpenseHeader, resolveDraftActors, resolveDraftExpense, type ResolvedDraftActors } from "./quick-expense";
 
 const me: Me = {
   id: "user-me",
@@ -111,11 +106,7 @@ describe("resolveDraftActors", () => {
   });
 
   it("rejects equal handles before resolving either actor", () => {
-    const result = resolveDraftActors(
-      draft(),
-      me,
-      { ...counterparty, handle: "@Alice" },
-    );
+    const result = resolveDraftActors(draft(), me, { ...counterparty, handle: "@Alice" });
 
     expect(result.kind).toBe("error");
   });
@@ -146,7 +137,6 @@ describe("resolveDraftActors", () => {
 
     expect(result).toEqual({ kind: "resolved", actors: { ...actors, payerId: me.id } });
   });
-
 });
 
 describe("resolveDraftExpense", () => {
@@ -195,20 +185,13 @@ describe("resolveDraftExpense", () => {
 
     expect(result).toEqual({
       kind: "wizard",
-      url: expect.stringContaining(
-        "participantIds=user-me%2Cuser-other&payerId=user-other",
-      ),
+      url: expect.stringContaining("participantIds=user-me%2Cuser-other&payerId=user-other"),
     });
     expect(result.kind === "wizard" && result.url).toContain("type=itemized");
   });
 
   it("does not open the wizard for an unresolved actor", () => {
-    const result = resolveDraftExpense(
-      "group-1",
-      me,
-      counterparty,
-      draft({ payerHandle: "someone-else" }),
-    );
+    const result = resolveDraftExpense("group-1", me, counterparty, draft({ payerHandle: "someone-else" }));
 
     expect(result.kind).toBe("error");
   });

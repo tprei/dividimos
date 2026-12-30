@@ -43,18 +43,14 @@ describe("pending sign-in name", () => {
 
 describe("onboardingNameFallback", () => {
   it("starts empty when the name is the random local part of a Hide My Email relay", () => {
-    expect(
-      onboardingNameFallback({ name: "x7k2p9qd4m", email: "x7k2p9qd4m@privaterelay.appleid.com" }),
-    ).toBe("");
-    expect(
-      onboardingNameFallback({ name: "x7k2p9qd4m", email: "x7k2p9qd4m@PrivateRelay.AppleID.com" }),
-    ).toBe("");
+    expect(onboardingNameFallback({ name: "x7k2p9qd4m", email: "x7k2p9qd4m@privaterelay.appleid.com" })).toBe("");
+    expect(onboardingNameFallback({ name: "x7k2p9qd4m", email: "x7k2p9qd4m@PrivateRelay.AppleID.com" })).toBe("");
   });
 
   it("keeps a real name even for a relay address", () => {
-    expect(
-      onboardingNameFallback({ name: "Ana Souza", email: "x7k2p9qd4m@privaterelay.appleid.com" }),
-    ).toBe("Ana Souza");
+    expect(onboardingNameFallback({ name: "Ana Souza", email: "x7k2p9qd4m@privaterelay.appleid.com" })).toBe(
+      "Ana Souza",
+    );
   });
 
   it("keeps the existing fallback for ordinary email addresses", () => {

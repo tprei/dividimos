@@ -73,7 +73,10 @@ function plaintextOf(salt: Uint8Array, text: string, version = 0x01): Uint8Array
 }
 
 async function expectCode(run: () => Promise<unknown>, code: CryptoErrorCode): Promise<void> {
-  const error = await run().then(() => undefined, (caught: unknown) => caught);
+  const error = await run().then(
+    () => undefined,
+    (caught: unknown) => caught,
+  );
   expect(error).toBeInstanceOf(CryptoError);
   expect((error as CryptoError).code).toBe(code);
 }
@@ -161,7 +164,11 @@ describe("chat message envelope", () => {
     const salt = Uint8Array.from({ length: 32 }, (_, i) => i);
     const commitment = await chatTextCommitment(SCOPE, salt, "oi");
     expect(toHex(commitment)).toBe("39993882809d4d75f1dd586be9f1e5110837f6a6fc74318088632f5e45d840d1");
-    const message = chatMessageSignatureInput(SCOPE, Uint8Array.from({ length: 32 }, () => 0xcd), commitment);
+    const message = chatMessageSignatureInput(
+      SCOPE,
+      Uint8Array.from({ length: 32 }, () => 0xcd),
+      commitment,
+    );
     expect(toHex(message)).toBe(
       "636861742d6d6573736167652d7369676e6174757265010000002430663165326433632d346235612d343936382d383737382d366135623463336432653166010000002431613262336334642d356536662d346137622d386339642d306531663261336234633564010000002439613862376336642d356534662d346133622d396332642d31653066396138623763366402000000080000000000000002020000000800000000000000030300000020cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd030000002039993882809d4d75f1dd586be9f1e5110837f6a6fc74318088632f5e45d840d1",
     );
@@ -226,12 +233,15 @@ describe("chat message envelope", () => {
     await expectCode(() => openEnvelope(f, { ...envelope, ...change }), "bad_signature");
   });
 
-  it.each(SCOPE_CHANGES)("binds the %s into the ciphertext: a re-signed change fails to decrypt", async (_label, change) => {
-    const f = await fixture();
-    const envelope = await sealText(f, "grupo");
-    const moved = await resign({ ...envelope, ...change }, f.signingKey);
-    await expectCode(() => openEnvelope(f, moved), "decrypt_failed");
-  });
+  it.each(SCOPE_CHANGES)(
+    "binds the %s into the ciphertext: a re-signed change fails to decrypt",
+    async (_label, change) => {
+      const f = await fixture();
+      const envelope = await sealText(f, "grupo");
+      const moved = await resign({ ...envelope, ...change }, f.signingKey);
+      await expectCode(() => openEnvelope(f, moved), "decrypt_failed");
+    },
+  );
 
   it("rejects a flipped ciphertext byte under the unchanged signature as bad_signature", async () => {
     const f = await fixture();
@@ -293,10 +303,7 @@ describe("chat message envelope", () => {
     const f = await fixture();
     const other = await identity();
     const envelope = await sealText(f, "oi");
-    await expectCode(
-      () => openChat({ envelope, key: f.key, identityPublicRaw: other.publicRaw }),
-      "bad_signature",
-    );
+    await expectCode(() => openChat({ envelope, key: f.key, identityPublicRaw: other.publicRaw }), "bad_signature");
   });
 
   it("reports a wrong group key as decrypt_failed once the signature verifies", async () => {

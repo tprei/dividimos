@@ -7,10 +7,7 @@ import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-err
 
 const OUTDATED: ReadonlySet<RequestErrorCode> = new Set(["stale_version", "item_unavailable", "invalid_operation"]);
 
-export async function changeRoom(
-  roomId: string,
-  request: () => Promise<SealedRoomView>,
-): Promise<RoomView> {
+export async function changeRoom(roomId: string, request: () => Promise<SealedRoomView>): Promise<RoomView> {
   const { epoch } = useRoomStore.getState();
   try {
     const view = await openRoomWire(roomId, await withinDeadline(request()));

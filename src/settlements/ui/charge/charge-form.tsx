@@ -22,9 +22,7 @@ export function ChargeForm({ charge }: { charge: QuickCharge }) {
 
       <div className="mt-2 flex flex-col gap-2">
         <label className="flex h-11 items-center gap-1.5 rounded-panel border border-input bg-card px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-          <span className="text-lg leading-6 font-semibold text-muted-foreground">
-            R$
-          </span>
+          <span className="text-lg leading-6 font-semibold text-muted-foreground">R$</span>
           <CurrencyInput
             valueCents={amountCents}
             onChangeCents={charge.setAmountCents}
@@ -35,11 +33,16 @@ export function ChargeForm({ charge }: { charge: QuickCharge }) {
           />
         </label>
         {!amountValid && (
-          <p role="alert" className="text-sm text-destructive-text">{AMOUNT_HINT}</p>
+          <p role="alert" className="text-sm text-destructive-text">
+            {AMOUNT_HINT}
+          </p>
         )}
         <AmountQuickAdd
           valueCents={amountCents}
-          onChangeCents={(cents) => { charge.setAmountCents(cents); haptics.selectionChanged(); }}
+          onChangeCents={(cents) => {
+            charge.setAmountCents(cents);
+            haptics.selectionChanged();
+          }}
           increments={[5, 10, 20, 50]}
         />
         <Input
@@ -51,7 +54,9 @@ export function ChargeForm({ charge }: { charge: QuickCharge }) {
           maxLength={100}
         />
         {error && (
-          <p role="alert" className="text-sm text-destructive-text">{error}</p>
+          <p role="alert" className="text-sm text-destructive-text">
+            {error}
+          </p>
         )}
       </div>
 

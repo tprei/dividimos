@@ -42,9 +42,7 @@ export type CurrencyResult<T> =
  * integers, and negative values. Provider/parser boundaries never call
  * `Math.round`, `parseFloat`, or unary coercion before this.
  */
-export function parseSafeMinorUnitCents(
-  value: unknown,
-): CurrencyResult<SafeMinorUnitCents> {
+export function parseSafeMinorUnitCents(value: unknown): CurrencyResult<SafeMinorUnitCents> {
   if (typeof value !== "number") {
     return { ok: false, issue: "not_number" };
   }
@@ -80,9 +78,7 @@ const integralReaisFormatter = new Intl.NumberFormat("pt-BR", {
  * uses the existing `-R$ <reais>,<cents>` convention; nonnegative output uses
  * `R$ <reais>,<cents>` with a non-breaking space separator.
  */
-export function formatBRL(
-  cents: SafeMinorUnitCents | SignedSafeMinorUnitCents | number,
-): string {
+export function formatBRL(cents: SafeMinorUnitCents | SignedSafeMinorUnitCents | number): string {
   const signed = cents as number;
   const isNegative = signed < 0;
   const absolute = BigInt(isNegative ? -signed : signed);
@@ -137,7 +133,7 @@ export function parseExpenseCents(
   if (!parsed.ok) {
     return { ok: false, issue: { code: "invalid_cents", path: [] } };
   }
-  if (value as number > MAX_EXPENSE_CENTS) {
+  if ((value as number) > MAX_EXPENSE_CENTS) {
     return { ok: false, issue: { code: "amount_out_of_range", path: [] } };
   }
   if (zeroPolicy === "positive" && (value as number) === 0) {
@@ -152,9 +148,7 @@ export const MAX_EXPENSE_CENTS_BIG = BigInt(MAX_EXPENSE_CENTS as number);
  * Overflow-checked sum of `ExpenseCents`. Rejects a derived result above
  * `MAX_EXPENSE_CENTS`; never divides or rounds.
  */
-export function sumExpenseCents(
-  values: readonly ExpenseCents[],
-): ValidationResult<ExpenseCents, ExpenseMoneyIssue> {
+export function sumExpenseCents(values: readonly ExpenseCents[]): ValidationResult<ExpenseCents, ExpenseMoneyIssue> {
   let acc = BigInt(0);
   for (const v of values) {
     acc += BigInt(v as number);

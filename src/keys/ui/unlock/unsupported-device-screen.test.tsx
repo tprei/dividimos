@@ -29,14 +29,13 @@ describe("UnsupportedDeviceScreen", () => {
           { reason: "ed25519", detail: "sign: OperationError: boom" },
           { reason: "indexeddb", detail: "timeout 2000ms" },
         ]}
-        retrying={false} onRetry={vi.fn()}
+        retrying={false}
+        onRetry={vi.fn()}
       />,
     );
 
     expect(
-      screen.getByText(
-        "Código para o suporte: ed25519 (sign: OperationError: boom); indexeddb (timeout 2000ms)",
-      ),
+      screen.getByText("Código para o suporte: ed25519 (sign: OperationError: boom); indexeddb (timeout 2000ms)"),
     ).toBeInTheDocument();
   });
 
@@ -52,16 +51,15 @@ describe("UnsupportedDeviceScreen", () => {
       <UnsupportedDeviceScreen
         platform="android"
         failures={[{ reason: "ed25519", detail: "sign: OperationError: boom" }]}
-        retrying={false} onRetry={vi.fn()}
+        retrying={false}
+        onRetry={vi.fn()}
       />,
     );
 
     expect(screen.getByText("Seu Android é antigo demais")).toBeInTheDocument();
     expect(screen.getByText(/Android 8 ou mais novo/)).toBeInTheDocument();
     expect(screen.queryByText(/atualiz/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Código para o suporte: ed25519 (sign: OperationError: boom)"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Código para o suporte: ed25519 (sign: OperationError: boom)")).toBeInTheDocument();
   });
 
   it("gives a browser on Android 7 the same honest message", () => {
@@ -94,13 +92,12 @@ describe("UnsupportedDeviceScreen", () => {
       <UnsupportedDeviceScreen
         platform="ios"
         failures={[{ reason: "promise-with-resolvers", detail: "undefined" }]}
-        retrying={false} onRetry={vi.fn()}
+        retrying={false}
+        onRetry={vi.fn()}
       />,
     );
 
     expect(screen.getByText("Atualize o iOS")).toBeInTheDocument();
-    expect(
-      screen.getByText("Código para o suporte: promise-with-resolvers (undefined)"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Código para o suporte: promise-with-resolvers (undefined)")).toBeInTheDocument();
   });
 });

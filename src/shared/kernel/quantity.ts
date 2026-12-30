@@ -39,8 +39,7 @@ export type QuantityValidationIssue =
   | Readonly<{ code: "line_total_out_of_range" }>;
 
 export type QuantityResult<T> =
-  | Readonly<{ ok: true; value: T }>
-  | Readonly<{ ok: false; issue: QuantityValidationIssue }>;
+  Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; issue: QuantityValidationIssue }>;
 
 function brandQuantity(milliunits: number): ExpenseQuantity {
   return milliunits as ExpenseQuantity;
@@ -54,9 +53,7 @@ function brandQuantity(milliunits: number): ExpenseQuantity {
  * zero/negative, over-precision (more than three fractional digits), and
  * out-of-range values. Never rounds: `"0,0001"` is `excess_precision`, not `0`.
  */
-export function parseExpenseQuantity(
-  value: unknown,
-): QuantityResult<ExpenseQuantity> {
+export function parseExpenseQuantity(value: unknown): QuantityResult<ExpenseQuantity> {
   let text: string;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) {
@@ -129,17 +126,13 @@ export function computeExpenseLineTotalCents(
   return { ok: true, value: brandExpenseCents(Number(total)) };
 }
 
-export function unitPriceCentsForLineTotal(
-  quantityMilliunits: number,
-  totalCents: number,
-): ExpenseCents | null {
+export function unitPriceCentsForLineTotal(quantityMilliunits: number, totalCents: number): ExpenseCents | null {
   if (!Number.isSafeInteger(quantityMilliunits) || quantityMilliunits <= 0) return null;
   if (!Number.isSafeInteger(totalCents) || totalCents <= 0) return null;
   const quantity = BigInt(quantityMilliunits);
   const total = BigInt(totalCents);
   const minimumNumerator = total * MILLIUNITS_PER_UNIT - HALF_UP_BIAS;
-  const minimum =
-    minimumNumerator <= BigInt(0) ? BigInt(1) : (minimumNumerator + quantity - BigInt(1)) / quantity;
+  const minimum = minimumNumerator <= BigInt(0) ? BigInt(1) : (minimumNumerator + quantity - BigInt(1)) / quantity;
   const maximum = (total * MILLIUNITS_PER_UNIT + HALF_UP_BIAS - BigInt(1)) / quantity;
   if (minimum > maximum) return null;
   let unit = (total * MILLIUNITS_PER_UNIT + quantity / BigInt(2)) / quantity;

@@ -34,10 +34,7 @@ import { currentSession, type Session } from "@/shared/backend/session";
 
 async function registerGeneration(userId: string): Promise<UnlockedAccount | null> {
   const session = currentSession();
-  const [identity, encryption] = await Promise.all([
-    generateIdentityKeyPair(),
-    generateEncryptionKeyPair(),
-  ]);
+  const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
   if (!session.isCurrent()) return null;
   const registered = await rpc(
     "register_account_keys",
@@ -71,12 +68,19 @@ async function registerGeneration(userId: string): Promise<UnlockedAccount | nul
 const durableStorageRequests = new Set<string>();
 
 function requestDurableStorage(userId: string): void {
-  if (Capacitor.isNativePlatform() || typeof navigator.storage?.persist !== "function"
-      || durableStorageRequests.has(userId)) return;
+  if (
+    Capacitor.isNativePlatform() ||
+    typeof navigator.storage?.persist !== "function" ||
+    durableStorageRequests.has(userId)
+  )
+    return;
   durableStorageRequests.add(userId);
-  void navigator.storage.persist().catch(() => false).then((persisted) => {
-    if (!persisted && useKeyStore.getState().userId === userId) useKeyStore.getState().setDurableStorageDenied(true);
-  });
+  void navigator.storage
+    .persist()
+    .catch(() => false)
+    .then((persisted) => {
+      if (!persisted && useKeyStore.getState().userId === userId) useKeyStore.getState().setDurableStorageDenied(true);
+    });
 }
 
 export function unlockAccountKeys(userId: string): Promise<void> {
@@ -187,7 +191,7 @@ export async function startWithoutBackup(): Promise<void> {
   if (status !== "needs_unlock") throw new RequestError("invalid_operation");
   setStatus("unlocking");
   try {
-    const restored = account ?? await registerGeneration(userId);
+    const restored = account ?? (await registerGeneration(userId));
     if (restored) await finishAccountUnlock(restored, session);
   } catch (error) {
     if (session.isCurrent() && useKeyStore.getState().userId === userId) {
@@ -197,7 +201,11 @@ export async function startWithoutBackup(): Promise<void> {
   }
 }
 
-export async function validateActiveAccountBundle(input: { userId: string; bundle: Uint8Array; session: Session }): Promise<UnlockedAccount> {
+export async function validateActiveAccountBundle(input: {
+  userId: string;
+  bundle: Uint8Array;
+  session: Session;
+}): Promise<UnlockedAccount> {
   assertRecoveryAccount(input);
   const [account, rows] = await Promise.all([validateAccountBundle(input.bundle), fetchDirectoryRows([input.userId])]);
   assertRecoveryAccount(input);
@@ -207,9 +215,11 @@ export async function validateActiveAccountBundle(input: { userId: string; bundl
 }
 
 function isActiveKey(row: DirectoryKeyRow | undefined, key: Omit<TrustedKey, "userId">): boolean {
-  return row?.generation === key.generation
-    && equalBytes(key.identityPublicRaw, fromPgBytea(row.identityPublicKey))
-    && equalBytes(key.encryptionPublicRaw, fromPgBytea(row.encryptionPublicKey));
+  return (
+    row?.generation === key.generation &&
+    equalBytes(key.identityPublicRaw, fromPgBytea(row.identityPublicKey)) &&
+    equalBytes(key.encryptionPublicRaw, fromPgBytea(row.encryptionPublicKey))
+  );
 }
 
 async function activeDirectoryRow(userId: string): Promise<DirectoryKeyRow | undefined> {
@@ -217,13 +227,20 @@ async function activeDirectoryRow(userId: string): Promise<DirectoryKeyRow | und
   return rows.find((row) => row.userId === userId && row.supersededAt === null);
 }
 
-export type DeviceHandoverRequest = Omit<TrustedKey, "userId"> & { expectedGeneration: number; endorsement: Uint8Array };
+export type DeviceHandoverRequest = Omit<TrustedKey, "userId"> & {
+  expectedGeneration: number;
+  endorsement: Uint8Array;
+};
 
 /**
  * Seals the endorsed successor for disconnecting `deviceId` before any request leaves, so a rotation
  * the server committed stays adoptable after a crash; one staged for the same device is reused.
  */
-export async function stageDeviceHandover(input: { userId: string; deviceId: string; session: Session }): Promise<DeviceHandoverRequest> {
+export async function stageDeviceHandover(input: {
+  userId: string;
+  deviceId: string;
+  session: Session;
+}): Promise<DeviceHandoverRequest> {
   const { userId, deviceId } = input;
   const { account, status } = useKeyStore.getState();
   assertRecoveryAccount(input);
@@ -250,7 +267,9 @@ export async function stageDeviceHandover(input: { userId: string; deviceId: str
       currentBundle.vendorDataSeed,
     );
     const checked = await validateAccountBundle(successorBundle);
-    const keysMatch = equalBytes(checked.identityPublicRaw, identity.publicRaw) && equalBytes(checked.encryptionPublicRaw, encryption.publicRaw);
+    const keysMatch =
+      equalBytes(checked.identityPublicRaw, identity.publicRaw) &&
+      equalBytes(checked.encryptionPublicRaw, encryption.publicRaw);
     if (!keysMatch) throw new RequestError("unknown");
     assertRecoveryAccount(input);
     staged = { userId, deviceId, expectedGeneration: account.generation, successorBundle };
@@ -259,9 +278,18 @@ export async function stageDeviceHandover(input: { userId: string; deviceId: str
   if (staged.expectedGeneration !== account.generation) throw new RequestError("stale_account_key");
   const successor = await validateAccountBundle(staged.successorBundle);
   const { generation, identityPublicRaw, encryptionPublicRaw } = successor;
-  const endorsement = await sign(account.signingKey, endorsementMessage(userId, generation, identityPublicRaw, encryptionPublicRaw));
+  const endorsement = await sign(
+    account.signingKey,
+    endorsementMessage(userId, generation, identityPublicRaw, encryptionPublicRaw),
+  );
   assertRecoveryAccount(input);
-  return { generation, identityPublicRaw, encryptionPublicRaw, expectedGeneration: staged.expectedGeneration, endorsement };
+  return {
+    generation,
+    identityPublicRaw,
+    encryptionPublicRaw,
+    expectedGeneration: staged.expectedGeneration,
+    endorsement,
+  };
 }
 
 /** Drops the held account while a handover outcome is unproven, so no write uses a superseded generation. */
@@ -285,7 +313,12 @@ export async function supersedeHeldAccount(account: UnlockedAccount, session: Se
   store.setStatus("needs_unlock");
 }
 
-export async function uploadSelfWraps(account: UnlockedAccount, session: Session, groupId: string, wraps: WrapInput[]): Promise<void> {
+export async function uploadSelfWraps(
+  account: UnlockedAccount,
+  session: Session,
+  groupId: string,
+  wraps: WrapInput[],
+): Promise<void> {
   try {
     await rpcVoid("upload_self_wraps", { p_group_id: groupId, p_wraps: wraps });
   } catch (error) {
@@ -326,7 +359,10 @@ export async function completePendingDeviceHandover(userId: string, session: Ses
   }
 }
 
-async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: string; session: Session }): Promise<void> {
+async function adoptSuccessor(
+  staged: PendingDeviceHandover,
+  scope: { userId: string; session: Session },
+): Promise<void> {
   const { userId } = scope;
   await saveAccountBundle({ userId, generation: staged.expectedGeneration + 1, bundle: staged.successorBundle });
   assertRecoveryAccount(scope);
@@ -348,7 +384,11 @@ async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: st
   useKeyStore.getState().setStatus("ready");
 }
 
-export async function restoreAccountBundle(input: { userId: string; bundle: Uint8Array; session: Session }): Promise<void> {
+export async function restoreAccountBundle(input: {
+  userId: string;
+  bundle: Uint8Array;
+  session: Session;
+}): Promise<void> {
   assertRecoveryAccount(input);
   const { setStatus } = useKeyStore.getState();
   setStatus("unlocking");

@@ -77,16 +77,24 @@ export function NotificationPushSection({ push, preview }: NotificationPushSecti
               } else if (permission === "default") setAsking(true);
               else void subscribe();
             }}
-            problem={(failure !== null || retrying) && (
-              <>
-                {failure !== null && pushFailureMessage(failure)}
-                {(retrying || failure?.retryable) && (
-                  <Button variant="ghost" className="-ml-4" pending={retrying} pendingLabel="Tentando novamente…" onClick={() => void retryPush()}>
-                    Tentar novamente
-                  </Button>
-                )}
-              </>
-            )}
+            problem={
+              (failure !== null || retrying) && (
+                <>
+                  {failure !== null && pushFailureMessage(failure)}
+                  {(retrying || failure?.retryable) && (
+                    <Button
+                      variant="ghost"
+                      className="-ml-4"
+                      pending={retrying}
+                      pendingLabel="Tentando novamente…"
+                      onClick={() => void retryPush()}
+                    >
+                      Tentar novamente
+                    </Button>
+                  )}
+                </>
+              )
+            }
           />
         )}
         {isSubscribed && preview.available && (

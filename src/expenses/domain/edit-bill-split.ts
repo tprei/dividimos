@@ -19,7 +19,10 @@ export function percentBillSplits(
   totalCents: number,
   assignments: readonly { userId: string; basisPoints: number }[],
 ): DraftSplit[] | null {
-  const allocation = allocateByBasisPoints(totalCents, assignments.map(({ basisPoints }) => basisPoints));
+  const allocation = allocateByBasisPoints(
+    totalCents,
+    assignments.map(({ basisPoints }) => basisPoints),
+  );
   if (!allocation.ok) return null;
   return assignments.map(({ userId, basisPoints }, index) => ({
     userId,
@@ -84,13 +87,16 @@ export function fixedBillSplits(assignments: readonly { userId: string; amountCe
 }
 
 export function sameBillSplits(a: readonly DraftSplit[], b: readonly DraftSplit[]): boolean {
-  return a.length === b.length && a.every((split, index) => {
-    const other = b[index];
-    return (
-      split.userId === other.userId &&
-      split.splitType === other.splitType &&
-      split.value === other.value &&
-      split.computedAmountCents === other.computedAmountCents
-    );
-  });
+  return (
+    a.length === b.length &&
+    a.every((split, index) => {
+      const other = b[index];
+      return (
+        split.userId === other.userId &&
+        split.splitType === other.splitType &&
+        split.value === other.value &&
+        split.computedAmountCents === other.computedAmountCents
+      );
+    })
+  );
 }

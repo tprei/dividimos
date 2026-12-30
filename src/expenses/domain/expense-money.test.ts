@@ -11,10 +11,7 @@ import {
 import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
 import { sumExpenseCents, parseExpenseCents, MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
-import {
-  computeExpenseLineTotalCents,
-  parseExpenseQuantity,
-} from "@/shared/kernel/quantity";
+import { computeExpenseLineTotalCents, parseExpenseQuantity } from "@/shared/kernel/quantity";
 
 // ---------------------------------------------------------------------------
 // Fixture builders. Valid items are assembled with the real parsers and the
@@ -22,11 +19,7 @@ import {
 // validator under test never sees an internally-inconsistent happy-path input.
 // ---------------------------------------------------------------------------
 
-function validItem(
-  description: string,
-  quantity: unknown,
-  unitCents: number,
-): Record<string, unknown> {
+function validItem(description: string, quantity: unknown, unitCents: number): Record<string, unknown> {
   const q = parseExpenseQuantity(quantity);
   if (!q.ok) throw new Error(`fixture: bad quantity ${String(quantity)}`);
   const u = parseExpenseCents(unitCents, "positive");
@@ -41,10 +34,7 @@ function validItem(
   };
 }
 
-function singleAmount(
-  total: unknown,
-  overrides: Partial<ExpenseMoneyInput> = {},
-): ExpenseMoneyInput {
+function singleAmount(total: unknown, overrides: Partial<ExpenseMoneyInput> = {}): ExpenseMoneyInput {
   return {
     expenseType: "single_amount",
     totalAmountCents: total,
@@ -88,10 +78,7 @@ function itemized51(): ExpenseMoneyInput {
 
 describe("validateExpenseMoney — structural decode", () => {
   it("rejects an unknown expenseType", () => {
-    const r = validateExpenseMoney(
-      { ...singleAmount(0), expenseType: "lump" },
-      "source_parse",
-    );
+    const r = validateExpenseMoney({ ...singleAmount(0), expenseType: "lump" }, "source_parse");
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.issue).toEqual({
@@ -101,10 +88,7 @@ describe("validateExpenseMoney — structural decode", () => {
   });
 
   it("rejects a non-number serviceFeeBasisPoints", () => {
-    const r = validateExpenseMoney(
-      itemized({ bps: "5", total: 0 }),
-      "draft",
-    );
+    const r = validateExpenseMoney(itemized({ bps: "5", total: 0 }), "draft");
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.issue).toEqual({
@@ -114,10 +98,7 @@ describe("validateExpenseMoney — structural decode", () => {
   });
 
   it("rejects a non-integer fixedFeesCents", () => {
-    const r = validateExpenseMoney(
-      itemized({ fixedFees: 1.5, total: 0 }),
-      "draft",
-    );
+    const r = validateExpenseMoney(itemized({ fixedFees: 1.5, total: 0 }), "draft");
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.issue).toEqual({
@@ -127,10 +108,7 @@ describe("validateExpenseMoney — structural decode", () => {
   });
 
   it("rejects a non-array items collection", () => {
-    const r = validateExpenseMoney(
-      itemized({ items: { not: "array" } }),
-      "source_parse",
-    );
+    const r = validateExpenseMoney(itemized({ items: { not: "array" } }), "source_parse");
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.issue).toEqual({
@@ -154,9 +132,7 @@ describe("validateExpenseMoney — structural decode", () => {
 describe("validateExpenseMoney — totalAmountCents boundaries", () => {
   it("accepts 1 and MAX_EXPENSE_CENTS for a single amount", () => {
     expect(validateExpenseMoney(singleAmount(1), "scan_review").ok).toBe(true);
-    expect(
-      validateExpenseMoney(singleAmount(MAX_EXPENSE_CENTS), "scan_review").ok,
-    ).toBe(true);
+    expect(validateExpenseMoney(singleAmount(MAX_EXPENSE_CENTS), "scan_review").ok).toBe(true);
   });
 
   it("rejects zero where a positive total is required only by mode, not by decode", () => {
@@ -173,15 +149,7 @@ describe("validateExpenseMoney — totalAmountCents boundaries", () => {
   });
 
   it("rejects MAX+1, fractional, negative, string, NaN totals as invalid_cents", () => {
-    for (const bad of [
-      MAX_EXPENSE_CENTS + 1,
-      1.5,
-      -5,
-      "100",
-      NaN,
-      null,
-      undefined,
-    ]) {
+    for (const bad of [MAX_EXPENSE_CENTS + 1, 1.5, -5, "100", NaN, null, undefined]) {
       const r = validateExpenseMoney(singleAmount(bad), "source_parse");
       expect(r.ok).toBe(false);
       if (r.ok) return;
@@ -197,10 +165,7 @@ describe("validateExpenseMoney — item structure", () => {
   const baseItem = () => ({ ...LINE_HALF });
 
   it("rejects a non-object item", () => {
-    const r = validateExpenseMoney(
-      itemized({ items: [42], total: 51 }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ items: [42], total: 51 }), "scan_review");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_item_structure",
       itemIndex: 0,
@@ -210,10 +175,7 @@ describe("validateExpenseMoney — item structure", () => {
   });
 
   it("rejects an array item", () => {
-    const r = validateExpenseMoney(
-      itemized({ items: [[1, 2]], total: 51 }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ items: [[1, 2]], total: 51 }), "scan_review");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_item_structure",
       itemIndex: 0,
@@ -226,10 +188,7 @@ describe("validateExpenseMoney — item structure", () => {
     for (const key of ["description", "quantity", "unitPriceCents", "totalPriceCents"]) {
       const item = baseItem();
       delete item[key];
-      const r = validateExpenseMoney(
-        itemized({ items: [item], total: 51 }),
-        "scan_review",
-      );
+      const r = validateExpenseMoney(itemized({ items: [item], total: 51 }), "scan_review");
       expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
         code: "invalid_item_structure",
         itemIndex: 0,
@@ -240,10 +199,7 @@ describe("validateExpenseMoney — item structure", () => {
   });
 
   it("rejects an unknown key", () => {
-    const r = validateExpenseMoney(
-      itemized({ items: [{ ...baseItem(), extra: 1 }], total: 51 }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ items: [{ ...baseItem(), extra: 1 }], total: 51 }), "scan_review");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_item_structure",
       itemIndex: 0,
@@ -253,10 +209,7 @@ describe("validateExpenseMoney — item structure", () => {
   });
 
   it("rejects a non-string description", () => {
-    const r = validateExpenseMoney(
-      itemized({ items: [{ ...baseItem(), description: 5 }], total: 51 }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ items: [{ ...baseItem(), description: 5 }], total: 51 }), "scan_review");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_item_structure",
       itemIndex: 0,
@@ -284,17 +237,14 @@ describe("validateExpenseMoney — item structure", () => {
     const at = "a".repeat(MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS);
     const over = "a".repeat(MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS + 1);
     expect(
-      validateExpenseMoney(
-        itemized({ items: [{ ...baseItem(), description: at }], total: 51 }),
-        "scan_review",
-      ).ok,
+      validateExpenseMoney(itemized({ items: [{ ...baseItem(), description: at }], total: 51 }), "scan_review").ok,
     ).toBe(true);
     expect(
       issueOf(
-        validateExpenseMoney(
-          itemized({ items: [{ ...baseItem(), description: over }], total: 51 }),
-          "scan_review",
-        ) as { ok: false; issue: Record<string, unknown> },
+        validateExpenseMoney(itemized({ items: [{ ...baseItem(), description: over }], total: 51 }), "scan_review") as {
+          ok: false;
+          issue: Record<string, unknown>;
+        },
       ),
     ).toEqual({
       code: "invalid_item_structure",
@@ -309,16 +259,10 @@ describe("validateExpenseMoney — item structure", () => {
     const at = emoji.repeat(MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS);
     const over = emoji.repeat(MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS + 1);
     expect(
-      validateExpenseMoney(
-        itemized({ items: [{ ...baseItem(), description: at }], total: 51 }),
-        "scan_review",
-      ).ok,
+      validateExpenseMoney(itemized({ items: [{ ...baseItem(), description: at }], total: 51 }), "scan_review").ok,
     ).toBe(true);
     expect(
-      validateExpenseMoney(
-        itemized({ items: [{ ...baseItem(), description: over }], total: 51 }),
-        "scan_review",
-      ).ok,
+      validateExpenseMoney(itemized({ items: [{ ...baseItem(), description: over }], total: 51 }), "scan_review").ok,
     ).toBe(false);
   });
 
@@ -377,10 +321,7 @@ describe("validateExpenseMoney — quantity and line totals", () => {
 
   it("rejects an off-by-one line total", () => {
     const item = { ...LINE_HALF, totalPriceCents: 52 };
-    const r = validateExpenseMoney(
-      itemized({ items: [item], total: 52 }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ items: [item], total: 52 }), "scan_review");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "line_total_mismatch",
       itemIndex: 0,
@@ -422,10 +363,7 @@ describe("validateExpenseMoney — fees", () => {
   });
 
   it("rejects basis points above the cap", () => {
-    const r = validateExpenseMoney(
-      itemized({ bps: 10001, total: 51, items: [LINE_HALF] }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ bps: 10001, total: 51, items: [LINE_HALF] }), "scan_review");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_service_fee",
       path: ["serviceFeeBasisPoints"],
@@ -433,10 +371,7 @@ describe("validateExpenseMoney — fees", () => {
   });
 
   it("computes a one-cent subtotal at 50% -> fee 1, grand 2", () => {
-    const r = validateExpenseMoney(
-      itemized({ bps: 5000, total: 2, items: [validItem("one", "1", 1)] }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ bps: 5000, total: 2, items: [validItem("one", "1", 1)] }), "scan_review");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const v = r.value as CompleteExpenseMoney;
@@ -445,10 +380,7 @@ describe("validateExpenseMoney — fees", () => {
   });
 
   it("computes a one-cent subtotal at 1bp -> fee 0, grand 1", () => {
-    const r = validateExpenseMoney(
-      itemized({ bps: 1, total: 1, items: [validItem("one", "1", 1)] }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ bps: 1, total: 1, items: [validItem("one", "1", 1)] }), "scan_review");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const v = r.value as CompleteExpenseMoney;
@@ -459,10 +391,7 @@ describe("validateExpenseMoney — fees", () => {
   it("rejects a subtotal above the cap", () => {
     const a = validItem("a", "1", 60000000); // 60,000,000
     const b = validItem("b", "1", 60000000); // 60,000,000 -> sum 120,000,000
-    const r = validateExpenseMoney(
-      itemized({ items: [a, b], total: MAX_EXPENSE_CENTS }),
-      "scan_review",
-    );
+    const r = validateExpenseMoney(itemized({ items: [a, b], total: MAX_EXPENSE_CENTS }), "scan_review");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "derived_amount_out_of_range",
       field: "subtotal",
@@ -498,10 +427,7 @@ describe("validateExpenseMoney — fees", () => {
 
 describe("validateExpenseMoney — variants", () => {
   it("rejects a single_amount that carries items", () => {
-    const r = validateExpenseMoney(
-      singleAmount(100, { items: [LINE_HALF] }),
-      "source_parse",
-    );
+    const r = validateExpenseMoney(singleAmount(100, { items: [LINE_HALF] }), "source_parse");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_expense_shape",
       reason: "single_amount_items",
@@ -509,10 +435,7 @@ describe("validateExpenseMoney — variants", () => {
   });
 
   it("rejects a single_amount with a nonzero service-fee rate", () => {
-    const r = validateExpenseMoney(
-      singleAmount(100, { serviceFeeBasisPoints: 500 }),
-      "source_parse",
-    );
+    const r = validateExpenseMoney(singleAmount(100, { serviceFeeBasisPoints: 500 }), "source_parse");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_fee_configuration",
       reason: "single_amount_fee",
@@ -520,10 +443,7 @@ describe("validateExpenseMoney — variants", () => {
   });
 
   it("rejects a single_amount with a fixed fee", () => {
-    const r = validateExpenseMoney(
-      singleAmount(100, { fixedFeesCents: 5 }),
-      "source_parse",
-    );
+    const r = validateExpenseMoney(singleAmount(100, { fixedFeesCents: 5 }), "source_parse");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_fee_configuration",
       reason: "single_amount_fee",
@@ -531,10 +451,7 @@ describe("validateExpenseMoney — variants", () => {
   });
 
   it("accepts an empty itemized draft with a retained nonzero rate and zero fee", () => {
-    const r = validateExpenseMoney(
-      itemized({ bps: 500, total: 0, fixedFees: 0, items: [] }),
-      "draft",
-    );
+    const r = validateExpenseMoney(itemized({ bps: 500, total: 0, fixedFees: 0, items: [] }), "draft");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const v = r.value as EmptyPersistableDraftMoney;
@@ -546,10 +463,7 @@ describe("validateExpenseMoney — variants", () => {
   });
 
   it("rejects a fixed fee on an empty itemized draft", () => {
-    const r = validateExpenseMoney(
-      itemized({ fixedFees: 5, total: 0, items: [] }),
-      "draft",
-    );
+    const r = validateExpenseMoney(itemized({ fixedFees: 5, total: 0, items: [] }), "draft");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "invalid_fee_configuration",
       reason: "fixed_fee_without_items",
@@ -557,10 +471,7 @@ describe("validateExpenseMoney — variants", () => {
   });
 
   it("rejects an empty itemized expense with a positive total", () => {
-    const r = validateExpenseMoney(
-      itemized({ total: 50, items: [] }),
-      "source_parse",
-    );
+    const r = validateExpenseMoney(itemized({ total: 50, items: [] }), "source_parse");
     expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
       code: "itemized_shape_mismatch",
       reason: "empty_items_positive_total",
@@ -568,16 +479,9 @@ describe("validateExpenseMoney — variants", () => {
   });
 
   it("rejects a nonempty itemized expense with a zero total in every mode", () => {
-    const modes: ExpenseMoneyMode[] = [
-      "source_parse",
-      "scan_review",
-      "draft",
-    ];
+    const modes: ExpenseMoneyMode[] = ["source_parse", "scan_review", "draft"];
     for (const mode of modes) {
-      const r = validateExpenseMoney(
-        itemized({ total: 0, items: [LINE_HALF] }),
-        mode,
-      );
+      const r = validateExpenseMoney(itemized({ total: 0, items: [LINE_HALF] }), mode);
       expect(issueOf(r as { ok: false; issue: Record<string, unknown> })).toEqual({
         code: "itemized_shape_mismatch",
         reason: "nonempty_items_zero_total",
@@ -606,22 +510,51 @@ describe("validateExpenseMoney with a discount", () => {
     [
       "a voucher and a fixed fee",
       { items: dishes, fixedFees: 199, discount: 2500, total: 15697 },
-      { itemsSubtotalCents: 17998, serviceFeeCents: 0, fixedFeesCents: 199, discountCents: 2500, totalAmountCents: 15697 },
+      {
+        itemsSubtotalCents: 17998,
+        serviceFeeCents: 0,
+        fixedFeesCents: 199,
+        discountCents: 2500,
+        totalAmountCents: 15697,
+      },
     ],
     [
       "a service fee, charged on the items before the discount",
-      { items: [validItem("rodízio", "2", 8990), validItem("suco", "1", 1600)], bps: 1200, discount: 8990, total: 12940 },
-      { itemsSubtotalCents: 19580, serviceFeeCents: 2350, fixedFeesCents: 0, discountCents: 8990, totalAmountCents: 12940 },
+      {
+        items: [validItem("rodízio", "2", 8990), validItem("suco", "1", 1600)],
+        bps: 1200,
+        discount: 8990,
+        total: 12940,
+      },
+      {
+        itemsSubtotalCents: 19580,
+        serviceFeeCents: 2350,
+        fixedFeesCents: 0,
+        discountCents: 8990,
+        totalAmountCents: 12940,
+      },
     ],
     [
       "a discount equal to the items",
       { items: dishes, fixedFees: 199, discount: 17998, total: 199 },
-      { itemsSubtotalCents: 17998, serviceFeeCents: 0, fixedFeesCents: 199, discountCents: 17998, totalAmountCents: 199 },
+      {
+        itemsSubtotalCents: 17998,
+        serviceFeeCents: 0,
+        fixedFeesCents: 199,
+        discountCents: 17998,
+        totalAmountCents: 199,
+      },
     ],
     [
       "items and fees above the cap that the discount brings back under it",
       { items: [validItem("max", "1", MAX_EXPENSE_CENTS)], fixedFees: 1, discount: 1, total: MAX_EXPENSE_CENTS },
-      { itemsSubtotalCents: 99_999_999, serviceFeeCents: 0, fixedFeesCents: 1, discountCents: 1, totalAmountCents: 99_999_999 },
+      {
+        itemsSubtotalCents: 99_999_999,
+        serviceFeeCents: 0,
+        fixedFeesCents: 1,
+        discountCents: 1,
+        totalAmountCents: 99_999_999,
+      },
     ],
   ])("accepts %s", (_, input, summary) => {
     expect(validateExpenseMoney(itemized(input), "draft")).toMatchObject({
@@ -631,7 +564,11 @@ describe("validateExpenseMoney with a discount", () => {
   });
 
   it.each([
-    ["one cent above the items", itemized({ items: dishes, fixedFees: 199, discount: 17999, total: 198 }), exceedsItems],
+    [
+      "one cent above the items",
+      itemized({ items: dishes, fixedFees: 199, discount: 17999, total: 198 }),
+      exceedsItems,
+    ],
     ["on a bill without items yet", itemized({ discount: 1 }), exceedsItems],
     ["on a bill with one total", singleAmount(100, { discountCents: 1 }), exceedsItems],
     [
@@ -655,11 +592,7 @@ describe("validateExpenseMoney with a discount", () => {
 });
 
 describe("validateExpenseMoney — mode matrix", () => {
-  const modes: ExpenseMoneyMode[] = [
-    "source_parse",
-    "scan_review",
-    "draft",
-  ];
+  const modes: ExpenseMoneyMode[] = ["source_parse", "scan_review", "draft"];
 
   describe("empty single_amount (total 0)", () => {
     it.each(modes)("mode %s", (mode) => {
@@ -682,10 +615,7 @@ describe("validateExpenseMoney — mode matrix", () => {
 
   describe("empty itemized (items [], total 0, bps 500)", () => {
     it.each(modes)("mode %s", (mode) => {
-      const r = validateExpenseMoney(
-        itemized({ bps: 500, total: 0, items: [] }),
-        mode,
-      );
+      const r = validateExpenseMoney(itemized({ bps: 500, total: 0, items: [] }), mode);
       if (mode === "source_parse") {
         expect(r.ok).toBe(true);
         if (!r.ok) return;
@@ -762,16 +692,12 @@ describe("validateExpenseMoney — recursive immutability", () => {
 
     // Attempted mutation of the root throws and leaves it unchanged.
     const beforeOutcome = v.outcome;
-    expect(() =>
-      Object.assign(v, { outcome: "edit_only_amount_incomplete" }),
-    ).toThrow();
+    expect(() => Object.assign(v, { outcome: "edit_only_amount_incomplete" })).toThrow();
     expect(v.outcome).toBe(beforeOutcome);
 
     // Attempted mutation of the items array throws and leaves length unchanged.
     const beforeLen = v.items.length;
-    expect(() =>
-      Object.defineProperty(v.items, "length", { value: 99 }),
-    ).toThrow();
+    expect(() => Object.defineProperty(v.items, "length", { value: 99 })).toThrow();
     expect(v.items.length).toBe(beforeLen);
   });
 

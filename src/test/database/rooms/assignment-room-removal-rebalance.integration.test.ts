@@ -8,7 +8,12 @@ import { anonymousVisitor, prepareActorKeyedRoom } from "@/test/e2ee-actor-room"
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { randomBytes } from "@/keys/infrastructure/hash";
-import { sealRoomDraft, sealRoomPerson, type RoomItemV1, type RoomPersonV1 } from "@/rooms/infrastructure/room-draft-format";
+import {
+  sealRoomDraft,
+  sealRoomPerson,
+  type RoomItemV1,
+  type RoomPersonV1,
+} from "@/rooms/infrastructure/room-draft-format";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import { keyedRoomArgs } from "@/rooms/infrastructure/room-write-args";
@@ -51,11 +56,7 @@ function newMemberToken(): string {
   return `armm1_${toBase64Url(randomBytes(32))}`;
 }
 
-async function openRoom(
-  actor: E2eeActor,
-  input: CreateRoomInput,
-  shared: boolean,
-): Promise<OpenRoom> {
+async function openRoom(actor: E2eeActor, input: CreateRoomInput, shared: boolean): Promise<OpenRoom> {
   const prepared = await prepareActorKeyedRoom(actor, input);
   const { view } = await prepared.send();
   const item = view.room.items[0];
@@ -78,11 +79,7 @@ async function openRoom(
   };
 }
 
-async function openRoomWithItemId(
-  actor: E2eeActor,
-  input: CreateRoomInput,
-  itemId: string,
-): Promise<OpenRoom> {
+async function openRoomWithItemId(actor: E2eeActor, input: CreateRoomInput, itemId: string): Promise<OpenRoom> {
   const roomId = crypto.randomUUID();
   const joinToken = `armj1_${toBase64Url(randomBytes(32))}`;
   const { roomKey, ownerKeyCt, groupRoomKey } = await actor.sealRoomKey({
@@ -157,11 +154,7 @@ async function joinGuest(room: OpenRoom, displayName: string): Promise<string> {
   return participantId;
 }
 
-async function setShareMember(
-  room: OpenRoom,
-  participantId: string,
-  member: boolean,
-): Promise<SealedRoomView> {
+async function setShareMember(room: OpenRoom, participantId: string, member: boolean): Promise<SealedRoomView> {
   return actorRpcValue(
     await room.actor.client.rpc("set_assignment_room_share_member", {
       p_room_id: room.roomId,
@@ -247,9 +240,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room removal rebalances sha
     const hostSeat = crypto.randomUUID();
     const room = await openRoom(
       actor,
-      roomInput({ kind: "new", name: "Jantar" }, [
-        { id: hostSeat, displayName: "Ana", userId: host.id },
-      ]),
+      roomInput({ kind: "new", name: "Jantar" }, [{ id: hostSeat, displayName: "Ana", userId: host.id }]),
       true,
     );
     const bia = await joinGuest(room, "Bia");
@@ -275,9 +266,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room removal rebalances sha
     const hostSeat = crypto.randomUUID();
     const room = await openRoom(
       actor,
-      roomInput({ kind: "new", name: "Jantar" }, [
-        { id: hostSeat, displayName: "Ana", userId: host.id },
-      ]),
+      roomInput({ kind: "new", name: "Jantar" }, [{ id: hostSeat, displayName: "Ana", userId: host.id }]),
       true,
     );
     const bia = await joinGuest(room, "Bia");
@@ -295,9 +284,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room removal rebalances sha
     const hostSeat = crypto.randomUUID();
     const room = await openRoom(
       actor,
-      roomInput({ kind: "new", name: "Jantar" }, [
-        { id: hostSeat, displayName: "Ana", userId: host.id },
-      ]),
+      roomInput({ kind: "new", name: "Jantar" }, [{ id: hostSeat, displayName: "Ana", userId: host.id }]),
       false,
     );
     const bia = await joinGuest(room, "Bia");
@@ -397,16 +384,12 @@ describe.skipIf(!isIntegrationTestReady)("assignment room removal rebalances sha
     const hostSeatB = crypto.randomUUID();
     const roomA = await openRoomWithItemId(
       actor,
-      roomInput({ kind: "new", name: "Jantar" }, [
-        { id: hostSeatA, displayName: "Ana", userId: host.id },
-      ]),
+      roomInput({ kind: "new", name: "Jantar" }, [{ id: hostSeatA, displayName: "Ana", userId: host.id }]),
       sharedItemId,
     );
     const roomB = await openRoomWithItemId(
       actor,
-      roomInput({ kind: "new", name: "Almoço" }, [
-        { id: hostSeatB, displayName: "Ana", userId: host.id },
-      ]),
+      roomInput({ kind: "new", name: "Almoço" }, [{ id: hostSeatB, displayName: "Ana", userId: host.id }]),
       sharedItemId,
     );
     const bia = await joinGuest(roomA, "Bia");

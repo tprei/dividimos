@@ -60,7 +60,13 @@ export function SavedBillView({ bill, isEditing, links, onClose }: SavedBillView
 }
 
 function GuestLinks({
-  guests, guestIds, pendingIndex, loadError, onRetry, onSend, onStartAnother,
+  guests,
+  guestIds,
+  pendingIndex,
+  loadError,
+  onRetry,
+  onSend,
+  onStartAnother,
 }: SavedBillLinks & { guests: SavedGuest[] }) {
   return (
     <>
@@ -95,8 +101,12 @@ function GuestLinks({
       </ul>
       {loadError !== null && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
-          <p role="alert" className="min-w-0 flex-1 basis-40 text-sm text-destructive-text">{loadError}</p>
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>Tentar de novo</Button>
+          <p role="alert" className="min-w-0 flex-1 basis-40 text-sm text-destructive-text">
+            {loadError}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            Tentar de novo
+          </Button>
         </div>
       )}
       <Button type="button" variant="outline" className="w-full text-base" onClick={onStartAnother}>

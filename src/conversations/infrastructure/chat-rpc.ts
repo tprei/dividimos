@@ -7,10 +7,7 @@ import { rpc, type SealedConversationArgs } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { ConversationPageCursors } from "../domain/message";
 
-export function sealedConversationArgs(
-  groupId: string,
-  cursors?: ConversationPageCursors,
-): SealedConversationArgs {
+export function sealedConversationArgs(groupId: string, cursors?: ConversationPageCursors): SealedConversationArgs {
   const eventBefore = cursors?.eventBefore ?? null;
   const eventId = eventBefore === null ? null : Number(eventBefore.id);
   if (eventId !== null && (!Number.isSafeInteger(eventId) || eventId < 1 || String(eventId) !== eventBefore?.id)) {
@@ -41,4 +38,3 @@ export async function readSealedConversation(
     return page;
   });
 }
-

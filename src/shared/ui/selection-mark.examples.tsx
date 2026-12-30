@@ -2,8 +2,7 @@ import { useState } from "react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { SelectionMark } from "@/shared/ui/selection-mark";
 
-const ROW_CLASSES =
-  "flex min-h-11 items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left";
+const ROW_CLASSES = "flex min-h-11 items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left";
 
 const PEOPLE = ["Ana Souza", "Bruno Lima", "Carla Mendes"] as const;
 
@@ -29,9 +28,7 @@ function PickList() {
             aria-pressed={selected}
             onClick={() =>
               setPicked((current) =>
-                current.includes(name)
-                  ? current.filter((item) => item !== name)
-                  : [...current, name],
+                current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
               )
             }
             className={ROW_CLASSES}

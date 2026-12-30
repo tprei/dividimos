@@ -21,8 +21,7 @@ export function matchPeople<T extends Pick<Person, "handle" | "name">>(people: r
     const handle = foldForSearch(person.handle);
     const nameWords = handleOnly ? [] : foldForSearch(person.name).split(/\s+/);
     const matches = tokens.every(
-      (token) =>
-        handle.startsWith(token) || nameWords.some((word) => word.startsWith(token)),
+      (token) => handle.startsWith(token) || nameWords.some((word) => word.startsWith(token)),
     );
     if (!matches) continue;
     if (handle === folded) exact.push(person);
@@ -32,9 +31,7 @@ export function matchPeople<T extends Pick<Person, "handle" | "name">>(people: r
 }
 
 export type HandleQuery =
-  | { kind: "none" }
-  | { kind: "explicit"; handle: string }
-  | { kind: "implicit"; handle: string };
+  { kind: "none" } | { kind: "explicit"; handle: string } | { kind: "implicit"; handle: string };
 
 export function parseHandleQuery(query: string): HandleQuery {
   const trimmed = query.trim();

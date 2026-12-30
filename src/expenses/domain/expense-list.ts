@@ -1,10 +1,5 @@
 import { ownPart } from "@/expenses/domain/expense-attribution";
-import type {
-  ExpenseReadHealth,
-  ExpenseSummary,
-  ExpensePage,
-  ExpenseDetail,
-} from "@/ledger/domain/expense-record";
+import type { ExpenseReadHealth, ExpenseSummary, ExpensePage, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { PageCursor } from "@/shared/kernel/page";
 
 export interface ExpenseListState {
@@ -62,10 +57,7 @@ function cursorFor(rows: readonly ExpenseSummary[]): PageCursor | null {
  * so when it does not reach the oldest of them it starts over from the read,
  * and older pages load again with an unknown total.
  */
-export function listFromSeed(
-  existing: ExpenseListState | undefined,
-  seed: ExpenseSummary[],
-): ExpenseListState {
+export function listFromSeed(existing: ExpenseListState | undefined, seed: ExpenseSummary[]): ExpenseListState {
   const headIds = seed.map((row) => row.id);
   const oldest = headIds.at(-1);
   if (existing === undefined || oldest === undefined || !existing.ids.includes(oldest)) {
@@ -75,10 +67,7 @@ export function listFromSeed(
   return { ...existing, ids: [...headIds, ...existing.ids.filter((id) => !head.has(id))] };
 }
 
-export function appendPage(
-  existing: ExpenseListState | undefined,
-  page: ExpensePage,
-): ExpenseListState {
+export function appendPage(existing: ExpenseListState | undefined, page: ExpensePage): ExpenseListState {
   const prev = existing ?? emptyList;
   const known = new Set(prev.ids);
   const fresh = page.expenses.filter((row) => !known.has(row.id)).map((row) => row.id);

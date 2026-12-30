@@ -13,4 +13,3 @@ export function canInviteToRoom(view: RoomView): boolean {
 export function canEditRoom(view: RoomView): boolean {
   return view.room.status === "open" || (view.role === "host" && view.room.status === "closed");
 }
-

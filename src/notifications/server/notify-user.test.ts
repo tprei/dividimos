@@ -69,7 +69,10 @@ describe("notifyUser", () => {
     vi.mocked(openServerSecret).mockReturnValue(subJson);
     vi.mocked(sendPushNotification).mockResolvedValue({ status: "accepted" });
 
-    const result = await notifyUser("user-1", { title: "Hi", body: "Test" }, [device("sub-1", "encrypted-1"), device("sub-2", "encrypted-2")]);
+    const result = await notifyUser("user-1", { title: "Hi", body: "Test" }, [
+      device("sub-1", "encrypted-1"),
+      device("sub-2", "encrypted-2"),
+    ]);
 
     expect(result).toEqual({ sent: 2, cleaned: 0, failed: 0 });
     expect(sendPushNotification).toHaveBeenCalledTimes(2);
@@ -128,7 +131,10 @@ describe("notifyUser", () => {
     vi.mocked(sendFcmNotification).mockResolvedValue(true);
 
     const payload = { title: "Hi", body: "Test" };
-    const result = await notifyUser("user-1", payload, [device("web-1", "encrypted-web"), device("fcm-1", "encrypted-fcm", "fcm")]);
+    const result = await notifyUser("user-1", payload, [
+      device("web-1", "encrypted-web"),
+      device("fcm-1", "encrypted-fcm", "fcm"),
+    ]);
 
     expect(result).toEqual({ sent: 2, cleaned: 0, failed: 0 });
     expect(sendPushNotification).toHaveBeenCalledWith(webSubJson, payload, undefined);
@@ -153,7 +159,10 @@ describe("notifyUser", () => {
       .mockResolvedValueOnce({ status: "accepted" })
       .mockResolvedValueOnce({ status: "stale" });
 
-    const result = await notifyUser("user-1", { title: "Hi", body: "Test" }, [device("sub-1", "encrypted-1"), device("sub-2", "encrypted-2")]);
+    const result = await notifyUser("user-1", { title: "Hi", body: "Test" }, [
+      device("sub-1", "encrypted-1"),
+      device("sub-2", "encrypted-2"),
+    ]);
 
     expect(result).toEqual({ sent: 1, cleaned: 1, failed: 0 });
     expect(mockDelete).toHaveBeenCalled();
@@ -181,10 +190,7 @@ describe("notifyUser", () => {
 
   it("cleans up subscriptions that fail to decrypt", async () => {
     vi.mocked(openServerSecret).mockImplementation(() => {
-      throw new ServerSecretError(
-        "server_secret_invalid",
-        "sealed wire does not match this scope or key",
-      );
+      throw new ServerSecretError("server_secret_invalid", "sealed wire does not match this scope or key");
     });
 
     const result = await notifyUser("user-1", { title: "Hi", body: "Test" }, [device("sub-1", "corrupted")]);
@@ -226,7 +232,11 @@ describe("notifyUser", () => {
       throw new Error("provider exploded");
     });
 
-    const result = await notifyUser("user-1", { title: "Hi", body: "Test" }, [device("ok", "e1"), device("gone", "e2"), device("flaky", "e3")]);
+    const result = await notifyUser("user-1", { title: "Hi", body: "Test" }, [
+      device("ok", "e1"),
+      device("gone", "e2"),
+      device("flaky", "e3"),
+    ]);
 
     expect(result).toEqual({ sent: 1, cleaned: 1, failed: 1 });
     // Cleanup still runs even though a sibling rejected.

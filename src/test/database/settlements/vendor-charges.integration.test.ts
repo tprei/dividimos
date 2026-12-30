@@ -105,7 +105,12 @@ async function newOwner(): Promise<Owner> {
   return { id: user.id, client: authenticateAs(user), account };
 }
 
-function sealOwnedCharge(owner: Owner, id: string, amountCents: number, description: string | null): Promise<Uint8Array> {
+function sealOwnedCharge(
+  owner: Owner,
+  id: string,
+  amountCents: number,
+  description: string | null,
+): Promise<Uint8Array> {
   const value: ChargeV1 = { v: 1, amountCents, description };
   return sealCharge({ account: owner.account, id, value });
 }
@@ -332,9 +337,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
       await recordCharge(owner, charge);
       await cancelCharge(owner, charge.id);
 
-      expect(await outcomeOf(owner.client, "record_vendor_charge", recordArgs(owner, charge))).toBe(
-        "charge_cancelled",
-      );
+      expect(await outcomeOf(owner.client, "record_vendor_charge", recordArgs(owner, charge))).toBe("charge_cancelled");
     });
 
     it("refuses new charges under an unknown or superseded account generation", async () => {
@@ -342,7 +345,10 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
       const charge = await sealNewCharge(owner);
 
       expect(
-        await outcomeOf(owner.client, "record_vendor_charge", { ...recordArgs(owner, charge), p_account_generation: 99 }),
+        await outcomeOf(owner.client, "record_vendor_charge", {
+          ...recordArgs(owner, charge),
+          p_account_generation: 99,
+        }),
       ).toBe("stale_account_key");
 
       await runSql("update public.account_keys set superseded_at = now() where user_id = $1 and generation = $2", [
@@ -427,9 +433,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
       await recordCharge(owner, charge);
 
       expect(await outcomeOf(intruder.client, "confirm_vendor_charge", chargeArgs(charge.id))).toBe("not_owner");
-      expect(await outcomeOf(intruder.client, "cancel_vendor_charge", chargeArgs(charge.id))).toBe(
-        "charge_not_found",
-      );
+      expect(await outcomeOf(intruder.client, "cancel_vendor_charge", chargeArgs(charge.id))).toBe("charge_not_found");
       expect(await storedCharge(charge.id)).toMatchObject({ user_id: owner.id, status: "pending" });
     });
 

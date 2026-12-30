@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ReplaceDraftDialog } from "./replace-draft-dialog";
 
 describe("ReplaceDraftDialog", () => {
-
   it("calls onKeep and never onReplace when clicking Manter rascunho", async () => {
     const user = userEvent.setup();
     const onReplace = vi.fn();

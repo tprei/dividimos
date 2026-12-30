@@ -27,16 +27,34 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest claim keyrings"
     const guestId = crypto.randomUUID();
     await owner.createExpense(lunchExpenseWithGuest({ groupId, payerId: ana.id, guestId }));
     const { args, send } = await prepareActorClaim(owner, {
-      groupId, guestId, versionNo: 1, epoch: 1,
+      groupId,
+      guestId,
+      versionNo: 1,
+      epoch: 1,
       preview: { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 },
     });
     for (const malformed of [
-      { p_sealed_keyring: null }, { p_sealed_preview: null }, { p_sealed_keyring: `\\x${"00".repeat(65537)}` },
+      { p_sealed_keyring: null },
+      { p_sealed_preview: null },
+      { p_sealed_keyring: `\\x${"00".repeat(65537)}` },
     ]) {
-      expect(await rpcErrorCode(owner.client, "issue_ledger_guest_claim", { ...args, ...malformed })).toBe("invalid_argument");
+      expect(await rpcErrorCode(owner.client, "issue_ledger_guest_claim", { ...args, ...malformed })).toBe(
+        "invalid_argument",
+      );
     }
     const { token } = await send();
-    expect(await rpcDecoded(anonClient(), "resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }, decodeLedgerClaimCapability))
-      .toMatchObject({ status: "ready", currentEpoch: 1, sealedKeyring: args.p_sealed_keyring, sealedPreview: args.p_sealed_preview });
+    expect(
+      await rpcDecoded(
+        anonClient(),
+        "resolve_ledger_guest_claim",
+        { p_token: token, p_preview_version: 2 },
+        decodeLedgerClaimCapability,
+      ),
+    ).toMatchObject({
+      status: "ready",
+      currentEpoch: 1,
+      sealedKeyring: args.p_sealed_keyring,
+      sealedPreview: args.p_sealed_preview,
+    });
   });
 });

@@ -48,7 +48,10 @@ function statusLabel(
 function VoiceError({ message, permissionDenied }: { message: string; permissionDenied: boolean }) {
   return (
     <>
-      <p role="alert" className="flex items-start gap-2 rounded-panel bg-destructive/10 px-3 py-2 text-sm text-destructive-text">
+      <p
+        role="alert"
+        className="flex items-start gap-2 rounded-panel bg-destructive/10 px-3 py-2 text-sm text-destructive-text"
+      >
         <MicOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         {message}
       </p>
@@ -144,7 +147,12 @@ export function VoiceExpenseButton({
   if (busy) micIcon = <BrandMark from="seed" state={transcribing ? "dots" : "looking"} className="size-8" />;
 
   const card = (
-    <motion.div variants={reduceMotion ? fade : popIn} initial="hidden" animate="visible" className="gradient-mesh space-y-2 overflow-hidden rounded-2xl border border-border bg-card p-4">
+    <motion.div
+      variants={reduceMotion ? fade : popIn}
+      initial="hidden"
+      animate="visible"
+      className="gradient-mesh space-y-2 overflow-hidden rounded-2xl border border-border bg-card p-4"
+    >
       <div className="flex items-center gap-4">
         <div className="relative flex size-16 shrink-0 items-center justify-center">
           {recording && liveLevel && (
@@ -157,7 +165,9 @@ export function VoiceExpenseButton({
           {recording && !liveLevel && (
             <span aria-hidden="true" className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />
           )}
-          {recording && <span aria-hidden="true" className="absolute -inset-1.5 rounded-full border border-primary/40" />}
+          {recording && (
+            <span aria-hidden="true" className="absolute -inset-1.5 rounded-full border border-primary/40" />
+          )}
           <Button
             disabled={busy}
             aria-busy={busy || undefined}
@@ -174,19 +184,26 @@ export function VoiceExpenseButton({
                 });
               }
             }}
-            className="relative size-14 rounded-full shadow-sm">
+            className="relative size-14 rounded-full shadow-sm"
+          >
             {micIcon}
           </Button>
         </div>
         <div className="min-w-0">
-          <p className="text-base font-semibold" role="status">{message}</p>
+          <p className="text-base font-semibold" role="status">
+            {message}
+          </p>
           <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>
         </div>
       </div>
       <VoiceLevelMeter state={meterState} level={level} live={liveLevel} />
       {(transcript || interimTranscript) && (
-        <p aria-live="polite" className="rounded-panel border border-border bg-background/70 px-3 py-2 text-base leading-snug">
-          {transcript}{interimTranscript && <span className="text-muted-foreground"> {interimTranscript}</span>}
+        <p
+          aria-live="polite"
+          className="rounded-panel border border-border bg-background/70 px-3 py-2 text-base leading-snug"
+        >
+          {transcript}
+          {interimTranscript && <span className="text-muted-foreground"> {interimTranscript}</span>}
         </p>
       )}
       {voiceError && <VoiceError message={voiceError} permissionDenied={permissionDenied} />}
@@ -196,15 +213,17 @@ export function VoiceExpenseButton({
   return (
     <div className="space-y-4">
       {card}
-      {reviewing ? review : preview && (
-        <>
-          <VoicePreview
-            sketch={sketchSpokenDraft(`${transcript} ${interimTranscript}`)}
-            state={recording || busy ? "active" : "idle"}
-          />
-          <VoiceExamples />
-        </>
-      )}
+      {reviewing
+        ? review
+        : preview && (
+            <>
+              <VoicePreview
+                sketch={sketchSpokenDraft(`${transcript} ${interimTranscript}`)}
+                state={recording || busy ? "active" : "idle"}
+              />
+              <VoiceExamples />
+            </>
+          )}
       <AiConsentDialog {...dialogProps} />
     </div>
   );

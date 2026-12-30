@@ -85,10 +85,7 @@ async function getAccessToken(): Promise<string> {
  * Returns true if delivered, false if the token is stale (unregistered).
  * Throws on unexpected errors.
  */
-export async function sendFcmNotification(
-  deviceToken: string,
-  payload: PushPayload,
-): Promise<boolean> {
+export async function sendFcmNotification(deviceToken: string, payload: PushPayload): Promise<boolean> {
   if (!FCM_PROJECT_ID) {
     throw new Error("FCM_PROJECT_ID not configured");
   }
@@ -135,13 +132,8 @@ export async function sendFcmNotification(
   // Token is stale / unregistered
   if (resp.status === 404 || resp.status === 400) {
     const body = await resp.json().catch(() => ({}));
-    const errorCode = (body as { error?: { details?: Array<{ errorCode?: string }> } })?.error
-      ?.details?.[0]?.errorCode;
-    if (
-      resp.status === 404 ||
-      errorCode === "UNREGISTERED" ||
-      errorCode === "INVALID_ARGUMENT"
-    ) {
+    const errorCode = (body as { error?: { details?: Array<{ errorCode?: string }> } })?.error?.details?.[0]?.errorCode;
+    if (resp.status === 404 || errorCode === "UNREGISTERED" || errorCode === "INVALID_ARGUMENT") {
       return false;
     }
   }

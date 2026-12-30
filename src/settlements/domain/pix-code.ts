@@ -53,8 +53,7 @@ export interface PixPayload {
 export function generatePixCopiaECola(payload: PixPayload): string {
   const amount = (payload.amountCents / 100).toFixed(2);
 
-  const merchantAccountInfo =
-    tlv("00", "br.gov.bcb.pix") + tlv("01", payload.pixKey);
+  const merchantAccountInfo = tlv("00", "br.gov.bcb.pix") + tlv("01", payload.pixKey);
 
   let pixString = "";
   pixString += tlv("00", "01");
@@ -101,22 +100,14 @@ export const PIX_KEY_ERRORS: Record<PixKeyType, string> = {
 export function validatePixKey(key: string, type: PixKeyType): boolean {
   switch (type) {
     case "phone":
-      return (
-        encoder.encode(key).length <= 77 && /^\+55\d{10,11}$/.test(key)
-      );
+      return encoder.encode(key).length <= 77 && /^\+55\d{10,11}$/.test(key);
     case "cpf":
       return isValidCpf(key);
     case "email":
-      return (
-        encoder.encode(key).length <= 77 &&
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key)
-      );
+      return encoder.encode(key).length <= 77 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key);
     case "random":
       return (
-        encoder.encode(key).length <= 77 &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          key,
-        )
+        encoder.encode(key).length <= 77 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)
       );
     default:
       return false;

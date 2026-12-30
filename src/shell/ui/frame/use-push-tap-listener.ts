@@ -20,25 +20,18 @@ export function usePushTapListener() {
       try {
         const { Capacitor } = await import("@capacitor/core");
         if (!Capacitor.isNativePlatform()) return;
-        const { PushNotifications } = await import(
-          "@capacitor/push-notifications"
-        );
-        const listener = await PushNotifications.addListener(
-          "pushNotificationActionPerformed",
-          (action) => {
-            const destination = resolveNotificationDestination(
-              action.notification?.data?.url,
-            );
-            if (destination === null) return;
-            if (selectNotificationTapsOpen(useAppStore.getState())) {
-              // An older held tap must not replay over this newer one.
-              takeHeldNotificationDestination();
-              router.push(destination);
-            } else {
-              holdNotificationDestination(destination);
-            }
-          },
-        );
+        const { PushNotifications } = await import("@capacitor/push-notifications");
+        const listener = await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+          const destination = resolveNotificationDestination(action.notification?.data?.url);
+          if (destination === null) return;
+          if (selectNotificationTapsOpen(useAppStore.getState())) {
+            // An older held tap must not replay over this newer one.
+            takeHeldNotificationDestination();
+            router.push(destination);
+          } else {
+            holdNotificationDestination(destination);
+          }
+        });
         if (cancelled) {
           await listener.remove();
         } else {

@@ -31,9 +31,9 @@ describe("parseChatExpenseMessage", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const members = [{ handle: "maria", name: "Maria" }];
-    await expect(
-      parseChatExpenseMessage({ text: "pizza 60", members, signal: controller.signal }),
-    ).resolves.toEqual(result);
+    await expect(parseChatExpenseMessage({ text: "pizza 60", members, signal: controller.signal })).resolves.toEqual(
+      result,
+    );
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/chat/parse");
@@ -52,9 +52,7 @@ describe("parseChatExpenseMessage", () => {
       ),
     );
 
-    await expect(parseChatExpenseMessage({ text: "pizza" })).rejects.toThrow(
-      "Chat parser nao configurado",
-    );
+    await expect(parseChatExpenseMessage({ text: "pizza" })).rejects.toThrow("Chat parser nao configurado");
   });
 
   it("falls back to the fixed message when the refusal carries no error", async () => {
@@ -68,17 +66,13 @@ describe("parseChatExpenseMessage", () => {
       ),
     );
 
-    await expect(parseChatExpenseMessage({ text: "pizza" })).rejects.toThrow(
-      "Erro ao processar mensagem",
-    );
+    await expect(parseChatExpenseMessage({ text: "pizza" })).rejects.toThrow("Erro ao processar mensagem");
   });
 
   it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    const error = await parseChatExpenseMessage({ text: "pizza" }).catch(
-      (caught: unknown) => caught,
-    );
+    const error = await parseChatExpenseMessage({ text: "pizza" }).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: "network" });
   });
 

@@ -20,7 +20,8 @@ async function correctPix(
   const stored = await loadMyPix();
   session.assertCurrent();
   if (stored.kind === "locked") throw new RequestError("account_locked");
-  if (stored.kind === "ready" && !failed.some((sent) => isSameKey(sent.pix, stored.pix))) return { keptAnotherPix: true };
+  if (stored.kind === "ready" && !failed.some((sent) => isSameKey(sent.pix, stored.pix)))
+    return { keptAnotherPix: true };
   try {
     await saveMyPix(pix, stored.kind === "missing" ? null : stored.ct);
   } catch (error) {

@@ -1,11 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import type {
-  PushAttempt,
-  PushPermission,
-  PushStateWriter,
-} from "@/notifications/application/push-state";
+import type { PushAttempt, PushPermission, PushStateWriter } from "@/notifications/application/push-state";
 import { currentSession } from "@/shared/backend/session";
 import type { PushFailure } from "@/shared/kernel/push-failure";
 import { useAppStore } from "@/store/app-store";

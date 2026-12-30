@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatBRL,
-  parseSafeMinorUnitCents,
-  type SafeMinorUnitCents,
-  type SignedSafeMinorUnitCents,
-} from "./cents";
+import { formatBRL, parseSafeMinorUnitCents, type SafeMinorUnitCents, type SignedSafeMinorUnitCents } from "./cents";
 
 describe("parseSafeMinorUnitCents", () => {
   it("accepts nonnegative safe integers", () => {
@@ -67,12 +62,8 @@ describe("formatBRL", () => {
 
   it("loses no cents near Number.MAX_SAFE_INTEGER", () => {
     // 9_007_199_254_740_991 centavos = R$ 90.071.992.547.409,91
-    expect(formatBRL(Number.MAX_SAFE_INTEGER as SafeMinorUnitCents)).toBe(
-      "R$\u00a090.071.992.547.409,91",
-    );
-    expect(formatBRL(-Number.MAX_SAFE_INTEGER as SignedSafeMinorUnitCents)).toBe(
-      "-R$\u00a090.071.992.547.409,91",
-    );
+    expect(formatBRL(Number.MAX_SAFE_INTEGER as SafeMinorUnitCents)).toBe("R$\u00a090.071.992.547.409,91");
+    expect(formatBRL(-Number.MAX_SAFE_INTEGER as SignedSafeMinorUnitCents)).toBe("-R$\u00a090.071.992.547.409,91");
   });
 
   it("formats a value that a float /100 would round incorrectly", () => {

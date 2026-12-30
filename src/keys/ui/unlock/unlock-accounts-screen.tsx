@@ -70,7 +70,10 @@ function noticeFor(state: UnlockScreenState): Notice | null {
     case "no_prf":
       return { tone: "warning", text: "Essa chave de acesso não consegue desbloquear neste navegador." };
     case "not_found":
-      return { tone: "warning", text: "Não achamos uma chave de acesso do Dividimos aqui. Ela pode estar em outro aparelho ou gerenciador de senhas." };
+      return {
+        tone: "warning",
+        text: "Não achamos uma chave de acesso do Dividimos aqui. Ela pode estar em outro aparelho ou gerenciador de senhas.",
+      };
   }
 }
 
@@ -116,7 +119,10 @@ export function UnlockAccountsScreen({
   }, [hasOtherDevice]);
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col overflow-y-auto" aria-busy={state.kind === "passkey_pending" || state.kind === "loading"}>
+    <main
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+      aria-busy={state.kind === "passkey_pending" || state.kind === "loading"}
+    >
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-10 pb-6">
         <Logo size="md" />
         <AnimatePresence mode="wait" initial={false}>
@@ -232,7 +238,10 @@ function OptionsPhase({
                 type="button"
                 size="lg"
                 variant={primary ? "default" : option === "groups" ? "ghost" : "outline"}
-                className={cn("w-full gap-2", !primary && option === "groups" && "text-muted-foreground hover:text-foreground")}
+                className={cn(
+                  "w-full gap-2",
+                  !primary && option === "groups" && "text-muted-foreground hover:text-foreground",
+                )}
                 disabled={pending}
                 pending={busy}
                 pendingLabel="Esperando a chave de acesso…"
@@ -249,7 +258,11 @@ function OptionsPhase({
           );
         })}
       </div>
-      {pending && <p role="status" className="sr-only">Esperando a chave de acesso…</p>}
+      {pending && (
+        <p role="status" className="sr-only">
+          Esperando a chave de acesso…
+        </p>
+      )}
     </>
   );
 }
@@ -276,7 +289,15 @@ function UnlockNotice({ notice }: { notice: Notice }) {
   );
 }
 
-function WaitingPhase({ code, focusHeading, onCancel }: { code: string | null; focusHeading: boolean; onCancel: () => void }) {
+function WaitingPhase({
+  code,
+  focusHeading,
+  onCancel,
+}: {
+  code: string | null;
+  focusHeading: boolean;
+  onCancel: () => void;
+}) {
   return (
     <>
       <Miniature kind="celular" className="-ml-8 [--size:8rem] compact:-ml-6 compact:[--size:6rem]" />
@@ -293,7 +314,9 @@ function WaitingPhase({ code, focusHeading, onCancel }: { code: string | null; f
         <p className="text-xs font-semibold text-muted-foreground">Código para conferir</p>
         <div className="mt-2 grid min-h-11 place-items-center">
           {code === null ? (
-            <p role="status" className="text-sm text-muted-foreground">Esperando o outro aparelho…</p>
+            <p role="status" className="text-sm text-muted-foreground">
+              Esperando o outro aparelho…
+            </p>
           ) : (
             <ComparisonCode code={code} size="lg" />
           )}
@@ -334,9 +357,12 @@ function LoadingPhase({
   return (
     <>
       {unlocking && <Miniature kind="cadeado" className="-ml-6 [--size:8rem]" />}
-      {!unlocking && (counted
-        ? <Miniature kind="chave" className="-ml-9 [--size:8rem] compact:-ml-6 compact:[--size:6rem]" />
-        : <BrandMark state="working" className="size-14" />)}
+      {!unlocking &&
+        (counted ? (
+          <Miniature kind="chave" className="-ml-9 [--size:8rem] compact:-ml-6 compact:[--size:6rem]" />
+        ) : (
+          <BrandMark state="working" className="size-14" />
+        ))}
       <PhaseHeading focusOnMount={focusHeading}>Carregando suas contas…</PhaseHeading>
       {counted ? (
         <>

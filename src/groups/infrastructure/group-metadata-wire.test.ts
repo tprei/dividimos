@@ -59,15 +59,30 @@ describe("decodeSealedLedgerBootstrap", () => {
   const { group, dmCounterparty, dmState, members, lastEventId, unreadCount, lastMessage, lastActivityAt } =
     wireSnapshot("group-1");
   const metadata = {
-    group, dmCounterparty, dmState, members, lastEventId, unreadCount, lastMessage, lastActivityAt,
-    archivedAt: null, financialHistorySharedAt: null, formerMembers: [], profile: { epoch: 1, revision: 2, ct: "\\x0102" },
+    group,
+    dmCounterparty,
+    dmState,
+    members,
+    lastEventId,
+    unreadCount,
+    lastMessage,
+    lastActivityAt,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: { epoch: 1, revision: 2, ct: "\\x0102" },
   };
   const decode = (overrides: Record<string, unknown>) =>
-    decodeSealedLedgerBootstrap({ me, groups: [{ ...metadata, ...overrides }], serverTime: "2026-09-05T00:00:00.000Z" });
+    decodeSealedLedgerBootstrap({
+      me,
+      groups: [{ ...metadata, ...overrides }],
+      serverTime: "2026-09-05T00:00:00.000Z",
+    });
 
   it("decodes membership metadata exactly", () => {
     expect(decode({})).toEqual({
-      ok: true, value: { me, groups: [metadata], serverTime: "2026-09-05T00:00:00.000Z" },
+      ok: true,
+      value: { me, groups: [metadata], serverTime: "2026-09-05T00:00:00.000Z" },
     });
   });
 
@@ -78,14 +93,16 @@ describe("decodeSealedLedgerBootstrap", () => {
       formerMembers: [{ id: "user-9", handle: "jennie", name: "Jennie", avatarUrl: null, isBot: false }],
     };
     expect(decode(lifecycle)).toEqual({
-      ok: true, value: { me, groups: [{ ...metadata, ...lifecycle }], serverTime: "2026-09-05T00:00:00.000Z" },
+      ok: true,
+      value: { me, groups: [{ ...metadata, ...lifecycle }], serverTime: "2026-09-05T00:00:00.000Z" },
     });
   });
 
   it("rejects a group entry that misses the lifecycle keys", () => {
     const entry = Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== "formerMembers"));
     expect(decodeSealedLedgerBootstrap({ me, groups: [entry], serverTime: "2026-09-05T00:00:00.000Z" })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "formerMembers"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["groups", 0, "formerMembers"] },
     });
   });
 
@@ -104,7 +121,14 @@ describe("decodeSealedGroupLedgerMetadata lifecycle fields", () => {
   const { group, dmCounterparty, dmState, members, lastEventId, unreadCount, lastMessage, lastActivityAt } =
     wireSnapshot("group-1");
   const metadata = {
-    group, dmCounterparty, dmState, members, lastEventId, unreadCount, lastMessage, lastActivityAt,
+    group,
+    dmCounterparty,
+    dmState,
+    members,
+    lastEventId,
+    unreadCount,
+    lastMessage,
+    lastActivityAt,
     archivedAt: "2026-09-10T08:00:00.000Z",
     financialHistorySharedAt: "2026-09-09T08:00:00.000Z",
     formerMembers: [{ id: "user-9", handle: "jennie", name: "Jennie", avatarUrl: null, isBot: false }],
@@ -123,19 +147,22 @@ describe("decodeSealedGroupLedgerMetadata lifecycle fields", () => {
   it("rejects a missing lifecycle key", () => {
     const withoutArchivedAt = Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== "archivedAt"));
     expect(decodeSealedGroupLedgerMetadata(withoutArchivedAt)).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["archivedAt"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["archivedAt"] },
     });
   });
 
   it("rejects an unknown key", () => {
     expect(decodeSealedGroupLedgerMetadata({ ...metadata, extra: true })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["extra"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["extra"] },
     });
   });
 
   it("rejects a former member without a handle", () => {
     expect(decodeSealedGroupLedgerMetadata({ ...metadata, formerMembers: [{ id: "user-9" }] })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["formerMembers", 0, "handle"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["formerMembers", 0, "handle"] },
     });
   });
 });
@@ -145,7 +172,11 @@ describe("sealed group overview", () => {
   const invitedGroupId = "00000000-0000-4000-8000-000000000002";
   const viewer = { ...me, id: "00000000-0000-4000-8000-000000000003" };
   const sender = {
-    id: "00000000-0000-4000-8000-000000000004", handle: "bob", name: "Bob", avatarUrl: null, isBot: false,
+    id: "00000000-0000-4000-8000-000000000004",
+    handle: "bob",
+    name: "Bob",
+    avatarUrl: null,
+    isBot: false,
   };
   const { group, members } = wireSnapshot(groupId);
   const lastMessage = {
@@ -210,13 +241,21 @@ describe("sealed group overview", () => {
       dmState: "declined",
       profile: null,
       lastMessage: {
-        ...lastMessage, groupId: dmGroupId, sender: null, erased: true,
-        epoch: null, senderGeneration: null, ct: null, commitment: null, signature: null,
+        ...lastMessage,
+        groupId: dmGroupId,
+        sender: null,
+        erased: true,
+        epoch: null,
+        senderGeneration: null,
+        ct: null,
+        commitment: null,
+        signature: null,
       },
     };
     expect(decodeSealedGroupLedgerMetadata(dm)).toEqual({ ok: true, value: dm });
     expect(decodeSealedGroupLedgerMetadata({ ...dm, lastMessage: { ...dm.lastMessage, ct: lastMessage.ct } })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["lastMessage", "ct"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["lastMessage", "ct"] },
     });
   });
 
@@ -226,7 +265,8 @@ describe("sealed group overview", () => {
     { override: { unreadCount: Number.MAX_SAFE_INTEGER + 1 }, field: ["unreadCount"] },
   ])("rejects malformed sealed metadata at $field", ({ override, field }) => {
     expect(decodeSealedGroupLedgerMetadata({ ...accepted, ...override }, ["metadata"])).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["metadata", ...field] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["metadata", ...field] },
     });
   });
 
@@ -239,7 +279,8 @@ describe("sealed group overview", () => {
     { field: "unreadCount", value: 1.5 },
   ])("rejects $field $value", ({ field, value }) => {
     expect(decodeSealedGroupLedgerMetadata({ ...accepted, [field]: value }, ["metadata"])).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["metadata", field] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["metadata", field] },
     });
   });
 
@@ -249,13 +290,15 @@ describe("sealed group overview", () => {
     { field: "lastActivityAt", value: true },
   ])("rejects a non-string $field", ({ field, value }) => {
     expect(decodeSealedGroupLedgerMetadata({ ...accepted, [field]: value }, ["metadata"])).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["metadata", field] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["metadata", field] },
     });
   });
 
   it("rejects a counterparty on a group that is not a DM", () => {
     expect(decodeSealedGroupLedgerMetadata({ ...accepted, dmCounterparty: sender }, ["metadata"])).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["metadata", "dmCounterparty"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["metadata", "dmCounterparty"] },
     });
   });
 
@@ -275,7 +318,8 @@ describe("sealed group overview", () => {
 
   it.each([{ entry: null }, { entry: [] }])("rejects a metadata entry $entry", ({ entry }) => {
     expect(decodeSealedGroupLedgerMetadata(entry, ["metadata"])).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["metadata"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["metadata"] },
     });
   });
 
@@ -287,7 +331,8 @@ describe("sealed group overview", () => {
     { bootstrap: { me: viewer, groups: {}, serverTime }, path: ["bootstrap", "groups"] },
   ])("rejects a bootstrap at $path", ({ bootstrap, path }) => {
     expect(decodeSealedLedgerBootstrap(bootstrap, ["bootstrap"])).toEqual({
-      ok: false, issue: { code: "invalid_wire", path },
+      ok: false,
+      issue: { code: "invalid_wire", path },
     });
   });
 
@@ -295,7 +340,8 @@ describe("sealed group overview", () => {
     const plain = { senderId: sender.id, createdAt: lastMessage.createdAt, content: "Oi" };
     const bootstrap = { me: viewer, groups: [invited, { ...accepted, lastMessage: plain }], serverTime };
     expect(decodeSealedLedgerBootstrap(bootstrap, ["bootstrap"])).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["bootstrap", "groups", 1, "lastMessage", "id"] },
+      ok: false,
+      issue: { code: "invalid_wire", path: ["bootstrap", "groups", 1, "lastMessage", "id"] },
     });
   });
 });

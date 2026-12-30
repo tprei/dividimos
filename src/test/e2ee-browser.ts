@@ -15,9 +15,13 @@ import type { TestUser } from "./integration-helpers";
 
 /** A client holding the user's current auth session, the way the signed-in app's client does. */
 export async function browserSession(user: TestUser): Promise<SupabaseClient<Database>> {
-  const client = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const client = createClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
   const { error } = await client.auth.setSession({
     access_token: user.accessToken ?? "",
     refresh_token: user.refreshToken ?? "",

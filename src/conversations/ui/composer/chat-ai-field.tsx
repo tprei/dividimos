@@ -51,7 +51,13 @@ export function ChatAiField({
         <ComposerMenu
           items={[
             ...menu,
-            { label: "Conta com IA", icon: Sparkles, disabled, onSelect: onSparkleToggle, "data-testid": "sparkle-toggle" },
+            {
+              label: "Conta com IA",
+              icon: Sparkles,
+              disabled,
+              onSelect: onSparkleToggle,
+              "data-testid": "sparkle-toggle",
+            },
           ]}
         />
       )}
@@ -63,11 +69,7 @@ export function ChatAiField({
         onChange={(e) => onTextChange(e.target.value)}
         onKeyDown={onKeyDown}
         disabled={disabled || isParsing || hasDraft}
-        placeholder={
-          isAiMode
-            ? 'Ex.: "pizza 80 com João"'
-            : "Mensagem"
-        }
+        placeholder={isAiMode ? 'Ex.: "pizza 80 com João"' : "Mensagem"}
         className="h-11 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 fine-only:text-sm"
         aria-label={isAiMode ? "Descrever conta com IA" : "Mensagem"}
         data-testid="chat-input"

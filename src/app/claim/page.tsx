@@ -14,5 +14,9 @@ export const metadata: Metadata = {
 };
 
 export default function ClaimPage() {
-  return <InvitePage><ClaimPageClient /></InvitePage>;
+  return (
+    <InvitePage>
+      <ClaimPageClient />
+    </InvitePage>
+  );
 }

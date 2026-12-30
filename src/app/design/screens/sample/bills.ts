@@ -1,9 +1,4 @@
-import type {
-  ExpenseDetail,
-  ExpensePayload,
-  ExpenseVersion,
-  Participant,
-} from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, ExpensePayload, ExpenseVersion, Participant } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import { truco } from "./groups";
 import { bia, caio, marina, rafa } from "./people";

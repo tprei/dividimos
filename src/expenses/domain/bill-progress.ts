@@ -3,10 +3,7 @@ import { hasUnreadTotal, personIdsOf, type ExpenseDraft } from "@/expenses/domai
 import { draftTotalCents } from "@/expenses/domain/expense-total";
 import type { BillLine, BillStep } from "@/expenses/domain/wizard-modes";
 
-type AnsweredDraft = Pick<
-  ExpenseDraft,
-  "expense" | "totalAmountInput" | "items" | "participants" | "guests"
->;
+type AnsweredDraft = Pick<ExpenseDraft, "expense" | "totalAmountInput" | "items" | "participants" | "guests">;
 
 /** The first question the draft has no answer for, or the last screen when it has them all. */
 export function firstOpenQuestion(draft: AnsweredDraft, meId: string): BillStep {

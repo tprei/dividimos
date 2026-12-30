@@ -35,7 +35,11 @@ function renderEditor(totalCents: number, mode: SplitDraft["mode"]) {
       includeNewcomers: true,
       seed: () => ({ mode, included: IDS }),
     });
-    const shares: Shares = { percent: split.draft.percent.shares, fixed: split.draft.fixed.shares, cents: split.centsById };
+    const shares: Shares = {
+      percent: split.draft.percent.shares,
+      fixed: split.draft.fixed.shares,
+      cents: split.centsById,
+    };
     return (
       <>
         <SplitEditor

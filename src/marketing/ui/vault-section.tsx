@@ -17,7 +17,8 @@ export function VaultSection() {
           Fechou a conta, <Pop tone="info">só a mesa abre.</Pop>
         </Sign>
         <p className={styles.lede}>
-          As contas salvas e as mensagens saem trancadas do seu celular. No nosso servidor, elas são só letra embaralhada.
+          As contas salvas e as mensagens saem trancadas do seu celular. No nosso servidor, elas são só letra
+          embaralhada.
         </p>
       </div>
       <div className={styles.demo}>

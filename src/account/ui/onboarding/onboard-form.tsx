@@ -40,10 +40,7 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
   useAppViewport();
   useTextScale();
   const router = useRouter();
-  const leaveToAuth = useCallback(
-    () => router.replace(`/auth?next=${encodeURIComponent(next)}`),
-    [router, next],
-  );
+  const leaveToAuth = useCallback(() => router.replace(`/auth?next=${encodeURIComponent(next)}`), [router, next]);
 
   useEffect(() => {
     // This route has no AppShell, so it owns the listener that resets the
@@ -93,10 +90,7 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
   return (
     <main className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-8 pb-10">
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
           <Logo size="md" animated />
         </motion.div>
 
@@ -131,10 +125,7 @@ export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
               key={s}
               animate={{
                 width: s === step ? 24 : 8,
-                backgroundColor:
-                  s === step
-                    ? "var(--onboard-step-fill)"
-                    : "var(--onboard-step-track-fill)",
+                backgroundColor: s === step ? "var(--onboard-step-fill)" : "var(--onboard-step-track-fill)",
               }}
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
               className="h-2 rounded-full"

@@ -57,7 +57,11 @@ export function VoidSettlementDialog({
   return (
     <ConfirmationDialog
       open={open}
-      title={<>Desfazer o pagamento de <Money cents={amountCents} size="lg" className="text-lg" />?</>}
+      title={
+        <>
+          Desfazer o pagamento de <Money cents={amountCents} size="lg" className="text-lg" />?
+        </>
+      }
       description="O valor volta pros saldos."
       confirmLabel="Desfazer"
       pending={busy}

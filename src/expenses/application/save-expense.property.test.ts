@@ -69,7 +69,11 @@ function storedBill({ expenseId, server }: Bill) {
 
 function editTo({ groupId, expenseId }: Bill, totalCents: number, expectedVersionNo: number): EditIntent {
   return newEditIntent({
-    groupId, expenseId, expectedVersionNo, header: headerFor(totalCents), payload: payloadFor(totalCents),
+    groupId,
+    expenseId,
+    expectedVersionNo,
+    header: headerFor(totalCents),
+    payload: payloadFor(totalCents),
   });
 }
 
@@ -135,9 +139,11 @@ it("deletes or restores a bill on a good signal, whatever was lost or changed be
         }
         const shown = useAppStore.getState().expenses[bill.expenseId]?.status;
         const wanted = shown === "active" ? "deleted" : "active";
-        const told = await tap(bill, step.signal, () => wanted === "deleted"
-          ? deleteButton.run("delete", () => newDeleteIntent(bill), deleteExpense)
-          : restoreButton.run("restore", () => newRestoreIntent(bill), restoreExpense));
+        const told = await tap(bill, step.signal, () =>
+          wanted === "deleted"
+            ? deleteButton.run("delete", () => newDeleteIntent(bill), deleteExpense)
+            : restoreButton.run("restore", () => newRestoreIntent(bill), restoreExpense),
+        );
 
         expect(fairAnswers(step.signal)).toContain(told);
         if (told === "done") expect(storedBill(bill).status).toBe(wanted);
@@ -171,7 +177,8 @@ it("saves an edit on a good signal, but never over what another phone changed si
         }
         const before = storedBill(bill).currentVersionNo;
         const told = await tap(bill, step.signal, () =>
-          saveButton.run(`${step.totalCents}`, () => editTo(bill, step.totalCents, openedAt), editExpense));
+          saveButton.run(`${step.totalCents}`, () => editTo(bill, step.totalCents, openedAt), editExpense),
+        );
 
         if (changedElsewhere) expect(storedBill(bill).currentVersionNo).toBe(before);
         else expect(fairAnswers(step.signal)).toContain(told);

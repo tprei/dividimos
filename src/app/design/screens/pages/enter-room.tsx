@@ -11,7 +11,10 @@ function enterScreen(typed: string, camera = true): RenderedScreen {
       const devices = camera ? [{ kind: "videoinput" }] : [];
       Object.defineProperty(navigator, "mediaDevices", {
         configurable: true,
-        value: { enumerateDevices: () => Promise.resolve(devices), getUserMedia: () => Promise.withResolvers<MediaStream>().promise },
+        value: {
+          enumerateDevices: () => Promise.resolve(devices),
+          getUserMedia: () => Promise.withResolvers<MediaStream>().promise,
+        },
       });
     },
     render: () => (

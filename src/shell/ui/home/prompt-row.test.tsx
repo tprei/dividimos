@@ -31,10 +31,22 @@ const SUBSCRIBED = { ...NOT_ASKED, permission: "granted", isSubscribed: true };
 const DAY = 86_400_000;
 const originalUserAgent = navigator.userAgent;
 
-const ANDROID = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
+const ANDROID =
+  "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
 
 function signIn(id: string) {
-  useAppStore.setState({ me: { id, name: "Ana", handle: "ana", email: "ana@test.com", avatarUrl: null, isBot: false, onboarded: true, notificationPreferences: {} } satisfies Me });
+  useAppStore.setState({
+    me: {
+      id,
+      name: "Ana",
+      handle: "ana",
+      email: "ana@test.com",
+      avatarUrl: null,
+      isBot: false,
+      onboarded: true,
+      notificationPreferences: {},
+    } satisfies Me,
+  });
 }
 
 function refuseInstall() {
@@ -49,7 +61,8 @@ function useBrowser(userAgent: string) {
 }
 
 const DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -152,26 +165,34 @@ describe("PromptRow", () => {
   });
 
   it("offers nothing when the notification check itself failed", () => {
-    mocks.push.mockReturnValue({ ...NOT_ASKED, permission: "granted", isNative: true, error: new PushFailure("native") });
+    mocks.push.mockReturnValue({
+      ...NOT_ASKED,
+      permission: "granted",
+      isNative: true,
+      error: new PushFailure("native"),
+    });
     const { container } = render(<PromptRow />);
 
     expect(container).toBeEmptyDOMElement();
   });
 
-  it.each(["u1", "u2"])("offers notifications again to %s after they were accepted and the device signed out", async (nextAccount) => {
-    const user = userEvent.setup();
-    const first = render(<PromptRow />);
-    await user.click(screen.getByRole("button", { name: "Me avise" }));
-    mocks.push.mockReturnValue(SUBSCRIBED);
-    first.rerender(<PromptRow />);
-    first.unmount();
+  it.each(["u1", "u2"])(
+    "offers notifications again to %s after they were accepted and the device signed out",
+    async (nextAccount) => {
+      const user = userEvent.setup();
+      const first = render(<PromptRow />);
+      await user.click(screen.getByRole("button", { name: "Me avise" }));
+      mocks.push.mockReturnValue(SUBSCRIBED);
+      first.rerender(<PromptRow />);
+      first.unmount();
 
-    signIn(nextAccount);
-    mocks.push.mockReturnValue(NOT_ASKED);
-    render(<PromptRow />);
+      signIn(nextAccount);
+      mocks.push.mockReturnValue(NOT_ASKED);
+      render(<PromptRow />);
 
-    expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
-  });
+      expect(screen.getByRole("button", { name: "Me avise" })).toBeInTheDocument();
+    },
+  );
 
   it("keeps the X for the account that tapped it, and only for that one", async () => {
     const user = userEvent.setup();

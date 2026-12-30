@@ -49,20 +49,23 @@ export function useReceiptPhoto(granted: boolean, startingPhoto?: PhotoOnDevice)
     };
   }, [startingUrl]);
 
-  const showFile = useCallback((next: File) => {
-    if (!granted) return;
-    haptics.success();
-    setFile(next);
-    setCaptureError(null);
-    // A photo exists now, so the live camera has nothing left to do; leaving
-    // it mounted would keep it stacked over the preview and Processar.
-    setCameraOpen(false);
-    const url = URL.createObjectURL(next);
-    setPreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return url;
-    });
-  }, [granted]);
+  const showFile = useCallback(
+    (next: File) => {
+      if (!granted) return;
+      haptics.success();
+      setFile(next);
+      setCaptureError(null);
+      // A photo exists now, so the live camera has nothing left to do; leaving
+      // it mounted would keep it stacked over the preview and Processar.
+      setCameraOpen(false);
+      const url = URL.createObjectURL(next);
+      setPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+    },
+    [granted],
+  );
 
   const clearPreview = useCallback(() => {
     setFile(null);

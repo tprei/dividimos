@@ -41,7 +41,9 @@ function ChargeQrTile({ charge }: { charge: QuickCharge }) {
           <p className="text-base/5 font-semibold text-balance">Não deu para registrar a cobrança.</p>
         </div>
       ) : error ? (
-        <p role="alert" className="text-center text-sm text-destructive-text">{error}</p>
+        <p role="alert" className="text-center text-sm text-destructive-text">
+          {error}
+        </p>
       ) : null}
     </div>
   );

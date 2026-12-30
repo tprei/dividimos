@@ -47,8 +47,9 @@ function payment(
   };
 }
 
-interface DialogExampleProps
-  extends Partial<Pick<DeleteBillDialogProps, "title" | "read" | "block" | "deleting" | "error" | "debtsAfter">> {
+interface DialogExampleProps extends Partial<
+  Pick<DeleteBillDialogProps, "title" | "read" | "block" | "deleting" | "error" | "debtsAfter">
+> {
   viewer: GroupPerson;
   payments?: readonly DeleteBillPayment[];
 }
@@ -130,7 +131,10 @@ export const deleteBillDialogExamples: ExampleSet = {
       title: "You paid, and only your payment can be undone",
       frame: "screen",
       render: () => (
-        <DialogExample viewer={marina} payments={[payment(marina, bia, 3000, marina), payment(caio, bia, 3000, marina)]} />
+        <DialogExample
+          viewer={marina}
+          payments={[payment(marina, bia, 3000, marina), payment(caio, bia, 3000, marina)]}
+        />
       ),
     },
     {

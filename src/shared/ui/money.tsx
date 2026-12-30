@@ -33,7 +33,21 @@ export function Money({
   label,
 }: MoneyProps) {
   return (
-    <span aria-label={label} className={cn("font-sans font-semibold whitespace-nowrap tabular-nums tracking-tight", sizes[size], tone === "auto" ? signedTone(cents) : tone === "positive" ? "text-success-text" : tone === "negative" ? "text-destructive-text" : "text-inherit", className)}>
+    <span
+      aria-label={label}
+      className={cn(
+        "font-sans font-semibold whitespace-nowrap tabular-nums tracking-tight",
+        sizes[size],
+        tone === "auto"
+          ? signedTone(cents)
+          : tone === "positive"
+            ? "text-success-text"
+            : tone === "negative"
+              ? "text-destructive-text"
+              : "text-inherit",
+        className,
+      )}
+    >
       {signPrefix(cents, signed)}
       {formatBRL(Math.abs(cents))}
     </span>

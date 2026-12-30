@@ -18,9 +18,11 @@ export interface RemoveRoomParticipantInput {
   expectedRevision: number;
 }
 
-export async function removeRoomParticipant(
-  { roomId, participantId, expectedRevision }: RemoveRoomParticipantInput
-): Promise<RoomView> {
+export async function removeRoomParticipant({
+  roomId,
+  participantId,
+  expectedRevision,
+}: RemoveRoomParticipantInput): Promise<RoomView> {
   const session = currentSession();
   const credentials = readCredentials(roomId);
   const joinToken = randomToken("armj1");
@@ -34,8 +36,8 @@ export async function removeRoomParticipant(
           p_expected_revision: expectedRevision,
           p_join_token: joinToken,
         },
-        decodeSealedRoomView
-      )
+        decodeSealedRoomView,
+      ),
     );
   writeCredentials(roomId, { ...credentials, joinToken });
   try {

@@ -2,9 +2,7 @@ import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { buildExpensePayload, type DraftExpenseState } from "@/expenses/domain/draft-to-expense";
 import { hasUnreadTotal, isSavedEdit, type ExpenseDraft } from "@/expenses/domain/expense-draft";
 
-export function contentsToRecord(
-  draft: DraftExpenseState & Pick<ExpenseDraft, "occurredOn">,
-): string | undefined {
+export function contentsToRecord(draft: DraftExpenseState & Pick<ExpenseDraft, "occurredOn">): string | undefined {
   const built = buildExpensePayload(draft, draft.occurredOn ?? "");
   return built.ok ? JSON.stringify(built.value) : undefined;
 }

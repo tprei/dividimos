@@ -2,14 +2,7 @@ import { cn } from "@/shared/ui/cn";
 import type { IntroItemId, IntroPerson } from "@/account/domain/intro-demo-expense";
 import styles from "./prop.module.css";
 
-export type PropName =
-  | IntroItemId
-  | "choppFim"
-  | "batataFim"
-  | "pastelFim"
-  | "molhos"
-  | "guardanapo"
-  | "mesa";
+export type PropName = IntroItemId | "choppFim" | "batataFim" | "pastelFim" | "molhos" | "guardanapo" | "mesa";
 
 interface PropProps {
   name: PropName;

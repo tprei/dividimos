@@ -16,7 +16,15 @@ type OnboardPixStepProps = {
   onSkip: () => void;
 };
 
-export function OnboardPixStep({ pix, email, isSubmitting, isSkipping, onBack, onSubmit, onSkip }: OnboardPixStepProps) {
+export function OnboardPixStep({
+  pix,
+  email,
+  isSubmitting,
+  isSkipping,
+  onBack,
+  onSubmit,
+  onSkip,
+}: OnboardPixStepProps) {
   const isBusy = isSubmitting || isSkipping;
 
   return (

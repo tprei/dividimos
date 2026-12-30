@@ -160,7 +160,11 @@ describe("VoiceAssignPicker", () => {
 
   it("keeps the suggestion apart while filtering a long list", async () => {
     const user = userEvent.setup();
-    renderPicker({ spokenName: "Lima", people: [crowd[0], crowd[7], ...crowd.filter((_, index) => index !== 0 && index !== 7)], suggestedCount: 2 });
+    renderPicker({
+      spokenName: "Lima",
+      people: [crowd[0], crowd[7], ...crowd.filter((_, index) => index !== 0 && index !== 7)],
+      suggestedCount: 2,
+    });
 
     await user.type(screen.getByRole("textbox", { name: "Buscar pessoa" }), "jo");
 

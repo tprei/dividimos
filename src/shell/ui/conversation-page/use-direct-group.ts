@@ -11,8 +11,7 @@ const FINAL_REFUSALS: Partial<Record<RequestErrorCode, true>> = { user_not_found
 
 type Refusal =
   /** Asking again gets the same answer. */
-  | { final: true; message?: string }
-  | { final: false; message: string };
+  { final: true; message?: string } | { final: false; message: string };
 
 function refusalOf(error: unknown): Refusal {
   return {

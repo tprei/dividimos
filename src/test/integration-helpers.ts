@@ -12,12 +12,7 @@ import { openActorChat, type ActorChat } from "./e2ee-actor-chat";
 import type { ActorAccountOpenings } from "./e2ee-actor-rpc";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "@/shared/kernel/wire";
-import {
-  adminClient,
-  registerTestUser,
-  unregisterTestUser,
-  isIntegrationTestReady,
-} from "./integration-setup";
+import { adminClient, registerTestUser, unregisterTestUser, isIntegrationTestReady } from "./integration-setup";
 
 export interface TestUser {
   id: string;
@@ -60,11 +55,9 @@ function generateTestId(): string {
  * original session before calling this.
  */
 export async function signInSecondSession(user: TestUser): Promise<SupabaseClient<Database>> {
-  const anon = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false } },
-  );
+  const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false },
+  });
   const { data, error } = await anon.auth.signInWithPassword({
     email: user.email,
     password: user.password ?? "",
@@ -76,9 +69,7 @@ export async function signInSecondSession(user: TestUser): Promise<SupabaseClien
   return authenticateAs(user);
 }
 
-export async function createTestUser(
-  options: CreateTestUserOptions = {},
-): Promise<TestUser> {
+export async function createTestUser(options: CreateTestUserOptions = {}): Promise<TestUser> {
   if (!isIntegrationTestReady || !adminClient) {
     throw new Error(
       "Integration tests require Supabase environment variables. " +
@@ -92,12 +83,11 @@ export async function createTestUser(
   const email = options.email ?? `test_${testId}@test.dividimos.local`;
   const onboarded = options.onboarded ?? true;
 
-  const { data: authData, error: authError } =
-    await adminClient.auth.admin.createUser({
-      email,
-      email_confirm: true,
-      user_metadata: { full_name: name },
-    });
+  const { data: authData, error: authError } = await adminClient.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    user_metadata: { full_name: name },
+  });
 
   if (authError || !authData.user) {
     throw new Error(`Failed to create auth user: ${authError?.message}`);
@@ -124,13 +114,10 @@ export async function createTestUser(
   const password = `test_${testId}_pass!`;
   await adminClient.auth.admin.updateUserById(userId, { password });
 
-  const anonClient = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false } },
-  );
-  const { data: signInData, error: signInError } =
-    await anonClient.auth.signInWithPassword({ email, password });
+  const anonClient = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false },
+  });
+  const { data: signInData, error: signInError } = await anonClient.auth.signInWithPassword({ email, password });
 
   if (signInError || !signInData.session) {
     throw new Error(`Failed to sign in test user: ${signInError?.message}`);
@@ -162,22 +149,15 @@ export function authenticateAs(user: TestUser): SupabaseClient<Database> {
     throw new Error(`User ${user.handle} has no access token`);
   }
 
-  return createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      global: {
-        headers: { Authorization: `Bearer ${user.accessToken}` },
-      },
-      auth: { persistSession: false, autoRefreshToken: false },
+  return createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    global: {
+      headers: { Authorization: `Bearer ${user.accessToken}` },
     },
-  );
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }
 
-export async function createTestUsers(
-  count: number,
-  baseOptions: CreateTestUserOptions = {},
-): Promise<TestUser[]> {
+export async function createTestUsers(count: number, baseOptions: CreateTestUserOptions = {}): Promise<TestUser[]> {
   return Promise.all(
     Array.from({ length: count }, (_, i) =>
       createTestUser({
@@ -189,11 +169,7 @@ export async function createTestUsers(
   );
 }
 
-async function callRpc<T>(
-  client: SupabaseClient<Database>,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
+async function callRpc<T>(client: SupabaseClient<Database>, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await client.rpc(fn as never, args as never);
   if (error) {
     throw new Error(error.message);
@@ -208,9 +184,7 @@ export function decodeRpcData<T>(
 ): T {
   const result = decode(data);
   if (!result.ok) {
-    throw new Error(
-      `${fn} returned invalid wire data at ${result.issue.path.join(".")}`,
-    );
+    throw new Error(`${fn} returned invalid wire data at ${result.issue.path.join(".")}`);
   }
   return result.value;
 }
@@ -260,10 +234,7 @@ export async function registerTestKeys(user: { id: string }): Promise<number> {
 export type TestWrap = { epoch: number; recipientId: string; recipientGeneration: number; sealed: string };
 
 /** Opaque wraps: one per (epoch, recipient) at each recipient's registered generation. */
-export async function testWraps(
-  recipients: readonly { id: string }[],
-  epochs: readonly number[],
-): Promise<TestWrap[]> {
+export async function testWraps(recipients: readonly { id: string }[], epochs: readonly number[]): Promise<TestWrap[]> {
   const wraps: TestWrap[] = [];
   for (const recipient of recipients) {
     const generation = await registerTestKeys(recipient);
@@ -293,9 +264,15 @@ export function createTestChatActor(user: TestUser): Promise<TestChatActor> {
   if (held !== undefined && held.accessToken === user.accessToken) return held.chat;
   const chat = createE2eeActor(user).then(async (actor) => ({
     client: actor.client,
-    chat: await openActorChat({
-      userId: actor.userId, client: actor.client, seed: actorSeed, generation: actor.publicKey().generation,
-    }, actorOpenings),
+    chat: await openActorChat(
+      {
+        userId: actor.userId,
+        client: actor.client,
+        seed: actorSeed,
+        generation: actor.publicKey().generation,
+      },
+      actorOpenings,
+    ),
   }));
   chatSessions.set(user, { accessToken: user.accessToken, chat });
   return chat;
@@ -308,21 +285,30 @@ async function fixtureRecipient(recipient: string | ActorPublicKey): Promise<Act
 }
 
 async function newFixtureKeyring(
-  creator: TestUser, input: { groupId: string; memberIds: readonly (string | ActorPublicKey)[] },
+  creator: TestUser,
+  input: { groupId: string; memberIds: readonly (string | ActorPublicKey)[] },
 ) {
   const owner = await createE2eeActor(creator);
-  const members = new Map(input.memberIds.map((member) => [typeof member === "string" ? member : member.userId, member]));
+  const members = new Map(
+    input.memberIds.map((member) => [typeof member === "string" ? member : member.userId, member]),
+  );
   members.delete(creator.id);
-  const recipients = (await Promise.all([...members.values()].map(fixtureRecipient)))
-    .filter((recipient) => recipient !== undefined);
+  const recipients = (await Promise.all([...members.values()].map(fixtureRecipient))).filter(
+    (recipient) => recipient !== undefined,
+  );
   const { proof, wraps, raw } = await owner.prepareKeyring({
-    groupId: input.groupId, epoch: 1, recipients: [owner.publicKey(), ...recipients],
+    groupId: input.groupId,
+    epoch: 1,
+    recipients: [owner.publicKey(), ...recipients],
   });
   return { raw, args: { p_group_id: input.groupId, p_wraps: wraps, ...epochProofArgs(proof) } };
 }
 
 export async function createGroupArgs(
-  creator: TestUser, name: string, memberIds: readonly string[] = [], groupId = crypto.randomUUID(),
+  creator: TestUser,
+  name: string,
+  memberIds: readonly string[] = [],
+  groupId = crypto.randomUUID(),
 ): Promise<KeyedCreateArgs> {
   const { raw, args } = await newFixtureKeyring(creator, { groupId, memberIds });
   const profileCt = await sealCreationProfile({ groupId, key: await importAeadKey(raw), name });
@@ -330,7 +316,9 @@ export async function createGroupArgs(
 }
 
 export async function dmArgs(
-  actor: TestUser, peer: string | ActorPublicKey, groupId = crypto.randomUUID(),
+  actor: TestUser,
+  peer: string | ActorPublicKey,
+  groupId = crypto.randomUUID(),
 ): Promise<KeyedDmCreateArgs> {
   const p_user_id = typeof peer === "string" ? peer : peer.userId;
   const { args } = await newFixtureKeyring(actor, { groupId, memberIds: [peer] });
@@ -338,7 +326,9 @@ export async function dmArgs(
 }
 
 export async function inviteArgs(
-  actor: TestUser, groupId: string, recipient: string | ActorPublicKey,
+  actor: TestUser,
+  groupId: string,
+  recipient: string | ActorPublicKey,
 ): Promise<KeyedInviteArgs> {
   const p_user_id = typeof recipient === "string" ? recipient : recipient.userId;
   const key = await fixtureRecipient(recipient);
@@ -350,19 +340,12 @@ export function wrapsForActive(actor: E2eeActor, groupId: string, recipientIds: 
   return actor.wrapsForActive(groupId, recipientIds);
 }
 
-export async function acceptInvitation(
-  user: TestUser,
-  groupId: string,
-): Promise<void> {
+export async function acceptInvitation(user: TestUser, groupId: string): Promise<void> {
   const client = authenticateAs(user);
   await callRpc<unknown>(client, "accept_invitation", { p_group_id: groupId });
 }
 
-export function equalSplitPayload(
-  userIds: string[],
-  totalCents: number,
-  payerIndex = 0,
-): ExpensePayload {
+export function equalSplitPayload(userIds: string[], totalCents: number, payerIndex = 0): ExpensePayload {
   const base = Math.floor(totalCents / userIds.length);
   const remainder = totalCents % userIds.length;
   const shares = userIds.map((_, index) => (index < remainder ? base + 1 : base));
@@ -375,14 +358,10 @@ export function equalSplitPayload(
   };
 }
 
-export async function withPg<T>(
-  fn: (client: Client) => Promise<T>,
-): Promise<T> {
+export async function withPg<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   const dbUrl = process.env.SUPABASE_DB_URL;
   if (!dbUrl) {
-    throw new Error(
-      "SUPABASE_DB_URL is not set; direct database access is required.",
-    );
+    throw new Error("SUPABASE_DB_URL is not set; direct database access is required.");
   }
   const client = new Client(dbUrl);
   await client.connect();
@@ -394,9 +373,9 @@ export async function withPg<T>(
 }
 
 export async function requireGroupRotation(groupId: string): Promise<void> {
-  const { rowCount } = await withPg((db) => db.query(
-    "UPDATE public.groups SET rotation_required_at = now() WHERE id = $1 AND dm_closed_at IS NULL", [groupId],
-  ));
+  const { rowCount } = await withPg((db) =>
+    db.query("UPDATE public.groups SET rotation_required_at = now() WHERE id = $1 AND dm_closed_at IS NULL", [groupId]),
+  );
   if (rowCount !== 1) throw new Error(`requireGroupRotation: ${groupId} is not an open group`);
 }
 
@@ -409,16 +388,11 @@ export async function requireGroupRotation(groupId: string): Promise<void> {
  */
 export async function resetRateLimit(bucket: string, subject: string): Promise<void> {
   await withPg((client) =>
-    client.query("DELETE FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2", [
-      bucket,
-      subject,
-    ]),
+    client.query("DELETE FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2", [bucket, subject]),
   );
 }
 
-export async function expectRpcError(
-  call: PromiseLike<{ error: { message: string } | null }>,
-): Promise<string> {
+export async function expectRpcError(call: PromiseLike<{ error: { message: string } | null }>): Promise<string> {
   const { error } = await call;
   if (!error) {
     throw new Error("Expected RPC to fail, but it succeeded");
@@ -431,9 +405,14 @@ export async function expectMembershipDenied(
   message: string | RegExp,
   groupId: string,
 ): Promise<void> {
-  const facts = async () => (await withPg((pg) => pg.query(
-    "SELECT seq, change, user_id FROM public.ledger_membership_facts WHERE group_id = $1 ORDER BY seq", [groupId],
-  ))).rows;
+  const facts = async () =>
+    (
+      await withPg((pg) =>
+        pg.query("SELECT seq, change, user_id FROM public.ledger_membership_facts WHERE group_id = $1 ORDER BY seq", [
+          groupId,
+        ]),
+      )
+    ).rows;
   const before = await facts();
   const result = await call();
   expect(result.data).toBeNull();

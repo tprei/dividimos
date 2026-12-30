@@ -34,9 +34,11 @@ export function PasskeyBackupCard({
   return (
     <div className="overflow-hidden rounded-2xl border bg-card">
       <div className="flex gap-3 px-4 py-3">
-        {saved
-          ? <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-success-text" />
-          : <ShieldOff aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+        {saved ? (
+          <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-success-text" />
+        ) : (
+          <ShieldOff aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+        )}
         <div className="min-w-0 space-y-0.5">
           <p className="text-base leading-5 font-semibold">{backupStatusTitle(count)}</p>
           <p className="text-sm leading-5 text-muted-foreground">

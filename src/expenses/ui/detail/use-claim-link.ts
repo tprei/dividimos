@@ -83,30 +83,39 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
   }, [guest.id, settle]);
 
   /** Reads the bill again, so its version and generation decide whether the saved link shows. */
-  const confirm = useCallback((owner: string) => {
-    reloadRef.current += 1;
-    const reload = reloadRef.current;
-    const session = currentSession();
-    void loadExpense(expenseId).then(() => {
-      if (reload !== reloadRef.current || sessionClaimOwner() !== owner || !session.isCurrent()) return;
-      const saved = readClaimTokenEntry(guest.id, owner);
-      const generation = readGeneration(expenseId, guest.id);
-      // A bill that moved past the saved link may hold the one that got no answer.
-      if (saved ? !matchesBill(saved, billVersionRef.current, generation) : generation > 0) return;
-      const confirmed = saved && { ...saved, unconfirmed: undefined };
-      if (confirmed) writeClaimToken(guest.id, owner, confirmed);
-      settle(confirmed);
-    }, () => undefined);
-  }, [guest.id, expenseId, settle]);
+  const confirm = useCallback(
+    (owner: string) => {
+      reloadRef.current += 1;
+      const reload = reloadRef.current;
+      const session = currentSession();
+      void loadExpense(expenseId).then(
+        () => {
+          if (reload !== reloadRef.current || sessionClaimOwner() !== owner || !session.isCurrent()) return;
+          const saved = readClaimTokenEntry(guest.id, owner);
+          const generation = readGeneration(expenseId, guest.id);
+          // A bill that moved past the saved link may hold the one that got no answer.
+          if (saved ? !matchesBill(saved, billVersionRef.current, generation) : generation > 0) return;
+          const confirmed = saved && { ...saved, unconfirmed: undefined };
+          if (confirmed) writeClaimToken(guest.id, owner, confirmed);
+          settle(confirmed);
+        },
+        () => undefined,
+      );
+    },
+    [guest.id, expenseId, settle],
+  );
 
-  const doubt = useCallback((owner: string) => {
-    const saved = readClaimTokenEntry(guest.id, owner);
-    const held = saved && { ...saved, unconfirmed: true };
-    if (held) writeClaimToken(guest.id, owner, held);
-    setEntry(held);
-    setUnconfirmed(true);
-    confirm(owner);
-  }, [guest.id, confirm]);
+  const doubt = useCallback(
+    (owner: string) => {
+      const saved = readClaimTokenEntry(guest.id, owner);
+      const held = saved && { ...saved, unconfirmed: true };
+      if (held) writeClaimToken(guest.id, owner, held);
+      setEntry(held);
+      setUnconfirmed(true);
+      confirm(owner);
+    },
+    [guest.id, confirm],
+  );
 
   const issue = useCallback(async () => {
     const owner = ownerId;
@@ -117,7 +126,13 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
     let sent = false;
     let answered = false;
     try {
-      const next = await createGuestClaimToken({ guestId: guest.id, groupId, onSend: () => { sent = true; } });
+      const next = await createGuestClaimToken({
+        guestId: guest.id,
+        groupId,
+        onSend: () => {
+          sent = true;
+        },
+      });
       answered = true;
       if (sessionClaimOwner() !== owner || !session.isCurrent()) return;
       clearClaimToken(guest.id);
@@ -180,8 +195,11 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
     if (saved?.unconfirmed) confirm(ownerId);
   }, [open, guest.id, guest.claimedBy, ownerId, settle, confirm]);
 
-  const usable = !unconfirmed && entry !== null && isCurrentSeal(entry.sealedAt, epochs)
-    && matchesBill(entry, billVersionNo, guest.claimLinkGeneration);
+  const usable =
+    !unconfirmed &&
+    entry !== null &&
+    isCurrentSeal(entry.sealedAt, epochs) &&
+    matchesBill(entry, billVersionNo, guest.claimLinkGeneration);
   const credential = usable && entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
   const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
   const claimUrl = credential ? buildClaimUrl(credential) : null;

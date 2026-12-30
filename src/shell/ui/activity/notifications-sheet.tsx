@@ -114,7 +114,11 @@ export function NotificationsSheet({
                   className="shrink-0 overflow-hidden"
                   initial={reducedMotion ? false : { height: 0, opacity: 0 }}
                   animate={{ height: "auto", opacity: 1 }}
-                  exit={reducedMotion ? undefined : { height: 0, opacity: 0, transition: { duration: 0.22, delay: 0.08, ease: easeOut } }}
+                  exit={
+                    reducedMotion
+                      ? undefined
+                      : { height: 0, opacity: 0, transition: { duration: 0.22, delay: 0.08, ease: easeOut } }
+                  }
                   transition={{ duration: 0.22, ease: easeOut }}
                 >
                   <EventNotification event={event} preview={preview} meId={meId} onClose={() => onOpenChange(false)} />

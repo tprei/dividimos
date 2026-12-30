@@ -3,23 +3,12 @@
 import { useEffect, useState } from "react";
 import { loadGroupPhoto } from "@/groups/application/group-profile";
 
-type GroupPhotoEntry =
-  | { key: string; status: "ready"; url: string }
-  | { key: string; status: "unavailable" };
+type GroupPhotoEntry = { key: string; status: "ready"; url: string } | { key: string; status: "unavailable" };
 
-export type GroupPhotoState =
-  | { status: "loading" }
-  | { status: "ready"; url: string }
-  | { status: "unavailable" };
+export type GroupPhotoState = { status: "loading" } | { status: "ready"; url: string } | { status: "unavailable" };
 
-export function useGroupPhotoUrl(
-  groupId: string,
-  photoId: string | null,
-): GroupPhotoState {
-  const key =
-    photoId === null
-      ? null
-      : `${encodeURIComponent(groupId)}/${encodeURIComponent(photoId)}`;
+export function useGroupPhotoUrl(groupId: string, photoId: string | null): GroupPhotoState {
+  const key = photoId === null ? null : `${encodeURIComponent(groupId)}/${encodeURIComponent(photoId)}`;
   const [entry, setEntry] = useState<GroupPhotoEntry | null>(null);
 
   useEffect(() => {
@@ -52,7 +41,5 @@ export function useGroupPhotoUrl(
 
   if (key === null) return { status: "unavailable" };
   if (entry === null || entry.key !== key) return { status: "loading" };
-  return entry.status === "ready"
-    ? { status: "ready", url: entry.url }
-    : { status: "unavailable" };
+  return entry.status === "ready" ? { status: "ready", url: entry.url } : { status: "unavailable" };
 }

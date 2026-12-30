@@ -35,7 +35,13 @@ export interface QuickChargeSheetProps {
   anchor: HTMLElement | null;
 }
 
-function QuickChargePerson({ people, person, labels, onPick, disabled }: {
+function QuickChargePerson({
+  people,
+  person,
+  labels,
+  onPick,
+  disabled,
+}: {
   people: readonly Person[];
   person: Person | undefined;
   labels: ReadonlyMap<string, string>;
@@ -73,10 +79,13 @@ export function QuickChargeSheet({
   const person = people.find(({ handle }) => handle === personHandle);
   if (personHandle !== null && !person) setPersonHandle(null);
   const counterpartyName = person?.name ?? null;
-  const labels = displayNames([
-    { id: currentUserHandle, name: currentUserHandle },
-    ...people.map(({ name, handle }) => ({ id: handle, name, handle })),
-  ], { style: "short", viewerId: currentUserHandle });
+  const labels = displayNames(
+    [
+      { id: currentUserHandle, name: currentUserHandle },
+      ...people.map(({ name, handle }) => ({ id: handle, name, handle })),
+    ],
+    { style: "short", viewerId: currentUserHandle },
+  );
   const [amountCents, setAmountCents] = useState(frozen?.amountCents ?? 0);
   const [amountValid, setAmountValid] = useState(true);
   const [description, setDescription] = useState(frozen?.title ?? "");
@@ -94,7 +103,8 @@ export function QuickChargeSheet({
   const { keyboardOpen } = useAppViewport();
 
   const autoDescription = useMemo(
-    () => (counterpartyName === null || !amountValid ? "" : buildDescription(amountCents, counterpartyName, payerIsSelf)),
+    () =>
+      counterpartyName === null || !amountValid ? "" : buildDescription(amountCents, counterpartyName, payerIsSelf),
     [amountCents, amountValid, counterpartyName, payerIsSelf],
   );
 
@@ -106,18 +116,18 @@ export function QuickChargeSheet({
   const isLocked = isConfirming || isConfirmed || isUnknown;
   const isDisabled = isConfirming || isConfirmed || amountCents <= 0 || !amountValid || !person;
 
-  const handleDescriptionChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setDescriptionEdited(true);
-      setDescription(e.target.value);
-    },
-    [],
-  );
+  const handleDescriptionChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setDescriptionEdited(true);
+    setDescription(e.target.value);
+  }, []);
 
-  const send = useCallback((deliver: QuickChargeSheetProps["onConfirm"]) => {
-    if (!person) return;
-    deliver(buildResult(amountCents, displayDescription, payerIsSelf, person.handle), person);
-  }, [amountCents, displayDescription, payerIsSelf, person]);
+  const send = useCallback(
+    (deliver: QuickChargeSheetProps["onConfirm"]) => {
+      if (!person) return;
+      deliver(buildResult(amountCents, displayDescription, payerIsSelf, person.handle), person);
+    },
+    [amountCents, displayDescription, payerIsSelf, person],
+  );
 
   return (
     <Popover
@@ -134,79 +144,81 @@ export function QuickChargeSheet({
         className="p-4"
         data-testid="quick-charge-sheet"
       >
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-            <DollarSign className="h-4 w-4 text-primary-text" />
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
+              <DollarSign className="h-4 w-4 text-primary-text" />
+            </div>
+            <PopoverTitle>Nova cobrança</PopoverTitle>
           </div>
-          <PopoverTitle>Nova cobrança</PopoverTitle>
         </div>
-      </div>
 
-      <QuickChargePerson people={people} person={person} labels={labels} onPick={setPersonHandle} disabled={isLocked} />
+        <QuickChargePerson
+          people={people}
+          person={person}
+          labels={labels}
+          onPick={setPersonHandle}
+          disabled={isLocked}
+        />
 
-      <QuickChargeAmount
-        counterpartyName={counterpartyName}
-        payerIsSelf={payerIsSelf}
-        amountCents={amountCents}
-        onAmountChange={setAmountCents}
-        amountValid={amountValid}
-        onValidityChange={setAmountValid}
-        isLocked={isLocked}
-      />
+        <QuickChargeAmount
+          counterpartyName={counterpartyName}
+          payerIsSelf={payerIsSelf}
+          amountCents={amountCents}
+          onAmountChange={setAmountCents}
+          amountValid={amountValid}
+          onValidityChange={setAmountValid}
+          isLocked={isLocked}
+        />
 
-      {!keyboardOpen && (
-        <div className="mb-3 flex justify-center">
-          <AmountQuickAdd
-            valueCents={amountCents}
-            onChangeCents={setAmountCents}
+        {!keyboardOpen && (
+          <div className="mb-3 flex justify-center">
+            <AmountQuickAdd valueCents={amountCents} onChangeCents={setAmountCents} disabled={isLocked} />
+          </div>
+        )}
+
+        <div className="mb-3">
+          <input
+            type="text"
+            value={displayDescription}
+            onChange={handleDescriptionChange}
+            placeholder="Descrição (opcional)"
+            className="h-11 w-full rounded-lg border bg-background px-3 text-base outline-none transition-colors focus:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50 fine-only:text-sm"
             disabled={isLocked}
+            data-testid="quick-charge-description"
           />
         </div>
-      )}
 
-      <div className="mb-3">
-        <input
-          type="text"
-          value={displayDescription}
-          onChange={handleDescriptionChange}
-          placeholder="Descrição (opcional)"
-          className="h-11 w-full rounded-lg border bg-background px-3 text-base outline-none transition-colors focus:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50 fine-only:text-sm"
-          disabled={isLocked}
-          data-testid="quick-charge-description"
+        {person && (
+          <QuickChargePayer
+            payerIsSelf={payerIsSelf}
+            onPayerChange={setPayerIsSelf}
+            isLocked={isLocked}
+            labels={labels}
+            currentUserHandle={currentUserHandle}
+            counterpartyName={person.name}
+            counterpartyHandle={person.handle}
+          />
+        )}
+
+        <QuickChargeNotices
+          status={status}
+          errorMessage={errorMessage}
+          isUnknown={isUnknown}
+          showPending={showPending}
+          onLeavePending={onLeavePending}
         />
-      </div>
 
-      {person && (
-        <QuickChargePayer
+        <QuickChargeFooter
+          isConfirming={isConfirming}
+          isConfirmed={isConfirmed}
+          isDisabled={isDisabled}
+          isLocked={isLocked || !amountValid || !person}
           payerIsSelf={payerIsSelf}
-          onPayerChange={setPayerIsSelf}
-          isLocked={isLocked}
-          labels={labels}
-          currentUserHandle={currentUserHandle}
-          counterpartyName={person.name}
-          counterpartyHandle={person.handle}
+          onConfirm={() => send(onConfirm)}
+          onEdit={() => send(onEdit)}
         />
-      )}
-
-      <QuickChargeNotices
-        status={status}
-        errorMessage={errorMessage}
-        isUnknown={isUnknown}
-        showPending={showPending}
-        onLeavePending={onLeavePending}
-      />
-
-      <QuickChargeFooter
-        isConfirming={isConfirming}
-        isConfirmed={isConfirmed}
-        isDisabled={isDisabled}
-        isLocked={isLocked || !amountValid || !person}
-        payerIsSelf={payerIsSelf}
-        onConfirm={() => send(onConfirm)}
-        onEdit={() => send(onEdit)}
-      />
-      {confirmation}
+        {confirmation}
       </PopoverContent>
     </Popover>
   );

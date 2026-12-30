@@ -101,11 +101,7 @@ describe("applySettlementDelta", () => {
 
   it("raises payer net and lowers payee net on confirm (sign 1)", () => {
     // alice pays bob 400: alice net becomes -600, bob becomes 600
-    const result = applySettlementDelta(
-      baseBalances,
-      { fromUserId: "alice", toUserId: "bob", amountCents: 400 },
-      1,
-    );
+    const result = applySettlementDelta(baseBalances, { fromUserId: "alice", toUserId: "bob", amountCents: 400 }, 1);
     expect(result).toEqual([
       { kind: "user", participantId: "alice", netCents: -600 },
       { kind: "user", participantId: "bob", netCents: 600 },
@@ -121,20 +117,12 @@ describe("applySettlementDelta", () => {
 
   it("removes rows that hit zero net from settlement", () => {
     // alice pays full debt of 1000: both become 0, both removed
-    const result = applySettlementDelta(
-      baseBalances,
-      { fromUserId: "alice", toUserId: "bob", amountCents: 1000 },
-      1,
-    );
+    const result = applySettlementDelta(baseBalances, { fromUserId: "alice", toUserId: "bob", amountCents: 1000 }, 1);
     expect(result).toEqual([]);
   });
 
   it("adds new participant rows when participants were not previously in balances", () => {
-    const result = applySettlementDelta(
-      [],
-      { fromUserId: "carol", toUserId: "david", amountCents: 250 },
-      1,
-    );
+    const result = applySettlementDelta([], { fromUserId: "carol", toUserId: "david", amountCents: 250 }, 1);
     expect(result).toEqual([
       { kind: "user", participantId: "carol", netCents: 250 },
       { kind: "user", participantId: "david", netCents: -250 },

@@ -32,14 +32,29 @@ type RoomClaimingProps = {
   onCreateBill: () => void;
 };
 
-export function RoomClaiming({ roomId, view, room, picks, actions, guide, notice, onBack, onReview, onCreateBill }: RoomClaimingProps) {
+export function RoomClaiming({
+  roomId,
+  view,
+  room,
+  picks,
+  actions,
+  guide,
+  notice,
+  onBack,
+  onReview,
+  onCreateBill,
+}: RoomClaimingProps) {
   const { connected, entry, pageError } = room;
   const joinUrl = joinUrlOf(roomId, view);
   const inviteOpen = room.inviteOpen && !guide.holdsInvite;
   const joinNumber = useRoomNumber(roomId, joinUrl, inviteOpen);
   return (
     <>
-      {pageError && <p role="alert" className="mx-auto mt-3 max-w-2xl rounded-xl border px-4 py-3 text-sm text-destructive-text">{pageError}</p>}
+      {pageError && (
+        <p role="alert" className="mx-auto mt-3 max-w-2xl rounded-xl border px-4 py-3 text-sm text-destructive-text">
+          {pageError}
+        </p>
+      )}
       <RoomBoard
         view={view}
         connected={connected}

@@ -2,12 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { ComposerMenu, type ComposerMenuItem } from "@/conversations/ui/composer/composer-menu";
-import {
-  ComposerDock,
-  ComposerField,
-  ComposerSendButton,
-  isImeComposing,
-} from "@/conversations/ui/composer/composer";
+import { ComposerDock, ComposerField, ComposerSendButton, isImeComposing } from "@/conversations/ui/composer/composer";
 import { haptics } from "@/shared/device/haptics";
 import { useDraftMessageId } from "@/conversations/ui/composer/use-draft-message-id";
 import { cn } from "@/shared/ui/cn";
@@ -104,12 +99,7 @@ export function ChatInput({ groupId, onSend, onError, disabled, menu = [] }: Cha
             menu.length > 0 ? "px-1" : "px-3",
           )}
         />
-        <ComposerSendButton
-          onClick={handleSend}
-          disabled={!canSend}
-          pending={sending}
-          aria-label="Enviar mensagem"
-        />
+        <ComposerSendButton onClick={handleSend} disabled={!canSend} pending={sending} aria-label="Enviar mensagem" />
       </ComposerField>
     </ComposerDock>
   );

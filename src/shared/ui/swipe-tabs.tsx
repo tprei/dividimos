@@ -23,7 +23,15 @@ export interface SwipeTabsProps {
   className?: string;
 }
 
-export function SwipeTabs({ "aria-label": label, value, options, onChange, children, footer, className }: SwipeTabsProps) {
+export function SwipeTabs({
+  "aria-label": label,
+  value,
+  options,
+  onChange,
+  children,
+  footer,
+  className,
+}: SwipeTabsProps) {
   const reduceMotion = useReducedMotion();
   const values = options.map((option) => option.value);
   const [shown, setShown] = useState({ value, direction: 0 });

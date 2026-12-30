@@ -68,8 +68,7 @@ const GroupTargetSchema = z.discriminatedUnion("kind", [
 export type SealedGroupTarget = z.output<typeof GroupTargetSchema>;
 
 type ParticipantRefOutput =
-  | { participantId: string; kind: "user"; id: string }
-  | { participantId: string; kind: "guest"; id: string | null };
+  { participantId: string; kind: "user"; id: string } | { participantId: string; kind: "guest"; id: string | null };
 
 const ParticipantRefSchema = z.pipe(
   z.strictObject({ participantId: WireId, kind: z.enum(["user", "guest"]), id: z.nullable(WireId) }),
@@ -113,7 +112,9 @@ export const SEALED_ROOM_SUMMARY_SHAPE = {
   expenseId: z.nullable(WireId),
 };
 
-export const SealedRoomSummarySchema = z.strictObject(SEALED_ROOM_SUMMARY_SHAPE) satisfies z.ZodMiniType<SealedRoomSummary>;
+export const SealedRoomSummarySchema = z.strictObject(
+  SEALED_ROOM_SUMMARY_SHAPE,
+) satisfies z.ZodMiniType<SealedRoomSummary>;
 
 const FinalizeSealedRoomResultSchema = z.strictObject({
   room: SealedRoomViewSchema,
@@ -121,17 +122,11 @@ const FinalizeSealedRoomResultSchema = z.strictObject({
 });
 export type FinalizeSealedRoomResult = z.output<typeof FinalizeSealedRoomResultSchema>;
 
-export function decodeSealedRoomView(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedRoomView, WireIssue> {
+export function decodeSealedRoomView(raw: unknown, path: Path = []): ValidationResult<SealedRoomView, WireIssue> {
   return decodeWire(SealedRoomViewSchema, raw, path);
 }
 
-export function decodeSealedRoomSummary(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedRoomSummary, WireIssue> {
+export function decodeSealedRoomSummary(raw: unknown, path: Path = []): ValidationResult<SealedRoomSummary, WireIssue> {
   return decodeWire(SealedRoomSummarySchema, raw, path);
 }
 

@@ -19,11 +19,7 @@ vi.mock("@/settlements/ui/pay/pix-qr-modal", () => ({
     pixModalProps.push(props);
     const onMarkPaid = props.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
     return (
-      <button
-        type="button"
-        data-testid="mock-mark-paid"
-        onClick={() => void onMarkPaid(1234, "pix-operation")}
-      >
+      <button type="button" data-testid="mock-mark-paid" onClick={() => void onMarkPaid(1234, "pix-operation")}>
         mock-pay
       </button>
     );
@@ -58,12 +54,7 @@ const me: Me = {
 const groupId = "g1";
 const NBSP = "\u00a0";
 
-function member(
-  userId: string,
-  handle: string,
-  name: string,
-  status: "accepted" | "invited" = "accepted",
-) {
+function member(userId: string, handle: string, name: string, status: "accepted" | "invited" = "accepted") {
   return {
     groupId,
     userId,
@@ -131,9 +122,7 @@ function guestDebt(overrides: Partial<GroupSnapshot> = {}) {
       { kind: "user", participantId: "user-3", netCents: 4000 },
     ],
     guests: [guest],
-    pairwiseEdges: [
-      { fromKind: "guest", fromId: guest.id, toId: "user-3", amountCents: 4000 },
-    ],
+    pairwiseEdges: [{ fromKind: "guest", fromId: guest.id, toId: "user-3", amountCents: 4000 }],
     ...overrides,
   });
 }
@@ -184,7 +173,9 @@ describe("GroupSettlementView", () => {
 
     expect(screen.getByRole("region", { name: "Seu saldo" })).toHaveTextContent(/Você deve nesse grupo\s*R\$\s80,00/);
     expect(within(screen.getByRole("region", { name: "Seus acertos" })).getAllByRole("button")).toHaveLength(2);
-    expect(within(screen.getByRole("region", { name: "Entre os outros" })).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Entre os outros" })).queryByRole("button"),
+    ).not.toBeInTheDocument();
   });
 
   it("renders third-party transfers without payment actions", () => {
@@ -209,9 +200,7 @@ describe("GroupSettlementView", () => {
     const transfers = screen.getByRole("region", { name: "Seus acertos" });
     expect(within(transfers).getAllByRole("button", { name: /^Pagar/ })).toHaveLength(2);
 
-    await user.click(
-      within(transfers).getByRole("button", { name: /Pagar.*59,00/ }),
-    );
+    await user.click(within(transfers).getByRole("button", { name: /Pagar.*59,00/ }));
 
     const modalProps = pixModalProps.at(-1)!;
     expect(modalProps.mode).toBe("pay");
@@ -269,9 +258,7 @@ describe("GroupSettlementView", () => {
 
     render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
 
-    const row = screen.getByLabelText(
-      "Outro pagamento: Dan Silva paga R$ 90,00 para Carlos Souza",
-    );
+    const row = screen.getByLabelText("Outro pagamento: Dan Silva paga R$ 90,00 para Carlos Souza");
     expect(row).toBeInTheDocument();
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
   });
@@ -386,23 +373,17 @@ describe("GroupSettlementView", () => {
 
   it("renders guest creditor rows as non-clickable 'Combinar fora do app'", () => {
     const guestSnapshot = snapshot({
-      members: [
-        member("user-3", "carlos", "Carlos Souza"),
-      ],
+      members: [member("user-3", "carlos", "Carlos Souza")],
       balances: [
         { kind: "user", participantId: "user-3", netCents: -4000 },
         { kind: "guest", participantId: "guest-1", netCents: 4000 },
       ],
       guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1" }],
-      pairwiseEdges: [
-        { fromKind: "user", fromId: "user-3", toId: "guest-1", amountCents: 4000 },
-      ],
+      pairwiseEdges: [{ fromKind: "user", fromId: "user-3", toId: "guest-1", amountCents: 4000 }],
     });
     seed(guestSnapshot, "user-3");
 
-    render(
-      <GroupSettlementView unread={null} groupId={groupId} snapshot={guestSnapshot} meId="user-3" />,
-    );
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={guestSnapshot} meId="user-3" />);
 
     const guestRow = document.getElementById("transfer-user-3-guest-1")!;
     expect(within(guestRow).getByText("Bruno")).toBeInTheDocument();
@@ -415,9 +396,7 @@ describe("GroupSettlementView", () => {
     const value = snapshot();
     seed(value);
 
-    render(
-      <GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />,
-    );
+    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
     await userEvent.click(screen.getByText("Como os pagamentos se simplificam"));
 
     fireEvent.click(
@@ -426,33 +405,24 @@ describe("GroupSettlementView", () => {
       }),
     );
     expect(
-      screen.getByText(
-        "Transferência selecionada: Dan Silva paga R$ 90,00 para Carlos Souza",
-      ),
+      screen.getByText("Transferência selecionada: Dan Silva paga R$ 90,00 para Carlos Souza"),
     ).toBeInTheDocument();
   });
 
   it("keeps a row inert while the counterparty has not accepted the invitation", () => {
     const pending = snapshot({
-      members: [
-        member("user-1", "tiago", "Tiago Silva"),
-        member("user-2", "bia", "Bia Costa", "invited"),
-      ],
+      members: [member("user-1", "tiago", "Tiago Silva"), member("user-2", "bia", "Bia Costa", "invited")],
       balances: [
         { kind: "user", participantId: "user-1", netCents: -3000 },
         { kind: "user", participantId: "user-2", netCents: 3000 },
       ],
-      pairwiseEdges: [
-        { fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 },
-      ],
+      pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 }],
     });
     seed(pending);
 
     render(<GroupSettlementView unread={null} groupId={groupId} snapshot={pending} meId="user-1" />);
 
-    const row = screen.getByLabelText(
-      "Aguardando o convite: Tiago Silva paga R$ 30,00 para Bia Costa",
-    );
+    const row = screen.getByLabelText("Aguardando o convite: Tiago Silva paga R$ 30,00 para Bia Costa");
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
     expect(within(row).getByText("Aguardando o convite")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Pagar/ })).not.toBeInTheDocument();
@@ -460,26 +430,19 @@ describe("GroupSettlementView", () => {
 
   it("keeps a collectable row inert while the debtor has not accepted", () => {
     const pending = snapshot({
-      members: [
-        member("user-1", "tiago", "Tiago Silva"),
-        member("user-2", "bia", "Bia Costa", "invited"),
-      ],
+      members: [member("user-1", "tiago", "Tiago Silva"), member("user-2", "bia", "Bia Costa", "invited")],
       balances: [
         { kind: "user", participantId: "user-1", netCents: 3000 },
         { kind: "user", participantId: "user-2", netCents: -3000 },
       ],
-      pairwiseEdges: [
-        { fromKind: "user", fromId: "user-2", toId: "user-1", amountCents: 3000 },
-      ],
+      pairwiseEdges: [{ fromKind: "user", fromId: "user-2", toId: "user-1", amountCents: 3000 }],
     });
     seed(pending);
 
     render(<GroupSettlementView unread={null} groupId={groupId} snapshot={pending} meId="user-1" />);
 
     expect(screen.queryByRole("button", { name: /^Cobrar/ })).not.toBeInTheDocument();
-    expect(
-      screen.getByLabelText("Aguardando o convite: Bia Costa paga R$ 30,00 para Tiago Silva"),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Aguardando o convite: Bia Costa paga R$ 30,00 para Tiago Silva")).toBeInTheDocument();
   });
 
   it("offers both directions once the counterparty has accepted", () => {
@@ -489,33 +452,28 @@ describe("GroupSettlementView", () => {
         { kind: "user", participantId: "user-1", netCents: -3000 },
         { kind: "user", participantId: "user-2", netCents: 3000 },
       ],
-      pairwiseEdges: [
-        { fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 },
-      ],
+      pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 }],
     });
     seed(accepted);
 
     render(<GroupSettlementView unread={null} groupId={groupId} snapshot={accepted} meId="user-1" />);
 
-    expect(within(screen.getByRole("region", { name: "Seu saldo" })).getByRole("button", { name: /^Pagar/ })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Seu saldo" })).getByRole("button", { name: /^Pagar/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Aguardando o convite")).not.toBeInTheDocument();
   });
 
   it("renders a transfer to a former member with their name and no payment actions", () => {
     const jennie = { id: "user-9", handle: "jennie", name: "Jennie Kim", avatarUrl: null, isBot: false };
     const value = snapshot({
-      members: [
-        member("user-1", "tiago", "Tiago Silva"),
-        member("user-2", "bia", "Bia Costa"),
-      ],
+      members: [member("user-1", "tiago", "Tiago Silva"), member("user-2", "bia", "Bia Costa")],
       balances: [
         { kind: "user", participantId: "user-1", netCents: -4143 },
         { kind: "user", participantId: "user-9", netCents: 4143 },
       ],
       guests: [],
-      pairwiseEdges: [
-        { fromKind: "user", fromId: "user-1", toId: "user-9", amountCents: 4143 },
-      ],
+      pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-9", amountCents: 4143 }],
       formerMembers: [jennie],
     });
     seed(value);
@@ -580,8 +538,6 @@ describe("GroupSettlementView", () => {
 
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saldo de cada um" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("group", { name: "Grafo de dívidas" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Grafo de dívidas" })).not.toBeInTheDocument();
   });
 });

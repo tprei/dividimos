@@ -60,22 +60,43 @@ export function ConversationRow({
         {row.kind === "group" ? (
           <GroupAvatar name={row.avatarName} groupId={row.groupId} avatar={avatar} />
         ) : (
-          <UserAvatar id={row.avatarId} name={row.avatarName} avatarUrl={row.avatarUrl} size="md" isBot={row.avatarIsBot} />
+          <UserAvatar
+            id={row.avatarId}
+            name={row.avatarName}
+            avatarUrl={row.avatarUrl}
+            size="md"
+            isBot={row.avatarIsBot}
+          />
         )}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-x-3 large-text:flex-wrap">
-          <span title={row.title} className="min-w-0 flex-1 truncate text-base font-semibold large-text:basis-full">{row.title}</span>
+          <span title={row.title} className="min-w-0 flex-1 truncate text-base font-semibold large-text:basis-full">
+            {row.title}
+          </span>
           {archiving && <BrandMark state="working" className="size-4" />}
           {locked && <LockedGroupNotice variant="row" />}
           {!locked && row.netCents === null && <MoneyReadState status={pendingMoneyRead} variant="inline" />}
           {!locked && row.netCents !== null && row.netCents !== 0 && (
             <span className="text-sm">
-              <span className={`hidden font-semibold large-text:inline ${row.netCents > 0 ? "text-success-text" : "text-destructive-text"}`}>
+              <span
+                className={`hidden font-semibold large-text:inline ${row.netCents > 0 ? "text-success-text" : "text-destructive-text"}`}
+              >
                 {row.netCents < 0 ? "Você deve " : row.kind === "dm" ? "Te deve " : "Te devem "}
               </span>
-              <Money cents={row.netCents} signed size="sm" tone={row.netCents > 0 ? "positive" : "negative"} className="large-text:hidden" />
-              <Money cents={Math.abs(row.netCents)} size="sm" tone={row.netCents > 0 ? "positive" : "negative"} className="hidden large-text:inline" />
+              <Money
+                cents={row.netCents}
+                signed
+                size="sm"
+                tone={row.netCents > 0 ? "positive" : "negative"}
+                className="large-text:hidden"
+              />
+              <Money
+                cents={Math.abs(row.netCents)}
+                size="sm"
+                tone={row.netCents > 0 ? "positive" : "negative"}
+                className="hidden large-text:inline"
+              />
             </span>
           )}
         </span>
@@ -87,13 +108,17 @@ export function ConversationRow({
             {archiveWarning ?? (
               <>
                 {row.kind === "dm" && row.previewIsMine && row.statusLine === null && "Você: "}
-                {row.kind === "group" && row.speaker && `${row.previewIsMine ? "Você" : row.speaker.name.split(" ")[0]}: `}
+                {row.kind === "group" &&
+                  row.speaker &&
+                  `${row.previewIsMine ? "Você" : row.speaker.name.split(" ")[0]}: `}
                 {preview}
               </>
             )}
           </span>
           {row.lastMessageAt && (
-            <span className="shrink-0 text-xs tabular-nums text-muted-foreground large-text:hidden">{formatConversationTime(row.lastMessageAt)}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground large-text:hidden">
+              {formatConversationTime(row.lastMessageAt)}
+            </span>
           )}
           {row.unreadCount > 0 && (
             <span

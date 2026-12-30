@@ -25,37 +25,33 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const DB_URL = process.env.SUPABASE_DB_URL;
 
-describe.skipIf(!isIntegrationTestReady || !DB_URL)(
-  "increment_rate_limit — deterministic cold-start race",
-  () => {
-    it(
-      "two concurrent transactions forced to enter INSERT simultaneously for a brand-new key produce exactly one true, one false, and committed count 2",
-      async () => {
-        const setupClient = new Client({ connectionString: DB_URL });
-        const clientA = new Client({ connectionString: DB_URL });
-        const clientB = new Client({ connectionString: DB_URL });
+describe.skipIf(!isIntegrationTestReady || !DB_URL)("increment_rate_limit — deterministic cold-start race", () => {
+  it("two concurrent transactions forced to enter INSERT simultaneously for a brand-new key produce exactly one true, one false, and committed count 2", async () => {
+    const setupClient = new Client({ connectionString: DB_URL });
+    const clientA = new Client({ connectionString: DB_URL });
+    const clientB = new Client({ connectionString: DB_URL });
 
-        const classId = Math.floor(Math.random() * 1_000_000_000) + 1;
-        const bucket = "test.cold-start-race";
-        const subject = `rl-race-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const triggerFn = "public.__test_rl_race_barrier";
-        const triggerName = "__test_rl_race_barrier";
+    const classId = Math.floor(Math.random() * 1_000_000_000) + 1;
+    const bucket = "test.cold-start-race";
+    const subject = `rl-race-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const triggerFn = "public.__test_rl_race_barrier";
+    const triggerName = "__test_rl_race_barrier";
 
-        let barrierInstalled = false;
+    let barrierInstalled = false;
 
-        try {
-          await setupClient.connect();
-          await clientA.connect();
-          await clientB.connect();
+    try {
+      await setupClient.connect();
+      await clientA.connect();
+      await clientB.connect();
 
-          await clientA.query("SET statement_timeout = '10s'");
-          await clientB.query("SET statement_timeout = '10s'");
+      await clientA.query("SET statement_timeout = '10s'");
+      await clientB.query("SET statement_timeout = '10s'");
 
-          // Install the test-only barrier trigger: inert unless the calling
-          // connection has set dividimos.race_barrier_class, in which case
-          // it rendezvouses on an advisory lock until two distinct classid
-          // locks are simultaneously granted, then lets the INSERT proceed.
-          await setupClient.query(`
+      // Install the test-only barrier trigger: inert unless the calling
+      // connection has set dividimos.race_barrier_class, in which case
+      // it rendezvouses on an advisory lock until two distinct classid
+      // locks are simultaneously granted, then lets the INSERT proceed.
+      await setupClient.query(`
             CREATE OR REPLACE FUNCTION ${triggerFn}()
             RETURNS trigger
             LANGUAGE plpgsql
@@ -101,67 +97,52 @@ describe.skipIf(!isIntegrationTestReady || !DB_URL)(
             END;
             $fn$;
           `);
-          await setupClient.query(
-            `REVOKE ALL ON FUNCTION ${triggerFn}() FROM PUBLIC, anon, authenticated, service_role`,
-          );
-          await setupClient.query(`
+      await setupClient.query(`REVOKE ALL ON FUNCTION ${triggerFn}() FROM PUBLIC, anon, authenticated, service_role`);
+      await setupClient.query(`
             CREATE TRIGGER ${triggerName}
               BEFORE INSERT ON public.rate_limit_counters
               FOR EACH ROW
               EXECUTE FUNCTION ${triggerFn}();
           `);
-          barrierInstalled = true;
+      barrierInstalled = true;
 
-          await clientA.query(`SET dividimos.race_barrier_class = '${classId}'`);
-          await clientB.query(`SET dividimos.race_barrier_class = '${classId}'`);
+      await clientA.query(`SET dividimos.race_barrier_class = '${classId}'`);
+      await clientB.query(`SET dividimos.race_barrier_class = '${classId}'`);
 
-          const callA = clientA.query(
-            "SELECT public.increment_rate_limit($1, $2, $3, $4) AS ok",
-            [bucket, subject, 1, 60],
-          );
-          const callB = clientB.query(
-            "SELECT public.increment_rate_limit($1, $2, $3, $4) AS ok",
-            [bucket, subject, 1, 60],
-          );
+      const callA = clientA.query("SELECT public.increment_rate_limit($1, $2, $3, $4) AS ok", [bucket, subject, 1, 60]);
+      const callB = clientB.query("SELECT public.increment_rate_limit($1, $2, $3, $4) AS ok", [bucket, subject, 1, 60]);
 
-          const [resultA, resultB] = await Promise.all([callA, callB]);
+      const [resultA, resultB] = await Promise.all([callA, callB]);
 
-          const okA = resultA.rows[0].ok as boolean;
-          const okB = resultB.rows[0].ok as boolean;
+      const okA = resultA.rows[0].ok as boolean;
+      const okB = resultB.rows[0].ok as boolean;
 
-          // Reaching this line without either query throwing already proves
-          // both transactions passed through the trigger's two-lock
-          // rendezvous — i.e. both genuinely overlapped inside PostgreSQL at
-          // the INSERT statement itself.
-          const trueCount = [okA, okB].filter((v) => v === true).length;
-          const falseCount = [okA, okB].filter((v) => v === false).length;
-          expect(trueCount).toBe(1);
-          expect(falseCount).toBe(1);
+      // Reaching this line without either query throwing already proves
+      // both transactions passed through the trigger's two-lock
+      // rendezvous — i.e. both genuinely overlapped inside PostgreSQL at
+      // the INSERT statement itself.
+      const trueCount = [okA, okB].filter((v) => v === true).length;
+      const falseCount = [okA, okB].filter((v) => v === false).length;
+      expect(trueCount).toBe(1);
+      expect(falseCount).toBe(1);
 
-          const countRow = await setupClient.query(
-            "SELECT count FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2",
-            [bucket, subject],
-          );
-          expect(countRow.rows[0].count).toBe(2);
-        } finally {
-          // Close A and B first so their transaction/advisory/table-level
-          // locks are fully released before teardown DDL runs.
-          await clientA.end().catch(() => {});
-          await clientB.end().catch(() => {});
+      const countRow = await setupClient.query(
+        "SELECT count FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2",
+        [bucket, subject],
+      );
+      expect(countRow.rows[0].count).toBe(2);
+    } finally {
+      // Close A and B first so their transaction/advisory/table-level
+      // locks are fully released before teardown DDL runs.
+      await clientA.end().catch(() => {});
+      await clientB.end().catch(() => {});
 
-          if (barrierInstalled) {
-            await setupClient
-              .query(`DROP TRIGGER IF EXISTS ${triggerName} ON public.rate_limit_counters`)
-              .catch(() => {});
-            await setupClient.query(`DROP FUNCTION IF EXISTS ${triggerFn}()`).catch(() => {});
-          }
-          await setupClient
-            .query("DELETE FROM public.rate_limit_counters WHERE subject = $1", [subject])
-            .catch(() => {});
-          await setupClient.end().catch(() => {});
-        }
-      },
-      15_000,
-    );
-  },
-);
+      if (barrierInstalled) {
+        await setupClient.query(`DROP TRIGGER IF EXISTS ${triggerName} ON public.rate_limit_counters`).catch(() => {});
+        await setupClient.query(`DROP FUNCTION IF EXISTS ${triggerFn}()`).catch(() => {});
+      }
+      await setupClient.query("DELETE FROM public.rate_limit_counters WHERE subject = $1", [subject]).catch(() => {});
+      await setupClient.end().catch(() => {});
+    }
+  }, 15_000);
+});

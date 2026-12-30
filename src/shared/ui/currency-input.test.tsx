@@ -165,9 +165,7 @@ describe("CurrencyInput", () => {
 
   it("never calls onChangeCents for an out-of-range candidate", () => {
     const onChangeCents = vi.fn();
-    render(
-      <CurrencyInput valueCents={0} onChangeCents={onChangeCents} maxCents={5000} data-testid="ci" />,
-    );
+    render(<CurrencyInput valueCents={0} onChangeCents={onChangeCents} maxCents={5000} data-testid="ci" />);
     const input = screen.getByTestId("ci") as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "100,00" } });
@@ -180,7 +178,9 @@ describe("CurrencyInput", () => {
       return (
         <>
           <CurrencyInput valueCents={cents} onChangeCents={setCents} maxCents={5000} data-testid="ci" />
-          <button data-testid="reset" onClick={() => setCents(2000)}>reset</button>
+          <button data-testid="reset" onClick={() => setCents(2000)}>
+            reset
+          </button>
         </>
       );
     }

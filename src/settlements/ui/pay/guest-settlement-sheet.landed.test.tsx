@@ -15,15 +15,27 @@ vi.mock("@/settlements/application/save-payment", () => ({ recordSettlement: vi.
 const ACK: SettlementMutationAck = { groupId: "group-1", ledgerVersion: 1, eventId: 1, settlementId: "settlement-1" };
 
 const ALICE: Me = {
-  id: "user-alice", handle: "alice", name: "Alice Souza", avatarUrl: null, isBot: false,
-  email: "alice@example.com", onboarded: true, notificationPreferences: {},
+  id: "user-alice",
+  handle: "alice",
+  name: "Alice Souza",
+  avatarUrl: null,
+  isBot: false,
+  email: "alice@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
 function groupWithGuest(guestId: string): GroupSnapshot {
   return {
     group: {
-      id: "group-1", kind: "group", name: "Churrasco", creatorId: "user-alice", dmUserA: null, dmUserB: null,
-      ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z",
+      id: "group-1",
+      kind: "group",
+      name: "Churrasco",
+      creatorId: "user-alice",
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 1,
+      createdAt: "2026-01-01T00:00:00Z",
     },
     dmState: "normal",
     dmCounterparty: null,
@@ -81,9 +93,23 @@ function sentOperationIds(): string[] {
 
 function ledgerWith(operationId: string, entry: Partial<SettlementFoldEntry> = {}): PublishedGroupRead {
   const settlement: SettlementFoldEntry = {
-    seq: 2, settlementId: operationId, operationId, fromKind: "guest", fromId: "guest", toUserId: "user-alice",
-    authorId: "user-alice", amountCents: 2000, allowOverpay: false, createdAt: "2026-01-02T10:00:00Z",
-    valid: true, reason: null, voided: false, voidSeq: null, voidedAt: null, voidedBy: null, ...entry,
+    seq: 2,
+    settlementId: operationId,
+    operationId,
+    fromKind: "guest",
+    fromId: "guest",
+    toUserId: "user-alice",
+    authorId: "user-alice",
+    amountCents: 2000,
+    allowOverpay: false,
+    createdAt: "2026-01-02T10:00:00Z",
+    valid: true,
+    reason: null,
+    voided: false,
+    voidSeq: null,
+    voidedAt: null,
+    voidedBy: null,
+    ...entry,
   };
   return {
     groupId: "group-1",
@@ -128,9 +154,14 @@ describe("GuestSettlementSheet after a lost answer", () => {
 
     publishLedgerWith(operationId);
     publishLedgerWith(operationId);
-    expect(announced).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      groupId: "group-1", guestId: "guest-landed", creditorId: "user-alice", amountCents: 2000,
-    }));
+    expect(announced).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        groupId: "group-1",
+        guestId: "guest-landed",
+        creditorId: "user-alice",
+        amountCents: 2000,
+      }),
+    );
     expect(sheet.onClose).toHaveBeenCalledTimes(1);
     expect(sentOperationIds()).toEqual([operationId]);
   });
@@ -178,7 +209,10 @@ describe("GuestSettlementSheet after a lost answer", () => {
     expect(reopened.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it.each([["the same amount", "20,00"], ["another amount", "35,00"]])(
+  it.each([
+    ["the same amount", "20,00"],
+    ["another amount", "35,00"],
+  ])(
     "announces a receipt whose sheet is gone, and records the next one of %s as a new payment",
     async (label, value) => {
       const guestId = `guest-next-${label}`;

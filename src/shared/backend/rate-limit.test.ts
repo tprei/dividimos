@@ -93,9 +93,9 @@ describe("enforceRateLimit", () => {
       await expect(enforceRateLimit("users.lookup", "user-abc")).resolves.toBeUndefined();
       expect(mockRpc).toHaveBeenCalledOnce();
       expect(mockRpc).toHaveBeenCalledWith("increment_rate_limit", {
-        p_bucket:         "users.lookup",
-        p_subject:        "user-abc",
-        p_limit:          30,
+        p_bucket: "users.lookup",
+        p_subject: "user-abc",
+        p_limit: 30,
         p_window_seconds: 60,
       });
     });
@@ -177,9 +177,9 @@ describe("enforceRateLimit", () => {
     it("fails closed for an overlong subject before calling the RPC", async () => {
       const { enforceRateLimit } = await import("@/shared/backend/rate-limit");
 
-      await expect(
-        enforceRateLimit("users.lookup", "x".repeat(513)),
-      ).rejects.toMatchObject({ code: "RATE_LIMIT_UNAVAILABLE" });
+      await expect(enforceRateLimit("users.lookup", "x".repeat(513))).rejects.toMatchObject({
+        code: "RATE_LIMIT_UNAVAILABLE",
+      });
       expect(mockRpc).not.toHaveBeenCalled();
     });
 
@@ -189,9 +189,9 @@ describe("enforceRateLimit", () => {
       await enforceRateLimit("chat.parse", "user-chat");
 
       expect(mockRpc).toHaveBeenCalledWith("increment_rate_limit", {
-        p_bucket:         "chat.parse",
-        p_subject:        "user-chat",
-        p_limit:          30,
+        p_bucket: "chat.parse",
+        p_subject: "user-chat",
+        p_limit: 30,
         p_window_seconds: 60,
       });
     });
@@ -202,9 +202,9 @@ describe("enforceRateLimit", () => {
       await enforceRateLimit("voice.parse", "user-voice");
 
       expect(mockRpc).toHaveBeenCalledWith("increment_rate_limit", {
-        p_bucket:         "voice.parse",
-        p_subject:        "user-voice",
-        p_limit:          30,
+        p_bucket: "voice.parse",
+        p_subject: "user-voice",
+        p_limit: 30,
         p_window_seconds: 60,
       });
     });
@@ -215,13 +215,12 @@ describe("enforceRateLimit", () => {
       await enforceRateLimit("pix.generate-self", "user-def");
 
       expect(mockRpc).toHaveBeenCalledWith("increment_rate_limit", {
-        p_bucket:         "pix.generate-self",
-        p_subject:        "user-def",
-        p_limit:          60,
+        p_bucket: "pix.generate-self",
+        p_subject: "user-def",
+        p_limit: 60,
         p_window_seconds: 60,
       });
     });
-
 
     it("passes correct config for push.send-pair bucket", async () => {
       mockRpc.mockResolvedValueOnce({ data: true, error: null });
@@ -229,9 +228,9 @@ describe("enforceRateLimit", () => {
       await enforceRateLimit("push.send-pair", "user-a:user-b");
 
       expect(mockRpc).toHaveBeenCalledWith("increment_rate_limit", {
-        p_bucket:         "push.send-pair",
-        p_subject:        "user-a:user-b",
-        p_limit:          5,
+        p_bucket: "push.send-pair",
+        p_subject: "user-a:user-b",
+        p_limit: 5,
         p_window_seconds: 60,
       });
     });

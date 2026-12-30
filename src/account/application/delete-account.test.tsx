@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "./delete-account";
+import {
+  AccountDeletionOutcomeUnknownError,
+  AccountLocalWipeError,
+  deleteAccount,
+  previewAccountDeletion,
+} from "./delete-account";
 import { decodeSealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
 import { currentSession, startNewSession, type Session } from "@/shared/backend/session";
 
@@ -28,9 +33,8 @@ vi.mock("@/keys/application/push-preview-keys", () => ({
   withdrawWebPushPreview: (userId: string) => withdrawWebPushPreviewMock(userId),
 }));
 
-const completeMock = vi.fn<
-  (userId: string, session: Session, onConfirmed?: (session: Session) => void) => Promise<unknown[]>
->();
+const completeMock =
+  vi.fn<(userId: string, session: Session, onConfirmed?: (session: Session) => void) => Promise<unknown[]>>();
 
 vi.mock("./sign-in-listener", () => ({
   currentSessionUserId: () => sessionUserId(),
@@ -50,8 +54,7 @@ vi.mock("@/expenses/application/draft-owner", () => ({
   removeAccountDraft: (...args: unknown[]) => removeAccountDraft(...(args as [string])),
 }));
 vi.mock("@/expenses/infrastructure/confirmation-preferences", () => ({
-  removeConfirmationPreferences: (...args: unknown[]) =>
-    removeConfirmationPreferences(...(args as [string])),
+  removeConfirmationPreferences: (...args: unknown[]) => removeConfirmationPreferences(...(args as [string])),
 }));
 vi.mock("@/account/infrastructure/onboarding-tour-storage", () => ({
   removeOnboardingTour: (...args: unknown[]) => removeOnboardingTour(...(args as [string])),
@@ -286,9 +289,7 @@ describe("deleteAccount", () => {
   });
 
   it("completes the local wipe when a retry follows an unknown outcome", async () => {
-    fetchMock
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(successBody(ACCOUNT_A));
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(successBody(ACCOUNT_A));
 
     await expect(deleteAccount(ACCOUNT_A)).rejects.toBeInstanceOf(AccountDeletionOutcomeUnknownError);
     expect(completeMock).not.toHaveBeenCalled();
@@ -316,7 +317,9 @@ describe("deleteAccount", () => {
     const draftError = new Error("quota exceeded");
     const wipeError = new Error("indexeddb busy");
     completeMock.mockResolvedValueOnce([signOutError]);
-    removeAccountDraft.mockImplementationOnce(() => { throw draftError; });
+    removeAccountDraft.mockImplementationOnce(() => {
+      throw draftError;
+    });
     wipeKeystore.mockRejectedValueOnce(wipeError);
 
     const pending = deleteAccount(ACCOUNT_A);

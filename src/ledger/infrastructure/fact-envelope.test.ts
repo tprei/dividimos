@@ -212,17 +212,11 @@ describe("expense version seal and open", () => {
     ["expenseId", (envelope: ExpenseEnvelope) => void (envelope.expenseId = gid(9))],
     ["versionNo", (envelope: ExpenseEnvelope) => void (envelope.versionNo = 2)],
     ["authorId", (envelope: ExpenseEnvelope) => void (envelope.authorId = uid(9))],
-    [
-      "authorGeneration",
-      (envelope: ExpenseEnvelope) => void (envelope.authorGeneration = 2),
-    ],
+    ["authorGeneration", (envelope: ExpenseEnvelope) => void (envelope.authorGeneration = 2)],
     ["epoch", (envelope: ExpenseEnvelope) => void (envelope.epoch = 2)],
     ["schemaVersion", (envelope: ExpenseEnvelope) => void (envelope.schemaVersion = 2)],
     ["lifecycle", (envelope: ExpenseEnvelope) => void (envelope.lifecycle = "deleted")],
-    [
-      "participantUserIds",
-      (envelope: ExpenseEnvelope) => void (envelope.participantUserIds = [uid(1), uid(9)]),
-    ],
+    ["participantUserIds", (envelope: ExpenseEnvelope) => void (envelope.participantUserIds = [uid(1), uid(9)])],
     ["contentHash", (envelope: ExpenseEnvelope) => flipFirstByte(envelope.contentHash)],
     ["prevHash", (envelope: ExpenseEnvelope) => flipFirstByte(envelope.prevHash)],
     ["moneyCt", (envelope: ExpenseEnvelope) => flipFirstByte(envelope.moneyCt)],
@@ -261,9 +255,7 @@ describe("expense version seal and open", () => {
     expect(opened.money).toBeNull();
     expect(opened.moneyJson).toBeNull();
 
-    await expect(
-      openExpenseContent(envelope, envelope.contentCt, epochKey),
-    ).rejects.toThrow(CryptoError);
+    await expect(openExpenseContent(envelope, envelope.contentCt, epochKey)).rejects.toThrow(CryptoError);
   });
 
   it("folds a signed version whose money does not decode as money_invalid, not bad_signature", async () => {
@@ -271,8 +263,10 @@ describe("expense version seal and open", () => {
 
     const opened = await openExpenseMoney(envelope, epochKey, publicRaw);
     expect(opened).toMatchObject({ signatureValid: true, money: null, moneyJson: null });
-    expect(foldGroupLedger(gid(1), [opened]).expenses.get(gid(2))?.versions[0])
-      .toMatchObject({ valid: false, reason: "money_invalid" });
+    expect(foldGroupLedger(gid(1), [opened]).expenses.get(gid(2))?.versions[0]).toMatchObject({
+      valid: false,
+      reason: "money_invalid",
+    });
   });
 });
 
@@ -284,9 +278,7 @@ describe("expense content integrity", () => {
       prevHash: version1.versionHash,
     });
 
-    await expect(
-      openExpenseContent(version1, version2.contentCt, epochKey),
-    ).rejects.toThrow(CryptoError);
+    await expect(openExpenseContent(version1, version2.contentCt, epochKey)).rejects.toThrow(CryptoError);
   });
 
   it("rejects edited content ciphertext", async () => {
@@ -294,9 +286,7 @@ describe("expense content integrity", () => {
     const contentCt = envelope.contentCt;
     flipFirstByte(contentCt);
 
-    await expect(openExpenseContent(envelope, contentCt, epochKey)).rejects.toThrow(
-      CryptoError,
-    );
+    await expect(openExpenseContent(envelope, contentCt, epochKey)).rejects.toThrow(CryptoError);
   });
 });
 
@@ -451,8 +441,10 @@ describe("settlement seal and open", () => {
 
     const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
     expect(opened).toMatchObject({ signatureValid: true, money: null });
-    expect(foldGroupLedger(gid(1), [opened]).settlements.get(gid(3)))
-      .toMatchObject({ valid: false, reason: "money_invalid" });
+    expect(foldGroupLedger(gid(1), [opened]).settlements.get(gid(3))).toMatchObject({
+      valid: false,
+      reason: "money_invalid",
+    });
   });
 });
 

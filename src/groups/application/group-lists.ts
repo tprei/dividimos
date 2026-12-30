@@ -119,10 +119,7 @@ export function selectGroupListSections(state: AppState): GroupListSections {
  * Display name for a group. A DM is shown as the counterparty's name, because
  * "conversa com Ana" is what the user calls it, not the stored group name.
  */
-export function groupNameOf(
-  snapshot: GroupSnapshot | undefined,
-  meId: string,
-): string {
+export function groupNameOf(snapshot: GroupSnapshot | undefined, meId: string): string {
   if (!snapshot) return "";
   if (snapshot.group.kind === "dm") {
     const other = snapshot.members.find((m) => m.userId !== meId);

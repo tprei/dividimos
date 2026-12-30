@@ -59,7 +59,9 @@ export const itemIconExamples: ExampleSet = {
       render: () => (
         <div className="flex items-start gap-3">
           <ItemIcon icon="juice" />
-          <span className="text-base">Suco de laranja natural com hortelã e gengibre, servido com gelo e sem açúcar</span>
+          <span className="text-base">
+            Suco de laranja natural com hortelã e gengibre, servido com gelo e sem açúcar
+          </span>
         </div>
       ),
     },

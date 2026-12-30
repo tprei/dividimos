@@ -68,28 +68,39 @@ async function refusalOf(call: PromiseLike<{ error: Refusal | null }>): Promise<
 
 const claimRefusal = (user: TestUser, args: ClaimArgs) =>
   refusalOf(authenticateAs(user).rpc("issue_ledger_guest_claim", args));
-const linkRefusal = (user: TestUser, args: LinkArgs) =>
-  refusalOf(authenticateAs(user).rpc("create_invite_link", args));
+const linkRefusal = (user: TestUser, args: LinkArgs) => refusalOf(authenticateAs(user).rpc("create_invite_link", args));
 
 const opens = (user: TestUser, token: string) =>
-  rpcDecoded(authenticateAs(user), "resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }, decodeLedgerClaimCapability);
+  rpcDecoded(
+    authenticateAs(user),
+    "resolve_ledger_guest_claim",
+    { p_token: token, p_preview_version: 2 },
+    decodeLedgerClaimCapability,
+  );
 const previewOf = (user: TestUser, token: string) =>
-  rpcDecoded(authenticateAs(user), "preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview);
+  rpcDecoded(
+    authenticateAs(user),
+    "preview_invite_link",
+    { p_token: token, p_preview_version: 1 },
+    decodeInvitePreview,
+  );
 
 // What the old functions did to these rows before used_link_tokens existed: the token before is gone without a trace.
 async function overwriteGuestToken(guestId: string, token: string): Promise<void> {
-  const { rowCount } = await withPg((pg) => pg.query(
-    `UPDATE guest_credentials.ledger_claim_tokens
+  const { rowCount } = await withPg((pg) =>
+    pg.query(
+      `UPDATE guest_credentials.ledger_claim_tokens
      SET token_digest = extensions.digest(convert_to($2, 'utf8'), 'sha256'), generation = generation + 1 WHERE guest_id = $1`,
-    [guestId, token],
-  ));
+      [guestId, token],
+    ),
+  );
   expect(rowCount).toBe(1);
 }
 
 async function overwriteGroupToken(groupId: string, token: string): Promise<void> {
-  const { rowCount } = await withPg((pg) => pg.query(
-    "UPDATE public.group_invite_links SET token = $2 WHERE group_id = $1", [groupId, token],
-  ));
+  const { rowCount } = await withPg((pg) =>
+    pg.query("UPDATE public.group_invite_links SET token = $2 WHERE group_id = $1", [groupId, token]),
+  );
   expect(rowCount).toBe(1);
 }
 
@@ -98,9 +109,14 @@ async function deleteGroup(owner: TestUser, groupId: string): Promise<void> {
 }
 
 async function generationOf(guestId: string): Promise<number> {
-  const { rows: [row] } = await withPg((pg) => pg.query<{ generation: number }>(
-    "SELECT generation FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1", [guestId],
-  ));
+  const {
+    rows: [row],
+  } = await withPg((pg) =>
+    pg.query<{ generation: number }>(
+      "SELECT generation FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1",
+      [guestId],
+    ),
+  );
   return row.generation;
 }
 
@@ -113,13 +129,17 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
   });
 
   async function raceForToken(functionName: string, startRace: () => Promise<boolean[]>) {
-    const { result, contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: "LOCK TABLE guest_credentials.used_link_tokens IN SHARE MODE",
-      lockParams: [],
-      queryContains: [functionName],
-      expectedRacers: 2,
-      expectedLockWaiters: 2,
-    }, startRace);
+    const { result, contention } = await forceLockContentionRace(
+      databaseUrl,
+      {
+        lockSql: "LOCK TABLE guest_credentials.used_link_tokens IN SHARE MODE",
+        lockParams: [],
+        queryContains: [functionName],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
+      },
+      startRace,
+    );
     expect(contention.observed).toBe(true);
     return result;
   }
@@ -173,7 +193,9 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(await linkRefusal(eve, { ...theirs.args, p_token: old })).toEqual(UNAVAILABLE);
     await createLink(eve, { ...theirs.args, p_token: codeOf(old) + newGroupToken().slice(8) });
     expect(await previewOf(eve, old)).toMatchObject({ valid: false, groupId: null });
-    expect(await refusalOf(authenticateAs(ana).rpc("join_via_link", { p_token: old }))).toMatchObject({ message: "invalid_link" });
+    expect(await refusalOf(authenticateAs(ana).rpc("join_via_link", { p_token: old }))).toMatchObject({
+      message: "invalid_link",
+    });
   });
 
   it("refuses a code that a link the server made still has, and keeps that link", async () => {
@@ -181,7 +203,9 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
     const { token } = await createLink(ana, mine.args);
 
-    expect(await linkRefusal(eve, { ...theirs.args, p_token: codeOf(token) + newGroupToken().slice(8) })).toEqual(UNAVAILABLE);
+    expect(await linkRefusal(eve, { ...theirs.args, p_token: codeOf(token) + newGroupToken().slice(8) })).toEqual(
+      UNAVAILABLE,
+    );
     expect(await previewOf(eve, token)).toMatchObject({ valid: true, groupId: mine.groupId });
   });
 
@@ -190,12 +214,16 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
     await createLink(ana, mine.args);
     const old = serverGroupToken();
-    const { result, contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: "UPDATE public.group_invite_links SET token = $2 WHERE group_id = $1",
-      lockParams: [mine.groupId, old],
-      queryContains: ["create_invite_link"],
-      expectedRacers: 1,
-    }, () => linkRefusal(eve, { ...theirs.args, p_token: codeOf(old) + newGroupToken().slice(8) }));
+    const { result, contention } = await forceLockContentionRace(
+      databaseUrl,
+      {
+        lockSql: "UPDATE public.group_invite_links SET token = $2 WHERE group_id = $1",
+        lockParams: [mine.groupId, old],
+        queryContains: ["create_invite_link"],
+        expectedRacers: 1,
+      },
+      () => linkRefusal(eve, { ...theirs.args, p_token: codeOf(old) + newGroupToken().slice(8) }),
+    );
 
     expect(contention.observed).toBe(true);
     expect(result).toEqual(UNAVAILABLE);
@@ -210,7 +238,12 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const claim = await issueClaim(ana, guest.args);
     expect(claim.token).toMatch(/^gst1_/);
     expect(await opens(bruno, claim.token)).toMatchObject({ status: "ready", guestId: guest.guestId });
-    const claimed = await rpcDecoded(claimant.client, "redeem_ledger_guest_claim", { p_token: claim.token }, decodeMutationAck);
+    const claimed = await rpcDecoded(
+      claimant.client,
+      "redeem_ledger_guest_claim",
+      { p_token: claim.token },
+      decodeMutationAck,
+    );
     expect(claimed.groupId).toBe(guest.groupId);
 
     const link = await createLink(ana, group.args);
@@ -280,11 +313,18 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const { groupId, args } = await groupOf(ana);
     const request = { ...args, p_token: newGroupToken() };
     const created = await createLink(ana, request);
-    await withPg((pg) => pg.query("UPDATE public.groups SET profile_revision = profile_revision + 1 WHERE id = $1", [groupId]));
+    await withPg((pg) =>
+      pg.query("UPDATE public.groups SET profile_revision = profile_revision + 1 WHERE id = $1", [groupId]),
+    );
 
     expect(await createLink(ana, request)).toEqual(created);
-    expect(await linkRefusal(ana, { ...request, p_profile_revision: args.p_profile_revision + 1 })).toEqual(UNAVAILABLE);
-    expect(await linkRefusal(ana, { ...args, p_token: newGroupToken() })).toEqual({ ...UNAVAILABLE, message: "stale_version" });
+    expect(await linkRefusal(ana, { ...request, p_profile_revision: args.p_profile_revision + 1 })).toEqual(
+      UNAVAILABLE,
+    );
+    expect(await linkRefusal(ana, { ...args, p_token: newGroupToken() })).toEqual({
+      ...UNAVAILABLE,
+      message: "stale_version",
+    });
   });
 
   it("refuses a group link that expires while the call waits for the group", async () => {
@@ -293,7 +333,9 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const refusal = await withPg(async (pg) => {
       await pg.query("BEGIN");
       await pg.query("SELECT id FROM public.groups WHERE id = $1 FOR UPDATE", [groupId]);
-      const { rows: [{ expiry }] } = await pg.query<{ expiry: string }>("SELECT (clock_timestamp() + interval '1 second')::text AS expiry");
+      const {
+        rows: [{ expiry }],
+      } = await pg.query<{ expiry: string }>("SELECT (clock_timestamp() + interval '1 second')::text AS expiry");
       const waiting = linkRefusal(ana, { ...args, p_token: newGroupToken(), p_expires_at: expiry });
       waiting.catch(() => undefined);
       await pg.query("SELECT pg_sleep_until($1::timestamptz + interval '100 milliseconds')", [expiry]);
@@ -309,11 +351,19 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const request = { ...args, p_token: newGuestToken() };
     const issued = await issueClaim(ana, request);
     const actor = await createE2eeActor(ana);
-    const { rows: [bill] } = await withPg((pg) => pg.query<{ id: string }>(
-      "SELECT created_in_expense_id AS id FROM public.ledger_guests WHERE id = $1", [guestId],
-    ));
+    const {
+      rows: [bill],
+    } = await withPg((pg) =>
+      pg.query<{ id: string }>("SELECT created_in_expense_id AS id FROM public.ledger_guests WHERE id = $1", [guestId]),
+    );
     const { header, payload } = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
-    await actor.editExpense({ groupId, expenseId: bill.id, header: { ...header, title: "Jantar" }, payload, expectedVersionNo: 1 });
+    await actor.editExpense({
+      groupId,
+      expenseId: bill.id,
+      header: { ...header, title: "Jantar" },
+      payload,
+      expectedVersionNo: 1,
+    });
 
     expect(await opens(ana, issued.token)).toEqual({ status: "not_found" });
     expect(await claimRefusal(ana, request)).toEqual({ ...UNAVAILABLE, message: "stale_version" });
@@ -323,10 +373,16 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const [ana, eve] = await createTestUsers(2);
     const [mine, theirs] = [await guestOf(ana), await guestOf(eve)];
     const token = newGuestToken();
-    const won = await raceForToken("issue_ledger_guest_claim", () => Promise.all([
-      authenticateAs(ana).rpc("issue_ledger_guest_claim", { ...mine.args, p_token: token }).then(({ error }) => error === null),
-      authenticateAs(eve).rpc("issue_ledger_guest_claim", { ...theirs.args, p_token: token }).then(({ error }) => error === null),
-    ]));
+    const won = await raceForToken("issue_ledger_guest_claim", () =>
+      Promise.all([
+        authenticateAs(ana)
+          .rpc("issue_ledger_guest_claim", { ...mine.args, p_token: token })
+          .then(({ error }) => error === null),
+        authenticateAs(eve)
+          .rpc("issue_ledger_guest_claim", { ...theirs.args, p_token: token })
+          .then(({ error }) => error === null),
+      ]),
+    );
 
     expect(won.filter(Boolean)).toHaveLength(1);
     const [winner, loser] = won[0] ? [mine, { user: eve, ...theirs }] : [theirs, { user: ana, ...mine }];
@@ -338,10 +394,16 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const [ana, eve] = await createTestUsers(2);
     const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
     const token = newGroupToken();
-    const won = await raceForToken("create_invite_link", () => Promise.all([
-      authenticateAs(ana).rpc("create_invite_link", { ...mine.args, p_token: token }).then(({ error }) => error === null),
-      authenticateAs(eve).rpc("create_invite_link", { ...theirs.args, p_token: token }).then(({ error }) => error === null),
-    ]));
+    const won = await raceForToken("create_invite_link", () =>
+      Promise.all([
+        authenticateAs(ana)
+          .rpc("create_invite_link", { ...mine.args, p_token: token })
+          .then(({ error }) => error === null),
+        authenticateAs(eve)
+          .rpc("create_invite_link", { ...theirs.args, p_token: token })
+          .then(({ error }) => error === null),
+      ]),
+    );
 
     expect(won.filter(Boolean)).toHaveLength(1);
     const [winner, loser] = won[0] ? [mine, { user: eve, ...theirs }] : [theirs, { user: ana, ...mine }];

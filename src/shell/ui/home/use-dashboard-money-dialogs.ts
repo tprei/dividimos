@@ -24,8 +24,7 @@ export function useDashboardMoneyDialogs(ownPix: OwnPixStatus) {
     name: string;
   } | null>(null);
   const [quickChargeOpen, setQuickChargeOpen] = useState(false);
-  const [quickChargeAnchor, setQuickChargeAnchor] =
-    useState<HTMLElement | null>(null);
+  const [quickChargeAnchor, setQuickChargeAnchor] = useState<HTMLElement | null>(null);
   const [missingKeyOpen, setMissingKeyOpen] = useState(false);
 
   const selectDebt = (row: DebtRow, anchor: HTMLButtonElement) => {

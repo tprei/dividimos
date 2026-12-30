@@ -23,7 +23,11 @@ export function RoomReviewing({ view, room, review, removingSomeone, onBack }: R
 
   return (
     <main className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
-      {errorMessage && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{errorMessage}</p>}
+      {errorMessage && (
+        <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">
+          {errorMessage}
+        </p>
+      )}
       <RoomReview
         view={view}
         routes={review.routes}

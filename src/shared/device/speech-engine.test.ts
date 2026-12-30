@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  isAppleMobileWebKit,
-  pickSpeechEngine,
-  type SpeechEngineEnv,
-} from "./speech-engine";
+import { isAppleMobileWebKit, pickSpeechEngine, type SpeechEngineEnv } from "./speech-engine";
 
 const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
@@ -32,9 +28,7 @@ describe("isAppleMobileWebKit", () => {
 });
 
 describe("pickSpeechEngine", () => {
-  const env = (
-    overrides: Partial<SpeechEngineEnv> = {},
-  ): SpeechEngineEnv => ({
+  const env = (overrides: Partial<SpeechEngineEnv> = {}): SpeechEngineEnv => ({
     probePending: false,
     nativeSupported: false,
     hasWebSpeech: false,
@@ -51,7 +45,13 @@ describe("pickSpeechEngine", () => {
     ],
     [
       "a pending probe keeps the engine undetermined even with every capability",
-      env({ probePending: true, nativeSupported: true, hasWebSpeech: true, appleMobileWebKit: true, hasMediaRecorder: true }),
+      env({
+        probePending: true,
+        nativeSupported: true,
+        hasWebSpeech: true,
+        appleMobileWebKit: true,
+        hasMediaRecorder: true,
+      }),
       "none",
     ],
     [
@@ -59,21 +59,9 @@ describe("pickSpeechEngine", () => {
       env({ hasWebSpeech: true, appleMobileWebKit: true, hasMediaRecorder: true }),
       "recorder",
     ],
-    [
-      "Apple mobile without MediaRecorder has no engine",
-      env({ hasWebSpeech: true, appleMobileWebKit: true }),
-      "none",
-    ],
-    [
-      "desktop prefers Web Speech",
-      env({ hasWebSpeech: true, hasMediaRecorder: true }),
-      "web-speech",
-    ],
-    [
-      "non-Apple browser without Web Speech falls back to the recorder",
-      env({ hasMediaRecorder: true }),
-      "recorder",
-    ],
+    ["Apple mobile without MediaRecorder has no engine", env({ hasWebSpeech: true, appleMobileWebKit: true }), "none"],
+    ["desktop prefers Web Speech", env({ hasWebSpeech: true, hasMediaRecorder: true }), "web-speech"],
+    ["non-Apple browser without Web Speech falls back to the recorder", env({ hasMediaRecorder: true }), "recorder"],
     ["nothing available means none", env(), "none"],
   ])("%s", (_name, environment, expected) => {
     expect(pickSpeechEngine(environment)).toBe(expected);

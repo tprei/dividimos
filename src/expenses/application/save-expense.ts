@@ -65,7 +65,13 @@ async function confirmedExpenseWrite(input: {
   readGroup(groupId).catch(() => undefined);
   if (ack.versionNo > 1) loadExpense(ack.expenseId).catch(() => undefined);
   if (ack.eventId !== null) notify(ack.eventId, { groupId, kind });
-  return { groupId, ledgerVersion: ack.ledgerVersion, eventId: ack.eventId, expenseId: ack.expenseId, versionNo: ack.versionNo };
+  return {
+    groupId,
+    ledgerVersion: ack.ledgerVersion,
+    eventId: ack.eventId,
+    expenseId: ack.expenseId,
+    versionNo: ack.versionNo,
+  };
 }
 
 /** The client id doubles as the expense id, so a retry of the same draft can only ever store one expense. */
@@ -79,15 +85,16 @@ export function createExpense(input: {
   return confirmedExpenseWrite({
     groupId,
     kind: "expense_created",
-    write: () => appendNewExpense({
-      groupId,
-      expenseId: clientId,
-      clientId,
-      header,
-      payload,
-      assignmentRoomId: null,
-      receiptAccessKey: header.receiptAccessKey ?? null,
-    }),
+    write: () =>
+      appendNewExpense({
+        groupId,
+        expenseId: clientId,
+        clientId,
+        header,
+        payload,
+        assignmentRoomId: null,
+        receiptAccessKey: header.receiptAccessKey ?? null,
+      }),
   });
 }
 
@@ -96,13 +103,25 @@ export function createExpense(input: {
  * unless this device sent that version and never got its answer.
  */
 export function editExpense(intent: EditIntent): Promise<ExpenseMutationAck> {
-  return confirmedExpenseWrite({ groupId: intent.groupId, kind: "expense_edited", write: () => appendExpenseEdit(intent) });
+  return confirmedExpenseWrite({
+    groupId: intent.groupId,
+    kind: "expense_edited",
+    write: () => appendExpenseEdit(intent),
+  });
 }
 
 export function deleteExpense(intent: DeleteIntent): Promise<ExpenseMutationAck> {
-  return confirmedExpenseWrite({ groupId: intent.groupId, kind: "expense_deleted", write: () => appendExpenseDeletion(intent) });
+  return confirmedExpenseWrite({
+    groupId: intent.groupId,
+    kind: "expense_deleted",
+    write: () => appendExpenseDeletion(intent),
+  });
 }
 
 export function restoreExpense(intent: RestoreIntent): Promise<ExpenseMutationAck> {
-  return confirmedExpenseWrite({ groupId: intent.groupId, kind: "expense_restored", write: () => appendExpenseRestore(intent) });
+  return confirmedExpenseWrite({
+    groupId: intent.groupId,
+    kind: "expense_restored",
+    write: () => appendExpenseRestore(intent),
+  });
 }

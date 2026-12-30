@@ -8,9 +8,7 @@ import { groupProfileAtCurrentEpoch, setGroupProfile, type PhotoWrite } from "./
 import { currentSession } from "@/shared/backend/session";
 
 export type GroupAvatarUpdate =
-  | { kind: "initials" }
-  | { kind: "emoji"; emoji: GroupAvatarEmoji }
-  | { kind: "photo"; file: File };
+  { kind: "initials" } | { kind: "emoji"; emoji: GroupAvatarEmoji } | { kind: "photo"; file: File };
 
 type PreparedAvatar = { avatar: GroupProfileV1["avatar"]; photo: PhotoWrite | null };
 
@@ -21,9 +19,10 @@ async function compressFile(file: File, quality: number): Promise<Blob> {
     return await compressImage(file, { maxSize: 512, quality, type: "image/jpeg" });
   } catch (error) {
     throw new RequestError("invalid_argument", {
-      message: error instanceof ImagePolicyError
-        ? "A foto é grande demais. Escolha uma menor."
-        : "Não deu para preparar essa foto. Tente outra.",
+      message:
+        error instanceof ImagePolicyError
+          ? "A foto é grande demais. Escolha uma menor."
+          : "Não deu para preparar essa foto. Tente outra.",
       cause: error,
     });
   }

@@ -70,10 +70,14 @@ export function RoomShare({
           face={<GroupAvatarImage name={name} src={null} size="sm" />}
           name={name}
           detail={totalCents === undefined ? "Cada um marca o seu" : <Money cents={totalCents} size="sm" />}
-          message={roomTitle === undefined ? "Marca o que você consumiu:" : `Marca o que você consumiu em "${roomTitle}":`}
+          message={
+            roomTitle === undefined ? "Marca o que você consumiu:" : `Marca o que você consumiu em "${roomTitle}":`
+          }
           onWhatsApp={(share) => void shareKeyed(share)}
           alternative={url !== null && number && <RoomNumberCard {...number} />}
-          footer={url !== null && <ShareLinkControls onReplace={onRotate} replacing={rotating} disabled={rotationDisabled} />}
+          footer={
+            url !== null && <ShareLinkControls onReplace={onRotate} replacing={rotating} disabled={rotationDisabled} />
+          }
         >
           {errorMessage && (
             <p role="alert" className="text-sm text-destructive-text">

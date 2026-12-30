@@ -36,9 +36,9 @@ export async function leaveGroup(groupId: string): Promise<MutationAck | null> {
     requested = true;
     ack = await withinDeadline(rpc("leave_group", { p_group_id: groupId }, decodeMutationAck));
   } catch (error) {
-    const mayBeOut = (requested && isUnknownOutcome(error))
-      || (error instanceof RequestError && error.code === "not_a_member");
-    const out = mayBeOut && session.isCurrent() && await isOutOfGroup(groupId);
+    const mayBeOut =
+      (requested && isUnknownOutcome(error)) || (error instanceof RequestError && error.code === "not_a_member");
+    const out = mayBeOut && session.isCurrent() && (await isOutOfGroup(groupId));
     if (!out || !session.isCurrent()) throw error;
   }
   if (!session.isCurrent()) return ack;

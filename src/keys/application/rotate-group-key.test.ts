@@ -24,20 +24,21 @@ import {
 } from "@/test/keys-test-fixtures";
 import { currentEpochKey, loadGroupKeys } from "@/keys/application/load-group-keys";
 import { epochKey } from "@/keys/application/epoch-keys";
-import {
-  newGroupKeyring,
-  rotateGroupIfRequired,
-  withCurrentEpoch,
-} from "@/keys/application/rotate-group-key";
+import { newGroupKeyring, rotateGroupIfRequired, withCurrentEpoch } from "@/keys/application/rotate-group-key";
 
 function committedRotations(): unknown[] {
-  return vi.mocked(rpcVoid).mock.calls
-    .filter(([name]) => name === "rotate_group_epoch")
+  return vi
+    .mocked(rpcVoid)
+    .mock.calls.filter(([name]) => name === "rotate_group_epoch")
     .map(([, args]) => {
       const rotation = Object(args);
       return {
-        groupId: G1, epoch: 2, creatorId: ME, creatorGeneration: 1,
-        commitment: rotation.p_commitment, signature: rotation.p_signature,
+        groupId: G1,
+        epoch: 2,
+        creatorId: ME,
+        creatorGeneration: 1,
+        commitment: rotation.p_commitment,
+        signature: rotation.p_signature,
       };
     });
 }
@@ -108,7 +109,11 @@ describe("keys", () => {
     const proofs = () => [...firstProof, ...committedRotations()];
     let keyringRead = Promise.resolve();
 
-    async function flagGroupFor(mine: Generated, myStatus: "invited" | "accepted", superseded = false): Promise<Generated> {
+    async function flagGroupFor(
+      mine: Generated,
+      myStatus: "invited" | "accepted",
+      superseded = false,
+    ): Promise<Generated> {
       const theirs = await makeKeys();
       const active = superseded ? await makeKeys() : theirs;
       if (superseded)
@@ -124,17 +129,19 @@ describe("keys", () => {
       ];
       respondWith({
         get_my_keyring_state: async () => {
-          const snapshot = { groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }], wraps: [], pending: [], epochs: proofs() };
+          const snapshot = {
+            groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }],
+            wraps: [],
+            pending: [],
+            epochs: proofs(),
+          };
           await keyringRead;
           return snapshot;
         },
         get_group_keyring_state: () => ({
           currentEpoch: 1,
           rotationRequiredAt: flaggedAt,
-          members: [
-            { userId: ME, status: myStatus, generation: myGeneration },
-            theirMembership,
-          ],
+          members: [{ userId: ME, status: myStatus, generation: myGeneration }, theirMembership],
           pending,
           myWraps: [],
           epochs: proofs(),
@@ -153,7 +160,9 @@ describe("keys", () => {
       const attempt = rotateGroupIfRequired(G1);
       expect(rotateGroupIfRequired(G1)).toBe(attempt);
       await expect(attempt).rejects.toMatchObject({ code: "recipient_has_no_keys" });
-      expect(useKeyStore.getState().rotationBlockers).toEqual({ [G1]: { code: "recipient_has_no_keys", memberId: OTHER } });
+      expect(useKeyStore.getState().rotationBlockers).toEqual({
+        [G1]: { code: "recipient_has_no_keys", memberId: OTHER },
+      });
 
       theirRows = registered;
       await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
@@ -303,12 +312,15 @@ describe("keys", () => {
       await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
 
       expect(rpcVoid).toHaveBeenCalledTimes(1);
-      expect(rpcVoid).toHaveBeenCalledWith("rotate_group_epoch", expect.objectContaining({
-        p_wraps: [
-          expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 }),
-          expect.objectContaining({ epoch: 2, recipientId: OTHER, recipientGeneration: 2 }),
-        ],
-      }));
+      expect(rpcVoid).toHaveBeenCalledWith(
+        "rotate_group_epoch",
+        expect.objectContaining({
+          p_wraps: [
+            expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 }),
+            expect.objectContaining({ epoch: 2, recipientId: OTHER, recipientGeneration: 2 }),
+          ],
+        }),
+      );
     });
 
     async function awaitFirstEpoch(mine: Generated): Promise<void> {
@@ -325,9 +337,15 @@ describe("keys", () => {
       await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
 
       expect(vi.mocked(rpcVoid).mock.calls.map(([name]) => name)).toEqual(["fulfill_reshare", "rotate_group_epoch"]);
-      expect(rpcVoid).toHaveBeenNthCalledWith(1, "fulfill_reshare", expect.objectContaining({
-        p_user_id: OTHER, p_generation: 2, p_wraps: [expect.objectContaining({ epoch: 1, recipientGeneration: 2 })],
-      }));
+      expect(rpcVoid).toHaveBeenNthCalledWith(
+        1,
+        "fulfill_reshare",
+        expect.objectContaining({
+          p_user_id: OTHER,
+          p_generation: 2,
+          p_wraps: [expect.objectContaining({ epoch: 1, recipientGeneration: 2 })],
+        }),
+      );
     });
 
     it("does not rotate past a pending member it could not give the earlier epochs", async () => {

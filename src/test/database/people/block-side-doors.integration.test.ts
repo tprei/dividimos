@@ -23,11 +23,7 @@ const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareC
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown> = {},
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
   if (error) {
     throw new Error(`${fn} failed: ${error.message}`);
@@ -35,18 +31,11 @@ async function rpcOk<T>(
   return data as T;
 }
 
-async function rpcErrorCode(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown> = {},
-): Promise<string> {
+async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<string> {
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
-async function membershipRows(
-  groupId: string,
-  userId: string,
-): Promise<Array<{ status: string }>> {
+async function membershipRows(groupId: string, userId: string): Promise<Array<{ status: string }>> {
   return withPg(async (client) => {
     const result = await client.query<{ status: string }>(
       "select status from public.group_members where group_id = $1 and user_id = $2",
@@ -78,8 +67,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
 
     const { args } = await inviteLinkArgs(await createE2eeActor(member), groupId);
     const link = await rpcDecoded(memberClient, "create_invite_link", args, decodeInviteLink);
-    await expectMembershipDenied(() => joinerClient.rpc("join_via_link", { p_token: link.token }),
-      "member_excluded", groupId);
+    await expectMembershipDenied(
+      () => joinerClient.rpc("join_via_link", { p_token: link.token }),
+      "member_excluded",
+      groupId,
+    );
     expect(await membershipRows(groupId, joiner.id)).toEqual([]);
   });
 
@@ -93,11 +85,12 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     await rpcOk(creatorClient, "block_user", { p_user_id: invitee.id });
 
     await rpcDecoded(memberClient, "invite_member", await inviteArgs(member, groupId, invitee.id), decodeMutationAck);
-    await expectMembershipDenied(() => inviteeClient.rpc("accept_invitation", { p_group_id: groupId }),
-      "member_excluded", groupId);
-    expect(await membershipRows(groupId, invitee.id)).toEqual([
-      { status: "invited" },
-    ]);
+    await expectMembershipDenied(
+      () => inviteeClient.rpc("accept_invitation", { p_group_id: groupId }),
+      "member_excluded",
+      groupId,
+    );
+    expect(await membershipRows(groupId, invitee.id)).toEqual([{ status: "invited" }]);
   });
 
   it("denies a guest claim when the creator blocks the claimer and the expense belongs to another member", async () => {
@@ -109,15 +102,21 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Grupo guest" });
     const guestId = crypto.randomUUID();
     await memberActor.createExpense(lunchExpenseWithGuest({ groupId, payerId: member.id, guestId }));
-    const claim = await (await prepareActorClaim(memberActor, {
-      groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview,
-    })).send();
+    const claim = await (
+      await prepareActorClaim(memberActor, {
+        groupId,
+        guestId,
+        versionNo: 1,
+        epoch: 1,
+        preview: claimPreview,
+      })
+    ).send();
 
     await rpcOk(creatorClient, "block_user", { p_user_id: claimer.id });
 
-    expect(
-      await rpcErrorCode(claimerActor.client, "redeem_ledger_guest_claim", { p_token: claim.token }),
-    ).toBe("member_excluded");
+    expect(await rpcErrorCode(claimerActor.client, "redeem_ledger_guest_claim", { p_token: claim.token })).toBe(
+      "member_excluded",
+    );
     expect(await membershipRows(groupId, claimer.id)).toEqual([]);
   });
 
@@ -128,10 +127,14 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     await owner.createExpense(lunchExpense(groupId, [creditor.id, debtor.id]));
     await rpcOk(owner.client, "block_user", { p_user_id: debtor.id });
 
-    for (const [from, to] of [[payer, owner], [owner, payer]] as const) {
+    for (const [from, to] of [
+      [payer, owner],
+      [owner, payer],
+    ] as const) {
       const input = payment({ groupId, fromId: from.userId, toUserId: to.userId, amountCents: 800 });
-      await expect(from.recordSettlement({ ...input, allowOverpay: true }))
-        .rejects.toMatchObject({ code: "member_excluded" });
+      await expect(from.recordSettlement({ ...input, allowOverpay: true })).rejects.toMatchObject({
+        code: "member_excluded",
+      });
       expect(await storedOverpayBits(input.operationId)).toEqual([]);
     }
     const viewers = [owner, payer, viewer];
@@ -142,17 +145,20 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
 
     const forged = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 800 });
     const forgedAck = await (await payer.prepareSettlement(forged)).send();
-    await withPg((client) => client.query(
-      "update public.ledger_settlements set allow_overpay = true where id = $1",
-      [forgedAck.settlementId],
-    ));
+    await withPg((client) =>
+      client.query("update public.ledger_settlements set allow_overpay = true where id = $1", [forgedAck.settlementId]),
+    );
     for (const fold of await Promise.all(viewers.map((actor) => actor.sync(groupId, forgedAck.ledgerVersion)))) {
-      expect(fold.settlements.get(forgedAck.settlementId))
-        .toMatchObject({ valid: false, reason: "overpay_mirror_mismatch" });
-      expect(balancesOf(fold)).toEqual(expect.arrayContaining([
-        { kind: "user", participantId: creditor.id, netCents: 800 },
-        { kind: "user", participantId: debtor.id, netCents: -800 },
-      ]));
+      expect(fold.settlements.get(forgedAck.settlementId)).toMatchObject({
+        valid: false,
+        reason: "overpay_mirror_mismatch",
+      });
+      expect(balancesOf(fold)).toEqual(
+        expect.arrayContaining([
+          { kind: "user", participantId: creditor.id, netCents: 800 },
+          { kind: "user", participantId: debtor.id, netCents: -800 },
+        ]),
+      );
     }
 
     await rpcOk(owner.client, "unblock_user", { p_user_id: debtor.id });
@@ -163,13 +169,17 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     await acceptInvitation(joiner, groupId);
 
     const freshFold = await newcomer.sync(groupId);
-    expect(balancesOf(freshFold)).toEqual(expect.arrayContaining([
-      { kind: "user", participantId: creditor.id, netCents: -100 },
-      { kind: "user", participantId: debtor.id, netCents: 100 },
-    ]));
+    expect(balancesOf(freshFold)).toEqual(
+      expect.arrayContaining([
+        { kind: "user", participantId: creditor.id, netCents: -100 },
+        { kind: "user", participantId: debtor.id, netCents: 100 },
+      ]),
+    );
     expect(freshFold.settlements.get(uncapped.settlementId)).toMatchObject({ valid: true });
-    expect(freshFold.settlements.get(forgedAck.settlementId))
-      .toMatchObject({ valid: false, reason: "overpay_mirror_mismatch" });
+    expect(freshFold.settlements.get(forgedAck.settlementId)).toMatchObject({
+      valid: false,
+      reason: "overpay_mirror_mismatch",
+    });
     for (const fold of await Promise.all(viewers.map((actor) => actor.sync(groupId)))) {
       expect(fold).toEqual(freshFold);
     }
@@ -188,8 +198,9 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     await rpcOk(blocker.client, "block_user", { p_user_id: blocked.userId });
 
     const capped = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 800 });
-    await expect(payer.recordSettlement({ ...capped, amountCents: 801 }))
-      .rejects.toMatchObject({ code: "amount_exceeds_debt" });
+    await expect(payer.recordSettlement({ ...capped, amountCents: 801 })).rejects.toMatchObject({
+      code: "amount_exceeds_debt",
+    });
     const ack = await payer.recordSettlement(capped);
     expect(await storedOverpayBits(capped.operationId)).toEqual([false]);
     for (const fold of await Promise.all([owner.sync(groupId, ack.ledgerVersion), payer.sync(groupId)])) {
@@ -235,11 +246,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     const { token } = await rpcDecoded(inviterClient, "create_invite_link", args, decodeInviteLink);
     const joined = await (await createE2eeActor(linkJoiner)).joinByLink({ token, linkKey });
     expect(joined.groupId).toBe(groupId);
-    expect(
-      (await membershipRows(groupId, invitee.id)).map((row) => row.status),
-    ).toEqual(["accepted"]);
-    expect(
-      (await membershipRows(groupId, linkJoiner.id)).map((row) => row.status),
-    ).toEqual(["accepted"]);
+    expect((await membershipRows(groupId, invitee.id)).map((row) => row.status)).toEqual(["accepted"]);
+    expect((await membershipRows(groupId, linkJoiner.id)).map((row) => row.status)).toEqual(["accepted"]);
   });
 });

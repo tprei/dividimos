@@ -7,8 +7,7 @@ import { Button } from "@/shared/ui/button";
 
 export type PendingOperationStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
-export const UNKNOWN_OUTCOME_MESSAGE =
-  "Não sabemos se foi salvo. Toque em confirmar de novo; não vai duplicar.";
+export const UNKNOWN_OUTCOME_MESSAGE = "Não sabemos se foi salvo. Toque em confirmar de novo; não vai duplicar.";
 
 const PENDING_OPERATION_TIMEOUT_MS = 15000;
 
@@ -19,18 +18,12 @@ const PENDING_OPERATION_TIMEOUT_MS = 15000;
  * UI can offer the deliberate `onLeavePending` escape hatch, which the parent
  * always honours.
  */
-export function usePendingOperation(
-  status: PendingOperationStatus,
-  onDismiss: () => void,
-) {
+export function usePendingOperation(status: PendingOperationStatus, onDismiss: () => void) {
   const [showPending, setShowPending] = useState(false);
 
   useEffect(() => {
     if (status !== "confirming") return undefined;
-    const timer = window.setTimeout(
-      () => setShowPending(true),
-      PENDING_OPERATION_TIMEOUT_MS,
-    );
+    const timer = window.setTimeout(() => setShowPending(true), PENDING_OPERATION_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
   }, [status]);
 
@@ -63,14 +56,8 @@ export function PendingOperationNotice({
 }) {
   if (!show) return null;
   return (
-    <div
-      role="status"
-      className="mb-3 rounded-2xl border border-warning/30 bg-warning/10 p-3"
-      data-testid={testId}
-    >
-      <Chip tone="warning">
-        Pendente
-      </Chip>
+    <div role="status" className="mb-3 rounded-2xl border border-warning/30 bg-warning/10 p-3" data-testid={testId}>
+      <Chip tone="warning">Pendente</Chip>
       <div className="mt-1 flex items-center gap-1.5">
         <Clock className="size-4 text-warning-text" />
         <p className="text-sm font-semibold">Aguardando confirmação</p>

@@ -29,11 +29,7 @@ import { loadLockedGroups } from "@/conversations/application/load-locked-groups
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { sessionUserId } from "@/keys/application/unlock-account";
-import {
-  deleteCachedLedger,
-  readCachedContents,
-  readCachedLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { deleteCachedLedger, readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledger";
@@ -66,7 +62,10 @@ describe("readGroup", () => {
     expect(state.ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
     expect(state.reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
     expect(state.groups[GROUP]).toMatchObject({
-      balances: [{ kind: "user", participantId: ME_ID, netCents: 500 }, { kind: "user", participantId: PEER, netCents: -500 }],
+      balances: [
+        { kind: "user", participantId: ME_ID, netCents: 500 },
+        { kind: "user", participantId: PEER, netCents: -500 },
+      ],
       recentExpenses: [{ id: EXPENSE, title: "Almoço", myShareCents: 500, myPaidCents: 1000 }],
     });
     expect(state.expenseHealth[EXPENSE]).toMatchObject({ contentInconsistent: false, lastRecordedVersionNo: 1 });
@@ -139,7 +138,11 @@ describe("readGroup", () => {
   });
 
   it("shows the name and avatar from the opened profile", async () => {
-    vi.mocked(openGroupProfileWire).mockResolvedValueOnce({ v: 1, name: "Férias", avatar: { kind: "emoji", emoji: "🍻" } });
+    vi.mocked(openGroupProfileWire).mockResolvedValueOnce({
+      v: 1,
+      name: "Férias",
+      avatar: { kind: "emoji", emoji: "🍻" },
+    });
 
     await readGroup(GROUP);
 
@@ -206,9 +209,7 @@ describe("loadGroup", () => {
   it("lets a newer read own the state when an older one settles late", async () => {
     const first = Promise.withResolvers<CachedGroupLedger>();
     const second = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(loadLedger)
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
+    vi.mocked(loadLedger).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
 
     const running = readGroup(GROUP);
     const queued = loadGroup(GROUP);
@@ -325,7 +326,12 @@ describe("pending facts", () => {
     vi.clearAllMocks();
     vi.mocked(readCachedLedger).mockResolvedValue(ledgerOf(GROUP));
     const create = expenseVersion({
-      groupId: GROUP, expenseId: COFFEE, seq: 0, versionNo: 1, totalCents: 400, createdAt: "2026-11-02T11:00:00.000Z",
+      groupId: GROUP,
+      expenseId: COFFEE,
+      seq: 0,
+      versionNo: 1,
+      totalCents: 400,
+      createdAt: "2026-11-02T11:00:00.000Z",
     });
     const unstage = stageLedgerFact(GROUP, create, content("Café"));
     staged.push(unstage);
@@ -446,10 +452,12 @@ describe("loadLockedGroups", () => {
 
   it("checks acceptance and readiness after keys settle, then reads every group with one request", async () => {
     const [ready, locked, failed, loading, unseen, invited] = [1, 2, 3, 4, 5, 6].map(groupId);
-    useAppStore.getState().applyLedgerMetadata([
-      ...[ready, locked, failed, loading, unseen].map((id) => metadata(id)),
-      metadata(invited, { status: "invited" }),
-    ]);
+    useAppStore
+      .getState()
+      .applyLedgerMetadata([
+        ...[ready, locked, failed, loading, unseen].map((id) => metadata(id)),
+        metadata(invited, { status: "invited" }),
+      ]);
     useAppStore.setState({
       ledgerRead: {
         [ready]: { kind: "locked", blockedAtSeq: 4 },
@@ -465,7 +473,9 @@ describe("loadLockedGroups", () => {
     expect(requestGroupKeys).toHaveBeenCalledOnce();
     await Promise.resolve();
     expect(rpc).not.toHaveBeenCalled();
-    useAppStore.setState(({ ledgerRead }) => ({ ledgerRead: { ...ledgerRead, [ready]: { kind: "ready", lastSeq: 3 } } }));
+    useAppStore.setState(({ ledgerRead }) => ({
+      ledgerRead: { ...ledgerRead, [ready]: { kind: "ready", lastSeq: 3 } },
+    }));
     keys.resolve();
     await refresh;
 
@@ -481,7 +491,9 @@ describe("loadLockedGroups", () => {
     const ownRead = readGroup(GROUP);
 
     const refresh = loadLockedGroups();
-    await vi.waitFor(() => expect(rpc).toHaveBeenCalledWith("get_ledger_portfolio_since", expect.anything(), expect.any(Function)));
+    await vi.waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("get_ledger_portfolio_since", expect.anything(), expect.any(Function)),
+    );
     beforeTheKeys.resolve(ledgerOf(GROUP, 3));
     await Promise.all([ownRead, refresh]);
 
@@ -508,10 +520,19 @@ describe("loadLockedGroups", () => {
       ledgerRead: { [GROUP]: { kind: "ready", lastSeq: 3 } },
       conversations: {
         [GROUP]: conversationState({
-          messages: [{
-            id: "m1", clientId: "m1", groupId: GROUP, senderId: PEER, createdAt: AT, sender: null,
-            erased: false, content: null, status: "locked",
-          }],
+          messages: [
+            {
+              id: "m1",
+              clientId: "m1",
+              groupId: GROUP,
+              senderId: PEER,
+              createdAt: AT,
+              sender: null,
+              erased: false,
+              content: null,
+              status: "locked",
+            },
+          ],
         }),
       },
     });
@@ -547,6 +568,9 @@ describe("loadLockedGroups", () => {
 
     await loadLockedGroups();
 
-    expect(readsOf([pending, confirmed])).toEqual([{ kind: "ready", lastSeq: 3 }, { kind: "ready", lastSeq: 3 }]);
+    expect(readsOf([pending, confirmed])).toEqual([
+      { kind: "ready", lastSeq: 3 },
+      { kind: "ready", lastSeq: 3 },
+    ]);
   });
 });

@@ -93,14 +93,21 @@ export async function createRoom(input: CreateRoomInput, receiptId: string): Pro
   }
 }
 
-async function sendNewRoom({ input, account, room }: {
+async function sendNewRoom({
+  input,
+  account,
+  room,
+}: {
   input: CreateRoomInput;
   account: UnlockedAccount;
   room: RequestedRoom;
 }): Promise<RoomView> {
   const { id: roomId, roomKey, joinToken, session } = room;
   const ownerKeyCt = await sealRoomOwnerKey({
-    roomId, hostUserId: account.userId, roomKey, ownerKey: account.selfDataKey,
+    roomId,
+    hostUserId: account.userId,
+    roomKey,
+    ownerKey: account.selfDataKey,
   });
   const groupId = input.groupTarget.kind === "existing" ? input.groupTarget.groupId : null;
   const draft = await sealCreateRoomDraft(input, roomId, roomKey);

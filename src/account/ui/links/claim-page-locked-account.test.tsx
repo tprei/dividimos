@@ -10,11 +10,23 @@ import { sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
 import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { toBase64Url, toPgBytea, utf8 } from "@/shared/kernel/bytes";
-import { G1, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED } from "@/test/keys-test-fixtures";
+import {
+  G1,
+  type Generated,
+  keyRow,
+  makeKeys,
+  ME,
+  OTHER,
+  signedProofRow,
+  VENDOR_SEED,
+} from "@/test/keys-test-fixtures";
 
 const mocks = vi.hoisted(() => ({ replace: vi.fn(), session: vi.fn<() => Promise<string | null>>() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn() }) }));
-vi.mock("@/account/application/sign-in-listener", () => ({ currentSessionUserId: mocks.session, attachAuthListener: () => () => {} }));
+vi.mock("@/account/application/sign-in-listener", () => ({
+  currentSessionUserId: mocks.session,
+  attachAuthListener: () => () => {},
+}));
 vi.mock("@/groups/application/read-group", () => ({ readGroup: vi.fn(async () => undefined) }));
 vi.mock("@/notifications/application/announce-event", () => ({ notify: vi.fn() }));
 
@@ -51,11 +63,18 @@ beforeEach(async () => {
     get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [proof] }),
     get_my_keyring_state: () => ({
       groups: redeemed > 0 ? [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }] : [],
-      wraps: [], pending: [], epochs: redeemed > 0 ? [proof] : [],
+      wraps: [],
+      pending: [],
+      epochs: redeemed > 0 ? [proof] : [],
     }),
     resolve_ledger_guest_claim: () => ({
-      status: "ready", guestId: GUEST, versionNo: 1, groupId: G1, currentEpoch: 1,
-      sealedKeyring: toPgBytea(keyring.sealed), sealedPreview: toPgBytea(sealedPreview),
+      status: "ready",
+      guestId: GUEST,
+      versionNo: 1,
+      groupId: G1,
+      currentEpoch: 1,
+      sealedKeyring: toPgBytea(keyring.sealed),
+      sealedPreview: toPgBytea(sealedPreview),
     }),
     redeem_ledger_guest_claim: () => {
       redeemed += 1;

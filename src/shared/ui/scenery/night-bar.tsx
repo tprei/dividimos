@@ -78,7 +78,9 @@ function Stars() {
         <i
           key={`${star.gx}:${star.gy}`}
           className={cn(styles.star, star.big && styles.big)}
-          style={{ "--gx": star.gx, "--gy": star.gy, "--s": `${star.size}px`, ...twinkleTiming(index) } as CSSProperties}
+          style={
+            { "--gx": star.gx, "--gy": star.gy, "--s": `${star.size}px`, ...twinkleTiming(index) } as CSSProperties
+          }
         />
       ))}
     </div>
@@ -102,11 +104,7 @@ export function NightBar() {
         <Glint />
       </SeaMotion>
       {FIREFLIES.map((fly, index) => (
-        <i
-          key={fly.x}
-          className={cn(styles.firefly, fly.wide && parts.wide)}
-          style={fireflyStyle(fly, index)}
-        />
+        <i key={fly.x} className={cn(styles.firefly, fly.wide && parts.wide)} style={fireflyStyle(fly, index)} />
       ))}
     </div>
   );

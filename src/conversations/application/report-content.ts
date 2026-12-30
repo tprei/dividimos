@@ -1,5 +1,10 @@
 import * as z from "zod/mini";
-import { isReportUuid, parseBoundReportInput, type BoundReportInput, type ReportResult } from "@/conversations/domain/report";
+import {
+  isReportUuid,
+  parseBoundReportInput,
+  type BoundReportInput,
+  type ReportResult,
+} from "@/conversations/domain/report";
 import { codeFromMessage, RequestError } from "@/shared/kernel/request-error";
 import { networkFailure, pageLeavesSoFar } from "@/shared/backend/request-lifecycle";
 import { decodeWire, WireString } from "@/shared/kernel/wire";

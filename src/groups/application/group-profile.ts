@@ -77,17 +77,10 @@ async function readGroupProfileSnapshot(groupId: string): Promise<GroupProfileSn
 }
 
 async function readGroupPhotoBytes(groupId: string, photoId: string, epoch: number): Promise<Uint8Array | null> {
-  const ct = await rpc(
-    "get_group_profile_photo",
-    { p_group_id: groupId, p_photo_id: photoId },
-    decodeGroupPhotoCt,
-  );
+  const ct = await rpc("get_group_profile_photo", { p_group_id: groupId, p_photo_id: photoId }, decodeGroupPhotoCt);
   if (ct === null) return null;
   const key = await profileKey(groupId, epoch);
-  return codec(
-    () => openGroupPhoto({ groupId, epoch, photoId, key, ct: fromPgBytea(ct) }),
-    "invalid_payload",
-  );
+  return codec(() => openGroupPhoto({ groupId, epoch, photoId, key, ct: fromPgBytea(ct) }), "invalid_payload");
 }
 
 export async function loadGroupPhoto(groupId: string, photoId: string): Promise<Blob | null> {
@@ -109,14 +102,15 @@ export async function setGroupProfile(input: {
   const profileCt = toPgBytea(
     await codec(() => sealGroupProfile({ groupId, epoch, revision, key, value }), "invalid_argument"),
   );
-  const photoCt = photo === null
-    ? null
-    : toPgBytea(
-      await codec(
-        () => sealGroupPhoto({ groupId, epoch, photoId: photo.photoId, key, bytes: photo.jpeg }),
-        "invalid_argument",
-      ),
-    );
+  const photoCt =
+    photo === null
+      ? null
+      : toPgBytea(
+          await codec(
+            () => sealGroupPhoto({ groupId, epoch, photoId: photo.photoId, key, bytes: photo.jpeg }),
+            "invalid_argument",
+          ),
+        );
   try {
     await rpcVoid("set_group_avatar", {
       p_group_id: groupId,
@@ -158,7 +152,11 @@ export async function groupProfileAtCurrentEpoch(groupId: string): Promise<Group
   });
 }
 
-export async function sealCreationProfile(input: { groupId: string; key: CryptoKey; name: string }): Promise<Uint8Array> {
+export async function sealCreationProfile(input: {
+  groupId: string;
+  key: CryptoKey;
+  name: string;
+}): Promise<Uint8Array> {
   return codec(
     () =>
       sealGroupProfile({
@@ -203,17 +201,14 @@ export async function openInviteCapsule(input: {
   linkKey: Uint8Array;
   wire: GroupProfileWire;
 }): Promise<InviteProfileV1> {
-  return codec(
-    async () => {
-      const key = await importAeadKey(input.linkKey);
-      return openInviteProfile({
-        groupId: input.groupId,
-        profileEpoch: input.wire.epoch,
-        profileRevision: input.wire.revision,
-        key,
-        ct: fromPgBytea(input.wire.ct),
-      });
-    },
-    "invalid_payload",
-  );
+  return codec(async () => {
+    const key = await importAeadKey(input.linkKey);
+    return openInviteProfile({
+      groupId: input.groupId,
+      profileEpoch: input.wire.epoch,
+      profileRevision: input.wire.revision,
+      key,
+      ct: fromPgBytea(input.wire.ct),
+    });
+  }, "invalid_payload");
 }

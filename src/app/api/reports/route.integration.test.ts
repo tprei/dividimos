@@ -53,11 +53,13 @@ async function fetchInterceptor(input: RequestInfo | URL, init?: RequestInit): P
 function postAs(reporter: TestUser | null, body: unknown): Promise<Response> {
   currentUserId = reporter?.id ?? "";
   if (reporter) attemptedSubjects.add(reporter.id);
-  return reportsPost(new Request("http://localhost/api/reports", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  }));
+  return reportsPost(
+    new Request("http://localhost/api/reports", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+  );
 }
 
 async function expectFailure(response: Response, status: number, code: string): Promise<void> {
@@ -87,15 +89,18 @@ async function createScene(): Promise<MessageScene> {
   async function sendAndOpen(text: string) {
     const sealed = await author.chat.seal({ groupId, text });
     const sent = actorRpcValue(await author.client.rpc("send_message", sealed.args), decodeSealedChatRow);
-    const page = actorRpcValue(await viewerClient.rpc("get_ledger_conversation", {
-      p_group_id: groupId,
-      p_message_before_created_at: null,
-      p_message_before_id: null,
-      p_event_before_created_at: null,
-      p_event_before_id: null,
-      p_limit: 10,
-      p_chat_version: 1,
-    }), decodeSealedLedgerConversation);
+    const page = actorRpcValue(
+      await viewerClient.rpc("get_ledger_conversation", {
+        p_group_id: groupId,
+        p_message_before_created_at: null,
+        p_message_before_id: null,
+        p_event_before_created_at: null,
+        p_event_before_id: null,
+        p_limit: 10,
+        p_chat_version: 1,
+      }),
+      decodeSealedLedgerConversation,
+    );
     const row = page.messages.find((message) => message.id === sent.id);
     if (!row || row.erased) throw new Error("Viewer did not receive the live message");
     const opened = await viewer.chat.open(row);
@@ -110,7 +115,10 @@ async function createScene(): Promise<MessageScene> {
 
 async function eraseMessage(messageId: string): Promise<void> {
   if (!adminClient) throw new Error("Service role key missing");
-  const row = actorRpcValue(await adminClient.rpc("erase_chat_message", { p_message_id: messageId }), decodeSealedChatRow);
+  const row = actorRpcValue(
+    await adminClient.rpc("erase_chat_message", { p_message_id: messageId }),
+    decodeSealedChatRow,
+  );
   expect(row).toMatchObject({ id: messageId, erased: true });
 }
 
@@ -129,7 +137,8 @@ function reportsFor(reporterId: string): Promise<StoredReport[]> {
   return withPg(async (pg) => {
     const { rows } = await pg.query<StoredReport>(
       `select id, target_user_id, message_id, group_id, reason, details, message_snapshot, notified_at
-       from public.reports where reporter_id = $1`, [reporterId],
+       from public.reports where reporter_id = $1`,
+      [reporterId],
     );
     return rows;
   });
@@ -216,8 +225,13 @@ describe.skipIf(!isIntegrationTestReady)("reports route — real RPCs against lo
     const [report] = await reportsFor(reporter.id);
     expect(await response.json()).toEqual({ reportId: report?.id, delivered: true });
     expect(report).toMatchObject({
-      target_user_id: target.id, group_id: null, message_id: null, message_snapshot: null,
-      reason: "outro", details, notified_at: expect.any(Date),
+      target_user_id: target.id,
+      group_id: null,
+      message_id: null,
+      message_snapshot: null,
+      reason: "outro",
+      details,
+      notified_at: expect.any(Date),
     });
     expect(telegramCalls).toHaveLength(1);
     expect(String(telegramCalls[0].body.text)).toContain("Grupo: Sem grupo disponível");
@@ -279,24 +293,28 @@ describe.skipIf(!isIntegrationTestReady)("reports route — real RPCs against lo
     expect(telegramCalls).toHaveLength(0);
   }, 30_000);
 
-  it.each([false, true])("retries the same stored report after Telegram declines, original erased: %s", async (erased) => {
-    const { member, input } = await createScene();
-    const request = { ...input, details: "contexto confirmado" };
-    telegramReply = () => Response.json({ ok: false });
-    await expectFailure(await postAs(member, request), 503, "report_delivery_failed");
-    const initial = await reportsFor(member.id);
-    expect(initial).toHaveLength(1);
-    expect(initial[0]).toMatchObject({ message_snapshot: MESSAGE_TEXT, notified_at: null });
-    if (erased) await eraseMessage(input.messageId);
+  it.each([false, true])(
+    "retries the same stored report after Telegram declines, original erased: %s",
+    async (erased) => {
+      const { member, input } = await createScene();
+      const request = { ...input, details: "contexto confirmado" };
+      telegramReply = () => Response.json({ ok: false });
+      await expectFailure(await postAs(member, request), 503, "report_delivery_failed");
+      const initial = await reportsFor(member.id);
+      expect(initial).toHaveLength(1);
+      expect(initial[0]).toMatchObject({ message_snapshot: MESSAGE_TEXT, notified_at: null });
+      if (erased) await eraseMessage(input.messageId);
 
-    telegramReply = acceptTelegram;
-    const retry = await postAs(member, request);
-    expect(retry.status).toBe(200);
-    expect(await retry.json()).toEqual({ reportId: initial[0].id, delivered: true });
-    expect(await reportsFor(member.id)).toEqual([{ ...initial[0], notified_at: expect.any(Date) }]);
-    expect(telegramCalls).toHaveLength(2);
-    expect(telegramCalls[1].body).toEqual(telegramCalls[0].body);
-  }, 30_000);
+      telegramReply = acceptTelegram;
+      const retry = await postAs(member, request);
+      expect(retry.status).toBe(200);
+      expect(await retry.json()).toEqual({ reportId: initial[0].id, delivered: true });
+      expect(await reportsFor(member.id)).toEqual([{ ...initial[0], notified_at: expect.any(Date) }]);
+      expect(telegramCalls).toHaveLength(2);
+      expect(telegramCalls[1].body).toEqual(telegramCalls[0].body);
+    },
+    30_000,
+  );
 
   it("does not resend an already delivered duplicate", async () => {
     const { member, input } = await createScene();
@@ -312,7 +330,9 @@ describe.skipIf(!isIntegrationTestReady)("reports route — real RPCs against lo
   it("passes a deadline signal and reports failure when Telegram never responds", async () => {
     const [target, reporter] = await createTestUsers(2);
     const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
-    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((delay) => originalTimeout(delay === 10_000 ? 1 : delay));
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((delay) => originalTimeout(delay === 10_000 ? 1 : delay));
     telegramReply = (init) => {
       const signal = init?.signal;
       expect(signal).toBeInstanceOf(AbortSignal);

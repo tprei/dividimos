@@ -44,7 +44,6 @@ vi.mock("next/link", () => ({
   default: (props: React.ComponentProps<"a">) => <a {...props} />,
 }));
 
-
 const me: Me = {
   id: "me-id",
   handle: "me",
@@ -182,14 +181,28 @@ const expenseCreatedEvent: GroupEvent = {
   createdAt: "2026-09-06T12:00:00Z",
   actor: alice,
   expenseTitle: "Almoço",
-  bill: { totalCents: 5000, previousTotalCents: null, myShareCents: 2500, myPaidCents: 0, payerIds: ["user-alice"], change: null },
+  bill: {
+    totalCents: 5000,
+    previousTotalCents: null,
+    myShareCents: 2500,
+    myPaidCents: 0,
+    payerIds: ["user-alice"],
+    change: null,
+  },
 };
 
 const editedEvent: GroupEvent = {
   ...expenseCreatedEvent,
   id: 106,
   kind: "expense_edited",
-  bill: { totalCents: 7500, previousTotalCents: 5000, myShareCents: 3750, myPaidCents: 0, payerIds: ["user-alice"], change: "total" },
+  bill: {
+    totalCents: 7500,
+    previousTotalCents: 5000,
+    myShareCents: 3750,
+    myPaidCents: 0,
+    payerIds: ["user-alice"],
+    change: "total",
+  },
 };
 
 const dmEvent: GroupEvent = {
@@ -204,7 +217,14 @@ const dmEvent: GroupEvent = {
   createdAt: "2026-09-06T12:30:00Z",
   actor: bob,
   expenseTitle: "Café",
-  bill: { totalCents: 2000, previousTotalCents: null, myShareCents: 1000, myPaidCents: 2000, payerIds: ["me-id"], change: null },
+  bill: {
+    totalCents: 2000,
+    previousTotalCents: null,
+    myShareCents: 1000,
+    myPaidCents: 2000,
+    payerIds: ["me-id"],
+    change: null,
+  },
 };
 
 const recordedSettlementEvent: GroupEvent = {
@@ -353,8 +373,15 @@ describe("ActivityContent", () => {
 
   it("folds people who joined the same day into one line", () => {
     const joined = (id: number, person: Person): GroupEvent => ({
-      ...expenseCreatedEvent, id, kind: "member_joined", expenseId: null, expenseTitle: null, bill: undefined,
-      actorId: person.id, subjectUserId: person.id, actor: person,
+      ...expenseCreatedEvent,
+      id,
+      kind: "member_joined",
+      expenseId: null,
+      expenseTitle: null,
+      bill: undefined,
+      actorId: person.id,
+      subjectUserId: person.id,
+      actor: person,
     });
     showOnly(joined(108, me), joined(107, alice));
     render(<ActivityContent />);
@@ -383,13 +410,22 @@ describe("ActivityContent", () => {
       activity: {
         ...state.activity,
         items: [
-          { ...recordedSettlementEvent, kind: "member_joined", settlementId: null, payload: {}, createdAt: today.toISOString() },
+          {
+            ...recordedSettlementEvent,
+            kind: "member_joined",
+            settlementId: null,
+            payload: {},
+            createdAt: today.toISOString(),
+          },
           { ...expenseCreatedEvent, createdAt: yesterday.toISOString() },
         ],
       },
     }));
     render(<ActivityContent />);
-    const links = (day: string) => within(screen.getByRole("region", { name: day })).getAllByRole("link").map((link) => link.getAttribute("href"));
+    const links = (day: string) =>
+      within(screen.getByRole("region", { name: day }))
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href"));
     expect(links("Hoje")).toEqual(["/app/conversations/user-bob"]);
     expect(links("Ontem")).toEqual(["/app/groups/group-1", "/app/bill/exp-123"]);
   });
@@ -515,7 +551,9 @@ describe("ActivityContent", () => {
     await waitFor(() => {
       expect(toastMocks.error).toHaveBeenCalled();
     });
-    expect(within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" })).toBeEnabled();
+    expect(
+      within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),
+    ).toBeEnabled();
   });
 
   it("does not show 'Desfazer' once the settlement is voided and gone from the snapshot", () => {
@@ -544,7 +582,9 @@ describe("ActivityContent", () => {
       reads: { activity: { status: "ready" } },
     });
 
-    useAppStore.setState({ settlementDetails: { "sett-789": { ...activeSettlement, status: "voided", voidedAt: "2026-09-06T14:00:00Z" } } });
+    useAppStore.setState({
+      settlementDetails: { "sett-789": { ...activeSettlement, status: "voided", voidedAt: "2026-09-06T14:00:00Z" } },
+    });
     render(<ActivityContent />);
 
     expect(screen.getByText("Desfeito")).toBeInTheDocument();
@@ -611,9 +651,7 @@ describe("ActivityContent", () => {
     render(<ActivityContent />);
 
     expect(screen.getByText("Nenhuma atividade ainda")).toBeInTheDocument();
-    expect(
-      screen.getByText("Contas e pagamentos dos seus grupos aparecem aqui."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Contas e pagamentos dos seus grupos aparecem aqui.")).toBeInTheDocument();
   });
 
   it("renders skeleton when not hydrated", () => {

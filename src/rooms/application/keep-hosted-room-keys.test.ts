@@ -36,10 +36,18 @@ const OPEN_KEY = new Uint8Array(32).fill(3);
 const RECORDED_KEY = new Uint8Array(32).fill(4);
 
 const SUMMARY: SealedRoomSummary = {
-  id: OPEN_ROOM, groupId: G1, status: "open", revision: 1, headerCt: new Uint8Array(40), summaryCt: new Uint8Array(40),
-  itemCount: 2, ownedItemCount: 1, claimers: [],
+  id: OPEN_ROOM,
+  groupId: G1,
+  status: "open",
+  revision: 1,
+  headerCt: new Uint8Array(40),
+  summaryCt: new Uint8Array(40),
+  itemCount: 2,
+  ownedItemCount: 1,
+  claimers: [],
   host: { id: ME, handle: "dora", name: "Dora", avatarUrl: null, isBot: false },
-  createdAt: "2026-12-25T00:00:00.000Z", expenseId: null,
+  createdAt: "2026-12-25T00:00:00.000Z",
+  expenseId: null,
 };
 
 function hostedList() {
@@ -48,8 +56,14 @@ function hostedList() {
 
 function roomExpense(creatorId: string, roomId: string | null): ExpenseFoldEntry {
   return {
-    creatorId, createdAt: "2026-12-24T00:00:00.000Z", v1AssignmentRoomId: roomId, lastVersionNo: 1, versions: [],
-    current: null, invalidLatest: false, unsupported: false,
+    creatorId,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    v1AssignmentRoomId: roomId,
+    lastVersionNo: 1,
+    versions: [],
+    current: null,
+    invalidLatest: false,
+    unsupported: false,
   };
 }
 
@@ -68,9 +82,13 @@ async function sealedRoomKeys(): Promise<Record<string, string>> {
 
 async function replaceAccountKeys(generation = 2): Promise<void> {
   const keys = await makeKeys();
-  useKeyStore.getState().setAccount(await validateAccountBundle(
-    accountBundleBytes(ME, generation, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
-  ));
+  useKeyStore
+    .getState()
+    .setAccount(
+      await validateAccountBundle(
+        accountBundleBytes(ME, generation, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
+      ),
+    );
 }
 
 beforeEach(async () => {
@@ -90,7 +108,10 @@ beforeEach(async () => {
     },
   });
   vi.mocked(loadLedger).mockImplementation(async (groupId) => ({
-    foldVersion: 1, groupId, lastSeq: 2, blockedAtSeq: null,
+    foldVersion: 1,
+    groupId,
+    lastSeq: 2,
+    blockedAtSeq: null,
     state: {
       ...emptyGroupLedgerState(groupId),
       expenses: new Map([
@@ -120,8 +141,11 @@ it("still opens an open room and a recorded one after the account keys were repl
 it("asks only for the rooms this person hosts, in the groups they are in", async () => {
   await keepHostedRoomKeys();
 
-  const asked = vi.mocked(rpc).mock.calls.flatMap(([name, args]) =>
-    name === "get_assignment_room_key" && args !== undefined && "p_room_id" in args ? [args.p_room_id] : []);
+  const asked = vi
+    .mocked(rpc)
+    .mock.calls.flatMap(([name, args]) =>
+      name === "get_assignment_room_key" && args !== undefined && "p_room_id" in args ? [args.p_room_id] : [],
+    );
   expect(asked.sort()).toEqual([OPEN_ROOM, RECORDED_ROOM]);
   expect(vi.mocked(loadLedger).mock.calls).toEqual([[G1]]);
 });
@@ -165,7 +189,9 @@ it("keeps the recorded room when the list of open ones cannot be read", async ()
   vi.spyOn(console, "error").mockImplementation(() => {});
   const sealed = await sealedRoomKeys();
   respondWith({
-    list_hosted_assignment_rooms: () => { throw new RequestError("network"); },
+    list_hosted_assignment_rooms: () => {
+      throw new RequestError("network");
+    },
     get_assignment_room_key: () => ({ kind: "owner", ct: sealed[askedRoomId()] }),
   });
 
@@ -244,7 +270,11 @@ describe("after the account keys were replaced", () => {
   let refusals: RequestError[];
 
   const callsOf = (name: string) => vi.mocked(rpc).mock.calls.filter(([called]) => called === name).length;
-  const savedRooms = () => vi.mocked(rpcVoid).mock.calls.map(([, args]) => (args as OwnerKeyArgs).p_room_id).sort();
+  const savedRooms = () =>
+    vi
+      .mocked(rpcVoid)
+      .mock.calls.map(([, args]) => (args as OwnerKeyArgs).p_room_id)
+      .sort();
   const signOut = () => {
     clearAllRoomCredentials();
     startNewSession();

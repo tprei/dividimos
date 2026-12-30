@@ -53,7 +53,13 @@ export function AvatarStack({
         ),
       )}
       {hidden > 0 && (
-        <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold tabular-nums text-foreground", size === "xs" ? "size-6 text-2xs" : "size-8 text-xs", ring)}>
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold tabular-nums text-foreground",
+            size === "xs" ? "size-6 text-2xs" : "size-8 text-xs",
+            ring,
+          )}
+        >
           +{hidden}
         </span>
       )}

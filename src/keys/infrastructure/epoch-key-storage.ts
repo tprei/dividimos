@@ -51,11 +51,7 @@ export function saveEpochKey(input: {
     }
     if (existing !== null) return;
     const database = await connect(input.ownerId);
-    const sealed = await aeadSeal(
-      await deviceKey(input.ownerId),
-      input.raw,
-      epochAad(input.groupId, input.epoch),
-    );
+    const sealed = await aeadSeal(await deviceKey(input.ownerId), input.raw, epochAad(input.groupId, input.epoch));
     await writeValue(database, EPOCHS_STORE, epochRecordId(input.groupId, input.epoch), sealed);
   });
 }

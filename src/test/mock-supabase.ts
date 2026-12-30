@@ -50,9 +50,7 @@ export function createMockSupabase() {
 
   /** Return all recorded calls, optionally filtered by table and method. */
   function findCalls(table: string, method?: string): ChainCall[] {
-    return _calls.filter(
-      (c) => c.table === table && (!method || c.method === method),
-    );
+    return _calls.filter((c) => c.table === table && (!method || c.method === method));
   }
 
   function setUser(user: Record<string, unknown>) {
@@ -103,20 +101,16 @@ export function createMockSupabase() {
         // Make the proxy thenable — this is where the response is consumed.
         if (prop === "then") {
           const resp = dequeue(table);
-          return (
-            onFulfilled: (v: unknown) => unknown,
-            onRejected?: (v: unknown) => unknown,
-          ) => Promise.resolve(resp).then(onFulfilled, onRejected);
+          return (onFulfilled: (v: unknown) => unknown, onRejected?: (v: unknown) => unknown) =>
+            Promise.resolve(resp).then(onFulfilled, onRejected);
         }
         if (prop === "catch") {
           const resp = dequeue(table);
-          return (onRejected: (v: unknown) => unknown) =>
-            Promise.resolve(resp).catch(onRejected);
+          return (onRejected: (v: unknown) => unknown) => Promise.resolve(resp).catch(onRejected);
         }
         if (prop === "finally") {
           const resp = dequeue(table);
-          return (onFinally: () => void) =>
-            Promise.resolve(resp).finally(onFinally);
+          return (onFinally: () => void) => Promise.resolve(resp).finally(onFinally);
         }
         // Every other access returns a function that records the call
         // and returns a new chainable proxy.

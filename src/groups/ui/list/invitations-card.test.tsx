@@ -42,8 +42,14 @@ describe("InvitationsCard", () => {
   it("says who invites and opens the invite before it is answered", () => {
     renderCard([invitation(), invitation({ groupId: "g-dm", kind: "dm", title: "Carol Souza" })]);
 
-    expect(screen.getByRole("link", { name: /Jantar.*Convite de Carol Souza/ })).toHaveAttribute("href", "/app/groups/g1");
-    expect(screen.getByRole("link", { name: /Quer conversar com você/ })).toHaveAttribute("href", "/app/conversations/user-2");
+    expect(screen.getByRole("link", { name: /Jantar.*Convite de Carol Souza/ })).toHaveAttribute(
+      "href",
+      "/app/groups/g1",
+    );
+    expect(screen.getByRole("link", { name: /Quer conversar com você/ })).toHaveAttribute(
+      "href",
+      "/app/conversations/user-2",
+    );
     expect(screen.getByRole("button", { name: "Aceitar convite para conversa com Carol Souza" })).toBeEnabled();
   });
 
@@ -57,12 +63,7 @@ describe("InvitationsCard", () => {
   it("shows the tapped decline as busy once its invitation is pending", () => {
     const invited = invitation();
     const card = (pendingGroupId: string | null) => (
-      <InvitationsCard
-        invitations={[invited]}
-        pendingGroupId={pendingGroupId}
-        onAccept={vi.fn()}
-        onDecline={vi.fn()}
-      />
+      <InvitationsCard invitations={[invited]} pendingGroupId={pendingGroupId} onAccept={vi.fn()} onDecline={vi.fn()} />
     );
     const { rerender } = render(card(null));
 

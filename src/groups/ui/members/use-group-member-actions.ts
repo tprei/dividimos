@@ -38,7 +38,12 @@ interface UseGroupMemberActionsArgs {
   onShowBalances: () => void;
 }
 
-export function useGroupMemberActions({ snapshot, meId, onDepart, onShowBalances }: UseGroupMemberActionsArgs): GroupMemberActions {
+export function useGroupMemberActions({
+  snapshot,
+  meId,
+  onDepart,
+  onShowBalances,
+}: UseGroupMemberActionsArgs): GroupMemberActions {
   const router = useRouter();
   const [archiving, setArchiving] = useState<"archive" | "unarchive" | null>(null);
   const { confirm, confirmation } = useConfirmation();

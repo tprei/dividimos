@@ -50,7 +50,16 @@ function MarkedBy({ claimers, names }: { claimers: RoomClaimer[]; names: Readonl
   );
 }
 
-function OpenRoomButton({ titleId, variant, size, className, pending, disabled, onOpen, children }: {
+function OpenRoomButton({
+  titleId,
+  variant,
+  size,
+  className,
+  pending,
+  disabled,
+  onOpen,
+  children,
+}: {
   titleId: string;
   variant?: "outline";
   size: "sm" | "lg";
@@ -124,18 +133,33 @@ export function RoomToMark({ room, names, pending, disabled, onOpen }: OpenRoomE
   );
 }
 
-export function RoomRow({ room, names, pending, disabled, onOpen, action }: OpenRoomEntryProps & { action: "mark" | "view" }) {
+export function RoomRow({
+  room,
+  names,
+  pending,
+  disabled,
+  onOpen,
+  action,
+}: OpenRoomEntryProps & { action: "mark" | "view" }) {
   const titleId = useId();
   return (
     <div role="group" aria-labelledby={titleId} className="@container">
       <div className="flex flex-col gap-3 p-4 @min-[18rem]:flex-row @min-[18rem]:items-center">
         <div className="flex min-w-0 flex-1">
           <span className="mr-3 @max-[13rem]:hidden">
-            <UserAvatar id={room.host.id} name={room.host.name} avatarUrl={room.host.avatarUrl} isBot={room.host.isBot} size="sm" />
+            <UserAvatar
+              id={room.host.id}
+              name={room.host.name}
+              avatarUrl={room.host.avatarUrl}
+              isBot={room.host.isBot}
+              size="sm"
+            />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm leading-5 wrap-break-word text-muted-foreground">{hostNews(room, names)}</p>
-            <p id={titleId} className="text-base leading-5 font-semibold text-pretty wrap-break-word">{room.title}</p>
+            <p id={titleId} className="text-base leading-5 font-semibold text-pretty wrap-break-word">
+              {room.title}
+            </p>
             <div className="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
               <Money cents={room.totalCents} size="sm" className="font-normal" />
               <ClaimerAvatars claimers={claimersToShow(room)} />
@@ -151,7 +175,13 @@ export function RoomRow({ room, names, pending, disabled, onOpen, action }: Open
           disabled={disabled}
           onOpen={onOpen}
         >
-          {action === "mark" ? <span>Marcar<span className="sr-only"> meus itens</span></span> : "Ver conta"}
+          {action === "mark" ? (
+            <span>
+              Marcar<span className="sr-only"> meus itens</span>
+            </span>
+          ) : (
+            "Ver conta"
+          )}
         </OpenRoomButton>
       </div>
     </div>

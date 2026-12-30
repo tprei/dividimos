@@ -33,13 +33,7 @@ export function Option<T extends string>({
     return registry.register(value);
   }, [registry, value]);
   return (
-    <RadioPrimitive.Root
-      value={value}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      id={id}
-      className={className}
-    >
+    <RadioPrimitive.Root value={value} disabled={disabled} aria-label={ariaLabel} id={id} className={className}>
       {children}
     </RadioPrimitive.Root>
   );
@@ -51,10 +45,7 @@ export type OptionGroupProps<T extends string> = {
   disabled?: boolean;
   className?: string;
   children: React.ReactNode;
-} & (
-  | { label: string; labelledBy?: undefined }
-  | { label?: undefined; labelledBy: string }
-);
+} & ({ label: string; labelledBy?: undefined } | { label?: undefined; labelledBy: string });
 
 export function OptionGroup<T extends string>({
   value,

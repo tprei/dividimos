@@ -27,9 +27,12 @@ export function stillWorthAsking(copies: readonly CopiedPix[], nowMs: number): C
 
 /** The copies other than this pair's copy for this bill. */
 export function withoutShownCopy(copies: readonly CopiedPix[], shown: CopiedPix): CopiedPix[] {
-  return copies.filter((copy) =>
-    copy.groupId !== shown.groupId || copy.counterpartyId !== shown.counterpartyId ||
-    copy.billExpenseId !== shown.billExpenseId);
+  return copies.filter(
+    (copy) =>
+      copy.groupId !== shown.groupId ||
+      copy.counterpartyId !== shown.counterpartyId ||
+      copy.billExpenseId !== shown.billExpenseId,
+  );
 }
 
 /** Puts the copy first. Each pair keeps one per bill. */
@@ -44,9 +47,12 @@ export function withoutCopy(
   counterpartyId: string,
   billExpenseId?: string,
 ): CopiedPix[] {
-  return copies.filter((copy) =>
-    copy.groupId !== groupId || copy.counterpartyId !== counterpartyId ||
-    (billExpenseId !== undefined && copy.billExpenseId !== undefined && copy.billExpenseId !== billExpenseId));
+  return copies.filter(
+    (copy) =>
+      copy.groupId !== groupId ||
+      copy.counterpartyId !== counterpartyId ||
+      (billExpenseId !== undefined && copy.billExpenseId !== undefined && copy.billExpenseId !== billExpenseId),
+  );
 }
 
 /** The payments that answer the copy: new ones linked to its bill, and unlinked ones made since. */
@@ -68,7 +74,8 @@ export function copiedBillScope(
   const answering = answeringPayments(copy, meId, payments ?? []);
   const answeredCents = answering.reduce((sum, { amountCents }) => sum + amountCents, 0);
   const unlinked = answering.flatMap(({ id, expenseId, amountCents }) =>
-    expenseId === null ? [{ id, cents: amountCents }] : []);
+    expenseId === null ? [{ id, cents: amountCents }] : [],
+  );
   return {
     expenseId: copy.billExpenseId,
     cents: Math.max(copy.cents - answeredCents, 0),
@@ -113,13 +120,16 @@ export function debtAwaitingPix(
 ): { debt: DebtRow; copy: CopiedPix } | null {
   for (const copy of copies) {
     if (paidSince(copy, meId, groups[copy.groupId])) continue;
-    const debt = copy.billExpenseId !== undefined
-      ? billDebt(copy, meId, groups[copy.groupId], ledgerRead[copy.groupId])
-      : rows.find((row) =>
-        row.direction === "owes" &&
-        !row.counterpartyDeparted &&
-        row.groupId === copy.groupId &&
-        row.counterpartyId === copy.counterpartyId);
+    const debt =
+      copy.billExpenseId !== undefined
+        ? billDebt(copy, meId, groups[copy.groupId], ledgerRead[copy.groupId])
+        : rows.find(
+            (row) =>
+              row.direction === "owes" &&
+              !row.counterpartyDeparted &&
+              row.groupId === copy.groupId &&
+              row.counterpartyId === copy.counterpartyId,
+          );
     if (debt) return { debt, copy };
   }
   return null;

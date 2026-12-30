@@ -7,9 +7,7 @@ vi.mock("@/shared/backend/supabase-server", () => ({
       getUser: () => mockGetUser(),
       getClaims: async () => {
         const u = await mockGetUser();
-        return u?.data?.user
-          ? { data: { claims: { sub: u.data.user.id } }, error: null }
-          : { data: null, error: null };
+        return u?.data?.user ? { data: { claims: { sub: u.data.user.id } }, error: null } : { data: null, error: null };
       },
     },
   }),
@@ -30,10 +28,8 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 const { POST } = await import("./route");
 const { AppError } = await import("@/shared/backend/api-error");
 
-const DAILY_BUDGET_MESSAGE =
-  "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
-const ACCOUNT_DELETED_MESSAGE =
-  "Sua conta foi excluída e não pode mais usar o Dividimos.";
+const DAILY_BUDGET_MESSAGE = "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
+const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída e não pode mais usar o Dividimos.";
 
 function audioRequest(options?: {
   type?: string;
@@ -146,10 +142,7 @@ describe("POST /api/voice/transcribe", () => {
   it("calls enforceRateLimit with the voice.transcribe bucket and the authenticated user id", async () => {
     await POST(audioRequest());
 
-    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith(
-      "voice.transcribe",
-      "user-123",
-    );
+    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("voice.transcribe", "user-123");
   });
 
   it("resolves the limiter before starting the transcription", async () => {
@@ -210,10 +203,7 @@ describe("POST /api/voice/transcribe", () => {
     await POST(audioRequest());
 
     expect(mockEnforceAiBudget).toHaveBeenCalledExactlyOnceWith("user-123");
-    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith(
-      "voice.transcribe",
-      "user-123",
-    );
+    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("voice.transcribe", "user-123");
   });
 
   it("returns 429 with the daily-budget copy when the daily AI budget is exhausted", async () => {
@@ -243,9 +233,7 @@ describe("POST /api/voice/transcribe", () => {
   });
 
   it("returns 403 and invokes the transcriber zero times when the account is deleted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE),
-    );
+    mockEnforceAiBudget.mockRejectedValue(new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE));
 
     const res = await POST(audioRequest());
 
@@ -270,10 +258,7 @@ describe("POST /api/voice/transcribe", () => {
     expect(res.status).toBe(413);
     const body = await res.json();
     expect(body.error).toContain("2 MB");
-    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith(
-      "voice.transcribe",
-      "user-123",
-    );
+    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("voice.transcribe", "user-123");
     expect(mockTranscribeVoiceAudio).not.toHaveBeenCalled();
   });
 
@@ -281,10 +266,7 @@ describe("POST /api/voice/transcribe", () => {
     const res = await POST(audioRequest({ contentLength: null }));
 
     expect(res.status).toBe(413);
-    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith(
-      "voice.transcribe",
-      "user-123",
-    );
+    expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("voice.transcribe", "user-123");
     expect(mockTranscribeVoiceAudio).not.toHaveBeenCalled();
   });
 
@@ -439,9 +421,7 @@ describe("POST /api/voice/transcribe", () => {
   });
 
   it("maps a quota failure to 429", async () => {
-    mockTranscribeVoiceAudio.mockRejectedValue(
-      Object.assign(new Error("quota"), { status: 429 }),
-    );
+    mockTranscribeVoiceAudio.mockRejectedValue(Object.assign(new Error("quota"), { status: 429 }));
 
     const res = await POST(audioRequest());
 

@@ -18,7 +18,11 @@ interface VoiceReviewParticipantsProps {
 export function VoiceReviewParticipants({ participants, me, inGroup, matches }: VoiceReviewParticipantsProps) {
   const { candidates, resolved, expandedIdx, setExpandedIdx, matchToMember, matchAsGuest, clearMatch } = matches;
   if (participants.length === 0) {
-    return <p className="py-3 text-right text-sm text-muted-foreground">Só você por enquanto. Dá pra adicionar pessoas no próximo passo.</p>;
+    return (
+      <p className="py-3 text-right text-sm text-muted-foreground">
+        Só você por enquanto. Dá pra adicionar pessoas no próximo passo.
+      </p>
+    );
   }
   return (
     <ul className="w-full divide-y divide-dashed divide-border">
@@ -33,10 +37,22 @@ export function VoiceReviewParticipants({ participants, me, inGroup, matches }: 
         const ranking = person ? null : matchSpokenName(participant.spokenName, candidates);
         return (
           <li key={index} className="flex flex-wrap items-center gap-2 py-2">
-            <UserAvatar id={member?.userId ?? participant.spokenName} name={person?.name ?? participant.spokenName} avatarUrl={member?.avatarUrl} size="sm" />
+            <UserAvatar
+              id={member?.userId ?? participant.spokenName}
+              name={person?.name ?? participant.spokenName}
+              avatarUrl={member?.avatarUrl}
+              size="sm"
+            />
             <div className="min-w-0 flex-1 basis-16">
               <p className="break-words text-sm font-medium">{participant.spokenName}</p>
-              <p className={cn("break-all text-xs text-muted-foreground", !person && !suggestedHandle && "text-warning-text")}>{status}</p>
+              <p
+                className={cn(
+                  "break-all text-xs text-muted-foreground",
+                  !person && !suggestedHandle && "text-warning-text",
+                )}
+              >
+                {status}
+              </p>
             </div>
             {ranking ? (
               <VoiceAssignPicker
@@ -52,7 +68,16 @@ export function VoiceReviewParticipants({ participants, me, inGroup, matches }: 
                 onAddGuest={() => matchAsGuest(index)}
               />
             ) : (
-              <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`Alterar ${participant.spokenName}`} onClick={() => clearMatch(index)}>Alterar</Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="ml-auto"
+                aria-label={`Alterar ${participant.spokenName}`}
+                onClick={() => clearMatch(index)}
+              >
+                Alterar
+              </Button>
             )}
           </li>
         );

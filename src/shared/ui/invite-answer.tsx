@@ -19,7 +19,14 @@ export interface InviteAnswerProps {
 }
 
 /** The one pair of answers to an invite: Recusar, then Aceitar. */
-export function InviteAnswer({ invite, pending, disabled = false, wide = false, onAccept, onDecline }: InviteAnswerProps) {
+export function InviteAnswer({
+  invite,
+  pending,
+  disabled = false,
+  wide = false,
+  onAccept,
+  onDecline,
+}: InviteAnswerProps) {
   const [tapped, setTapped] = useState<"accept" | "decline" | null>(null);
   const size = wide ? "flex-1 basis-32 text-base" : "px-3";
 

@@ -49,18 +49,11 @@ export function categoryFor(kind: GroupEventRow["kind"]): NotificationCategory {
 }
 
 export function isMoneyEvent(event: GroupEventRow): boolean {
-  return (
-    event.kind.startsWith("expense") ||
-    event.kind.startsWith("settlement") ||
-    event.kind === "guest_claimed"
-  );
+  return event.kind.startsWith("expense") || event.kind.startsWith("settlement") || event.kind === "guest_claimed";
 }
 
 export function hasStructuralRef(event: GroupEventRow): boolean {
-  return (
-    typeof event.ledger_expense_id === "string" ||
-    typeof event.ledger_settlement_id === "string"
-  );
+  return typeof event.ledger_expense_id === "string" || typeof event.ledger_settlement_id === "string";
 }
 
 export function settlementCounterparty(actorId: string | null, parties: SettlementPartiesRow): string | null {
@@ -69,10 +62,7 @@ export function settlementCounterparty(actorId: string | null, parties: Settleme
   return parties.from_kind === "user" ? parties.from_id : null;
 }
 
-export function recipientsFor(
-  event: GroupEventRow,
-  members: EventNotificationMember[],
-): string[] {
+export function recipientsFor(event: GroupEventRow, members: EventNotificationMember[]): string[] {
   const kind = event.kind;
   const byId = new Map(members.map((member) => [member.userId, member]));
 
@@ -84,33 +74,20 @@ export function recipientsFor(
 
   if (kind === "member_invited") {
     const raw = payloadRecord(event).userIds;
-    const invited = new Set(
-      Array.isArray(raw)
-        ? raw.filter((id): id is string => typeof id === "string")
-        : [],
-    );
-    return members
-      .filter((member) => invited.has(member.userId) && !member.archived)
-      .map((member) => member.userId);
+    const invited = new Set(Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : []);
+    return members.filter((member) => invited.has(member.userId) && !member.archived).map((member) => member.userId);
   }
 
   const excluded = new Set<string>();
   if (event.actor_id) excluded.add(event.actor_id);
-  if (
-    kind === "member_joined" ||
-    kind === "member_left" ||
-    kind === "member_removed" ||
-    kind === "guest_claimed"
-  ) {
+  if (kind === "member_joined" || kind === "member_left" || kind === "member_removed" || kind === "guest_claimed") {
     if (event.subject_user_id) excluded.add(event.subject_user_id);
   }
 
   return members
     .filter(
       (member) =>
-        member.status === "accepted" &&
-        (!member.archived || isMoneyEvent(event)) &&
-        !excluded.has(member.userId),
+        member.status === "accepted" && (!member.archived || isMoneyEvent(event)) && !excluded.has(member.userId),
     )
     .map((member) => member.userId);
 }
@@ -131,10 +108,7 @@ function eventUrl(event: GroupEventRow, isDm: boolean): string {
   return `/app/groups/${event.group_id}`;
 }
 
-function structuralEventBody(
-  kind: GroupEventRow["kind"],
-  isDm: boolean,
-): StructuralNotificationBody {
+function structuralEventBody(kind: GroupEventRow["kind"], isDm: boolean): StructuralNotificationBody {
   switch (kind) {
     case "member_invited":
       return STRUCTURAL_NOTIFICATION_BODIES.invite;
@@ -151,16 +125,11 @@ function structuralEventBody(
     case "member_removed":
     case "guest_claimed":
     case "nudge":
-      return isDm
-        ? STRUCTURAL_NOTIFICATION_BODIES.dmActivity
-        : STRUCTURAL_NOTIFICATION_BODIES.groupActivity;
+      return isDm ? STRUCTURAL_NOTIFICATION_BODIES.dmActivity : STRUCTURAL_NOTIFICATION_BODIES.groupActivity;
   }
 }
 
-export function structuralEventNotification(
-  event: GroupEventRow,
-  isDm: boolean,
-): EventNotificationPayload {
+export function structuralEventNotification(event: GroupEventRow, isDm: boolean): EventNotificationPayload {
   return {
     title: BRAND.name,
     body: structuralEventBody(event.kind, isDm),

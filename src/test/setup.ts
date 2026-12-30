@@ -25,4 +25,3 @@ Object.defineProperty(globalThis, "localStorage", {
 afterEach(() => {
   localStorage.clear();
 });
-

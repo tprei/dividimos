@@ -37,7 +37,12 @@ export function ComposerMenu({ items }: { items: readonly ComposerMenuItem[] }) 
         <Plus className="size-5 motion-safe:transition-transform motion-safe:in-aria-expanded:rotate-45" />
       </IconButton>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverContent anchor={anchor} side="top" align="start" className="w-64 max-w-[calc(var(--app-viewport-width)-24px)] gap-0 p-1.5">
+        <PopoverContent
+          anchor={anchor}
+          side="top"
+          align="start"
+          className="w-64 max-w-[calc(var(--app-viewport-width)-24px)] gap-0 p-1.5"
+        >
           <PopoverTitle className="sr-only">Adicionar</PopoverTitle>
           {items.map(({ label, icon: Icon, disabled, onSelect, "data-testid": testId }) => (
             <Button

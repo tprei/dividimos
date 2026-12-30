@@ -7,13 +7,7 @@ import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtu
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { waitForDelivery } from "@/test/realtime-delivery";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import {
-  authenticateAs,
-  createE2eeActor,
-  createTestUsers,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { authenticateAs, createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
 
 interface EraseResult {
   userId: string;
@@ -22,11 +16,7 @@ interface EraseResult {
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
   if (error) {
     throw new Error(`${fn} failed: ${error.message}`);
@@ -64,10 +54,7 @@ async function fanoutRows(messageId: string): Promise<FanoutRow[]> {
 // Both helpers await real channel signals (subscribe status, broadcast payload);
 // the setTimeout bounds only the failure case, since Supabase gives no promise
 // to await and fake timers cannot advance the server's broadcast clock.
-async function joinPrivate(
-  client: SupabaseClient,
-  topic: string
-): Promise<RealtimeChannel> {
+async function joinPrivate(client: SupabaseClient, topic: string): Promise<RealtimeChannel> {
   for (let attempt = 1; ; attempt += 1) {
     const channel = client.channel(topic, { config: { private: true } });
     const joined = await new Promise<boolean>((resolve) => {
@@ -76,11 +63,7 @@ async function joinPrivate(
         if (status === "SUBSCRIBED") {
           clearTimeout(timer);
           resolve(true);
-        } else if (
-          status === "CHANNEL_ERROR" ||
-          status === "TIMED_OUT" ||
-          status === "CLOSED"
-        ) {
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           clearTimeout(timer);
           resolve(false);
         }
@@ -135,16 +118,15 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
     const sent = await send(alice, groupId, "primeira do purge");
 
     const before = await fanoutRows(sent.id);
-    expect(before.map((row) => row.topic).sort()).toEqual(
-      [`user:${alice.id}`, `user:${bob.id}`].sort(),
-    );
+    expect(before.map((row) => row.topic).sort()).toEqual([`user:${alice.id}`, `user:${bob.id}`].sort());
     for (const row of before) {
       expect(row.payload.group_id).toBe(groupId);
       expect(sealedRow(row.payload.message)).toEqual(sent);
     }
 
     const erased = actorRpcValue(
-      await service.rpc("erase_chat_message", { p_message_id: sent.id }), decodeSealedChatRow,
+      await service.rpc("erase_chat_message", { p_message_id: sent.id }),
+      decodeSealedChatRow,
     );
     expect(erased).toMatchObject({ ...TOMBSTONE, id: sent.id });
 
@@ -230,9 +212,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
     await rpcOk<EraseResult>(service, "delete_account", { p_user_id: alice.id });
 
     const kept = await fanoutRows(bobMessage.id);
-    expect(kept.map((row) => row.topic).sort()).toEqual(
-      [`user:${alice.id}`, `user:${bob.id}`].sort(),
-    );
+    expect(kept.map((row) => row.topic).sort()).toEqual([`user:${alice.id}`, `user:${bob.id}`].sort());
     for (const row of kept) {
       expect(row.payload.group_id).toBe(groupId);
       expect(sealedRow(row.payload.message)).toEqual(bobMessage);
@@ -246,7 +226,9 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
     const guestId = crypto.randomUUID();
     const preview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
     await payerActor.createExpense(lunchExpenseWithGuest({ groupId, guestId, payerId: payer.id }));
-    const issued = await (await prepareActorClaim(minterActor, { groupId, guestId, versionNo: 1, epoch: 1, preview })).send();
+    const issued = await (
+      await prepareActorClaim(minterActor, { groupId, guestId, versionNo: 1, epoch: 1, preview })
+    ).send();
 
     const { error } = await service.rpc("delete_account", { p_user_id: minter.id });
     expect(error).toBeNull();

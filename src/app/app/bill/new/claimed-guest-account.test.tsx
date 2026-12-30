@@ -53,10 +53,18 @@ afterEach(cleanupMutationRace);
 
 const guest = (displayName: string) => ({ kind: "guest" as const, guestId: null, displayName });
 
-function moqueca(totalCents: number, fees: Pick<ExpenseHeader, "serviceFeeBasisPoints" | "fixedFeeCents">): ExpenseHeader {
+function moqueca(
+  totalCents: number,
+  fees: Pick<ExpenseHeader, "serviceFeeBasisPoints" | "fixedFeeCents">,
+): ExpenseHeader {
   return {
-    occurredOn: "2026-12-19", title: "Moqueca", merchantName: null, expenseType: "itemized",
-    totalCents, discountCents: 0, ...fees,
+    occurredOn: "2026-12-19",
+    title: "Moqueca",
+    merchantName: null,
+    expenseType: "itemized",
+    totalCents,
+    discountCents: 0,
+    ...fees,
   };
 }
 
@@ -75,7 +83,12 @@ function claimOnServer(server: Server, claimedName: string) {
   server.lastSeq += 1;
   server.eventSeq += 1;
   server.facts.push({
-    kind: "guest_claim", seq: server.lastSeq, groupId: GROUP, guestId: claimed.id, userId: OTHER_ID, createdAt: AT,
+    kind: "guest_claim",
+    seq: server.lastSeq,
+    groupId: GROUP,
+    guestId: claimed.id,
+    userId: OTHER_ID,
+    createdAt: AT,
   });
 }
 
@@ -97,9 +110,10 @@ async function edit(change: (user: UserEvent) => Promise<void>) {
   const { unmount } = render(<NewBillPage />);
   await change(user);
   await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
-  await waitFor(() => expect(
-    vi.mocked(toast.error).mock.calls.length + mocks.router.replace.mock.calls.length,
-  ).toBeGreaterThan(0), { timeout: 15_000 });
+  await waitFor(
+    () => expect(vi.mocked(toast.error).mock.calls.length + mocks.router.replace.mock.calls.length).toBeGreaterThan(0),
+    { timeout: 15_000 },
+  );
   expect(vi.mocked(toast.error).mock.calls).toEqual([]);
   expect(mocks.router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`);
   await awaitProjectionRefreshes();
@@ -121,7 +135,9 @@ async function rename(user: UserEvent) {
 async function netsByName(server: Server) {
   const state = await foldServer(server);
   const names = new Map([[ME_ID, "Eu"], [OTHER_ID, "Amigo"], ...state.guestLabels]);
-  return Object.fromEntries(balancesOf(state).map(({ participantId, netCents }) => [names.get(participantId), netCents]));
+  return Object.fromEntries(
+    balancesOf(state).map(({ participantId, netCents }) => [names.get(participantId), netCents]),
+  );
 }
 
 it("saves the bill with the account of the second of three guests, who shared one dish and its service fee", async () => {
@@ -138,7 +154,8 @@ it("saves the bill with the account of the second of three guests, who shared on
   await edit(putTheirAccountOnTheBill);
 
   expect(server.expenses.get(BILL)?.versions.at(-1)).toMatchObject({
-    versionNo: 2, participantUserIds: [ME_ID, OTHER_ID].sort(),
+    versionNo: 2,
+    participantUserIds: [ME_ID, OTHER_ID].sort(),
   });
   expect(await netsByName(server)).toEqual(nets);
 
@@ -152,17 +169,27 @@ it("saves the bill with the account of the second of three guests, who shared on
 const facesIn = (list: string) =>
   within(screen.getByRole("list", { name: list })).getAllByRole("button", { name: /^(Amigo|Miguinho)/ });
 
-const recordInHalves = () => record({
-  occurredOn: "2026-12-19", title: "Moqueca", merchantName: null, expenseType: "single_amount",
-  totalCents: 7_307, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
-}, {
-  items: [],
-  itemAssignments: null,
-  participants: [{ kind: "user", userId: ME_ID }, guest("Miguinho")],
-  shares: [3_654, 3_653],
-  payers: [{ participantIndex: 0, amountCents: 7_307 }],
-  splitMethod: "equal",
-});
+const recordInHalves = () =>
+  record(
+    {
+      occurredOn: "2026-12-19",
+      title: "Moqueca",
+      merchantName: null,
+      expenseType: "single_amount",
+      totalCents: 7_307,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      discountCents: 0,
+    },
+    {
+      items: [],
+      itemAssignments: null,
+      participants: [{ kind: "user", userId: ME_ID }, guest("Miguinho")],
+      shares: [3_654, 3_653],
+      payers: [{ participantIndex: 0, amountCents: 7_307 }],
+      splitMethod: "equal",
+    },
+  );
 
 it("charges somebody once when they claim the guest after their account went on the bill", async () => {
   const server = await recordInHalves();

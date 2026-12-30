@@ -22,9 +22,7 @@ interface BalanceBarsProps {
 export function BalanceBars({ balances, people, viewerId }: BalanceBarsProps) {
   const peopleById = new Map(people.map((person) => [person.id, person]));
   const labels = displayNames(people, { style: "short", viewerId });
-  const open = balances
-    .filter((balance) => balance.netCents !== 0)
-    .sort((a, b) => b.netCents - a.netCents);
+  const open = balances.filter((balance) => balance.netCents !== 0).sort((a, b) => b.netCents - a.netCents);
   const largest = Math.max(...open.map((balance) => Math.abs(balance.netCents)));
 
   return (
@@ -55,7 +53,12 @@ export function BalanceBars({ balances, people, viewerId }: BalanceBarsProps) {
   );
 }
 
-function BalanceBar({ person, label, netCents, percent }: {
+function BalanceBar({
+  person,
+  label,
+  netCents,
+  percent,
+}: {
   person: SettlementPerson;
   label: string;
   netCents: number;
@@ -65,11 +68,15 @@ function BalanceBar({ person, label, netCents, percent }: {
   const status = departedStatus(person);
   const name = (
     <span className="flex max-w-full min-w-0 items-center gap-2">
-      {person.isGuest
-        ? <GuestAvatar id={person.id} name={person.name} size="xs" />
-        : <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="xs" />}
+      {person.isGuest ? (
+        <GuestAvatar id={person.id} name={person.name} size="xs" />
+      ) : (
+        <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="xs" />
+      )}
       <span className="min-w-0">
-        <span title={person.name} className="block truncate text-sm font-semibold">{label}</span>
+        <span title={person.name} className="block truncate text-sm font-semibold">
+          {label}
+        </span>
         {status && <span className="block text-xs text-muted-foreground">{status}</span>}
       </span>
     </span>

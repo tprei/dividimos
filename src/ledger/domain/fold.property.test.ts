@@ -41,9 +41,7 @@ function moneyFromSnapshot(snapshot: ExpenseSnapshot, ids: readonly string[]): M
 }
 
 function sortedParticipantUserIds(money: MoneyV1): string[] {
-  return money.participants
-    .flatMap((participant) => (participant.kind === "user" ? [participant.userId] : []))
-    .sort();
+  return money.participants.flatMap((participant) => (participant.kind === "user" ? [participant.userId] : [])).sort();
 }
 
 function versionFact(
@@ -67,7 +65,7 @@ function versionFact(
     schemaVersion: 1,
     lifecycle,
     participantUserIds: money === null ? [] : sortedParticipantUserIds(money),
-    guestIds: money?.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort() ?? [],
+    guestIds: money?.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort() ?? [],
     money,
     moneyJson,
     signatureValid: true,
@@ -143,7 +141,15 @@ function episodeOf(seed: number, memberCount: number, steps: number): Episode {
         const decoded = decodeMoneyV1(expense.moneyJson);
         if (!decoded.ok) throw new Error(`lifecycle money json broke: ${JSON.stringify(decoded.issue)}`);
         actionFacts.push(
-          versionFact(seq, expense.id, expense.versions, ids[action.actor], action.kind === "delete" ? "deleted" : "active", decoded.value, expense.moneyJson),
+          versionFact(
+            seq,
+            expense.id,
+            expense.versions,
+            ids[action.actor],
+            action.kind === "delete" ? "deleted" : "active",
+            decoded.value,
+            expense.moneyJson,
+          ),
         );
         break;
       }
@@ -254,25 +260,51 @@ type InvalidFactMaker = (ids: readonly string[], existingSettlementId: string | 
 const invalidFactMakers: InvalidFactMaker[] = [
   (ids) => {
     const money = soloMoney(ids);
-    return [{ ...versionFact(0, FRESH_EXPENSE_ID, 1, ids[0], "active", money, encodeMoneyV1(money)), signatureValid: false }];
+    return [
+      { ...versionFact(0, FRESH_EXPENSE_ID, 1, ids[0], "active", money, encodeMoneyV1(money)), signatureValid: false },
+    ];
   },
   () => [versionFact(0, FRESH_EXPENSE_ID, 1, EXTRA_USER_ID, "active", null, null)],
   (ids) => [
-    settlementOf({ id: FRESH_SETTLEMENT_ID, fromId: ids[0], toUserId: ids[ids.length - 1], authorId: EXTRA_USER_ID, money: { v: 1, amountCents: 1, allowOverpay: false } }),
+    settlementOf({
+      id: FRESH_SETTLEMENT_ID,
+      fromId: ids[0],
+      toUserId: ids[ids.length - 1],
+      authorId: EXTRA_USER_ID,
+      money: { v: 1, amountCents: 1, allowOverpay: false },
+    }),
   ],
   (ids) => [
-    settlementOf({ id: FRESH_SETTLEMENT_ID, fromId: ids[0], toUserId: ids[ids.length - 1], authorId: ids[0], money: { v: 1, amountCents: 99_999_999, allowOverpay: false } }),
+    settlementOf({
+      id: FRESH_SETTLEMENT_ID,
+      fromId: ids[0],
+      toUserId: ids[ids.length - 1],
+      authorId: ids[0],
+      money: { v: 1, amountCents: 99_999_999, allowOverpay: false },
+    }),
     voidOf(FRESH_SETTLEMENT_ID, ids[ids.length - 1]),
   ],
   () => [voidOf(VOID_TARGET_ID, EXTRA_USER_ID)],
   (ids, existingSettlementId) =>
     existingSettlementId === null
       ? []
-      : [settlementOf({ id: existingSettlementId, fromId: ids[0], toUserId: ids[ids.length - 1], authorId: ids[0], money: { v: 1, amountCents: 1, allowOverpay: true }, signatureValid: false })],
+      : [
+          settlementOf({
+            id: existingSettlementId,
+            fromId: ids[0],
+            toUserId: ids[ids.length - 1],
+            authorId: ids[0],
+            money: { v: 1, amountCents: 1, allowOverpay: true },
+            signatureValid: false,
+          }),
+        ],
   (ids) => {
     const collision: MoneyV1 = {
       ...soloMoney(ids),
-      participants: [{ kind: "user", userId: ids[0] }, { kind: "guest", guestId: ids[0], displayName: "Convidado" }],
+      participants: [
+        { kind: "user", userId: ids[0] },
+        { kind: "guest", guestId: ids[0], displayName: "Convidado" },
+      ],
       shares: [5, 5],
     };
     return [versionFact(0, FRESH_EXPENSE_ID, 1, ids[0], "active", collision, encodeMoneyV1(collision))];
@@ -280,7 +312,10 @@ const invalidFactMakers: InvalidFactMaker[] = [
   (ids) => {
     const pair: MoneyV1 = {
       ...soloMoney(ids),
-      participants: [{ kind: "user", userId: ids[0] }, { kind: "user", userId: ids[ids.length - 1] }],
+      participants: [
+        { kind: "user", userId: ids[0] },
+        { kind: "user", userId: ids[ids.length - 1] },
+      ],
       shares: [0, 10],
     };
     const author = ids.length > 2 ? ids[1] : EXTRA_USER_ID;
@@ -291,10 +326,21 @@ const invalidFactMakers: InvalidFactMaker[] = [
   },
   (ids) => {
     const money = soloMoney(ids);
-    return [{ ...versionFact(0, FRESH_EXPENSE_ID, 1, ids[0], "active", money, encodeMoneyV1(money)), groupId: OTHER_GROUP_ID }];
+    return [
+      {
+        ...versionFact(0, FRESH_EXPENSE_ID, 1, ids[0], "active", money, encodeMoneyV1(money)),
+        groupId: OTHER_GROUP_ID,
+      },
+    ];
   },
   (ids) => [
-    settlementOf({ id: FRESH_SETTLEMENT_ID, fromId: ids[0], toUserId: ids[0], authorId: ids[0], money: { v: 1, amountCents: 700, allowOverpay: true } }),
+    settlementOf({
+      id: FRESH_SETTLEMENT_ID,
+      fromId: ids[0],
+      toUserId: ids[0],
+      authorId: ids[0],
+      money: { v: 1, amountCents: 700, allowOverpay: true },
+    }),
   ],
 ];
 
@@ -358,12 +404,15 @@ describe("fold over planned episodes", () => {
             const reusesLaterId = made.some(
               (fact) =>
                 fact.kind === "settlement" &&
-                facts.slice(position).some((later) => later.kind === "settlement" && later.settlementId === fact.settlementId),
+                facts
+                  .slice(position)
+                  .some((later) => later.kind === "settlement" && later.settlementId === fact.settlementId),
             );
             if (reusesLaterId) continue;
-            const spliced = [...facts.slice(0, position), ...made, ...facts.slice(position)].map(
-              (fact, index) => ({ ...fact, seq: index + 1 }),
-            );
+            const spliced = [...facts.slice(0, position), ...made, ...facts.slice(position)].map((fact, index) => ({
+              ...fact,
+              seq: index + 1,
+            }));
             expect(project(foldGroupLedger(GROUP_ID, spliced))).toEqual(expected);
           }
         }

@@ -10,11 +10,7 @@ export const metadata: Metadata = {
   description: "Racha a conta e cada um paga sua parte no Pix.",
 };
 
-export default async function JoinPage({
-  params,
-}: {
-  params: Promise<{ token: string }>;
-}) {
+export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const supabase = await createClient();
 

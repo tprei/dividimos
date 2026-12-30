@@ -19,7 +19,14 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
 
   if (status === "unsupported") {
     const platform = Capacitor.getPlatform();
-    return <UnsupportedDeviceScreen platform={platform === "ios" || platform === "android" ? platform : "web"} failures={supportFailures} retrying={state === LOADING} onRetry={() => actions.current?.retry()} />;
+    return (
+      <UnsupportedDeviceScreen
+        platform={platform === "ios" || platform === "android" ? platform : "web"}
+        failures={supportFailures}
+        retrying={state === LOADING}
+        onRetry={() => actions.current?.retry()}
+      />
+    );
   }
   return (
     <UnlockAccountsScreen
@@ -29,7 +36,9 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
       state={status === "unlocking" ? UNLOCKING : state}
       onUsePasskey={() => actions.current?.passkey()}
       onApproveFromOtherDevice={() => actions.current?.start()}
-      onStartWithoutBackup={() => state.kind === "error" && state.retry ? actions.current?.retry() : actions.current?.friends()}
+      onStartWithoutBackup={() =>
+        state.kind === "error" && state.retry ? actions.current?.retry() : actions.current?.friends()
+      }
       onCancelApproval={() => actions.current?.cancel()}
     />
   );

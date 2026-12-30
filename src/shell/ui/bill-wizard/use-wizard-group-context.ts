@@ -34,10 +34,7 @@ export function useWizardGroupContext({
   const { ownsDraft, roomGroupAsked } = flow;
 
   const groupSnapshots = useMemo(
-    () =>
-      groupOrder
-        .map((id) => groups[id])
-        .filter((g): g is GroupSnapshot => !!g && g.group.kind === "group"),
+    () => groupOrder.map((id) => groups[id]).filter((g): g is GroupSnapshot => !!g && g.group.kind === "group"),
     [groupOrder, groups],
   );
   const billGroupId = store.expense?.groupId;

@@ -206,13 +206,7 @@ describe("ledger wire decoders", () => {
       userId: BOB,
       createdAt: CREATED_AT,
     };
-    const raw = fullPage([
-      membership,
-      guestClaim,
-      expenseWire(sealed[0]),
-      settlement.raw,
-      settlementVoid.raw,
-    ]);
+    const raw = fullPage([membership, guestClaim, expenseWire(sealed[0]), settlement.raw, settlementVoid.raw]);
     const decoded = decodeLedgerSince(raw);
     expect(decoded.ok).toBe(true);
     if (!decoded.ok) return;
@@ -246,7 +240,11 @@ describe("ledger wire decoders", () => {
     expect(decodeLedgerSince({ facts: [good], ledgerVersion: 1, hasMore: "yes" }).ok).toBe(false);
     expect(decodeLedgerSince({ facts: [good], ledgerVersion: null, hasMore: false }).ok).toBe(false);
     expect(
-      decodeLedgerSince(fullPage([{ kind: "membership", seq: 1, groupId: GROUP, userId: ALICE, change: "kicked", createdAt: CREATED_AT }])).ok,
+      decodeLedgerSince(
+        fullPage([
+          { kind: "membership", seq: 1, groupId: GROUP, userId: ALICE, change: "kicked", createdAt: CREATED_AT },
+        ]),
+      ).ok,
     ).toBe(false);
   });
 
@@ -303,14 +301,22 @@ describe("ledger wire decoders", () => {
   });
 
   it("decodes expense and settlement locators without content", () => {
-    const context = { groupId: GROUP, assignmentRoom: { id: gid(5), hostUserId: ALICE }, claimLinks: [{ guestId: gid(6), generation: 2 }] };
+    const context = {
+      groupId: GROUP,
+      assignmentRoom: { id: gid(5), hostUserId: ALICE },
+      claimLinks: [{ guestId: gid(6), generation: 2 }],
+    };
     expect(decodeLedgerExpenseContext(context)).toEqual({ ok: true, value: context });
     expect(decodeLedgerExpenseContext({ ...context, assignmentRoom: null, claimLinks: [] }).ok).toBe(true);
     expect(decodeLedgerExpenseContext({ ...context, title: "Almoço" }).ok).toBe(false);
     expect(decodeLedgerExpenseContext({ ...context, assignmentRoom: { id: gid(5) } }).ok).toBe(false);
     expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6) }] }).ok).toBe(false);
-    expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6), generation: 2, extra: 1 }] }).ok).toBe(false);
-    expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6), generation: 1.5 }] }).ok).toBe(false);
+    expect(
+      decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6), generation: 2, extra: 1 }] }).ok,
+    ).toBe(false);
+    expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6), generation: 1.5 }] }).ok).toBe(
+      false,
+    );
     expect(decodeLedgerSettlementGroup({ groupId: GROUP })).toEqual({ ok: true, value: { groupId: GROUP } });
     expect(decodeLedgerSettlementGroup({ groupId: GROUP, amountCents: 800 }).ok).toBe(false);
   });

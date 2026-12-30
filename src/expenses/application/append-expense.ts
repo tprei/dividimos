@@ -38,12 +38,21 @@ export const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
 
 export function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseAppendAck): Promise<ExpenseAppendAck> {
   return confirmAcknowledgedWrite(currentSession(), async () => {
-    if (ack.expenseId !== sealed.expenseId || ack.versionNo !== sealed.versionNo) throw new RequestError("invalid_wire");
+    if (ack.expenseId !== sealed.expenseId || ack.versionNo !== sealed.versionNo)
+      throw new RequestError("invalid_wire");
     const { state } = await loadLedgerThrough(sealed.groupId, ack.ledgerVersion);
-    const record = state.expenses.get(ack.expenseId)?.versions.find(
-      (version) => version.versionNo === ack.versionNo && version.seq === ack.ledgerVersion && version.authorId === sealed.authorId,
-    );
-    if (ack.versionNo !== 1 && (record?.versionHash === undefined || !equalBytes(record.versionHash, sealed.versionHash))) {
+    const record = state.expenses
+      .get(ack.expenseId)
+      ?.versions.find(
+        (version) =>
+          version.versionNo === ack.versionNo &&
+          version.seq === ack.ledgerVersion &&
+          version.authorId === sealed.authorId,
+      );
+    if (
+      ack.versionNo !== 1 &&
+      (record?.versionHash === undefined || !equalBytes(record.versionHash, sealed.versionHash))
+    ) {
       throw new RequestError("invalid_wire");
     }
     assertConfirmed(record?.reason);
@@ -218,8 +227,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, session: Sessi
 }
 
 export type ExpenseDispatch =
-  | { kind: "direct"; args: ExpenseVersionArgs }
-  | { kind: "room"; outer: RoomExpenseDispatch };
+  { kind: "direct"; args: ExpenseVersionArgs } | { kind: "room"; outer: RoomExpenseDispatch };
 
 export async function prepareExpenseDispatch(input: {
   session: Session;
@@ -232,7 +240,12 @@ export async function prepareExpenseDispatch(input: {
   const roomId = money?.assignmentRoomId;
   if (roomId && money && input.candidate.versionNo > 1) {
     const outer = await sealRoomExpenseVersion.call({
-      roomId, args: input.args, money, content: input.content, guestClaims: input.state.guestClaims, session: input.session,
+      roomId,
+      args: input.args,
+      money,
+      content: input.content,
+      guestClaims: input.state.guestClaims,
+      session: input.session,
     });
     return { kind: "room", outer };
   }
@@ -244,4 +257,3 @@ export function sendExpenseDispatch(dispatch: ExpenseDispatch): Promise<ExpenseA
     ? dispatchRoomExpenseVersion(dispatch.outer)
     : rpc("append_expense_version", dispatch.args, decodeExpenseAppendAck);
 }
-

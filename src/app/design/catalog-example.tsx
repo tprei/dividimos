@@ -39,7 +39,10 @@ export function CatalogExample({ id, name, title, exampleRef, permalink, width, 
   }
 
   return (
-    <section id={id} className="group scroll-mt-4 border-t border-border py-5 lg:grid lg:grid-cols-3 lg:items-start lg:gap-6 lg:py-6">
+    <section
+      id={id}
+      className="group scroll-mt-4 border-t border-border py-5 lg:grid lg:grid-cols-3 lg:items-start lg:gap-6 lg:py-6"
+    >
       <div className="min-w-0">
         <h2 className="text-xl font-bold wrap-anywhere group-target:text-primary-text">{title}</h2>
         <a
@@ -49,7 +52,14 @@ export function CatalogExample({ id, name, title, exampleRef, permalink, width, 
           {exampleRef}
         </a>
         <div className="-ml-2 flex flex-wrap items-center gap-x-1">
-          <Button type="button" size="sm" variant="ghost" className={actionFocus} onClick={copyPermalink} aria-label={`Copy link to ${title}`}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className={actionFocus}
+            onClick={copyPermalink}
+            aria-label={`Copy link to ${title}`}
+          >
             <Link2 aria-hidden="true" />
             Copy link
           </Button>

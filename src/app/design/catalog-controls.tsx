@@ -15,7 +15,9 @@ const themeOptions: ReadonlyArray<{ value: ThemePreference; label: string }> = [
 export function ControlField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
-      <p aria-hidden="true" className="text-sm font-bold">{label}</p>
+      <p aria-hidden="true" className="text-sm font-bold">
+        {label}
+      </p>
       {children}
     </div>
   );

@@ -9,21 +9,28 @@ import { Input } from "@/shared/ui/input";
 type HandleStatusProps = { handle: string; error: string; availability: HandleAvailability };
 
 function HandleStatus({ handle, error, availability }: HandleStatusProps) {
-  if (error) return <p role="alert" className="mt-2 text-sm text-destructive-text">{error}</p>;
-  if (!handle) return null;
-  if (isValidHandle(handle) && availability === "available") {
+  if (error)
     return (
-      <p className="mt-2 text-xs text-muted-foreground">
-        {`A galera vai te adicionar como @${handle}`}
+      <p role="alert" className="mt-2 text-sm text-destructive-text">
+        {error}
       </p>
     );
+  if (!handle) return null;
+  if (isValidHandle(handle) && availability === "available") {
+    return <p className="mt-2 text-xs text-muted-foreground">{`A galera vai te adicionar como @${handle}`}</p>;
   }
   return (
-    <p role="status" className={`mt-2 text-sm ${availability === "taken" ? "text-destructive-text" : "text-muted-foreground"}`}>
-      {!isValidHandle(handle) ? "3–30 caracteres: letras, números e sublinhados."
-        : availability === "taken" ? "Já está em uso"
-        : availability === "failed" ? "Não conseguimos verificar agora."
-        : "Verificando…"}
+    <p
+      role="status"
+      className={`mt-2 text-sm ${availability === "taken" ? "text-destructive-text" : "text-muted-foreground"}`}
+    >
+      {!isValidHandle(handle)
+        ? "3–30 caracteres: letras, números e sublinhados."
+        : availability === "taken"
+          ? "Já está em uso"
+          : availability === "failed"
+            ? "Não conseguimos verificar agora."
+            : "Verificando…"}
     </p>
   );
 }
@@ -55,7 +62,10 @@ export function OnboardProfileStep({ profile, onContinue }: { profile: OnboardPr
             Handle
           </label>
           <div className="flex items-center">
-            <div aria-hidden="true" className="flex h-11 items-center rounded-l-xl border border-r-0 border-input bg-muted px-3 text-base text-muted-foreground">
+            <div
+              aria-hidden="true"
+              className="flex h-11 items-center rounded-l-xl border border-r-0 border-input bg-muted px-3 text-base text-muted-foreground"
+            >
               @
             </div>
             <Input

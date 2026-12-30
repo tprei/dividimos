@@ -93,9 +93,7 @@ describe("lookupProfile", () => {
 
   it("fails closed with 503 when the limiter is unavailable", async () => {
     server.setUser({ id: "user-alice" });
-    mockEnforceRateLimit.mockRejectedValue(
-      new AppError("RATE_LIMIT_UNAVAILABLE", "limiter down"),
-    );
+    mockEnforceRateLimit.mockRejectedValue(new AppError("RATE_LIMIT_UNAVAILABLE", "limiter down"));
 
     await expect(lookupProfile("bob")).rejects.toMatchObject({
       code: "RATE_LIMIT_UNAVAILABLE",
@@ -152,9 +150,7 @@ describe("lookupProfile", () => {
     });
     const keyCalls = admin.findCalls("account_keys", "select");
     expect(keyCalls).toHaveLength(1);
-    expect(keyCalls[0].args[0]).toBe(
-      "generation, identity_public_key, encryption_public_key, endorsement",
-    );
+    expect(keyCalls[0].args[0]).toBe("generation, identity_public_key, encryption_public_key, endorsement");
     expect(admin.findCalls("account_keys", "eq")).toEqual([
       { table: "account_keys", method: "eq", args: ["user_id", "user-bob"] },
     ]);

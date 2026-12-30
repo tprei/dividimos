@@ -56,8 +56,7 @@ export async function pickNativeContact(): Promise<NativePickResult> {
     }
 
     const backOut = cancelledOnResume();
-    const { promise: timeout, resolve: onTimeout } =
-      Promise.withResolvers<typeof PICK_TIMED_OUT>();
+    const { promise: timeout, resolve: onTimeout } = Promise.withResolvers<typeof PICK_TIMED_OUT>();
     const timer = setTimeout(() => onTimeout(PICK_TIMED_OUT), PICK_TIMEOUT_MS);
 
     let picked;

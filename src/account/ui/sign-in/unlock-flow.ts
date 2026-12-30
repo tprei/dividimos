@@ -10,11 +10,7 @@ import {
 import { listPasskeyBackups, restorePasskeyBackup } from "@/keys/application/back-up-account";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
-import {
-  unlockAccountKeys,
-  recoveryAccountUserId,
-  startWithoutBackup,
-} from "@/keys/application/unlock-account";
+import { unlockAccountKeys, recoveryAccountUserId, startWithoutBackup } from "@/keys/application/unlock-account";
 import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import { listAccountDevices } from "@/keys/infrastructure/device-approval-rpc";
 import { supportsPasskeyBackup } from "@/keys/infrastructure/passkey";
@@ -38,8 +34,11 @@ export interface UnlockActions {
 type UnlockRouter = ReturnType<typeof useRouter>;
 
 type Request = {
-  id: string | null; timer?: ReturnType<typeof setTimeout>; nextCheck?: ReturnType<typeof setTimeout>;
-  busy: boolean; dirty: boolean;
+  id: string | null;
+  timer?: ReturnType<typeof setTimeout>;
+  nextCheck?: ReturnType<typeof setTimeout>;
+  busy: boolean;
+  dirty: boolean;
 };
 
 export interface UnlockFlowOptions {
@@ -76,7 +75,8 @@ function current(ctx: UnlockContext): boolean {
 
 function fail(ctx: UnlockContext, error: unknown, retry = !!useKeyStore.getState().account): void {
   if (!mounted(ctx)) return;
-  const message = error instanceof RequestError && error.code === "request_obsolete" ? error.message : requestErrorMessage(error);
+  const message =
+    error instanceof RequestError && error.code === "request_obsolete" ? error.message : requestErrorMessage(error);
   ctx.setState({ kind: "error", message, retry });
 }
 
@@ -91,7 +91,11 @@ async function abandon(ctx: UnlockContext, requestId: string): Promise<void> {
   try {
     await abandonDeviceApproval(requestId, ctx.userId);
   } catch (error) {
-    if (error instanceof RequestError && (error.code === "request_obsolete" || error.code === "request_not_found" || error.code === "unauthenticated")) return;
+    if (
+      error instanceof RequestError &&
+      (error.code === "request_obsolete" || error.code === "request_not_found" || error.code === "unauthenticated")
+    )
+      return;
     toast.error(requestErrorMessage(error));
   }
 }
@@ -127,7 +131,8 @@ async function load(ctx: UnlockContext, mode: "check" | "friends"): Promise<void
       proceed(ctx);
     } else if (useKeyStore.getState().status === "needs_unlock") {
       const [devices, backups] = await Promise.all([
-        listAccountDevices(), supportsPasskeyBackup() ? listPasskeyBackups() : [],
+        listAccountDevices(),
+        supportsPasskeyBackup() ? listPasskeyBackups() : [],
       ]);
       if (!current(ctx)) return;
       ctx.setHasOtherDevice(devices.some((device) => device.revokedAt === null && !device.current));
@@ -189,11 +194,14 @@ async function start(ctx: UnlockContext): Promise<void> {
       return;
     }
     attempt.id = requestId;
-    attempt.timer = setTimeout(() => {
-      if (!current(ctx) || ctx.request !== attempt || useKeyStore.getState().status === "unlocking") return;
-      cancel(ctx);
-      ctx.setState({ kind: "error", message: "Esse pedido expirou. Peça de novo." });
-    }, Math.max(0, Date.parse(expiresAt) - Date.now()));
+    attempt.timer = setTimeout(
+      () => {
+        if (!current(ctx) || ctx.request !== attempt || useKeyStore.getState().status === "unlocking") return;
+        cancel(ctx);
+        ctx.setState({ kind: "error", message: "Esse pedido expirou. Peça de novo." });
+      },
+      Math.max(0, Date.parse(expiresAt) - Date.now()),
+    );
     void reconcile(ctx, null);
   } catch (error) {
     if (!current(ctx) || ctx.request !== attempt) return;
@@ -233,11 +241,15 @@ export function startUnlockFlow(options: UnlockFlowOptions): () => void {
     request: null,
   };
   const unsubscribe = subscribeDeviceApproval(ctx.userId, (id) => void reconcile(ctx, id));
-  const stopAuth = attachAuthListener(() => {
-    ctx.active = false;
-    cancel(ctx);
-    ctx.router.replace(`/auth?next=${encodeURIComponent(ctx.destination)}`);
-  }, (error) => fail(ctx, error, true), { userId: ctx.userId });
+  const stopAuth = attachAuthListener(
+    () => {
+      ctx.active = false;
+      cancel(ctx);
+      ctx.router.replace(`/auth?next=${encodeURIComponent(ctx.destination)}`);
+    },
+    (error) => fail(ctx, error, true),
+    { userId: ctx.userId },
+  );
   const stopKeys = useKeyStore.subscribe(() => {
     if (!ctx.active || ctx.session.isCurrent()) return;
     ctx.active = false;

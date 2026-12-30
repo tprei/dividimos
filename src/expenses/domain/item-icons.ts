@@ -1,4 +1,3 @@
-
 export const ITEM_ICON_HINTS = {
   beer: "cerveja, chopp, long neck, balde de cerveja",
   wine: "vinho, taça de vinho, espumante, sangria",
@@ -20,7 +19,8 @@ export const ITEM_ICON_HINTS = {
   seafood: "frutos do mar: camarão, lula, polvo, moqueca, casquinha de siri",
   sushi: "comida japonesa: sushi, sashimi, temaki, hot roll, combinado, poke, gyoza",
   pasta: "massas: macarrão, lasanha, nhoque, risoto, yakisoba",
-  plate: "prato feito, PF, executivo, marmita, refeição, buffet por quilo, feijoada, estrogonofe, parmegiana, picadinho, baião de dois, galinhada, escondidinho, cuscuz, omelete",
+  plate:
+    "prato feito, PF, executivo, marmita, refeição, buffet por quilo, feijoada, estrogonofe, parmegiana, picadinho, baião de dois, galinhada, escondidinho, cuscuz, omelete",
   soup: "caldos e sopas: caldo de feijão, canja, caldo verde, lamen",
   salad: "salada",
   bread: "pão, pão francês, torrada, baguete, pão na chapa, pão de alho, pão de forma, bisnaguinha",
@@ -29,7 +29,8 @@ export const ITEM_ICON_HINTS = {
   sweets: "doces: chocolate, brigadeiro, bala, paçoca, bombom, biscoitos e bolachas",
   fruit: "frutas",
   produce: "hortifrúti: legumes, verduras, ervas",
-  pantry: "mercearia: arroz, feijão, açúcar, óleo, farinha, farofa pronta, sal, temperos, molhos, enlatados como atum, sardinha e milho",
+  pantry:
+    "mercearia: arroz, feijão, açúcar, óleo, farinha, farofa pronta, sal, temperos, molhos, enlatados como atum, sardinha e milho",
   dairy: "leite, iogurte, manteiga, requeijão, creme de leite, leite condensado, achocolatado",
   cheese: "queijos e frios de mercado: mussarela, prato, minas, coalho, presunto, mortadela, peito de peru",
   eggs: "ovos: dúzia, cartela, ovos de codorna",
@@ -41,7 +42,8 @@ export const ITEM_ICON_HINTS = {
   pao_de_queijo: "pão de queijo",
   acai: "açaí na tigela ou no copo",
   pastel: "pastel",
-  other: "taxas e serviços (couvert artístico, taxa de entrega, rolha, embalagem) e itens que não cabem em nenhuma outra categoria",
+  other:
+    "taxas e serviços (couvert artístico, taxa de entrega, rolha, embalagem) e itens que não cabem em nenhuma outra categoria",
 };
 
 export type ItemIcon = keyof typeof ITEM_ICON_HINTS;
@@ -49,4 +51,3 @@ export type ItemIcon = keyof typeof ITEM_ICON_HINTS;
 export function isItemIcon(value: unknown): value is ItemIcon {
   return typeof value === "string" && Object.hasOwn(ITEM_ICON_HINTS, value);
 }
-

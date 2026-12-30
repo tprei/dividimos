@@ -72,9 +72,8 @@ export function keyedRoomArgs(input: CreateRoomInput, transport: KeyedRoomTransp
   const accountOf = new Map(input.participants.map((participant) => [participant.id, participant.userId] as const));
   return {
     p_room_id: transport.roomId,
-    p_group_target: input.groupTarget.kind === "new"
-      ? { kind: "new" }
-      : { kind: "existing", groupId: input.groupTarget.groupId },
+    p_group_target:
+      input.groupTarget.kind === "new" ? { kind: "new" } : { kind: "existing", groupId: input.groupTarget.groupId },
     p_header_ct: toPgBytea(transport.draft.headerCt),
     p_summary_ct: toPgBytea(transport.draft.summaryCt),
     p_items: transport.draft.items.map((item) => ({
@@ -91,8 +90,9 @@ export function keyedRoomArgs(input: CreateRoomInput, transport: KeyedRoomTransp
     }),
     p_join_token: transport.joinToken,
     p_room_owner_key_ct: toPgBytea(transport.ownerKeyCt),
-    p_group_room_key: transport.groupRoomKey === null
-      ? null
-      : { epoch: transport.groupRoomKey.epoch, ct: toPgBytea(transport.groupRoomKey.ct) },
+    p_group_room_key:
+      transport.groupRoomKey === null
+        ? null
+        : { epoch: transport.groupRoomKey.epoch, ct: toPgBytea(transport.groupRoomKey.ct) },
   };
 }

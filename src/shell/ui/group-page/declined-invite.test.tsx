@@ -40,7 +40,12 @@ let declined = false;
 function ivoMoves(server: Server, change: "invited" | "departed"): void {
   server.lastSeq += 1;
   server.facts.push({
-    kind: "membership", seq: server.lastSeq, groupId: GROUP, userId: SECOND_ID, change, createdAt: AT,
+    kind: "membership",
+    seq: server.lastSeq,
+    groupId: GROUP,
+    userId: SECOND_ID,
+    change,
+    createdAt: AT,
   });
 }
 
@@ -67,9 +72,11 @@ async function openHouseWithPendingInvite(): Promise<Server> {
   if (answer === undefined) throw new Error("the fake server is not bound");
   vi.mocked(rpc).mockImplementation(async (name, args, decode) => {
     if (name === "list_open_assignment_rooms") return [];
-    return answer(name, args, name === "get_group_ledger_metadata"
-      ? (raw) => decode(withIvo(raw as SealedGroupLedgerMetadata))
-      : decode);
+    return answer(
+      name,
+      args,
+      name === "get_group_ledger_metadata" ? (raw) => decode(withIvo(raw as SealedGroupLedgerMetadata)) : decode,
+    );
   });
   await loadGroup(GROUP);
   useAppStore.setState({ hydrated: true });
@@ -98,12 +105,15 @@ describe("an invite someone else sent, declined while this member has the group 
   it("stops waiting for the person in Saldos and keeps what they owe", async () => {
     const server = await openHouseWithPendingInvite();
     const mine = await screen.findByRole("region", { name: "Seus acertos" }, PATIENCE);
-    expect(within(mine).getByLabelText(/^Aguardando o convite: Ivo Sampaio paga R\$\s137,91 para Eu$/)).toBeInTheDocument();
+    expect(
+      within(mine).getByLabelText(/^Aguardando o convite: Ivo Sampaio paga R\$\s137,91 para Eu$/),
+    ).toBeInTheDocument();
 
     ivoDeclines(server);
 
-    expect(await within(mine).findByLabelText(/^saiu do grupo: Ivo Sampaio paga R\$\s137,91 para Eu$/, {}, PATIENCE))
-      .toBeInTheDocument();
+    expect(
+      await within(mine).findByLabelText(/^saiu do grupo: Ivo Sampaio paga R\$\s137,91 para Eu$/, {}, PATIENCE),
+    ).toBeInTheDocument();
     expect(within(mine).queryByText("Aguardando o convite")).not.toBeInTheDocument();
   });
 

@@ -4,17 +4,10 @@ import { isAcceptedMember, memberOf } from "@/groups/domain/membership";
 import type { Person } from "@/people/domain/person";
 
 function isPair({ kind, dmUserA, dmUserB }: GroupSnapshot["group"], userId: string, otherId: string): boolean {
-  return (
-    kind === "dm" &&
-    ((dmUserA === userId && dmUserB === otherId) || (dmUserA === otherId && dmUserB === userId))
-  );
+  return kind === "dm" && ((dmUserA === userId && dmUserB === otherId) || (dmUserA === otherId && dmUserB === userId));
 }
 
-export function findDmGroup(
-  state: AppState,
-  meId: string,
-  counterpartyId: string,
-): GroupSnapshot | null {
+export function findDmGroup(state: AppState, meId: string, counterpartyId: string): GroupSnapshot | null {
   // An active pair outranks the declined copy; the closed one is reached
   // through its ?groupId link.
   let declined: GroupSnapshot | null = null;

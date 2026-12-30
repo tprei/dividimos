@@ -66,7 +66,13 @@ async function serve(name: string, args: ChargeArgs): Promise<unknown> {
       if (held !== undefined && held.ct !== ct) throw new RequestError("invalid_argument");
       if (cancelled.has(id)) throw new RequestError("charge_cancelled");
       const charge: ChargeWire = held ?? {
-        id, userId: ME, generation, ct, status: "pending", createdAt: "2026-12-27T13:15:22.000000Z", confirmedAt: null,
+        id,
+        userId: ME,
+        generation,
+        ct,
+        status: "pending",
+        createdAt: "2026-12-27T13:15:22.000000Z",
+        confirmedAt: null,
       };
       stored.set(id, charge);
       const answer = answers.shift();

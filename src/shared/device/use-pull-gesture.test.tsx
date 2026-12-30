@@ -15,20 +15,12 @@ interface HostProps {
 
 function PullHost({ ignore, onPull }: HostProps) {
   const { handlers } = usePullGesture({ enabled: true, ignore, onPull });
-  return createElement(
-    "div",
-    { ...handlers },
-    createElement("button", { type: "button" }, "salvar"),
-  );
+  return createElement("div", { ...handlers }, createElement("button", { type: "button" }, "salvar"));
 }
 
 function ScrolledPullHost({ ignore, onPull }: HostProps) {
   const { handlers } = usePullGesture({ enabled: true, ignore, onPull });
-  return createElement(
-    "div",
-    { style: { overflowY: "auto" } },
-    createElement("div", { ...handlers }),
-  );
+  return createElement("div", { style: { overflowY: "auto" } }, createElement("div", { ...handlers }));
 }
 
 const pullDown = async (target: HTMLElement) => {

@@ -2,7 +2,12 @@
 
 import { useCallback, useLayoutEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { cancelCharge, confirmCharge, recordCharge, type ChargeRequest } from "@/settlements/application/charge-someone";
+import {
+  cancelCharge,
+  confirmCharge,
+  recordCharge,
+  type ChargeRequest,
+} from "@/settlements/application/charge-someone";
 import type { Charge } from "@/settlements/domain/charge";
 import { currentSession, type Session } from "@/shared/backend/session";
 

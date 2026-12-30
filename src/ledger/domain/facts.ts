@@ -5,9 +5,7 @@ import type {
   ExpenseType,
 } from "@/ledger/domain/expense-record";
 
-export type ParticipantV1 =
-  | { kind: "user"; userId: string }
-  | { kind: "guest"; guestId: string; displayName: string };
+export type ParticipantV1 = { kind: "user"; userId: string } | { kind: "guest"; guestId: string; displayName: string };
 
 export type MoneyV1Payer = ExpensePayerPayload;
 
@@ -136,8 +134,4 @@ export type DecryptedGuestClaim = {
 };
 
 export type DecryptedFact =
-  | DecryptedExpenseVersion
-  | DecryptedSettlement
-  | DecryptedSettlementVoid
-  | DecryptedMembership
-  | DecryptedGuestClaim;
+  DecryptedExpenseVersion | DecryptedSettlement | DecryptedSettlementVoid | DecryptedMembership | DecryptedGuestClaim;

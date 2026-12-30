@@ -27,22 +27,25 @@ describe.skipIf(!isIntegrationTestReady)("settlement operation ids between debto
         expectedRacers: 2,
         expectedLockWaiters: 2,
       },
-      () => dispatchInOrder({
-        databaseUrl,
-        queryContains: "append_settlement",
-        first: () => debtorWrite.send(),
-        second: () => creditorWrite.send(),
-      }),
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: "append_settlement",
+          first: () => debtorWrite.send(),
+          second: () => creditorWrite.send(),
+        }),
     );
 
     expect(contention.observed).toBe(true);
     expect(result[0].status).toBe("fulfilled");
     expect(result[1]).toMatchObject({ status: "rejected", reason: { code: "invalid_argument" } });
 
-    const stored = await withPg((pg) => pg.query<{ authorId: string }>(
-      `SELECT author_id AS "authorId" FROM public.ledger_settlements WHERE operation_id = $1`,
-      [pay.operationId],
-    ));
+    const stored = await withPg((pg) =>
+      pg.query<{ authorId: string }>(
+        `SELECT author_id AS "authorId" FROM public.ledger_settlements WHERE operation_id = $1`,
+        [pay.operationId],
+      ),
+    );
     expect(stored.rows).toEqual([{ authorId: bruno.id }]);
     await expectActorsAgree([aliceActor, brunoActor], groupId, [expenseFact(bill), paymentFact(pay)]);
   });

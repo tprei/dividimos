@@ -16,10 +16,14 @@ import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { currentSession } from "@/shared/backend/session";
 import { isAcceptedMember } from "@/groups/domain/membership";
 
-export type ChatViewRow = OpenedChatMessage | (
-  Pick<SealedChatLive, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "sender"> &
-  { erased: false; content: null; evidence: null; status: "locked" | "invalid" }
-);
+export type ChatViewRow =
+  | OpenedChatMessage
+  | (Pick<SealedChatLive, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "sender"> & {
+      erased: false;
+      content: null;
+      evidence: null;
+      status: "locked" | "invalid";
+    });
 
 export type ChatViewMetadata = Omit<GroupLedgerMetadata, "lastMessage"> & { lastMessage: ChatViewRow | null };
 
@@ -56,19 +60,27 @@ function watchChatAccess(rows: readonly AccessRef[]) {
   }
 
   rememberBlocked(initial.blockedUsers);
-  const stop = rows.length === 0 ? () => undefined : useAppStore.subscribe((state, previous) => {
-    if (state.blockedUsers !== previous.blockedUsers) rememberBlocked(state.blockedUsers);
-    if (state.groups === previous.groups) return;
-    for (const groupId of groups) {
-      const before = previous.groups[groupId];
-      if (before === undefined) continue;
-      const after = state.groups[groupId];
-      const viewerId = previous.me?.id;
-      if (after === undefined || (
-        viewerId !== undefined && before.members !== after.members && accepted(before, viewerId) && !accepted(after, viewerId)
-      )) lost.add(groupId);
-    }
-  });
+  const stop =
+    rows.length === 0
+      ? () => undefined
+      : useAppStore.subscribe((state, previous) => {
+          if (state.blockedUsers !== previous.blockedUsers) rememberBlocked(state.blockedUsers);
+          if (state.groups === previous.groups) return;
+          for (const groupId of groups) {
+            const before = previous.groups[groupId];
+            if (before === undefined) continue;
+            const after = state.groups[groupId];
+            const viewerId = previous.me?.id;
+            if (
+              after === undefined ||
+              (viewerId !== undefined &&
+                before.members !== after.members &&
+                accepted(before, viewerId) &&
+                !accepted(after, viewerId))
+            )
+              lost.add(groupId);
+          }
+        });
 
   return {
     stop,
@@ -88,8 +100,12 @@ function uniqueEpochs(rows: readonly SealedChatLive[]): Map<string, EpochRef> {
 }
 
 function loadEpochs(refs: ReadonlyMap<string, EpochRef>): Promise<[string, CryptoKey | null][]> {
-  return Promise.all(Array.from(refs, async ([id, { groupId, epoch }]): Promise<[string, CryptoKey | null]> =>
-    [id, await epochKey(groupId, epoch)]));
+  return Promise.all(
+    Array.from(refs, async ([id, { groupId, epoch }]): Promise<[string, CryptoKey | null]> => [
+      id,
+      await epochKey(groupId, epoch),
+    ]),
+  );
 }
 
 async function openChatBatch<T>(
@@ -129,19 +145,21 @@ async function openChatBatch<T>(
       }
     }
 
-    const opened = await Promise.all(rows.map(async (row): Promise<ChatViewRow> => {
-      if (row.erased) return openSealedChatRow(row);
-      if (!access.canOpen(row)) return unavailableRow(row, "locked");
-      const key = keys.get(epochRefKey(row));
-      const authorKey = authorKeys.get(authorRefKey(row));
-      if (!key || !authorKey) return unavailableRow(row, "locked");
-      try {
-        return await openSealedChatRow(row, key, authorKey);
-      } catch (error) {
-        if (error instanceof CryptoError) return unavailableRow(row, "invalid");
-        throw error;
-      }
-    }));
+    const opened = await Promise.all(
+      rows.map(async (row): Promise<ChatViewRow> => {
+        if (row.erased) return openSealedChatRow(row);
+        if (!access.canOpen(row)) return unavailableRow(row, "locked");
+        const key = keys.get(epochRefKey(row));
+        const authorKey = authorKeys.get(authorRefKey(row));
+        if (!key || !authorKey) return unavailableRow(row, "locked");
+        try {
+          return await openSealedChatRow(row, key, authorKey);
+        } catch (error) {
+          if (error instanceof CryptoError) return unavailableRow(row, "invalid");
+          throw error;
+        }
+      }),
+    );
     access.assertAuth();
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i];
@@ -191,7 +209,7 @@ export function openChatBootstrap(
       ...root,
       groups: wires.map(({ lastMessage, ...meta }): ChatViewMetadata => ({
         ...meta,
-        lastMessage: lastMessage === null ? null : byId.get(lastMessage.id) ?? null,
+        lastMessage: lastMessage === null ? null : (byId.get(lastMessage.id) ?? null),
       })),
     };
   });

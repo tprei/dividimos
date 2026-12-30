@@ -22,8 +22,7 @@ function attributedBalances(state: GroupLedgerState, money: MoneyV1): BalanceRow
     const delta = paid[index] - money.shares[index];
     const claimerId = participant.kind === "guest" ? state.guestClaims.get(participant.guestId) : undefined;
     const kind: ParticipantKind = claimerId === undefined ? participant.kind : "user";
-    const participantId =
-      claimerId ?? (participant.kind === "user" ? participant.userId : participant.guestId);
+    const participantId = claimerId ?? (participant.kind === "user" ? participant.userId : participant.guestId);
     const key = foldKey(kind, participantId);
     const row = rows.get(key) ?? { kind, participantId, netCents: 0 };
     row.netCents += delta;

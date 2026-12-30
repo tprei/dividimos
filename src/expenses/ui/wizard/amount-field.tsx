@@ -4,11 +4,10 @@ import type { ComponentProps } from "react";
 import { cn } from "@/shared/ui/cn";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 
-export interface AmountFieldProps
-  extends Pick<
-    ComponentProps<typeof CurrencyInput>,
-    "valueCents" | "onChangeCents" | "onValidityChange" | "unreadText" | "onUnreadText" | "ref" | "enterKeyHint"
-  > {
+export interface AmountFieldProps extends Pick<
+  ComponentProps<typeof CurrencyInput>,
+  "valueCents" | "onChangeCents" | "onValidityChange" | "unreadText" | "onUnreadText" | "ref" | "enterKeyHint"
+> {
   autoFocus: boolean;
   className?: string;
 }
@@ -22,7 +21,9 @@ export function AmountField({ className, ...input }: AmountFieldProps) {
         className,
       )}
     >
-      <span aria-hidden="true" className="text-base font-semibold text-muted-foreground">R$</span>
+      <span aria-hidden="true" className="text-base font-semibold text-muted-foreground">
+        R$
+      </span>
       <CurrencyInput
         {...input}
         aria-label="Valor total"

@@ -25,8 +25,12 @@ export function ConnectedDeviceRow({
     <li className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
       <Smartphone aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1 basis-24">
-        <p className="truncate text-base leading-5 font-semibold" title={device.label}>{device.label}</p>
-        {!device.current && <p className="text-sm leading-5 text-muted-foreground">Usado {timeAgo(device.lastSeenAt)}</p>}
+        <p className="truncate text-base leading-5 font-semibold" title={device.label}>
+          {device.label}
+        </p>
+        {!device.current && (
+          <p className="text-sm leading-5 text-muted-foreground">Usado {timeAgo(device.lastSeenAt)}</p>
+        )}
       </div>
       {device.current ? (
         <Chip tone="primary">Este aparelho</Chip>

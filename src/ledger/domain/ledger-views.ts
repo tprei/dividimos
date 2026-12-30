@@ -40,11 +40,7 @@ export type LedgerMeta = {
   versions: ReadonlyMap<string, ReadonlyMap<number, LedgerVersionRow>>;
 };
 
-function contentAt(
-  contents: ContentVersions,
-  expenseId: string,
-  versionNo: number,
-): ExpenseContent | null {
+function contentAt(contents: ContentVersions, expenseId: string, versionNo: number): ExpenseContent | null {
   return contents.get(expenseId)?.get(versionNo) ?? null;
 }
 
@@ -63,11 +59,7 @@ function versionRowOf(
 function previousValidVersionNo(entry: ExpenseFoldEntry, versionNo: number): number | null {
   let previous: number | null = null;
   for (const record of entry.versions) {
-    if (
-      record.valid &&
-      record.versionNo < versionNo &&
-      (previous === null || record.versionNo > previous)
-    ) {
+    if (record.valid && record.versionNo < versionNo && (previous === null || record.versionNo > previous)) {
       previous = record.versionNo;
     }
   }
@@ -108,11 +100,7 @@ function payloadOf(money: MoneyV1, content: ExpenseContent): ExpensePayload {
   };
 }
 
-function participantsOf(
-  state: GroupLedgerState,
-  money: MoneyV1,
-  meta: LedgerMeta,
-): Participant[] {
+function participantsOf(state: GroupLedgerState, money: MoneyV1, meta: LedgerMeta): Participant[] {
   const paid = new Array<number>(money.participants.length).fill(0);
   for (const payer of money.payers) {
     if (payer.participantIndex >= 0 && payer.participantIndex < paid.length) {
@@ -239,9 +227,7 @@ export function expenseDetailOf(input: {
   if (currentContent === null) return null;
 
   const versions: ExpenseVersion[] = [];
-  const validRecords = [...entry.versions]
-    .filter((record) => record.valid)
-    .sort((a, b) => b.versionNo - a.versionNo);
+  const validRecords = [...entry.versions].filter((record) => record.valid).sort((a, b) => b.versionNo - a.versionNo);
   for (const record of validRecords) {
     const row = versionRowOf(meta, current, expenseId, record.versionNo);
     const content = contentAt(contents, expenseId, record.versionNo);
@@ -299,10 +285,7 @@ export function expenseDetailOf(input: {
   };
 }
 
-export function groupSpendingOf(
-  state: GroupLedgerState,
-  profiles: ReadonlyMap<string, Person>,
-): GroupSpending {
+export function groupSpendingOf(state: GroupLedgerState, profiles: ReadonlyMap<string, Person>): GroupSpending {
   const fold = groupSpendingFoldOf(state);
   return {
     totalCents: fold.totalCents,

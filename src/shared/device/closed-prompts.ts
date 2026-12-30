@@ -5,10 +5,15 @@ const CLOSED_PROMPTS_KEY = "dividimos.prompts.closed";
 
 const StoredClosedPrompts = z.object({
   install: z.optional(z.number()),
-  accounts: z.optional(z.record(z.string(), z.object({
-    notify: z.optional(z.number()),
-    accepted: z.optional(z.number()),
-  }))),
+  accounts: z.optional(
+    z.record(
+      z.string(),
+      z.object({
+        notify: z.optional(z.number()),
+        accepted: z.optional(z.number()),
+      }),
+    ),
+  ),
 });
 
 type StoredPrompts = z.infer<typeof StoredClosedPrompts>;

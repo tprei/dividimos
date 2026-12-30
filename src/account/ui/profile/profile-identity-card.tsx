@@ -16,9 +16,7 @@ export function ProfileIdentityCard({ me, onShare }: ProfileIdentityCardProps) {
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState(false);
 
-  const avatar = (
-    <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="lg" priority isBot={me.isBot} />
-  );
+  const avatar = <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="lg" priority isBot={me.isBot} />;
 
   if (editing) {
     return (
@@ -42,7 +40,12 @@ export function ProfileIdentityCard({ me, onShare }: ProfileIdentityCardProps) {
       {avatar}
       <div className="min-w-0 flex-1 large-text:max-[440px]:order-last large-text:max-[440px]:basis-full">
         <div className="flex items-center gap-1">
-          <h2 title={me.name} className="line-clamp-2 min-w-0 text-xl leading-6 font-bold wrap-anywhere max-[359px]:text-lg">{me.name}</h2>
+          <h2
+            title={me.name}
+            className="line-clamp-2 min-w-0 text-xl leading-6 font-bold wrap-anywhere max-[359px]:text-lg"
+          >
+            {me.name}
+          </h2>
           <IconButton
             aria-label="Editar perfil"
             autoFocus={edited}
@@ -53,7 +56,11 @@ export function ProfileIdentityCard({ me, onShare }: ProfileIdentityCardProps) {
           </IconButton>
         </div>
         <p className="text-sm text-muted-foreground wrap-anywhere">@{me.handle}</p>
-        {me.email && <p title={me.email} className="truncate text-xs text-muted-foreground">{me.email}</p>}
+        {me.email && (
+          <p title={me.email} className="truncate text-xs text-muted-foreground">
+            {me.email}
+          </p>
+        )}
       </div>
       <IconButton
         aria-label="Compartilhar perfil"

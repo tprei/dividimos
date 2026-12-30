@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { MyPart } from "./my-part";
 
 function textOf(shareCents: number, paidCents: number): string {
-  const { container } = render(<p><MyPart shareCents={shareCents} paidCents={paidCents} /></p>);
+  const { container } = render(
+    <p>
+      <MyPart shareCents={shareCents} paidCents={paidCents} />
+    </p>,
+  );
   return (container.textContent ?? "").replace(/\u00a0/g, " ");
 }
 
@@ -28,7 +32,12 @@ describe("MyPart", () => {
   });
 
   it("matches the size of the line it sits on", () => {
-    render(<><MyPart shareCents={4200} paidCents={0} /><MyPart shareCents={5000} paidCents={0} size="sm" /></>);
+    render(
+      <>
+        <MyPart shareCents={4200} paidCents={0} />
+        <MyPart shareCents={5000} paidCents={0} size="sm" />
+      </>,
+    );
     expect(screen.getByText(/42,00/)).toHaveClass("text-xs");
     expect(screen.getByText(/50,00/)).toHaveClass("text-sm");
   });

@@ -32,10 +32,7 @@ export function usePullToRefresh({
   const handleRefresh = useCallback(async (): Promise<boolean> => {
     try {
       const shouldRefreshActivity = useAppStore.getState().reads[ACTIVITY_READ_KEY] !== undefined;
-      await Promise.all([
-        startUp(),
-        shouldRefreshActivity ? loadActivity() : Promise.resolve(),
-      ]);
+      await Promise.all([startUp(), shouldRefreshActivity ? loadActivity() : Promise.resolve()]);
       return true;
     } catch (err) {
       if (err instanceof RequestError && err.code === "account_deleted") return false;
@@ -68,10 +65,7 @@ export function usePullToRefresh({
     }
   }, [handleRefresh]);
 
-  const screenRefresh = useMemo(
-    () => ({ refreshing, refresh: () => void refresh() }),
-    [refreshing, refresh],
-  );
+  const screenRefresh = useMemo(() => ({ refreshing, refresh: () => void refresh() }), [refreshing, refresh]);
 
   // Wizards, detail screens, and settings never reload from a pull: the
   // gesture there is almost always a mis-read scroll or slider drag.

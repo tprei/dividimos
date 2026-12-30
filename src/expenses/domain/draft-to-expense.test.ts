@@ -1,12 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { buildExpensePayload, withoutBystanders } from "./draft-to-expense";
-import {
-  makeExpenseDetail,
-  makeExpenseVersion,
-  makeGuestParticipant,
-  makeUserParticipant,
-} from "@/test/fixtures";
+import { makeExpenseDetail, makeExpenseVersion, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
 import type { Person } from "@/people/domain/person";
 
 const userAlice: Person = {
@@ -124,9 +119,7 @@ describe("buildExpensePayload", () => {
     expect(sharesSum).toBe(8800);
     expect(payload.shares).toEqual([2750, 6050]);
 
-    expect(payload.payers).toEqual([
-      { participantIndex: 0, amountCents: 8800 },
-    ]);
+    expect(payload.payers).toEqual([{ participantIndex: 0, amountCents: 8800 }]);
 
     expect(payload.itemAssignments).not.toBeNull();
     if (!payload.itemAssignments) return;
@@ -153,7 +146,6 @@ describe("buildExpensePayload", () => {
     if (!result.ok) return;
     expect(result.value.header.receiptAccessKey).toBe("12345678901234567890123456789012345678901234");
   });
-
 
   it("handles guest participant with guestId null for locally added guests", () => {
     const store = useDraftStore.getState();
@@ -210,7 +202,12 @@ describe("buildExpensePayload", () => {
         }),
         participants: [
           makeUserParticipant(0, 5000, 10000),
-          makeGuestParticipant(1, 5000, { id: "uuid-guest-helena", displayName: "Helena", claimedBy: null, claimLinkGeneration: 0 }),
+          makeGuestParticipant(1, 5000, {
+            id: "uuid-guest-helena",
+            displayName: "Helena",
+            claimedBy: null,
+            claimLinkGeneration: 0,
+          }),
         ],
       }),
       [],
@@ -241,7 +238,13 @@ describe("buildExpensePayload", () => {
           serviceFeeBasisPoints: 0,
           payload: {
             items: [
-              { description: "Calabresa G", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000, icon: "caviar" },
+              {
+                description: "Calabresa G",
+                quantityMilliunits: 1000,
+                unitPriceCents: 5000,
+                totalPriceCents: 5000,
+                icon: "caviar",
+              },
               { description: "Item manual", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000 },
             ],
             participants: [{ kind: "user", userId: "user-alice" }],
@@ -287,9 +290,7 @@ describe("buildExpensePayload", () => {
     expect(payload.items).toEqual([]);
     expect(payload.shares).toEqual([2000, 2000, 2000]);
     expect(payload.itemAssignments).toBeNull();
-    expect(payload.payers).toEqual([
-      { participantIndex: 0, amountCents: 6000 },
-    ]);
+    expect(payload.payers).toEqual([{ participantIndex: 0, amountCents: 6000 }]);
   });
 
   it("builds a single_amount expense split by percentage", () => {
@@ -336,9 +337,7 @@ describe("buildExpensePayload", () => {
 
     const { payload } = result.value;
     expect(payload.shares).toEqual([3500, 1500]);
-    expect(payload.payers).toEqual([
-      { participantIndex: 1, amountCents: 5000 },
-    ]);
+    expect(payload.payers).toEqual([{ participantIndex: 1, amountCents: 5000 }]);
   });
 
   it("keeps somebody whose items came entirely out of the discount", () => {
@@ -360,7 +359,10 @@ describe("buildExpensePayload", () => {
       value: {
         header: { totalCents: 1, fixedFeeCents: 1, discountCents: 2000 },
         payload: {
-          participants: [{ kind: "user", userId: "user-alice" }, { kind: "user", userId: "user-bob" }],
+          participants: [
+            { kind: "user", userId: "user-alice" },
+            { kind: "user", userId: "user-bob" },
+          ],
           shares: [1, 0],
           payers: [{ participantIndex: 0, amountCents: 1 }],
           itemAssignments: [

@@ -8,10 +8,7 @@ export interface PhotoOnDevice {
 }
 
 export type SharedImage =
-  | { status: "opening" }
-  | ({ status: "open" } & PhotoOnDevice)
-  | { status: "gone" }
-  | { status: "unreadable" };
+  { status: "opening" } | ({ status: "open" } & PhotoOnDevice) | { status: "gone" } | { status: "unreadable" };
 
 const GONE: SharedImage = { status: "gone" };
 

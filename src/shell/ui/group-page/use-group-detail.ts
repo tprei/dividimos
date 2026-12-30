@@ -64,9 +64,7 @@ export function useGroupDetail(groupId: string) {
   usePrefetchRoutes(useMemo(() => [`/app/bill/new?groupId=${groupId}`], [groupId]));
 
   const read = useAppStore((s) => s.reads[groupReadKey(groupId)] ?? IDLE_READ);
-  const openRooms = useAppStore(
-    (s) => s.openAssignmentRoomsByGroupId[groupId] ?? EMPTY_OPEN_ROOMS,
-  );
+  const openRooms = useAppStore((s) => s.openAssignmentRoomsByGroupId[groupId] ?? EMPTY_OPEN_ROOMS);
   const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
   const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
   const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));

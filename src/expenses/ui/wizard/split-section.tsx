@@ -50,7 +50,11 @@ export function SplitSection({
 
   function divideAllEqually(): void {
     for (const item of items) {
-      const division = equalDivision(people.map((person) => person.id), item.totalPriceCents, centsAbove(items, item.id));
+      const division = equalDivision(
+        people.map((person) => person.id),
+        item.totalPriceCents,
+        centsAbove(items, item.id),
+      );
       if (division) onSaveDivision(item.id, division);
     }
   }

@@ -13,10 +13,16 @@ const FOCUS = "outline-none focus-visible:ring-3 focus-visible:ring-ring";
 const PRESS = "motion-safe:transition-transform motion-safe:active:scale-[0.97]";
 const BUBBLE =
   "flex min-h-17 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border px-3.5 py-2.5 large-text:w-full max-[360px]:w-full";
-const side = (mode: PaymentMode) => (mode === "pay" ? "ml-auto rounded-br-tight" : "mr-auto flex-row-reverse rounded-tl-tight");
+const side = (mode: PaymentMode) =>
+  mode === "pay" ? "ml-auto rounded-br-tight" : "mr-auto flex-row-reverse rounded-tl-tight";
 
 /** Sits like a chat message: what I sent on the right, what I got on the left. The money moves along the arrow. */
-export function PixBubble({ mode, debt, name, onPick }: {
+export function PixBubble({
+  mode,
+  debt,
+  name,
+  onPick,
+}: {
   mode: PaymentMode;
   debt: DebtRow;
   name: string;
@@ -25,7 +31,11 @@ export function PixBubble({ mode, debt, name, onPick }: {
   const paid = mode === "pay";
   const place = debt.isDm ? "Conversa" : debt.groupName;
   return (
-    <button type="button" onClick={onPick} className={cn(BUBBLE, "text-left", side(mode), tones[mode], tones.tint, tones.line, FOCUS, PRESS)}>
+    <button
+      type="button"
+      onClick={onPick}
+      className={cn(BUBBLE, "text-left", side(mode), tones[mode], tones.tint, tones.line, FOCUS, PRESS)}
+    >
       <span
         className={cn(
           "flex min-w-0 flex-1 items-center gap-2.5 large-text:flex-col-reverse large-text:gap-1",
@@ -47,7 +57,12 @@ export function PixBubble({ mode, debt, name, onPick }: {
       {debt.counterpartyKind === "guest" ? (
         <GuestAvatar id={debt.counterpartyId} name={debt.counterpartyName} />
       ) : (
-        <UserAvatar id={debt.counterpartyId} name={debt.counterpartyName} avatarUrl={debt.counterpartyAvatarUrl} size="md" />
+        <UserAvatar
+          id={debt.counterpartyId}
+          name={debt.counterpartyName}
+          avatarUrl={debt.counterpartyAvatarUrl}
+          size="md"
+        />
       )}
     </button>
   );

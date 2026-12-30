@@ -22,10 +22,7 @@ interface OpenRoomFromDraftInput {
   groupId: string | null;
 }
 
-export function useOpenRoomFromDraft({
-  host,
-  groupId,
-}: OpenRoomFromDraftInput) {
+export function useOpenRoomFromDraft({ host, groupId }: OpenRoomFromDraftInput) {
   const router = useRouter();
   const pendingRef = useRef(false);
   const onScreen = useRef(false);
@@ -47,42 +44,45 @@ export function useOpenRoomFromDraft({
       setError(null);
       const title = roomTitleOf(result);
       const { serviceFeeBasisPoints, fixedFeesCents, discountCents } = receiptCharges(result.adjustments);
-      const groupTarget = picked
-        ?? (groupId ? { kind: "existing" as const, groupId } : { kind: "new" as const, name: clipGroupName(title) });
+      const groupTarget =
+        picked ??
+        (groupId ? { kind: "existing" as const, groupId } : { kind: "new" as const, name: clipGroupName(title) });
       try {
-        const view = await createRoom({
-          groupTarget,
-          header: {
-            title,
-            occurredOn,
-            serviceFeeBasisPoints,
-            fixedFeeCents: fixedFeesCents,
-            discountCents,
-          },
-          items: roomItemsFromReceipt(
-            result.items.map((item) => ({
-              description: item.description,
-              quantityMilliunits: item.quantity,
-              unitPriceCents: item.unitPriceCents,
-              totalPriceCents: item.totalCents,
-              icon: item.icon,
-            })),
-          ),
-          participants: [
-            {
-              id: crypto.randomUUID(),
-              displayName: host.name,
-              userId: host.id,
+        const view = await createRoom(
+          {
+            groupTarget,
+            header: {
+              title,
+              occurredOn,
+              serviceFeeBasisPoints,
+              fixedFeeCents: fixedFeesCents,
+              discountCents,
             },
-          ],
-        }, receiptId);
+            items: roomItemsFromReceipt(
+              result.items.map((item) => ({
+                description: item.description,
+                quantityMilliunits: item.quantity,
+                unitPriceCents: item.unitPriceCents,
+                totalPriceCents: item.totalCents,
+                icon: item.icon,
+              })),
+            ),
+            participants: [
+              {
+                id: crypto.randomUUID(),
+                displayName: host.name,
+                userId: host.id,
+              },
+            ],
+          },
+          receiptId,
+        );
         if (!onScreen.current) return;
         // The nonsecret flag asks the room screen to present the invitation
         // dialog on arrival. It carries no access; the join token stays in
         // the URL fragment.
-        const members = groupTarget.kind === "existing"
-          ? useAppStore.getState().groups[groupTarget.groupId]?.members ?? []
-          : [];
+        const members =
+          groupTarget.kind === "existing" ? (useAppStore.getState().groups[groupTarget.groupId]?.members ?? []) : [];
         const groupSeesRoom = otherAcceptedMembers(members, host.id).length > 0;
         router.replace(groupSeesRoom ? `/room/${view.room.id}` : `/room/${view.room.id}?invite=1`);
       } catch (cause) {

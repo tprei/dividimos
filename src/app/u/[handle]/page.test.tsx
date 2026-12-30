@@ -39,9 +39,7 @@ const PROFILE = { id: "user-bob", handle: "daniel", name: "Daniel Santos", avata
 
 function renderPage(handle: string): Promise<string> {
   return Promise.resolve({ handle }).then((params) =>
-    PublicProfilePage({ params: Promise.resolve(params) }).then((element) =>
-      renderToStaticMarkup(element),
-    ),
+    PublicProfilePage({ params: Promise.resolve(params) }).then((element) => renderToStaticMarkup(element)),
   );
 }
 
@@ -82,9 +80,7 @@ describe("/u/[handle]", () => {
   });
 
   it("calls notFound for a handle that is empty after normalization", async () => {
-    mocks.lookupProfile.mockRejectedValueOnce(
-      new AppError("USER_INVALID_HANDLE", "Handle obrigatorio"),
-    );
+    mocks.lookupProfile.mockRejectedValueOnce(new AppError("USER_INVALID_HANDLE", "Handle obrigatorio"));
 
     await expect(renderPage("%20")).rejects.toThrow("NOT_FOUND");
   });

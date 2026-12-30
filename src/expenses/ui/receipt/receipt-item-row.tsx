@@ -22,18 +22,13 @@ import { Money } from "@/shared/ui/money";
 interface ReceiptLineGrouping {
   linkedFromPrevious?: boolean;
   linkedToNext?: boolean;
-  action?:
-    | ({ kind: "prompt" } & CombineLinesPromptProps)
-    | ({ kind: "quiet" } & CombineLinesActionProps);
+  action?: ({ kind: "prompt" } & CombineLinesPromptProps) | ({ kind: "quiet" } & CombineLinesActionProps);
 }
 
-export type ReceiptLineCombination = ReceiptLineGrouping & (
-  | { kind: "matching" }
-  | ({ kind: "combined" } & CombinedLinesDisclosureProps)
-);
+export type ReceiptLineCombination = ReceiptLineGrouping &
+  ({ kind: "matching" } | ({ kind: "combined" } & CombinedLinesDisclosureProps));
 
-const connectorClass =
-  "pointer-events-none absolute left-[1.5625rem] w-0.5 bg-muted-foreground/30 large-text:hidden";
+const connectorClass = "pointer-events-none absolute left-[1.5625rem] w-0.5 bg-muted-foreground/30 large-text:hidden";
 
 const amountMessages: Record<AmountProblem, string> = {
   missing: "Informe o valor do item.",
@@ -111,10 +106,16 @@ export function ReceiptItemRow({
         <>
           <div className="relative flex flex-wrap items-center">
             {linkAbove && (
-              <span aria-hidden="true" className={cn(connectorClass, "top-0 bottom-[calc(50%+0.875rem)] rounded-b-full")} />
+              <span
+                aria-hidden="true"
+                className={cn(connectorClass, "top-0 bottom-[calc(50%+0.875rem)] rounded-b-full")}
+              />
             )}
             {linkBelow && (
-              <span aria-hidden="true" className={cn(connectorClass, "top-[calc(50%+0.875rem)] bottom-0 rounded-t-full")} />
+              <span
+                aria-hidden="true"
+                className={cn(connectorClass, "top-[calc(50%+0.875rem)] bottom-0 rounded-t-full")}
+              />
             )}
             <button
               type="button"
@@ -168,9 +169,7 @@ export function ReceiptItemRow({
       )}
       {action && (
         <div className="relative">
-          {showIcon && (
-            <span aria-hidden="true" className={cn(connectorClass, "top-0 h-3 rounded-b-full")} />
-          )}
+          {showIcon && <span aria-hidden="true" className={cn(connectorClass, "top-0 h-3 rounded-b-full")} />}
           {action.kind === "prompt" ? (
             <CombineLinesPrompt {...action} />
           ) : (

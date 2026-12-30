@@ -18,7 +18,11 @@ export async function registerGeneration(
   deviceLabel: string,
   endorsement: string | null = null,
 ): Promise<ActorPublicKey> {
-  const { identity, encryption } = await deriveTestActorGenerationKeys({ seed: actorSeed, userId: user.id, generation });
+  const { identity, encryption } = await deriveTestActorGenerationKeys({
+    seed: actorSeed,
+    userId: user.id,
+    generation,
+  });
   await rpcOk(authenticateAs(user), "register_account_keys", {
     p_identity_public_key: toPgBytea(identity.publicRaw),
     p_encryption_public_key: toPgBytea(encryption.publicRaw),

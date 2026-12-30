@@ -51,7 +51,12 @@ export const groupAvatarExamples: ExampleSet = {
       render: () => (
         <div className="flex flex-wrap items-center gap-3">
           {emojiGroups.map((group) => (
-            <GroupAvatar key={group.id} name={group.name} groupId={group.id} avatar={{ kind: "emoji", emoji: group.emoji }} />
+            <GroupAvatar
+              key={group.id}
+              name={group.name}
+              groupId={group.id}
+              avatar={{ kind: "emoji", emoji: group.emoji }}
+            />
           ))}
         </div>
       ),

@@ -20,10 +20,7 @@ export interface GroupChatMoney {
 }
 
 export function useGroupChatMoney({ me, snapshot }: GroupChatMoneyOptions): GroupChatMoney {
-  const debtRows = useMemo(
-    () => (snapshot && me ? debtRowsForGroup(snapshot, me.id) : []),
-    [me, snapshot],
-  );
+  const debtRows = useMemo(() => (snapshot && me ? debtRowsForGroup(snapshot, me.id) : []), [me, snapshot]);
   const netCents = netDebtCents(debtRows);
   const people = useMemo(() => {
     const names = shortNamesIn(snapshot ?? undefined, me?.id);

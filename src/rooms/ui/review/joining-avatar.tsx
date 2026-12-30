@@ -26,10 +26,18 @@ export function JoiningAvatar({ id, name, avatarUrl, place, text }: JoiningAvata
       >
         <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size="sm" mark="info" />
       </PopoverTrigger>
-      <PopoverContent align="start" aria-labelledby={placeId} className="w-max max-w-[min(18rem,calc(var(--app-viewport-width)-24px))]">
+      <PopoverContent
+        align="start"
+        aria-labelledby={placeId}
+        className="w-max max-w-[min(18rem,calc(var(--app-viewport-width)-24px))]"
+      >
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="shrink-0"><PlaceMark place={place} /></span>
-          <p id={placeId} className="min-w-0 text-base leading-5 font-semibold wrap-break-word">{placeName(place)}</p>
+          <span aria-hidden="true" className="shrink-0">
+            <PlaceMark place={place} />
+          </span>
+          <p id={placeId} className="min-w-0 text-base leading-5 font-semibold wrap-break-word">
+            {placeName(place)}
+          </p>
         </div>
         <PopoverDescription className="text-foreground">{text}</PopoverDescription>
       </PopoverContent>

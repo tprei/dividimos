@@ -56,9 +56,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
 
   // A failed read must not claim the group was deleted.
   if (!snapshot && !loadError && failure !== null) {
-    return (
-      <SyncErrorState message={failure} onRetry={() => retry(failure)} retrying={retrying} />
-    );
+    return <SyncErrorState message={failure} onRetry={() => retry(failure)} retrying={retrying} />;
   }
 
   if (loadError || !snapshot) {
@@ -81,13 +79,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }
 
   const groupAvatar = (
-    <GroupAvatar
-      name={snapshot.group.name}
-      avatar={snapshot.overview?.avatar}
-      groupId={groupId}
-      size="sm"
-      eager
-    />
+    <GroupAvatar name={snapshot.group.name} avatar={snapshot.overview?.avatar} groupId={groupId} size="sm" eager />
   );
 
   const accepted = acceptedMembers(members);
@@ -107,15 +99,29 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
       <LayoutGroup>
         <AnimatePresence mode="popLayout" initial={false}>
           {view === "profile" ? (
-            <ViewLayer key="profile" variants={reduced ? fade : viewLayerVariants} initial="hidden" animate="visible" exit="exit">
+            <ViewLayer
+              key="profile"
+              variants={reduced ? fade : viewLayerVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+            >
               <GroupProfileView
                 groupId={groupId}
                 meId={meId}
                 snapshot={snapshot}
                 onClose={closeProfile}
-                onDepart={() => { departedRef.current = true; }}
-                onShowMembers={() => { setTab("membros"); closeProfile(); }}
-                onShowBalances={() => { setTab("saldos"); closeProfile(); }}
+                onDepart={() => {
+                  departedRef.current = true;
+                }}
+                onShowMembers={() => {
+                  setTab("membros");
+                  closeProfile();
+                }}
+                onShowBalances={() => {
+                  setTab("saldos");
+                  closeProfile();
+                }}
               />
             </ViewLayer>
           ) : (

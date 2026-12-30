@@ -35,7 +35,15 @@ export interface GroupPickListProps {
 }
 
 export function GroupPickList({
-  meId, groups, groupsPending = false, skeletonRows = 3, groupId = null, busy = null, onPick, children, className,
+  meId,
+  groups,
+  groupsPending = false,
+  skeletonRows = 3,
+  groupId = null,
+  busy = null,
+  onPick,
+  children,
+  className,
 }: GroupPickListProps) {
   const [showsAll, setShowsAll] = useState(false);
   const current = groups.filter(({ group }) => group.id === groupId);
@@ -91,7 +99,16 @@ export function GroupPickList({
   );
 }
 
-function GroupPickRow({ mark, name, note, faces, current, pending, disabled, onPick }: {
+function GroupPickRow({
+  mark,
+  name,
+  note,
+  faces,
+  current,
+  pending,
+  disabled,
+  onPick,
+}: {
   mark: ReactNode;
   name: string;
   note: string | undefined;
@@ -120,7 +137,9 @@ function GroupPickRow({ mark, name, note, faces, current, pending, disabled, onP
       <span className="min-w-0 flex-1 text-base leading-5 font-semibold wrap-break-word">
         {name}
         {note && (
-          <span id={noteId} className="block text-sm leading-5 font-normal text-muted-foreground">{note}</span>
+          <span id={noteId} className="block text-sm leading-5 font-normal text-muted-foreground">
+            {note}
+          </span>
         )}
       </span>
       {faces}
@@ -159,8 +178,15 @@ export interface NewGroupRowProps {
 }
 
 export function NewGroupRow({
-  name, placeholder = "Nome do grupo", autoFocus = false, disabled = false,
-  onStart, onNameChange, onGiveUp, onSubmit, children,
+  name,
+  placeholder = "Nome do grupo",
+  autoFocus = false,
+  disabled = false,
+  onStart,
+  onNameChange,
+  onGiveUp,
+  onSubmit,
+  children,
 }: NewGroupRowProps) {
   const rowRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);

@@ -37,7 +37,9 @@ export function ChatDraftCard({
 
   return (
     <motion.div
-      variants={popIn} initial="hidden" animate="visible"
+      variants={popIn}
+      initial="hidden"
+      animate="visible"
       className="rounded-2xl border bg-card p-4"
       data-testid="chat-draft-card"
     >
@@ -59,7 +61,10 @@ export function ChatDraftCard({
         {isError && errorMessage && (
           <motion.div
             key="error"
-            variants={popIn} initial="hidden" animate="visible" exit="exit"
+            variants={popIn}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
             className="mt-3 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive-text"
             data-testid="draft-error"
           >

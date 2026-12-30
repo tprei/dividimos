@@ -91,13 +91,7 @@ function seedStore(options: { settlement?: Settlement | null; read?: ResourceRea
 
 function renderPopover(onOpenChange: (open: boolean) => void = () => {}) {
   return render(
-    <SettlementDetailPopover
-      settlementId="set-1"
-      groupId="g1"
-      open
-      anchor={null}
-      onOpenChange={onOpenChange}
-    />,
+    <SettlementDetailPopover settlementId="set-1" groupId="g1" open anchor={null} onOpenChange={onOpenChange} />,
   );
 }
 
@@ -169,15 +163,11 @@ describe("SettlementDetailPopover", () => {
   it("distinguishes a missing payment from a lost group membership", () => {
     seedStore({ settlement: null, read: { status: "error", code: "settlement_not_found" } });
     renderPopover();
-    expect(screen.getByTestId("settlement-detail-unavailable")).toHaveTextContent(
-      "Pagamento não encontrado",
-    );
+    expect(screen.getByTestId("settlement-detail-unavailable")).toHaveTextContent("Pagamento não encontrado");
 
     seedStore({ settlement: null, read: { status: "error", code: "not_a_member" } });
     renderPopover();
-    expect(screen.getAllByTestId("settlement-detail-unavailable").at(-1)).toHaveTextContent(
-      "Pagamento indisponível",
-    );
+    expect(screen.getAllByTestId("settlement-detail-unavailable").at(-1)).toHaveTextContent("Pagamento indisponível");
   });
 
   it("shows a guest payer's label from guests", () => {

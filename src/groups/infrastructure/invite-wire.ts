@@ -26,10 +26,7 @@ const InviteLinkSchema = z.strictObject({
   maxUses: z.nullable(WireInt),
 }) satisfies z.ZodMiniType<InviteLink>;
 
-export function decodeInviteLink(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<InviteLink, WireIssue> {
+export function decodeInviteLink(raw: unknown, path: Path = []): ValidationResult<InviteLink, WireIssue> {
   return decodeWire(InviteLinkSchema, raw, path);
 }
 
@@ -43,10 +40,7 @@ const InvitePreviewSchema = z.strictObject({
   profilePreview: InviteProfileWireSchema,
 }) satisfies z.ZodMiniType<InvitePreview>;
 
-export function decodeInvitePreview(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<InvitePreview, WireIssue> {
+export function decodeInvitePreview(raw: unknown, path: Path = []): ValidationResult<InvitePreview, WireIssue> {
   return decodeWire(InvitePreviewSchema, raw, path);
 }
 
@@ -76,10 +70,7 @@ const IssuedLedgerClaimSchema = z.strictObject({
   expiresAt: WireString.check(z.refine((value) => Number.isFinite(Date.parse(value)))),
 }) satisfies z.ZodMiniType<IssuedLedgerClaim>;
 
-export function decodeIssuedLedgerClaim(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<IssuedLedgerClaim, WireIssue> {
+export function decodeIssuedLedgerClaim(raw: unknown, path: Path = []): ValidationResult<IssuedLedgerClaim, WireIssue> {
   return decodeWire(IssuedLedgerClaimSchema, raw, path);
 }
 

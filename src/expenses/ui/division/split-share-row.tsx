@@ -58,7 +58,12 @@ function PercentInput({
         onBlur={() => setText(null)}
         className="h-11 w-full min-w-0 rounded-control border border-input bg-background pr-6 pl-2 text-right text-base leading-6 tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive fine-only:text-sm"
       />
-      <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-base leading-6 text-muted-foreground fine-only:text-sm">%</span>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-base leading-6 text-muted-foreground fine-only:text-sm"
+      >
+        %
+      </span>
     </div>
   );
 }
@@ -84,7 +89,16 @@ export interface SplitShareRowProps {
 
 /** One person's part, typed as a percentage or as an amount. */
 export function SplitShareRow({
-  person, mode, selected, basisPoints, cents, extra, shareVerb, onToggle, onShareChange, onComplete,
+  person,
+  mode,
+  selected,
+  basisPoints,
+  cents,
+  extra,
+  shareVerb,
+  onToggle,
+  onShareChange,
+  onComplete,
 }: SplitShareRowProps) {
   return (
     <li>
@@ -114,7 +128,10 @@ export function SplitShareRow({
               mark={person.joining ? "joining" : undefined}
             />
           )}
-          <span className="min-w-0 truncate text-sm font-semibold @max-3xs:wrap-break-word @max-3xs:whitespace-normal" title={person.name}>
+          <span
+            className="min-w-0 truncate text-sm font-semibold @max-3xs:wrap-break-word @max-3xs:whitespace-normal"
+            title={person.name}
+          >
             {person.label}
           </span>
           {person.joining && <span className="sr-only">, {JOINING_TEXT}</span>}
@@ -141,7 +158,12 @@ export function SplitShareRow({
         )}
         {selected && mode === "fixed" && (
           <div className="relative w-[6.75rem] shrink-0">
-            <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-base leading-6 text-muted-foreground fine-only:text-sm">R$</span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-base leading-6 text-muted-foreground fine-only:text-sm"
+            >
+              R$
+            </span>
             <CurrencyInput
               data-split-input=""
               valueCents={cents}

@@ -16,24 +16,13 @@ describe("compareNativeBuild", () => {
     expect(compareNativeBuild("ios", "20", minimums)).toBe("supported");
   });
 
-  it.each([
-    "",
-    " ",
-    "abc",
-    "12abc",
-    "-1",
-    "+10",
-    "1.2",
-    "1e2",
-    "0x10",
-    "Infinity",
-    "NaN",
-    " 10 ",
-    "9007199254740992",
-  ])("rejects the malformed active build value %j", (build) => {
-    expect(compareNativeBuild("android", build, minimums)).toBe("invalid-build");
-    expect(compareNativeBuild("ios", build, minimums)).toBe("invalid-build");
-  });
+  it.each(["", " ", "abc", "12abc", "-1", "+10", "1.2", "1e2", "0x10", "Infinity", "NaN", " 10 ", "9007199254740992"])(
+    "rejects the malformed active build value %j",
+    (build) => {
+      expect(compareNativeBuild("android", build, minimums)).toBe("invalid-build");
+      expect(compareNativeBuild("ios", build, minimums)).toBe("invalid-build");
+    },
+  );
 
   it("accepts decimal builds with leading zeroes", () => {
     expect(compareNativeBuild("android", "0010", minimums)).toBe("supported");

@@ -58,14 +58,24 @@ export function LinkedAccountsSection({
       <SectionHeading id={headingId} title="Contas conectadas" />
       <div className="overflow-hidden rounded-2xl border bg-card">
         <p id={descriptionId} className="px-4 pt-4 pb-3 text-sm leading-relaxed text-muted-foreground">
-          Conecte Apple e Google para entrar na sua conta do Dividimos com qualquer uma delas.
-          Isso nunca junta duas contas diferentes do Dividimos.
+          Conecte Apple e Google para entrar na sua conta do Dividimos com qualquer uma delas. Isso nunca junta duas
+          contas diferentes do Dividimos.
         </p>
         {error && (
-          <div role="alert" className="mx-4 mb-3 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 py-3 pr-1 pl-3 text-destructive-text">
+          <div
+            role="alert"
+            className="mx-4 mb-3 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 py-3 pr-1 pl-3 text-destructive-text"
+          >
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <p className="min-w-0 flex-1 text-sm leading-relaxed">{error}</p>
-            <Button type="button" variant="ghost" size="icon" className="-my-2 shrink-0 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text" aria-label="Dispensar aviso de conexão" onClick={onDismissError}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="-my-2 shrink-0 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
+              aria-label="Dispensar aviso de conexão"
+              onClick={onDismissError}
+            >
               <X aria-hidden="true" />
             </Button>
           </div>
@@ -105,7 +115,17 @@ export function LinkedAccountsSection({
                       Conectada
                     </span>
                   ) : linkable[id] ? (
-                    <Button type="button" variant="outline" size="lg" className="min-w-25 text-sm" disabled={pendingProvider !== null} pending={pending} pendingLabel="Conectando…" aria-label={pending ? `Conectando ${label}` : `Conectar conta ${label}`} onClick={() => onLink(id)}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      className="min-w-25 text-sm"
+                      disabled={pendingProvider !== null}
+                      pending={pending}
+                      pendingLabel="Conectando…"
+                      aria-label={pending ? `Conectando ${label}` : `Conectar conta ${label}`}
+                      onClick={() => onLink(id)}
+                    >
                       Conectar
                     </Button>
                   ) : (

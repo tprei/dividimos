@@ -85,17 +85,27 @@ const MESSAGE = 'Entre no grupo "Viagem" no Dividimos!';
 const LINK = `https://www.dividimos.ai/join/tok123#${KEY}`;
 const TEXT = `${MESSAGE}\n${LINK}`;
 const PHONE = "+55 (11) 99999-8888";
-const DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
-const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
+const DESKTOP_UA =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const ANDROID_UA =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const MAC_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
 
 function stubPlatform(native: "ios" | "android" | null, browser: Record<string, unknown> = {}) {
   vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(native !== null);
   vi.spyOn(Capacitor, "getPlatform").mockReturnValue(native ?? "web");
   const navigate = vi.fn<(url: string, rel: string) => void>();
   function navigationDocument() {
-    const link = { href: "", rel: "", click() { navigate(this.href, this.rel); } };
+    const link = {
+      href: "",
+      rel: "",
+      click() {
+        navigate(this.href, this.rel);
+      },
+    };
     return { createElement: vi.fn(() => link) };
   }
   const document = navigationDocument();
@@ -107,7 +117,12 @@ function stubPlatform(native: "ios" | "android" | null, browser: Record<string, 
   vi.stubGlobal("window", { open, location: { assign } });
   vi.stubGlobal("document", document);
   vi.stubGlobal("navigator", {
-    userAgent: DESKTOP_UA, platform: "Linux x86_64", maxTouchPoints: 0, clipboard: { writeText }, share, ...browser,
+    userAgent: DESKTOP_UA,
+    platform: "Linux x86_64",
+    maxTouchPoints: 0,
+    clipboard: { writeText },
+    share,
+    ...browser,
   });
   const webRequests = () =>
     [...open.mock.calls, ...assign.mock.calls, ...navigate.mock.calls]
@@ -135,7 +150,9 @@ describe("shareKeyedLinkToWhatsApp", () => {
 
   it("does not try HTTP when iOS rejects the scheme launch", async () => {
     const browser = stubPlatform("ios");
-    browser.assign.mockImplementation(() => { throw new Error("denied"); });
+    browser.assign.mockImplementation(() => {
+      throw new Error("denied");
+    });
 
     await expect(shareKeyedLinkToWhatsApp({ message: MESSAGE, url: LINK })).resolves.toBe("unsupported");
 
@@ -182,8 +199,22 @@ describe("shareKeyedLinkToWhatsApp", () => {
   });
 
   it.each([
-    ["dismissed", { share: vi.fn(async () => { throw new DOMException("cancel", "AbortError"); }) }],
-    ["unsupported", { share: vi.fn(async () => { throw new Error("share failed"); }) }],
+    [
+      "dismissed",
+      {
+        share: vi.fn(async () => {
+          throw new DOMException("cancel", "AbortError");
+        }),
+      },
+    ],
+    [
+      "unsupported",
+      {
+        share: vi.fn(async () => {
+          throw new Error("share failed");
+        }),
+      },
+    ],
     ["unsupported", { share: undefined }],
   ])("leaves a phone browser on the page when the share ends %s", async (outcome, shareSheet) => {
     const browser = stubPlatform(null, { userAgent: ANDROID_UA, ...shareSheet });
@@ -204,23 +235,26 @@ describe("shareKeyedLinkToWhatsApp", () => {
   it.each([
     [undefined, "https://wa.me/"],
     [PHONE, "https://wa.me/5511999998888"],
-  ])("starts the copy, then opens a desktop window inside the tap and sends it to WhatsApp alone (phone %s)", async (phone, target) => {
-    const browser = stubPlatform(null);
+  ])(
+    "starts the copy, then opens a desktop window inside the tap and sends it to WhatsApp alone (phone %s)",
+    async (phone, target) => {
+      const browser = stubPlatform(null);
 
-    const outcome = shareKeyedLinkToWhatsApp({ message: MESSAGE, url: LINK, phone });
+      const outcome = shareKeyedLinkToWhatsApp({ message: MESSAGE, url: LINK, phone });
 
-    expect(browser.writeText).toHaveBeenCalledWith(TEXT);
-    expect(browser.open).toHaveBeenCalledWith("", "_blank");
-    expect(browser.writeText.mock.invocationCallOrder[0]).toBeLessThan(browser.open.mock.invocationCallOrder[0]);
-    expect(browser.composer.opener).toBeNull();
-    expect(browser.navigate).not.toHaveBeenCalled();
-    await expect(outcome).resolves.toBe("copied");
-    expect(browser.composer.document.createElement).toHaveBeenCalledWith("a");
-    expect(browser.document.createElement).not.toHaveBeenCalled();
-    expect(browser.navigate).toHaveBeenCalledWith(target, "noreferrer");
-    expect(browser.webRequests()).toEqual([target]);
-    expect(browser.share).not.toHaveBeenCalled();
-  });
+      expect(browser.writeText).toHaveBeenCalledWith(TEXT);
+      expect(browser.open).toHaveBeenCalledWith("", "_blank");
+      expect(browser.writeText.mock.invocationCallOrder[0]).toBeLessThan(browser.open.mock.invocationCallOrder[0]);
+      expect(browser.composer.opener).toBeNull();
+      expect(browser.navigate).not.toHaveBeenCalled();
+      await expect(outcome).resolves.toBe("copied");
+      expect(browser.composer.document.createElement).toHaveBeenCalledWith("a");
+      expect(browser.document.createElement).not.toHaveBeenCalled();
+      expect(browser.navigate).toHaveBeenCalledWith(target, "noreferrer");
+      expect(browser.webRequests()).toEqual([target]);
+      expect(browser.share).not.toHaveBeenCalled();
+    },
+  );
 
   it("closes the desktop window without reaching WhatsApp when the copy fails", async () => {
     const browser = stubPlatform(null);

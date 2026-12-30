@@ -21,9 +21,7 @@ function hostView(): Extract<RoomView, { role: "host" }> {
   return {
     role: "host",
     groupTarget: { kind: "new", name: "Almoço" },
-    participantRefs: [
-      { participantId: "host", ref: { kind: "user", userId: "user-host" } },
-    ],
+    participantRefs: [{ participantId: "host", ref: { kind: "user", userId: "user-host" } }],
     room: {
       id: ROOM_ID,
       revision: 4,
@@ -48,8 +46,26 @@ function hostView(): Extract<RoomView, { role: "host" }> {
         },
       ],
       participants: [
-        { id: "host", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
-        { id: "guest", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+        {
+          id: "host",
+          ordinal: 0,
+          displayName: "Ana",
+          avatarUrl: null,
+          isGuest: false,
+          removed: false,
+          erased: false,
+          done: false,
+        },
+        {
+          id: "guest",
+          ordinal: 1,
+          displayName: "Bia",
+          avatarUrl: null,
+          isGuest: true,
+          removed: false,
+          erased: false,
+          done: false,
+        },
       ],
       claims: [{ itemId: "meal", participantId: "host", ticks: 120_000 }],
       topic: null,
@@ -98,7 +114,16 @@ function twoPayerView(): Extract<RoomView, { role: "host" }> {
       ...base.room,
       participants: [
         ...base.room.participants,
-        { id: "caio", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+        {
+          id: "caio",
+          ordinal: 2,
+          displayName: "Caio",
+          avatarUrl: null,
+          isGuest: false,
+          removed: false,
+          erased: false,
+          done: false,
+        },
       ],
     },
   };
@@ -120,7 +145,16 @@ function threePayerView(): Extract<RoomView, { role: "host" }> {
       ...base.room,
       participants: [
         ...base.room.participants,
-        { id: "duda", ordinal: 3, displayName: "Duda", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+        {
+          id: "duda",
+          ordinal: 3,
+          displayName: "Duda",
+          avatarUrl: null,
+          isGuest: false,
+          removed: false,
+          erased: false,
+          done: false,
+        },
       ],
     },
   };
@@ -226,18 +260,15 @@ describe("RoomReview", () => {
     render(<ControlledRoomReview view={view} onFinalize={vi.fn()} />);
 
     expect(within(boardRow("Conta excluída")).getByText("CE")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Quem pagou" })).queryByText("Conta excluída")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Quem pagou" })).queryByText("Conta excluída"),
+    ).not.toBeInTheDocument();
   });
 
   it("names stale blockers and never submits while blocked", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
-    render(
-      <ControlledRoomReview
-        blockerMessage="A sala mudou. Revise os dados atuais."
-        onFinalize={onFinalize}
-      />,
-    );
+    render(<ControlledRoomReview blockerMessage="A sala mudou. Revise os dados atuais." onFinalize={onFinalize} />);
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
@@ -297,8 +328,26 @@ describe("RoomReview", () => {
             fixedFeeCents: 1,
             totalCents: 11_001,
             participants: [
-              { id: "guest", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
-              { id: "host", ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+              {
+                id: "guest",
+                ordinal: 0,
+                displayName: "Bia",
+                avatarUrl: null,
+                isGuest: true,
+                removed: false,
+                erased: false,
+                done: false,
+              },
+              {
+                id: "host",
+                ordinal: 1,
+                displayName: "Ana",
+                avatarUrl: null,
+                isGuest: false,
+                removed: false,
+                erased: false,
+                done: false,
+              },
             ],
             claims: [
               { itemId: "meal", participantId: "guest", ticks: 60_000 },
@@ -333,20 +382,33 @@ describe("RoomReview", () => {
     expect(screen.queryByRole("heading", { name: "Quadro final" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Não deu pra carregar a divisão final. Volte e abra a sala de novo.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Não deu pra carregar a divisão final. Volte e abra a sala de novo.",
+    );
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
   it("explains on the new member's avatar that saving adds them, without touching who paid", async () => {
     const user = userEvent.setup();
-    render(<ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={inNewGroup("caio")} onFinalize={vi.fn()} />);
+    render(
+      <ControlledRoomReview
+        view={twoPayerView()}
+        routes={TWO_PAYER_ROUTES}
+        destination={inNewGroup("caio")}
+        onFinalize={vi.fn()}
+      />,
+    );
 
     await user.click(within(boardRow("Caio")).getByRole("button", { name: "Entrada de Caio no grupo" }));
 
-    expect(screen.getByRole("dialog", { name: "Sexta no bar" })).toHaveTextContent("Ao criar essa conta, Caio fará parte do grupo.");
+    expect(screen.getByRole("dialog", { name: "Sexta no bar" })).toHaveTextContent(
+      "Ao criar essa conta, Caio fará parte do grupo.",
+    );
     await user.keyboard("{Escape}");
     const payerSection = within(screen.getByRole("region", { name: "Quem pagou" }));
-    expect(payerSection.getByRole("button", { name: "Caio", description: "entra no grupo", pressed: false })).toBeInTheDocument();
+    expect(
+      payerSection.getByRole("button", { name: "Caio", description: "entra no grupo", pressed: false }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription(
       "Ao criar essa conta, Caio fará parte do grupo.",
     );
@@ -355,13 +417,20 @@ describe("RoomReview", () => {
   it("speaks of several new members together and names them beside the save button", async () => {
     const user = userEvent.setup();
     render(
-      <ControlledRoomReview view={threePayerView()} routes={THREE_PAYER_ROUTES} destination={inNewGroup("caio", "duda")} onFinalize={vi.fn()} />,
+      <ControlledRoomReview
+        view={threePayerView()}
+        routes={THREE_PAYER_ROUTES}
+        destination={inNewGroup("caio", "duda")}
+        onFinalize={vi.fn()}
+      />,
     );
 
     expect(within(boardRow("Caio")).getByRole("button", { name: "Entrada de Caio no grupo" })).toBeInTheDocument();
     await user.click(within(boardRow("Duda")).getByRole("button", { name: "Entrada de Duda no grupo" }));
 
-    expect(screen.getByRole("dialog", { name: "Sexta no bar" })).toHaveTextContent("Ao criar essa conta, esses membros farão parte do grupo.");
+    expect(screen.getByRole("dialog", { name: "Sexta no bar" })).toHaveTextContent(
+      "Ao criar essa conta, esses membros farão parte do grupo.",
+    );
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription(
       "Ao criar essa conta, Caio e Duda farão parte do grupo.",
@@ -374,7 +443,11 @@ describe("RoomReview", () => {
       <ControlledRoomReview
         view={twoPayerView()}
         routes={TWO_PAYER_ROUTES}
-        destination={{ status: "read", place: { kind: "group", snapshot: { ...truco, group: { ...truco.group, name: "Truco de quinta" } } }, joiningIds: [] }}
+        destination={{
+          status: "read",
+          place: { kind: "group", snapshot: { ...truco, group: { ...truco.group, name: "Truco de quinta" } } },
+          joiningIds: [],
+        }}
         onFinalize={vi.fn()}
       />,
     );
@@ -404,16 +477,28 @@ describe("RoomReview", () => {
     const onFinalize = vi.fn();
     const failed: RoomDestination = { status: "failed", retrying: false, retry: vi.fn() };
     const { rerender } = render(
-      <ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={failed} onFinalize={onFinalize} />,
+      <ControlledRoomReview
+        view={twoPayerView()}
+        routes={TWO_PAYER_ROUTES}
+        destination={failed}
+        onFinalize={onFinalize}
+      />,
     );
     const save = screen.getByRole("button", { name: /^Registrar conta/ });
 
     await user.click(save);
-    expect(screen.getByText("Falta ver quem entra no grupo. Tente de novo antes de registrar a conta.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Falta ver quem entra no grupo. Tente de novo antes de registrar a conta."),
+    ).toBeInTheDocument();
     expect(onFinalize).not.toHaveBeenCalled();
 
     rerender(
-      <ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} destination={inNewGroup("caio")} onFinalize={onFinalize} />,
+      <ControlledRoomReview
+        view={twoPayerView()}
+        routes={TWO_PAYER_ROUTES}
+        destination={inNewGroup("caio")}
+        onFinalize={onFinalize}
+      />,
     );
     await user.click(save);
     expect(onFinalize).toHaveBeenCalledOnce();
@@ -422,10 +507,14 @@ describe("RoomReview", () => {
   it("says that who is joining is unknown, and waits on the same button", async () => {
     const user = userEvent.setup();
     const retry = vi.fn();
-    const { rerender } = render(<ControlledRoomReview destination={{ status: "failed", retrying: false, retry }} onFinalize={vi.fn()} />);
+    const { rerender } = render(
+      <ControlledRoomReview destination={{ status: "failed", retrying: false, retry }} onFinalize={vi.fn()} />,
+    );
 
     expect(screen.getByRole("alert")).toHaveTextContent("Não deu pra ver quem entra no grupo.");
-    expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription("Não deu pra ver quem entra no grupo.");
+    expect(screen.getByRole("button", { name: /^Registrar conta/ })).toHaveAccessibleDescription(
+      "Não deu pra ver quem entra no grupo.",
+    );
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(retry).toHaveBeenCalledOnce();
 
@@ -435,17 +524,18 @@ describe("RoomReview", () => {
 });
 
 describe("RoomBreakdown", () => {
-  it.each([
-    ["Conta excluída", "Conta excluída"],
-  ])("keeps saved amounts and items readable when the person is shown as %s", (displayName, label) => {
-    const bill = currentBill();
-    bill.participants[0].displayName = displayName;
-    render(<RoomBreakdown bill={bill} selfParticipantIndex={1} />);
+  it.each([["Conta excluída", "Conta excluída"]])(
+    "keeps saved amounts and items readable when the person is shown as %s",
+    (displayName, label) => {
+      const bill = currentBill();
+      bill.participants[0].displayName = displayName;
+      render(<RoomBreakdown bill={bill} selfParticipantIndex={1} />);
 
-    expect(screen.getByRole("region", { name: "Sua parte" })).toHaveTextContent(label);
-    expect(boardRow(label)).toHaveTextContent(/R\$\s*77,01/);
-    expect(within(boardRow(label)).getByText("Prato feito")).toBeVisible();
-  });
+      expect(screen.getByRole("region", { name: "Sua parte" })).toHaveTextContent(label);
+      expect(boardRow(label)).toHaveTextContent(/R\$\s*77,01/);
+      expect(within(boardRow(label)).getByText("Prato feito")).toBeVisible();
+    },
+  );
 
   it("shows what every person took with nothing to open", () => {
     render(<RoomBreakdown bill={currentBill()} selfParticipantIndex={1} />);
@@ -511,12 +601,7 @@ describe("RoomBreakdown", () => {
   });
 
   it("sanitizes deleted bills", () => {
-    render(
-      <RoomBreakdown
-        bill={currentBill({ status: "deleted" })}
-        selfParticipantIndex={null}
-      />,
-    );
+    render(<RoomBreakdown bill={currentBill({ status: "deleted" })} selfParticipantIndex={null} />);
     const deleted = screen.getByText("Conta excluída").closest("section");
     expect(deleted).toBeInTheDocument();
     expect(within(deleted as HTMLElement).queryByText(/R\$/)).not.toBeInTheDocument();

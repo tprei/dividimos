@@ -8,7 +8,6 @@ import { balancesOf } from "./group-balances";
 import type { DecryptedFact, MoneyV1 } from "./facts";
 import { type FactValidation, validateGuestClaim } from "./fact-rules";
 
-
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
 const PROJECTION_SHA256 = "511cb7437f3daf6d35494538f045965b0641b3979323d09e8a9bd716edc050f4";
 
@@ -482,6 +481,8 @@ describe("v7 fold golden log", () => {
   });
 
   it("pins the canonical projection digest", () => {
-    expect(createHash("sha256").update(projectionOf(run.state, run.steps), "utf8").digest("hex")).toBe(PROJECTION_SHA256);
+    expect(createHash("sha256").update(projectionOf(run.state, run.steps), "utf8").digest("hex")).toBe(
+      PROJECTION_SHA256,
+    );
   });
 });

@@ -47,10 +47,22 @@ type Operation =
   | { kind: "realtime"; totalCents: number };
 
 const operation: fc.Arbitrary<Operation> = fc.oneof(
-  fc.record({ kind: fc.constant("create" as const), totalCents: fc.integer({ min: 2, max: 100_000 }), reject: fc.boolean() }),
-  fc.record({ kind: fc.constant("edit" as const), totalCents: fc.integer({ min: 2, max: 100_000 }), stale: fc.boolean() }),
+  fc.record({
+    kind: fc.constant("create" as const),
+    totalCents: fc.integer({ min: 2, max: 100_000 }),
+    reject: fc.boolean(),
+  }),
+  fc.record({
+    kind: fc.constant("edit" as const),
+    totalCents: fc.integer({ min: 2, max: 100_000 }),
+    stale: fc.boolean(),
+  }),
   fc.record({ kind: fc.constant("delete" as const) }),
-  fc.record({ kind: fc.constant("settle" as const), amountCents: fc.integer({ min: 1, max: 5_000 }), reject: fc.boolean() }),
+  fc.record({
+    kind: fc.constant("settle" as const),
+    amountCents: fc.integer({ min: 1, max: 5_000 }),
+    reject: fc.boolean(),
+  }),
   fc.record({ kind: fc.constant("void" as const), reject: fc.boolean() }),
   fc.record({ kind: fc.constant("realtime" as const), totalCents: fc.integer({ min: 2, max: 100_000 }) }),
 );
@@ -82,15 +94,24 @@ describe("encrypted mutations under interleaved responses", () => {
               case "create": {
                 const clientId = uuid(5, extraSeq);
                 if (next.reject) server.rejectIds.add(clientId);
-                return createExpense({ groupId, clientId, header: headerFor(next.totalCents), payload: payloadFor(next.totalCents) })
-                  .catch(() => undefined);
+                return createExpense({
+                  groupId,
+                  clientId,
+                  header: headerFor(next.totalCents),
+                  payload: payloadFor(next.totalCents),
+                }).catch(() => undefined);
               }
               case "edit": {
                 const shown = useAppStore.getState().expenses[expenseId]?.versionNo ?? 1;
-                return editExpense(newEditIntent({
-                  groupId, expenseId, expectedVersionNo: next.stale ? shown - 1 : shown,
-                  header: headerFor(next.totalCents), payload: payloadFor(next.totalCents),
-                })).catch(() => undefined);
+                return editExpense(
+                  newEditIntent({
+                    groupId,
+                    expenseId,
+                    expectedVersionNo: next.stale ? shown - 1 : shown,
+                    header: headerFor(next.totalCents),
+                    payload: payloadFor(next.totalCents),
+                  }),
+                ).catch(() => undefined);
               }
               case "delete":
                 return deleteExpense(newDeleteIntent({ groupId, expenseId })).catch(() => undefined);
@@ -98,7 +119,11 @@ describe("encrypted mutations under interleaved responses", () => {
                 const operationId = uuid(6, extraSeq);
                 if (next.reject) server.rejectIds.add(operationId);
                 return recordSettlement({
-                  groupId, operationId, from: { kind: "user", id: OTHER_ID }, toUserId: ME_ID, amountCents: next.amountCents,
+                  groupId,
+                  operationId,
+                  from: { kind: "user", id: OTHER_ID },
+                  toUserId: ME_ID,
+                  amountCents: next.amountCents,
                 }).catch(() => undefined);
               }
               case "void":
@@ -107,7 +132,10 @@ describe("encrypted mutations under interleaved responses", () => {
               case "realtime":
                 return scheduler.schedule(Promise.resolve()).then(async () => {
                   await sealPeerExpense({
-                    server, expenseId: uuid(7, extraSeq), totalCents: next.totalCents, authorId: OTHER_ID,
+                    server,
+                    expenseId: uuid(7, extraSeq),
+                    totalCents: next.totalCents,
+                    authorId: OTHER_ID,
                   });
                   await readGroup(groupId).catch(() => undefined);
                 });
@@ -123,7 +151,9 @@ describe("encrypted mutations under interleaved responses", () => {
           expect(stored?.balances.reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
           expect(stored?.balances.every((row) => Number.isInteger(row.netCents) && row.netCents !== 0)).toBe(true);
           expect(stored?.settlements.map(({ id, amountCents }) => ({ id, amountCents }))).toEqual(
-            settlementsOf(expected).filter(({ status }) => status === "confirmed").map(({ id, amountCents }) => ({ id, amountCents })),
+            settlementsOf(expected)
+              .filter(({ status }) => status === "confirmed")
+              .map(({ id, amountCents }) => ({ id, amountCents })),
           );
           expect(useAppStore.getState().ledgerRead[groupId]).toEqual({ kind: "ready", lastSeq: expected.lastSeq });
           expect(optimisticLedgerState(expected)).toBe(expected);
@@ -152,9 +182,15 @@ describe("encrypted mutations under interleaved responses", () => {
     });
 
     const operationId = uuid(6, runSeq);
-    await expect(recordSettlement({
-      groupId, operationId, from: { kind: "user", id: OTHER_ID }, toUserId: ME_ID, amountCents: 5_000,
-    })).rejects.toMatchObject({ code: "fact_rejected", cause: "settlement_overpay" });
+    await expect(
+      recordSettlement({
+        groupId,
+        operationId,
+        from: { kind: "user", id: OTHER_ID },
+        toUserId: ME_ID,
+        amountCents: 5_000,
+      }),
+    ).rejects.toMatchObject({ code: "fact_rejected", cause: "settlement_overpay" });
     await awaitProjectionRefreshes();
 
     const cached = await readCachedLedger(groupId);
@@ -175,14 +211,29 @@ describe("encrypted mutations under interleaved responses", () => {
       onRpc: (fn) => {
         if (fn === "append_expense_version" && !departed) {
           departed = true;
-          server.facts.push({ kind: "membership", seq: (server.lastSeq += 1), groupId, userId: OTHER_ID, change: "departed", createdAt: AT });
+          server.facts.push({
+            kind: "membership",
+            seq: (server.lastSeq += 1),
+            groupId,
+            userId: OTHER_ID,
+            change: "departed",
+            createdAt: AT,
+          });
         }
       },
     });
 
-    await expect(editExpense(newEditIntent({
-      groupId, expenseId, expectedVersionNo: 1, header: headerFor(20_000), payload: payloadFor(20_000),
-    }))).rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
+    await expect(
+      editExpense(
+        newEditIntent({
+          groupId,
+          expenseId,
+          expectedVersionNo: 1,
+          header: headerFor(20_000),
+          payload: payloadFor(20_000),
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
     await awaitProjectionRefreshes();
 
     const cached = await readCachedLedger(groupId);
@@ -200,7 +251,11 @@ describe("encrypted mutations under interleaved responses", () => {
     const groupA = uuid(2, runSeq * 2);
     const groupB = uuid(2, runSeq * 2 + 1);
     const serverA = await seedServer({ groupId: groupA, expenseId: uuid(3, runSeq * 2) });
-    const serverB = await seedServer({ groupId: groupB, expenseId: uuid(3, runSeq * 2 + 1), memberIds: [SECOND_ID, ME_ID] });
+    const serverB = await seedServer({
+      groupId: groupB,
+      expenseId: uuid(3, runSeq * 2 + 1),
+      memberIds: [SECOND_ID, ME_ID],
+    });
     await startSession(serverA, ME);
 
     const delayedAppend = Promise.withResolvers<void>();
@@ -223,7 +278,11 @@ describe("encrypted mutations under interleaved responses", () => {
     });
 
     const staleWrite = recordSettlement({
-      groupId: groupA, operationId: uuid(6, runSeq), from: { kind: "user", id: OTHER_ID }, toUserId: ME_ID, amountCents: 1_000,
+      groupId: groupA,
+      operationId: uuid(6, runSeq),
+      from: { kind: "user", id: OTHER_ID },
+      toUserId: ME_ID,
+      amountCents: 1_000,
     });
     await appendReached.promise;
     const staleRefresh = readGroup(groupA);
@@ -262,9 +321,15 @@ describe("encrypted mutations under interleaved responses", () => {
     });
     const operationId = uuid(6, runSeq);
     server.rejectIds.add(operationId);
-    await expect(recordSettlement({
-      groupId, operationId, from: { kind: "user", id: SECOND_ID }, toUserId: ME_ID, amountCents: 1_000,
-    })).rejects.toMatchObject({ code: "network" });
+    await expect(
+      recordSettlement({
+        groupId,
+        operationId,
+        from: { kind: "user", id: SECOND_ID },
+        toUserId: ME_ID,
+        amountCents: 1_000,
+      }),
+    ).rejects.toMatchObject({ code: "network" });
     expect(reconcileReads).toBe(1);
 
     await startSession(server, SECOND);

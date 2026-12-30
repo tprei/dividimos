@@ -16,14 +16,13 @@ export const REPORT_REASON_LABELS = {
 
 export type ReportMessageEvidence = Readonly<{ text: string; salt: string }>;
 
-export type BoundReportInput = Readonly<{
-  targetUserId: string;
-  reason: ReportReason;
-  details: string | null;
-} & (
-  | { messageId: null; evidence: null }
-  | { messageId: string; evidence: ReportMessageEvidence }
-)>;
+export type BoundReportInput = Readonly<
+  {
+    targetUserId: string;
+    reason: ReportReason;
+    details: string | null;
+  } & ({ messageId: null; evidence: null } | { messageId: string; evidence: ReportMessageEvidence })
+>;
 
 export interface ReportResult {
   reportId: string;
@@ -41,8 +40,7 @@ export interface BoundReportNotification {
 }
 
 export function isReportUuid(value: unknown): value is string {
-  return typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
 export function isReportReason(value: unknown): value is ReportReason {
@@ -62,14 +60,10 @@ function normalizeReportDetails(value: string | null): string | null {
 const BOUND_REPORT_KEYS = ["targetUserId", "messageId", "reason", "details", "evidence"] as const;
 const MESSAGE_EVIDENCE_KEYS = ["text", "salt"] as const;
 
-export function isExactReportRecord<K extends string>(
-  value: unknown,
-  keys: readonly K[],
-): value is Record<K, unknown> {
+export function isExactReportRecord<K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {
   const record = JsonObject.safeParse(value);
   if (!record.success) return false;
-  return Reflect.ownKeys(record.data).length === keys.length &&
-    keys.every((key) => Object.hasOwn(record.data, key));
+  return Reflect.ownKeys(record.data).length === keys.length && keys.every((key) => Object.hasOwn(record.data, key));
 }
 
 function isBoundReportUuid(value: unknown): value is string {
@@ -101,8 +95,11 @@ export function parseReportMessageOpening(value: unknown): ReportMessageEvidence
 export function parseBoundReportInput(value: unknown): BoundReportInput {
   if (!isExactReportRecord(value, BOUND_REPORT_KEYS)) throw new RequestError("invalid_argument");
   const { targetUserId, messageId, reason, details, evidence } = value;
-  if (!isBoundReportUuid(targetUserId) || !isReportReason(reason) ||
-      (details !== null && (typeof details !== "string" || /\p{Cs}/u.test(details)))) {
+  if (
+    !isBoundReportUuid(targetUserId) ||
+    !isReportReason(reason) ||
+    (details !== null && (typeof details !== "string" || /\p{Cs}/u.test(details)))
+  ) {
     throw new RequestError("invalid_argument");
   }
   const common = { targetUserId, reason, details: normalizeReportDetails(details) };

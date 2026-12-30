@@ -1,12 +1,7 @@
 import type { DraftHeader } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 import type { GroupMember } from "@/groups/domain/group";
-import type {
-  ExpenseDetail,
-  ExpenseRecord,
-  ExpenseVersion,
-  Participant,
-} from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, ExpenseRecord, ExpenseVersion, Participant } from "@/ledger/domain/expense-record";
 
 export const userAlice: Person = {
   id: "user-alice",
@@ -132,4 +127,3 @@ export function makeExpenseDetail(
     group: { id: "group-1", name: "Amigos", kind: "group" },
   };
 }
-

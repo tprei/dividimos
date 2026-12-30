@@ -8,13 +8,7 @@ import type { PeopleState } from "@/people/application/people-slice";
 import type { RoomsState } from "@/rooms/application/rooms-slice";
 import type { SettlementsState } from "@/settlements/application/settlements-slice";
 
-type StartUpData =
-  & PeopleState
-  & GroupsState
-  & ExpensesState
-  & RoomsState
-  & ConversationsState
-  & SettlementsState;
+type StartUpData = PeopleState & GroupsState & ExpensesState & RoomsState & ConversationsState & SettlementsState;
 
 /**
  * Groups the caller knew when the request left decide what absence means: one
@@ -31,9 +25,10 @@ function groupsAfterStartUp(
     const id = meta.group.id;
     const current = state.groups[id];
     if (atRequestStart?.has(id) && current === undefined) continue;
-    groups[id] = current !== undefined && isOlderThanHeld(state, meta.group)
-      ? current
-      : openedSnapshot(state, meta, response.me.id);
+    groups[id] =
+      current !== undefined && isOlderThanHeld(state, meta.group)
+        ? current
+        : openedSnapshot(state, meta, response.me.id);
   }
   if (atRequestStart === null) return groups;
   for (const [id, snapshot] of Object.entries(state.groups)) {
@@ -79,8 +74,9 @@ export function applyStartUp(
     conversations: conversationsAfterStartUp(state, response, groups),
     openAssignmentRoomsByGroupId: keptGroups(state.openAssignmentRoomsByGroupId, groups),
     assignmentRoomsByExpenseId: Object.fromEntries(
-      Object.entries(state.assignmentRoomsByExpenseId)
-        .filter(([id]) => !(id in state.expenseDetails) || id in expenseDetails),
+      Object.entries(state.assignmentRoomsByExpenseId).filter(
+        ([id]) => !(id in state.expenseDetails) || id in expenseDetails,
+      ),
     ),
     settlementDetails: Object.fromEntries(
       Object.entries(state.settlementDetails).filter(([, settlement]) => !dropped(settlement.groupId)),

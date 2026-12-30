@@ -9,9 +9,7 @@ vi.mock("@/shared/device/haptics", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const viewerId = "me";
@@ -79,7 +77,9 @@ describe("RoomOpenedCard", () => {
   });
 
   it("shows Ver conta to the host even without a join record", () => {
-    renderCard({ summary: summary({ host: { id: viewerId, handle: "me", name: "Você", avatarUrl: null, isBot: false } }) });
+    renderCard({
+      summary: summary({ host: { id: viewerId, handle: "me", name: "Você", avatarUrl: null, isBot: false } }),
+    });
 
     expect(screen.getByRole("button", { name: "Ver conta" })).toBeInTheDocument();
   });

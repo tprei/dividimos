@@ -32,7 +32,17 @@ const STATUS: Record<VoicePhase, { title: string; hint: string; mic: string }> =
   ready: { title: "Conta entendida", hint: "Toque no microfone para gravar de novo", mic: "Gravar novamente" },
 };
 
-function Line({ label, filled, ghost, children }: { label: string; filled: boolean; ghost: ReactNode; children: ReactNode }) {
+function Line({
+  label,
+  filled,
+  ghost,
+  children,
+}: {
+  label: string;
+  filled: boolean;
+  ghost: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-h-12 items-center justify-between gap-4 py-2">
       <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
@@ -67,19 +77,33 @@ function Ticket({ bill, phase, words }: Pick<VoiceScreenProps, "bill" | "phase" 
         {title}
       </p>
       <dl className="divide-y divide-dashed divide-border px-4">
-        <Line label="O quê" filled={heard.title !== null} ghost={<Skeleton variant={skeleton} className={cn("h-4 w-28", GHOST)} />}>
+        <Line
+          label="O quê"
+          filled={heard.title !== null}
+          ghost={<Skeleton variant={skeleton} className={cn("h-4 w-28", GHOST)} />}
+        >
           <span className="truncate text-base font-semibold">{heard.title}</span>
         </Line>
-        <Line label="Quanto" filled={heard.cents !== null} ghost={<Skeleton variant={skeleton} className={cn("h-5 w-20", GHOST)} />}>
+        <Line
+          label="Quanto"
+          filled={heard.cents !== null}
+          ghost={<Skeleton variant={skeleton} className={cn("h-5 w-20", GHOST)} />}
+        >
           <Money cents={heard.cents ?? 0} className="text-lg font-bold" />
         </Line>
-        <Line label="Com quem" filled={heard.people.length > 0} ghost={<Skeleton variant={skeleton} className={cn("size-8 rounded-full", GHOST)} />}>
+        <Line
+          label="Com quem"
+          filled={heard.people.length > 0}
+          ghost={<Skeleton variant={skeleton} className={cn("size-8 rounded-full", GHOST)} />}
+        >
           <span className="flex -space-x-2">
             {heard.people.map(({ id, name }) => (
               <UserAvatar key={id} id={id} name={name} size="sm" className="ring-2 ring-card" />
             ))}
           </span>
-          <span className="truncate text-sm font-medium">{heard.people.map(({ firstName }) => firstName).join(" e ")}</span>
+          <span className="truncate text-sm font-medium">
+            {heard.people.map(({ firstName }) => firstName).join(" e ")}
+          </span>
         </Line>
       </dl>
     </div>
@@ -95,7 +119,12 @@ export function VoiceScreen({ bill, phase, words, titleRef, onMic, onConfirm, on
         title="Nova conta"
         titleRef={titleRef}
         action={
-          <button type="button" aria-label="Fechar" onClick={onLeave} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-mr-2")}>
+          <button
+            type="button"
+            aria-label="Fechar"
+            onClick={onLeave}
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-mr-2")}
+          >
             <X aria-hidden="true" className="size-5" />
           </button>
         }
@@ -106,7 +135,10 @@ export function VoiceScreen({ bill, phase, words, titleRef, onMic, onConfirm, on
             <div className="relative flex size-16 shrink-0 items-center justify-center">
               {phase === "listening" && (
                 <>
-                  <i aria-hidden="true" className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />
+                  <i
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping"
+                  />
                   <i aria-hidden="true" className="absolute -inset-1.5 rounded-full border border-primary/40" />
                 </>
               )}
@@ -128,11 +160,19 @@ export function VoiceScreen({ bill, phase, words, titleRef, onMic, onConfirm, on
           </div>
           <div aria-hidden="true" className="flex h-9 items-center justify-between gap-[3px] px-1">
             {BARS.map((bar) => (
-              <i key={bar} className={cn(styles.bar, phase === "listening" ? "voice-bar-breathing bg-primary" : "bg-muted-foreground/30")} />
+              <i
+                key={bar}
+                className={cn(
+                  styles.bar,
+                  phase === "listening" ? "voice-bar-breathing bg-primary" : "bg-muted-foreground/30",
+                )}
+              />
             ))}
           </div>
           {spoken && (
-            <p className="rounded-panel border border-border bg-background/70 px-3 py-2 text-base leading-snug">{spoken}</p>
+            <p className="rounded-panel border border-border bg-background/70 px-3 py-2 text-base leading-snug">
+              {spoken}
+            </p>
           )}
         </div>
         <Ticket bill={bill} phase={phase} words={words} />

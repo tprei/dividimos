@@ -20,19 +20,27 @@ const epochSlot = (groupId: string, epoch: number) => `${groupId}:${epoch}`;
 const authorSlot = (userId: string, generation: number) => `${userId}:${generation}`;
 
 export async function sealActorWraps(input: {
-  groupId: string; recipients: readonly ActorPublicKey[]; epochs: readonly KeyringEpochKey[];
+  groupId: string;
+  recipients: readonly ActorPublicKey[];
+  epochs: readonly KeyringEpochKey[];
 }): Promise<WrapInput[]> {
-  return Promise.all(input.recipients.flatMap((recipient) => input.epochs.map(async ({ epoch, key }) => ({
-    epoch,
-    recipientId: recipient.userId,
-    recipientGeneration: recipient.generation,
-    sealed: toPgBytea(await hpkeSeal({
-      recipientPublicRaw: recipient.encryptionPublicRaw,
-      info: utf8(KEYRING_WRAP_INFO),
-      aad: keyringWrapAad(input.groupId, epoch, recipient.userId, recipient.generation),
-      plaintext: key,
-    })),
-  }))));
+  return Promise.all(
+    input.recipients.flatMap((recipient) =>
+      input.epochs.map(async ({ epoch, key }) => ({
+        epoch,
+        recipientId: recipient.userId,
+        recipientGeneration: recipient.generation,
+        sealed: toPgBytea(
+          await hpkeSeal({
+            recipientPublicRaw: recipient.encryptionPublicRaw,
+            info: utf8(KEYRING_WRAP_INFO),
+            aad: keyringWrapAad(input.groupId, epoch, recipient.userId, recipient.generation),
+            plaintext: key,
+          }),
+        ),
+      })),
+    ),
+  );
 }
 
 export function epochProofArgs(proof: EpochProof) {
@@ -52,10 +60,16 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
 
   async function directory(userIds: readonly string[]) {
     const ids = [...new Set(userIds)];
-    return (await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, async (_, chunk) =>
-      actorRpcValue(await client.rpc("get_account_keys", { p_user_ids: ids.slice(chunk * 100, (chunk + 1) * 100) }),
-        decodeDirectoryKeyRows),
-    ))).flat();
+    return (
+      await Promise.all(
+        Array.from({ length: Math.ceil(ids.length / 100) }, async (_, chunk) =>
+          actorRpcValue(
+            await client.rpc("get_account_keys", { p_user_ids: ids.slice(chunk * 100, (chunk + 1) * 100) }),
+            decodeDirectoryKeyRows,
+          ),
+        ),
+      )
+    ).flat();
   }
 
   async function resolveAuthors(userIds: readonly string[]) {
@@ -80,7 +94,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
       if (rejected.has(slot)) return false;
       const proof = byEpoch.get(slot);
       const identityPublicRaw = proof && authorKey(proof.creatorId, proof.creatorGeneration);
-      if (proof && identityPublicRaw && await verifyEpochProof({ proof, raw: key, identityPublicRaw })) return true;
+      if (proof && identityPublicRaw && (await verifyEpochProof({ proof, raw: key, identityPublicRaw }))) return true;
       rejected.add(slot);
       return false;
     };
@@ -108,7 +122,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
         aad: keyringWrapAad(groupId, epoch, userId, account.generation),
         sealed: fromPgBytea(sealed),
       }).catch(() => null);
-      if (raw === null || !await verify(groupId, { epoch, key: raw })) continue;
+      if (raw === null || !(await verify(groupId, { epoch, key: raw }))) continue;
       const ring = epochs.get(groupId) ?? new Map<number, EpochKey>();
       ring.set(epoch, { raw, key: await importAeadKey(raw) });
       epochs.set(groupId, ring);
@@ -116,14 +130,18 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
     currentEpochs = groups;
   }
 
-  const epochKey = async (groupId: string, epoch: number) => rejected.has(epochSlot(groupId, epoch))
-    ? null : epochs.get(groupId)?.get(epoch)?.key ?? null;
+  const epochKey = async (groupId: string, epoch: number) =>
+    rejected.has(epochSlot(groupId, epoch)) ? null : (epochs.get(groupId)?.get(epoch)?.key ?? null);
 
   function current(groupId: string) {
     const epoch = currentEpochs.get(groupId);
     const ring = epochs.get(groupId);
     const key = epoch === undefined ? undefined : ring?.get(epoch)?.key;
-    if (epoch === undefined || key === undefined || (ring && [...ring.keys()].some((n) => rejected.has(epochSlot(groupId, n))))) {
+    if (
+      epoch === undefined ||
+      key === undefined ||
+      (ring && [...ring.keys()].some((n) => rejected.has(epochSlot(groupId, n))))
+    ) {
       throw new RequestError("group_locked");
     }
     return { epoch, key };
@@ -143,17 +161,32 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
     const { groupId, epoch, recipients } = input;
     const raw = generateSymmetricKeyBytes();
     const [proof, wraps] = await Promise.all([
-      makeEpochProof({ groupId, epoch, creatorId: userId, creatorGeneration: account.generation, raw, signingKey: account.signingKey }),
+      makeEpochProof({
+        groupId,
+        epoch,
+        creatorId: userId,
+        creatorGeneration: account.generation,
+        raw,
+        signingKey: account.signingKey,
+      }),
       sealActorWraps({ groupId, recipients, epochs: [{ epoch, key: raw }] }),
     ]);
     return { proof, wraps, raw };
   }
 
   return {
-    directory, resolveAuthors, proofVerifier, epochKey, current, allEpochs, mint,
+    directory,
+    resolveAuthors,
+    proofVerifier,
+    epochKey,
+    current,
+    allEpochs,
+    mint,
     async sync() {
       if (inFlight) await inFlight;
-      return inFlight ??= sync().finally(() => { inFlight = undefined; });
+      return (inFlight ??= sync().finally(() => {
+        inFlight = undefined;
+      }));
     },
   };
 }

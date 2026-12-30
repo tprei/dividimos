@@ -22,7 +22,13 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, equalSplitPayload, requireGroupRotation, type TestUser } from "@/test/integration-helpers";
+import {
+  createE2eeActor,
+  createTestUsers,
+  equalSplitPayload,
+  requireGroupRotation,
+  type TestUser,
+} from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { GroupEvent } from "@/conversations/domain/message";
@@ -34,7 +40,6 @@ type FunctionName = keyof Database["public"]["Functions"];
 
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
 
-
 vi.mock("@/shared/backend/rpc", async () => {
   // A mock factory runs before this file's own imports are bound.
   const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
@@ -44,7 +49,7 @@ vi.mock("@/shared/backend/rpc", async () => {
   };
   return {
     getSupabase: signedIn,
-    rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
+    rpc: async <T>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
       rpcValue(await signedIn().rpc(name, args as never), decode),
     rpcVoid: async (name: FunctionName, args: unknown) => actorRpcVoid(await signedIn().rpc(name, args as never)),
   };
@@ -72,11 +77,21 @@ async function unlock(actor: E2eeActor): Promise<void> {
 function bill(input: { groupId: string; title: string; payload: ExpensePayload }): AppendNewExpenseInput {
   const totalCents = input.payload.shares.reduce((sum, cents) => sum + cents, 0);
   return {
-    groupId: input.groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(),
-    assignmentRoomId: null, receiptAccessKey: null, payload: input.payload,
+    groupId: input.groupId,
+    expenseId: crypto.randomUUID(),
+    clientId: crypto.randomUUID(),
+    assignmentRoomId: null,
+    receiptAccessKey: null,
+    payload: input.payload,
     header: {
-      title: input.title, occurredOn: DAY, expenseType: "single_amount", merchantName: null, totalCents,
-      serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
+      title: input.title,
+      occurredOn: DAY,
+      expenseType: "single_amount",
+      merchantName: null,
+      totalCents,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      discountCents: 0,
     },
   };
 }
@@ -102,23 +117,46 @@ async function encryptedTrip(users: TestUser[]): Promise<Trip> {
   const edited = bill({ groupId, title: "Mercado e padaria", payload: equalSplitPayload([bruno.id, ana.id], 2000) });
   const header = { ...edited.header, merchantName: "Padaria Real" };
   const marketEdited = await brunoActor.editExpense({
-    groupId, expenseId: market.expenseId, expectedVersionNo: 1, header, payload: edited.payload,
+    groupId,
+    expenseId: market.expenseId,
+    expectedVersionNo: 1,
+    header,
+    payload: edited.payload,
   });
   const pizza = bill({ groupId, title: "Pizza", payload: equalSplitPayload([ana.id, bruno.id, carla.id], 900) });
   const pizzaCreated = await anaActor.createExpense(pizza);
   const pizzaDeleted = await brunoActor.deleteExpense({ groupId, expenseId: pizza.expenseId });
   const [kept, undone] = [crypto.randomUUID(), crypto.randomUUID()];
   const keptRecorded = await carlaActor.recordSettlement({
-    groupId, settlementId: kept, operationId: crypto.randomUUID(), fromKind: "user", fromId: carla.id,
-    toUserId: ana.id, amountCents: 400, allowOverpay: false,
+    groupId,
+    settlementId: kept,
+    operationId: crypto.randomUUID(),
+    fromKind: "user",
+    fromId: carla.id,
+    toUserId: ana.id,
+    amountCents: 400,
+    allowOverpay: false,
   });
   const undoneRecorded = await carlaActor.recordSettlement({
-    groupId, settlementId: undone, operationId: crypto.randomUUID(), fromKind: "user", fromId: carla.id,
-    toUserId: ana.id, amountCents: 300, allowOverpay: false,
+    groupId,
+    settlementId: undone,
+    operationId: crypto.randomUUID(),
+    fromKind: "user",
+    fromId: carla.id,
+    toUserId: ana.id,
+    amountCents: 300,
+    allowOverpay: false,
   });
   const undoneVoided = await carlaActor.voidSettlement({ groupId, settlementId: undone });
   const chronological = [
-    jantar, marketCreated, marketEdited, pizzaCreated, pizzaDeleted, keptRecorded, undoneRecorded, undoneVoided,
+    jantar,
+    marketCreated,
+    marketEdited,
+    pizzaCreated,
+    pizzaDeleted,
+    keptRecorded,
+    undoneRecorded,
+    undoneVoided,
   ];
   return {
     groupId,
@@ -164,7 +202,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     const pairwiseEdges = [{ fromKind: "user", fromId: carla.id, toId: ana.id, amountCents: 600 }];
     const confirmedSettlements = [
       expect.objectContaining({
-        fromKind: "user", fromId: carla.id, toUserId: ana.id, amountCents: 400, status: "confirmed", createdBy: carla.id,
+        fromKind: "user",
+        fromId: carla.id,
+        toUserId: ana.id,
+        amountCents: 400,
+        status: "confirmed",
+        createdBy: carla.id,
         voidedBy: null,
       }),
     ];
@@ -195,17 +238,33 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     expect(anaGroup?.recentExpenses).toEqual([
       expect.objectContaining({ title: "Pizza", versionNo: 2, status: "deleted", creatorId: ana.id, totalCents: 900 }),
       expect.objectContaining({
-        title: "Mercado e padaria", versionNo: 2, status: "active", creatorId: bruno.id, merchantName: "Padaria Real",
-        totalCents: 2000, myShareCents: 1000, myPaidCents: 0, participantCount: 2,
+        title: "Mercado e padaria",
+        versionNo: 2,
+        status: "active",
+        creatorId: bruno.id,
+        merchantName: "Padaria Real",
+        totalCents: 2000,
+        myShareCents: 1000,
+        myPaidCents: 0,
+        participantCount: 2,
       }),
       expect.objectContaining({
-        title: "Jantar", versionNo: 1, status: "active", creatorId: ana.id, totalCents: 3000,
-        myShareCents: 1000, myPaidCents: 3000, participantCount: 3,
+        title: "Jantar",
+        versionNo: 1,
+        status: "active",
+        creatorId: ana.id,
+        totalCents: 3000,
+        myShareCents: 1000,
+        myPaidCents: 3000,
+        participantCount: 3,
       }),
     ]);
     expect(anaGroup?.settlements).toEqual(confirmedSettlements);
     expect(anaState.sharedSpending[bruno.id]).toEqual({
-      expenseCount: 2, totalCents: 5000, myShareCents: 2000, theirShareCents: 2000,
+      expenseCount: 2,
+      totalCents: 5000,
+      myShareCents: 2000,
+      theirShareCents: 2000,
       lastBills: [
         { id: trip.marketId, createdAt: expect.any(String) },
         { id: trip.jantarId, createdAt: expect.any(String) },
@@ -234,10 +293,20 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     expect(carlaGroup?.recentExpenses).toEqual([
       expect.objectContaining({ title: "Pizza", versionNo: 2, status: "deleted" }),
       expect.objectContaining({
-        title: "Mercado e padaria", versionNo: 2, status: "active", myShareCents: 0, myPaidCents: 0, participantCount: 2,
+        title: "Mercado e padaria",
+        versionNo: 2,
+        status: "active",
+        myShareCents: 0,
+        myPaidCents: 0,
+        participantCount: 2,
       }),
       expect.objectContaining({
-        title: "Jantar", versionNo: 1, status: "active", myShareCents: 1000, myPaidCents: 0, participantCount: 3,
+        title: "Jantar",
+        versionNo: 1,
+        status: "active",
+        myShareCents: 1000,
+        myPaidCents: 0,
+        participantCount: 3,
       }),
     ]);
     expect(carlaGroup?.settlements).toEqual(confirmedSettlements);
@@ -259,11 +328,16 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     expect(useAppStore.getState().expenseDetails[trip.marketId]?.expense.currentVersionNo).toBe(2);
 
     const retitled = bill({
-      groupId: trip.groupId, title: "Mercado da padaria", payload: equalSplitPayload([bruno.id, ana.id], 2000),
+      groupId: trip.groupId,
+      title: "Mercado da padaria",
+      payload: equalSplitPayload([bruno.id, ana.id], 2000),
     });
     const retitledAck = await brunoActor.editExpense({
-      groupId: trip.groupId, expenseId: trip.marketId, expectedVersionNo: 2,
-      header: { ...retitled.header, merchantName: "Padaria Real" }, payload: retitled.payload,
+      groupId: trip.groupId,
+      expenseId: trip.marketId,
+      expectedVersionNo: 2,
+      header: { ...retitled.header, merchantName: "Padaria Real" },
+      payload: retitled.payload,
     });
     await loadVisibleGroups(null);
     await vi.waitFor(
@@ -273,26 +347,35 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     const market = useAppStore.getState().expenseDetails[trip.marketId];
     expect(market?.versions).toHaveLength(3);
     expect(market?.versions.find(({ versionNo }) => versionNo === 3)).toMatchObject({
-      title: "Mercado da padaria", merchantName: "Padaria Real", totalCents: 2000, authorId: bruno.id,
+      title: "Mercado da padaria",
+      merchantName: "Padaria Real",
+      totalCents: 2000,
+      authorId: bruno.id,
     });
 
-    await Promise.all([
-      loadExpense(trip.pizzaId),
-      loadSettlement(trip.undoneId),
-      loadSettlement(trip.keptId),
-    ]);
+    await Promise.all([loadExpense(trip.pizzaId), loadSettlement(trip.undoneId), loadSettlement(trip.keptId)]);
     const { expenseDetails, settlementDetails, expenseHealth } = useAppStore.getState();
-    expect(expenseDetails[trip.pizzaId]?.expense)
-      .toMatchObject({ status: "deleted", currentVersionNo: 2, deletedBy: bruno.id });
-    expect(settlementDetails[trip.undoneId])
-      .toMatchObject({ status: "voided", amountCents: 300, createdBy: carla.id, voidedBy: carla.id });
+    expect(expenseDetails[trip.pizzaId]?.expense).toMatchObject({
+      status: "deleted",
+      currentVersionNo: 2,
+      deletedBy: bruno.id,
+    });
+    expect(settlementDetails[trip.undoneId]).toMatchObject({
+      status: "voided",
+      amountCents: 300,
+      createdBy: carla.id,
+      voidedBy: carla.id,
+    });
     expect(settlementDetails[trip.keptId]).toMatchObject({ status: "confirmed", amountCents: 400, voidedBy: null });
     expect(expenseHealth[trip.marketId]).toMatchObject({ contentInconsistent: false, invalidLatest: false });
 
     await loadVisibleGroups(null);
     await loadActivity();
     expect(financialEvents(useAppStore.getState().activity.items, trip.groupId)[0]).toMatchObject({
-      id: retitledAck.eventId, kind: "expense_edited", actorId: bruno.id, expenseTitle: "Mercado da padaria",
+      id: retitledAck.eventId,
+      kind: "expense_edited",
+      actorId: bruno.id,
+      expenseTitle: "Mercado da padaria",
     });
   });
 
@@ -311,8 +394,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await loadMyExpenses();
     const anaMine = useAppStore.getState();
     expect(anaMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 3 });
-    expect(anaMine.myExpenses.ids.map((id) => anaMine.expenses[id]?.title))
-      .toEqual(["Pizza", "Mercado e padaria", "Jantar"]);
+    expect(anaMine.myExpenses.ids.map((id) => anaMine.expenses[id]?.title)).toEqual([
+      "Pizza",
+      "Mercado e padaria",
+      "Jantar",
+    ]);
 
     await resetSession();
     await signIn(carlaActor);
@@ -321,8 +407,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await loadMyExpenses();
     const carlaMine = useAppStore.getState();
     expect(carlaMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 3 });
-    expect(carlaMine.myExpenses.ids.map((id) => carlaMine.expenses[id]?.title))
-      .toEqual(["Táxi", "Pizza", "Jantar"]);
+    expect(carlaMine.myExpenses.ids.map((id) => carlaMine.expenses[id]?.title)).toEqual(["Táxi", "Pizza", "Jantar"]);
 
     await resetSession();
     await signIn(brunoActor);
@@ -331,8 +416,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await loadMyExpenses();
     const brunoMine = useAppStore.getState();
     expect(brunoMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 4 });
-    expect(brunoMine.myExpenses.ids.map((id) => brunoMine.expenses[id]?.title))
-      .toEqual(["Táxi", "Pizza", "Mercado e padaria", "Jantar"]);
+    expect(brunoMine.myExpenses.ids.map((id) => brunoMine.expenses[id]?.title)).toEqual([
+      "Táxi",
+      "Pizza",
+      "Mercado e padaria",
+      "Jantar",
+    ]);
   });
 
   it("reports a locked ledger while keys are missing and keeps the last ready money until they arrive", async () => {
@@ -362,7 +451,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
 
     await loadVisibleGroups(null);
     expect(useAppStore.getState().ledgerRead[groupId]).toEqual({ kind: "ready", lastSeq: coffee.ledgerVersion });
-    expect(useAppStore.getState().groups[groupId]?.balances.find(({ participantId }) => participantId === bruno.id)?.netCents)
-      .toBe(-1600);
+    expect(
+      useAppStore.getState().groups[groupId]?.balances.find(({ participantId }) => participantId === bruno.id)
+        ?.netCents,
+    ).toBe(-1600);
   });
 });

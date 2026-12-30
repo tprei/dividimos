@@ -1,10 +1,5 @@
 import { centsText } from "@/expenses/domain/item-division";
-import type {
-  ReceiptAdjustment,
-  ReceiptAdjustmentKind,
-  ReceiptItem,
-  ScannedReceipt,
-} from "@/expenses/domain/receipt";
+import type { ReceiptAdjustment, ReceiptAdjustmentKind, ReceiptItem, ScannedReceipt } from "@/expenses/domain/receipt";
 import { receiptCharges, serviceRateLine } from "@/expenses/domain/receipt-charges";
 import { combineReceiptLines } from "@/expenses/domain/receipt-lines";
 import { parseServiceFeeInput } from "@/expenses/domain/service-fee-input";

@@ -1,11 +1,7 @@
 import { formatBRL } from "@/shared/kernel/cents";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 
-export function buildDescription(
-  amountCents: number,
-  counterpartyName: string,
-  payerIsSelf: boolean,
-): string {
+export function buildDescription(amountCents: number, counterpartyName: string, payerIsSelf: boolean): string {
   if (amountCents <= 0) return "";
   return payerIsSelf
     ? `Cobrança de ${formatBRL(amountCents)} para ${counterpartyName}`

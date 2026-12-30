@@ -161,7 +161,9 @@ describe("landing demos", () => {
     expect(screen.getByText("Picanha na chapa")).toBeInTheDocument();
 
     tap("Chave de Diego");
-    expect(screen.getByRole("status")).toHaveTextContent("Diego saiu e a chave trocou. A próxima conta só abre pra quem ficou.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Diego saiu e a chave trocou. A próxima conta só abre pra quem ficou.",
+    );
     expect(screen.getByText("Quem lê: Ana, Bruno e você")).toBeInTheDocument();
     expect(screen.getByText("e Diego")).toBeInTheDocument();
     expect(screen.getByText("Rodada da saideira")).toBeInTheDocument();

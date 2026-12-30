@@ -60,19 +60,15 @@ export function readCredentials(roomId: string): StoredRoomCredentials {
     const record = parsed.data;
     return {
       joinToken:
-        typeof record.joinToken === "string" && JOIN_TOKEN.test(record.joinToken)
-          ? record.joinToken
-          : undefined,
+        typeof record.joinToken === "string" && JOIN_TOKEN.test(record.joinToken) ? record.joinToken : undefined,
       memberToken:
         typeof record.memberToken === "string" && MEMBER_TOKEN.test(record.memberToken)
           ? record.memberToken
           : undefined,
-      roomKey: typeof record.roomKey === "string" && ROOM_KEY.test(record.roomKey)
-        ? record.roomKey : undefined,
-      inviteToken: typeof record.inviteToken === "string" && JOIN_TOKEN.test(record.inviteToken)
-        ? record.inviteToken : undefined,
-      inviteKey: typeof record.inviteKey === "string" && ROOM_KEY.test(record.inviteKey)
-        ? record.inviteKey : undefined,
+      roomKey: typeof record.roomKey === "string" && ROOM_KEY.test(record.roomKey) ? record.roomKey : undefined,
+      inviteToken:
+        typeof record.inviteToken === "string" && JOIN_TOKEN.test(record.inviteToken) ? record.inviteToken : undefined,
+      inviteKey: typeof record.inviteKey === "string" && ROOM_KEY.test(record.inviteKey) ? record.inviteKey : undefined,
       number: readStoredNumber(record.number),
     };
   } catch {
@@ -126,18 +122,17 @@ export function keepHostRoomKey(roomId: string, roomKey: Uint8Array): void {
   }
 }
 
-export function roomInviteToken(
-  roomId: string, invite?: { joinToken: string; roomKey: Uint8Array },
-): string | null {
+export function roomInviteToken(roomId: string, invite?: { joinToken: string; roomKey: Uint8Array }): string | null {
   const credentials = readCredentials(roomId);
   if (invite && !credentials.joinToken) {
     const inviteToken = invite.joinToken;
     const key = toBase64Url(invite.roomKey);
     const { memberToken } = credentials;
     const seatConfirmed = memberToken && (!credentials.inviteToken || credentials.inviteKey);
-    writeCredentials(roomId, seatConfirmed
-      ? { ...credentials, inviteToken, inviteKey: key }
-      : { memberToken, inviteToken, roomKey: key });
+    writeCredentials(
+      roomId,
+      seatConfirmed ? { ...credentials, inviteToken, inviteKey: key } : { memberToken, inviteToken, roomKey: key },
+    );
     return inviteToken;
   }
   return credentials.inviteToken ?? null;
@@ -195,10 +190,7 @@ export function randomToken(prefix: "armj1" | "armm1"): string {
     cryptoApi.getRandomValues(bytes);
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
-    const encoded = btoa(binary)
-      .replaceAll("+", "-")
-      .replaceAll("/", "_")
-      .replace(/=+$/, "");
+    const encoded = btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
     if (encoded.length !== 43) throw new Error("invalid credential length");
     return `${prefix}_${encoded}`;
   } catch (cause) {

@@ -43,7 +43,12 @@ describe("ClaimerAvatars", () => {
   it("honors a tighter max", () => {
     render(
       <ClaimerAvatars
-        claimers={[claimer("p1", "Ana Souza"), claimer("p2", "Bia Lima"), claimer("p3", "Caio Alves"), claimer("p4", "Duda Reis")]}
+        claimers={[
+          claimer("p1", "Ana Souza"),
+          claimer("p2", "Bia Lima"),
+          claimer("p3", "Caio Alves"),
+          claimer("p4", "Duda Reis"),
+        ]}
         max={1}
       />,
     );

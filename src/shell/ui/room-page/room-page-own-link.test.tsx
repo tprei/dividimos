@@ -123,10 +123,28 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Cantina da Zefa" },
-      header: { title: "Cantina da Zefa", occurredOn: "2026-12-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
+      header: {
+        title: "Cantina da Zefa",
+        occurredOn: "2026-12-26",
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       items: [
-        { description: "Bolinho de bacalhau", quantityMilliunits: 1_000, unitPriceCents: 6_675, totalPriceCents: 6_675, splitMode: "shared" },
-        { description: "Suco de caju", quantityMilliunits: 1_000, unitPriceCents: 1_280, totalPriceCents: 1_280, splitMode: "shared" },
+        {
+          description: "Bolinho de bacalhau",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 6_675,
+          totalPriceCents: 6_675,
+          splitMode: "shared",
+        },
+        {
+          description: "Suco de caju",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 1_280,
+          totalPriceCents: 1_280,
+          splitMode: "shared",
+        },
       ],
       participants: [
         { id: HOST_SEAT, displayName: "Iracema Duarte", userId: HOST_ID },
@@ -146,10 +164,21 @@ async function seedRoom() {
       summaryCt: toPgBytea(draft.summaryCt),
       selfParticipantId: HOST_SEAT,
       items: draft.items.map(({ id, ct }, ordinal) => ({
-        id, ordinal, revision: 1, quantityMilliunits: 1_000, ct: toPgBytea(ct), splitMode: "shared",
+        id,
+        ordinal,
+        revision: 1,
+        quantityMilliunits: 1_000,
+        ct: toPgBytea(ct),
+        splitMode: "shared",
       })),
       participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id, ordinal, isGuest: id !== HOST_SEAT, removed: false, erased: false, done: false, personCt: toPgBytea(ct),
+        id,
+        ordinal,
+        isGuest: id !== HOST_SEAT,
+        removed: false,
+        erased: false,
+        done: false,
+        personCt: toPgBytea(ct),
       })),
       claims: [
         { itemId: bolinho.id, participantId: HOST_SEAT, ticks: 120_000 },

@@ -77,7 +77,13 @@ function OpenPixQrModal({
   const { confirm, confirmation } = useConfirmation();
   const debt = usePixAmount({ mode, counterpartyId, groupId });
   const { sending, registeredCents, sentIds, unansweredCents, register, finish } = usePixPayment({
-    mode, counterpartyId, groupId, billId: bill?.expenseId, onMarkPaid, onClose, onSettlementComplete,
+    mode,
+    counterpartyId,
+    groupId,
+    billId: bill?.expenseId,
+    onMarkPaid,
+    onClose,
+    onSettlementComplete,
   });
   const ownCents = bill?.counted.reduce((sum, { id, cents }) => (sentIds.includes(id) ? sum + cents : sum), 0) ?? 0;
   // A payment sent before without an answer starts as it was sent, and only then one whose code was copied.
@@ -99,7 +105,12 @@ function OpenPixQrModal({
   // A payment of ours that is counted but unanswered is retried as it was sent.
   const unresolvedCents = idle ? ownCents : 0;
   const liveCents = unresolvedCents > 0 ? unresolvedCents : Math.min(requestedCents, payableCents);
-  const live = usePixCode({ groupId, recipientUserId, amountCents: blocked ? 0 : liveCents, forBill: bill !== undefined });
+  const live = usePixCode({
+    groupId,
+    recipientUserId,
+    amountCents: blocked ? 0 : liveCents,
+    forBill: bill !== undefined,
+  });
   const { cents, maxCents, pix } = sending ?? { cents: liveCents, maxCents: payableCents, pix: live.pix };
   const code = pix.status === "ready" ? pix.code : null;
   const { copy, copiedEarlier, copyCode, resetCopy } = usePixCopy(resume, { code, cents });
@@ -140,7 +151,11 @@ function OpenPixQrModal({
     // The payment can be registered while the phone is still copying, and then there is nothing left to ask.
     if (reached && !collecting && !outcomeShown.current) {
       void rememberCopiedPix({
-        groupId, counterpartyId, cents, copiedAt: new Date().toISOString(), billExpenseId: bill?.expenseId,
+        groupId,
+        counterpartyId,
+        cents,
+        copiedAt: new Date().toISOString(),
+        billExpenseId: bill?.expenseId,
         countedIds: bill?.counted.map(({ id }) => id),
       });
     }
@@ -167,11 +182,23 @@ function OpenPixQrModal({
       <DialogContent showCloseButton={!busy && !finished} initialFocus={false} className="overflow-hidden p-0">
         <AnimatePresence mode="wait" initial={false}>
           {registered ? (
-            <PaymentRegistered key="registered" cents={registeredCents} name={recipientName} received={collecting} onClose={finish} />
+            <PaymentRegistered
+              key="registered"
+              cents={registeredCents}
+              name={recipientName}
+              received={collecting}
+              onClose={finish}
+            />
           ) : billChanged ? (
             <BillChanged key="changed" name={recipientName} onClose={finish} />
           ) : nothingPending ? (
-            <NothingPending key="settled" name={recipientName} reverseCents={debt.reverseCents} collecting={collecting} onClose={finish} />
+            <NothingPending
+              key="settled"
+              name={recipientName}
+              reverseCents={debt.reverseCents}
+              collecting={collecting}
+              onClose={finish}
+            />
           ) : (
             <motion.div key="form" exit={{ opacity: 0 }} className="flex min-h-0 flex-1 flex-col">
               <PixFormBody

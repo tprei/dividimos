@@ -6,7 +6,10 @@ import {
   type SealedGroupLedgerMetadata,
   type SealedLedgerBootstrap,
 } from "@/groups/infrastructure/group-metadata-wire";
-import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/conversations/infrastructure/conversation-wire";
+import {
+  decodeSealedLedgerConversation,
+  type SealedLedgerConversation,
+} from "@/conversations/infrastructure/conversation-wire";
 import type { SealedConversationArgs } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { PageCursor } from "@/shared/kernel/page";
@@ -29,16 +32,23 @@ export function invokeFixtureMessage(client: ChatClient, args: SealedChatSendArg
   return client.rpc("send_message", args);
 }
 
-export async function sendSealedFixture(user: TestUser, { args }: Pick<SealedActorChat, "args">): Promise<SealedChatRow> {
+export async function sendSealedFixture(
+  user: TestUser,
+  { args }: Pick<SealedActorChat, "args">,
+): Promise<SealedChatRow> {
   const { client } = await createTestChatActor(user);
   const row = actorRpcValue(await invokeFixtureMessage(client, args), decodeSealedChatRow);
   if (row.groupId !== args.p_group_id || row.clientId !== args.p_client_id || row.senderId !== user.id) {
     throw new RequestError("invalid_wire");
   }
-  if (!row.erased && (
-    row.epoch !== args.p_epoch || row.senderGeneration !== args.p_sender_generation || row.ct !== args.p_ct ||
-    row.commitment !== args.p_commitment || row.signature !== args.p_signature
-  )) {
+  if (
+    !row.erased &&
+    (row.epoch !== args.p_epoch ||
+      row.senderGeneration !== args.p_sender_generation ||
+      row.ct !== args.p_ct ||
+      row.commitment !== args.p_commitment ||
+      row.signature !== args.p_signature)
+  ) {
     throw new RequestError("invalid_wire");
   }
   return row;
@@ -59,7 +69,8 @@ export async function deniedFixtureProbe(user: TestUser, deniedGroupId: string):
 }
 
 export function conversationArgs(
-  groupId: string, { limit = 50, message = null, event = null }: FixturePage = {},
+  groupId: string,
+  { limit = 50, message = null, event = null }: FixturePage = {},
 ): SealedConversationArgs {
   return {
     p_group_id: groupId,
@@ -77,11 +88,11 @@ export function conversationRpc(client: SupabaseClient, args: SealedConversation
 }
 
 export async function readFixtureConversation(
-  client: SupabaseClient, groupId: string, page?: FixturePage,
+  client: SupabaseClient,
+  groupId: string,
+  page?: FixturePage,
 ): Promise<SealedLedgerConversation> {
-  return actorRpcValue(
-    await conversationRpc(client, conversationArgs(groupId, page)), decodeSealedLedgerConversation,
-  );
+  return actorRpcValue(await conversationRpc(client, conversationArgs(groupId, page)), decodeSealedLedgerConversation);
 }
 
 export async function readFixtureMetadata(client: SupabaseClient, groupId: string): Promise<SealedGroupLedgerMetadata> {

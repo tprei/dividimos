@@ -27,9 +27,7 @@ export function useAccountSession({
   // Who is signed in, read once per session. A persisted
   // `me` alone proves nothing: it may belong to a previous account, so every
   // use of cached data waits for this read.
-  const signIn = lastSignIn !== null && lastSignIn.session === liveSession
-    ? lastSignIn
-    : null;
+  const signIn = lastSignIn !== null && lastSignIn.session === liveSession ? lastSignIn : null;
 
   useAppListeners({ routeOnUnauthenticated, reportBootstrapError });
 

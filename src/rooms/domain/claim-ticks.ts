@@ -41,8 +41,7 @@ export const ROOM_TICKS_PER_UNIT = 1_000 * ROOM_TICKS_PER_MILLIUNIT;
  * `MAX_EXPENSE_QUANTITY_MILLIUNITS * ROOM_TICKS_PER_MILLIUNIT`. Stays below
  * 2^53, so every tick value is a safe integer.
  */
-export const MAX_CLAIM_TICKS =
-  MAX_EXPENSE_QUANTITY_MILLIUNITS * ROOM_TICKS_PER_MILLIUNIT;
+export const MAX_CLAIM_TICKS = MAX_EXPENSE_QUANTITY_MILLIUNITS * ROOM_TICKS_PER_MILLIUNIT;
 
 /** Denominators that divide `ROOM_TICKS_PER_MILLIUNIT` exactly. */
 const CLAIM_DENOMINATORS = new Set<number>([1, 2, 3, 4, 5, 6, 8, 10]);
@@ -53,11 +52,7 @@ export function fail<T>(issue: ExpenseMoneyIssue): ValidationResult<T, ExpenseMo
 
 /** Shared quantity guard: safe, positive, within the quantity bound. */
 function quantityIssue(quantityMilliunits: number): ExpenseMoneyIssue | null {
-  if (
-    !Number.isFinite(quantityMilliunits) ||
-    !Number.isInteger(quantityMilliunits) ||
-    quantityMilliunits <= 0
-  ) {
+  if (!Number.isFinite(quantityMilliunits) || !Number.isInteger(quantityMilliunits) || quantityMilliunits <= 0) {
     return { code: "invalid_cents", path: ["quantityMilliunits"] };
   }
   if (quantityMilliunits > MAX_EXPENSE_QUANTITY_MILLIUNITS) {
@@ -80,14 +75,10 @@ function ticksResult(ticksBig: bigint): ValidationResult<number, ExpenseMoneyIss
  * explicitly instead of rounding; the maximum quantity yields
  * `119_999_999_880` ticks without overflow.
  */
-export function claimTicksForQuantity(
-  quantityMilliunits: number,
-): ValidationResult<number, ExpenseMoneyIssue> {
+export function claimTicksForQuantity(quantityMilliunits: number): ValidationResult<number, ExpenseMoneyIssue> {
   const issue = quantityIssue(quantityMilliunits);
   if (issue) return fail(issue);
-  return ticksResult(
-    BigInt(quantityMilliunits) * BigInt(ROOM_TICKS_PER_MILLIUNIT),
-  );
+  return ticksResult(BigInt(quantityMilliunits) * BigInt(ROOM_TICKS_PER_MILLIUNIT));
 }
 
 /**
@@ -115,9 +106,5 @@ export function claimTicksForFraction(
     return fail({ code: "amount_out_of_range", path: ["numerator"] });
   }
   const ticksPerDenominator = ROOM_TICKS_PER_MILLIUNIT / denominator;
-  return ticksResult(
-    BigInt(quantityMilliunits) *
-      BigInt(numerator) *
-      BigInt(ticksPerDenominator),
-  );
+  return ticksResult(BigInt(quantityMilliunits) * BigInt(numerator) * BigInt(ticksPerDenominator));
 }

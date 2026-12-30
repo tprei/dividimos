@@ -66,7 +66,12 @@ describe.skipIf(!isIntegrationTestReady)("group id reservations", () => {
   it("still creates groups and DMs under fresh ids", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const client = authenticateAs(ana);
-    const ack = await rpcDecoded(client, "create_group", await createGroupArgs(ana, "Novo", [bruno.id]), decodeMutationAck);
+    const ack = await rpcDecoded(
+      client,
+      "create_group",
+      await createGroupArgs(ana, "Novo", [bruno.id]),
+      decodeMutationAck,
+    );
     expect(await countRows(GROUP_COUNT, ack.groupId)).toBe(1);
     expect(await countRows(RESERVATION_COUNT, ack.groupId)).toBe(1);
 

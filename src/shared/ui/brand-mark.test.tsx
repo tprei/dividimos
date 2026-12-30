@@ -92,7 +92,9 @@ describe("BrandMark", () => {
   });
 
   it("jumps straight to the new state when reduced motion is on", () => {
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query.includes("reduce") }) as MediaQueryList);
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query.includes("reduce") }) as MediaQueryList,
+    );
     const { container, rerender } = render(<BrandMark state="logo" />);
     rerender(<BrandMark state="offline" />);
     expect(mark(container)).toHaveAttribute("data-state", "offline");

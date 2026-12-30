@@ -18,7 +18,10 @@ import { decodeInvitePreview } from "@/groups/infrastructure/invite-wire";
 import { currentSession } from "@/shared/backend/session";
 
 /** What a link preview says about the keyring sealed into the link. */
-export type SealedLinkKeyring = Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring" | "profilePreview" | "valid">;
+export type SealedLinkKeyring = Pick<
+  InvitePreview,
+  "groupId" | "currentEpoch" | "sealedKeyring" | "profilePreview" | "valid"
+>;
 
 /**
  * Joins through a link and opens its sealed keyring so the group reads at
@@ -34,7 +37,8 @@ export async function joinByLink(
   const { token, key } = await inviteLinkCredentials(pathToken, linkKey);
   await ensureSessionAccountKeys();
   assertLinkGeneration(session, isCurrent);
-  const keyring = preview ?? (await rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview));
+  const keyring =
+    preview ?? (await rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview));
   assertLinkGeneration(session, isCurrent);
   if (keyring.valid) await assertLinkOpens(key, keyring);
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);
@@ -74,8 +78,16 @@ async function assertLinkOpens(key: Uint8Array, keyring: SealedLinkKeyring): Pro
   }
 }
 
-async function adoptLinkKeyring({ groupId, key, keyring, isCurrent }: {
-  groupId: string; key: Uint8Array; keyring: SealedLinkKeyring; isCurrent?: () => boolean;
+async function adoptLinkKeyring({
+  groupId,
+  key,
+  keyring,
+  isCurrent,
+}: {
+  groupId: string;
+  key: Uint8Array;
+  keyring: SealedLinkKeyring;
+  isCurrent?: () => boolean;
 }): Promise<void> {
   if (keyring.groupId !== groupId || keyring.currentEpoch === null || keyring.sealedKeyring === null) return;
   try {

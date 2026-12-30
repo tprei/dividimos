@@ -14,9 +14,7 @@ describe("resolveDeepLinkTarget", () => {
     });
 
     it("preserves search and hash", () => {
-      expect(resolveDeepLinkTarget("dividimos://app/bill?id=42#summary")).toBe(
-        "/app/bill?id=42#summary",
-      );
+      expect(resolveDeepLinkTarget("dividimos://app/bill?id=42#summary")).toBe("/app/bill?id=42#summary");
     });
 
     it("opens a bare authority at its own root", () => {
@@ -43,9 +41,7 @@ describe("resolveDeepLinkTarget", () => {
 
   describe("https://www.dividimos.ai", () => {
     it("resolves a strict-fragment /claim link", () => {
-      expect(
-        resolveDeepLinkTarget(`https://www.dividimos.ai/claim#${TOKEN}`),
-      ).toBe(`/claim#${TOKEN}`);
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/claim#${TOKEN}`)).toBe(`/claim#${TOKEN}`);
     });
 
     it("keeps the link key of a keyringed group's claim link", () => {
@@ -56,9 +52,7 @@ describe("resolveDeepLinkTarget", () => {
     });
 
     it("rejects a path-style /claim/<uuid> link", () => {
-      expect(
-        resolveDeepLinkTarget("https://www.dividimos.ai/claim/550e8400-e29b-41d4-a716-446655440000"),
-      ).toBeNull();
+      expect(resolveDeepLinkTarget("https://www.dividimos.ai/claim/550e8400-e29b-41d4-a716-446655440000")).toBeNull();
     });
 
     it("rejects a /claim with a malformed fragment", () => {
@@ -70,39 +64,25 @@ describe("resolveDeepLinkTarget", () => {
     });
 
     it("resolves a strict-fragment room link", () => {
-      expect(
-        resolveDeepLinkTarget(
-          `https://www.dividimos.ai/room/${ROOM_ID}#${ROOM_TOKEN}`,
-        ),
-      ).toBe(`/room/${ROOM_ID}#${ROOM_TOKEN}`);
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/room/${ROOM_ID}#${ROOM_TOKEN}`)).toBe(
+        `/room/${ROOM_ID}#${ROOM_TOKEN}`,
+      );
     });
 
     it("opens a bare room link so a member reaches the room by account", () => {
-      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/room/${ROOM_ID}`)).toBe(
-        `/room/${ROOM_ID}`,
-      );
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/room/${ROOM_ID}`)).toBe(`/room/${ROOM_ID}`);
     });
 
     it("rejects malformed room links instead of using the generic redirect", () => {
       expect(resolveDeepLinkTarget("https://www.dividimos.ai/room/not-a-room")).toBeNull();
       expect(resolveDeepLinkTarget(`https://www.dividimos.ai/room/${ROOM_ID}/extra`)).toBeNull();
       expect(resolveDeepLinkTarget(`https://www.dividimos.ai/room/${ROOM_ID}?invite=1`)).toBeNull();
-      expect(
-        resolveDeepLinkTarget(
-          `https://www.dividimos.ai/room/${ROOM_ID}#not-a-token`,
-        ),
-      ).toBeNull();
-      expect(
-        resolveDeepLinkTarget(
-          `https://www.dividimos.ai/room/${ROOM_ID}?leak=1#${ROOM_TOKEN}`,
-        ),
-      ).toBeNull();
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/room/${ROOM_ID}#not-a-token`)).toBeNull();
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/room/${ROOM_ID}?leak=1#${ROOM_TOKEN}`)).toBeNull();
     });
 
     it("resolves a verified invite link", () => {
-      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/join/${INVITE}`)).toBe(
-        `/join/${INVITE}`,
-      );
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/join/${INVITE}`)).toBe(`/join/${INVITE}`);
     });
 
     it("keeps the link key fragment of a keyringed group's invite", () => {
@@ -112,9 +92,12 @@ describe("resolveDeepLinkTarget", () => {
       );
     });
 
-    it.each(["/join/a1B2c3D4#AAECAwQFBgcICQoLDA0ODw", "/claim#AAECAwQFBgcICQoLDA0ODw"])("opens the short link %s", (path) => {
-      expect(resolveDeepLinkTarget(`https://www.dividimos.ai${path}`)).toBe(path);
-    });
+    it.each(["/join/a1B2c3D4#AAECAwQFBgcICQoLDA0ODw", "/claim#AAECAwQFBgcICQoLDA0ODw"])(
+      "opens the short link %s",
+      (path) => {
+        expect(resolveDeepLinkTarget(`https://www.dividimos.ai${path}`)).toBe(path);
+      },
+    );
 
     it("rejects an invite link whose token is not an invite token", () => {
       expect(resolveDeepLinkTarget("https://www.dividimos.ai/join/tok?from=email")).toBeNull();

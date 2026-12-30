@@ -123,7 +123,10 @@ describe("keys", () => {
     const mine = await useLocalAccount();
     const key = utf8("0123456789abcdef0123456789abcdef");
     const laterKey = new Uint8Array(32).fill(2);
-    const link = await sealInviteKeyring(G1, [{ epoch: 1, key }, { epoch: 2, key: laterKey }]);
+    const link = await sealInviteKeyring(G1, [
+      { epoch: 1, key },
+      { epoch: 2, key: laterKey },
+    ]);
     const forged = await signedProofRow(await makeKeys(), { groupId: G1, epoch: 1, creatorId: ME, raw: key });
     const valid = await signedProofRow(mine, { groupId: G1, epoch: 2, creatorId: ME, raw: laterKey });
     respondWith({

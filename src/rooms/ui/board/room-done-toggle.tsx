@@ -24,7 +24,8 @@ export function RoomDoneToggle({ done, disabled, pending, onDoneChange }: RoomDo
       className={cn(
         roomFooterActionClass,
         "px-4 max-[379px]:[&_svg]:hidden",
-        done && "border-success/40 bg-success/5 text-success-text hover:border-success/70 hover:bg-success/5 hover:text-success-text dark:border-success/40 dark:bg-success/10 dark:hover:bg-success/15",
+        done &&
+          "border-success/40 bg-success/5 text-success-text hover:border-success/70 hover:bg-success/5 hover:text-success-text dark:border-success/40 dark:bg-success/10 dark:hover:bg-success/15",
       )}
       onClick={() => {
         if (done) haptics.tap();

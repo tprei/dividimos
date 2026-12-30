@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ExpensePayload, ParticipantRef } from "@/ledger/domain/expense-record";
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
-import {
-  type LedgerFact,
-  projectBalances,
-  projectPairwiseEdges,
-} from "@/test/ledger-model";
+import { type LedgerFact, projectBalances, projectPairwiseEdges } from "@/test/ledger-model";
 import type { ExpensePlan, WalkAction } from "@/test/ledger-walk";
 import type { E2eeActor } from "@/test/e2ee-actor";
 
@@ -55,11 +51,20 @@ export class WalkRun {
       case "create": {
         const { plan } = action;
         const { expenseId, versionNo } = await actor.createExpense({
-          groupId, expenseId: uuidFor(`expense:${action.key}`), clientId: uuidFor(action.key),
-          assignmentRoomId: null, receiptAccessKey: null,
+          groupId,
+          expenseId: uuidFor(`expense:${action.key}`),
+          clientId: uuidFor(action.key),
+          assignmentRoomId: null,
+          receiptAccessKey: null,
           header: {
-            title: plan.title, occurredOn, expenseType: "single_amount", merchantName: null,
-            totalCents: plan.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
+            title: plan.title,
+            occurredOn,
+            expenseType: "single_amount",
+            merchantName: null,
+            totalCents: plan.totalCents,
+            serviceFeeBasisPoints: 0,
+            fixedFeeCents: 0,
+            discountCents: 0,
           },
           payload: payloadOf(memberIds, plan.participants, plan.shares, plan.payers),
         });
@@ -72,23 +77,40 @@ export class WalkRun {
         const expense = this.expenses.get(action.targetKey);
         if (!expense) throw new Error(`journey ${action.key} refers to unknown expense ${action.targetKey}`);
         const { plan, expenseId, versionNo } = expense;
-        const ack = action.kind === "edit" ? await actor.editExpense({
-          groupId, expenseId, expectedVersionNo: versionNo,
-          header: {
-            title: action.title, occurredOn, expenseType: "single_amount", merchantName: null,
-            totalCents: plan.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
-          },
-          payload: payloadOf(memberIds, plan.participants, action.shares, plan.payers),
-        }) : action.kind === "delete" ? await actor.deleteExpense({ groupId, expenseId })
-          : await actor.restoreExpense({ groupId, expenseId });
+        const ack =
+          action.kind === "edit"
+            ? await actor.editExpense({
+                groupId,
+                expenseId,
+                expectedVersionNo: versionNo,
+                header: {
+                  title: action.title,
+                  occurredOn,
+                  expenseType: "single_amount",
+                  merchantName: null,
+                  totalCents: plan.totalCents,
+                  serviceFeeBasisPoints: 0,
+                  fixedFeeCents: 0,
+                  discountCents: 0,
+                },
+                payload: payloadOf(memberIds, plan.participants, action.shares, plan.payers),
+              })
+            : action.kind === "delete"
+              ? await actor.deleteExpense({ groupId, expenseId })
+              : await actor.restoreExpense({ groupId, expenseId });
         expense.versionNo = ack.versionNo;
         break;
       }
       case "settle": {
         const { settlementId } = await actor.recordSettlement({
-          groupId, settlementId: uuidFor(`settlement:${action.key}`), operationId: uuidFor(action.key),
-          fromKind: "user", fromId: memberIds[action.from], toUserId: memberIds[action.to],
-          amountCents: action.amountCents, allowOverpay: action.allowOverpay,
+          groupId,
+          settlementId: uuidFor(`settlement:${action.key}`),
+          operationId: uuidFor(action.key),
+          fromKind: "user",
+          fromId: memberIds[action.from],
+          toUserId: memberIds[action.to],
+          amountCents: action.amountCents,
+          allowOverpay: action.allowOverpay,
         });
         this.settlements.set(action.key, settlementId);
         break;
@@ -113,16 +135,12 @@ export function compareToModel(
 ): string | null {
   const expectedBalances = projectBalances(facts);
   if (JSON.stringify(snapshot.balances) !== JSON.stringify(expectedBalances)) {
-    return (
-      `balances expected ${JSON.stringify(expectedBalances)} ` +
-      `got ${JSON.stringify(snapshot.balances)}`
-    );
+    return `balances expected ${JSON.stringify(expectedBalances)} ` + `got ${JSON.stringify(snapshot.balances)}`;
   }
   const expectedEdges = projectPairwiseEdges(facts);
   if (JSON.stringify(snapshot.pairwiseEdges) !== JSON.stringify(expectedEdges)) {
     return (
-      `pairwise edges expected ${JSON.stringify(expectedEdges)} ` +
-      `got ${JSON.stringify(snapshot.pairwiseEdges)}`
+      `pairwise edges expected ${JSON.stringify(expectedEdges)} ` + `got ${JSON.stringify(snapshot.pairwiseEdges)}`
     );
   }
   return null;

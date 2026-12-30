@@ -124,7 +124,13 @@ async function openSnapshot(wire: SealedRoomSnapshot, key: CryptoKey): Promise<O
   const header = await openRoomHeader({ roomId, key, ct: wire.headerCt });
   const summary = await openRoomSummary({ roomId, key, ct: wire.summaryCt });
   const items = await Promise.all(wire.items.map((row) => openItem(roomId, key, row)));
-  if (summaryTotal(items.map((entry) => entry.cents), header) !== summary.totalCents) throw invalidWire();
+  if (
+    summaryTotal(
+      items.map((entry) => entry.cents),
+      header,
+    ) !== summary.totalCents
+  )
+    throw invalidWire();
   const participants = await Promise.all(wire.participants.map((row) => openParticipant(roomId, key, row)));
   return {
     header,
@@ -185,10 +191,7 @@ export async function openSealedRoomView(wire: SealedRoomView, key: CryptoKey): 
   });
 }
 
-export async function openSealedRoomSummary(
-  wire: SealedRoomSummary,
-  key: CryptoKey,
-): Promise<OpenedRoomSummary> {
+export async function openSealedRoomSummary(wire: SealedRoomSummary, key: CryptoKey): Promise<OpenedRoomSummary> {
   return mapCodecErrors<OpenedRoomSummary>(async () => {
     const summary = await openRoomSummary({ roomId: wire.id, key, ct: wire.summaryCt });
     const claimers = await Promise.all(

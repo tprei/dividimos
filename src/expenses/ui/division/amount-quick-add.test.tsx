@@ -41,9 +41,7 @@ describe("AmountQuickAdd", () => {
   it("handles multiple clicks accumulating value", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
-      <AmountQuickAdd currentValue="" onChange={onChange} />,
-    );
+    const { rerender } = render(<AmountQuickAdd currentValue="" onChange={onChange} />);
 
     await user.click(screen.getByText("+R$10"));
     expect(onChange).toHaveBeenCalledWith("10,00");
@@ -75,9 +73,7 @@ describe("AmountQuickAdd", () => {
   it("shows undo button after a quick-add click", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
-      <AmountQuickAdd currentValue="" onChange={onChange} />,
-    );
+    const { rerender } = render(<AmountQuickAdd currentValue="" onChange={onChange} />);
 
     await user.click(screen.getByText("+R$10"));
     rerender(<AmountQuickAdd currentValue="10,00" onChange={onChange} />);
@@ -88,9 +84,7 @@ describe("AmountQuickAdd", () => {
   it("restores previous value on undo", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
-      <AmountQuickAdd currentValue="5,00" onChange={onChange} />,
-    );
+    const { rerender } = render(<AmountQuickAdd currentValue="5,00" onChange={onChange} />);
 
     await user.click(screen.getByText("+R$10"));
     rerender(<AmountQuickAdd currentValue="15,00" onChange={onChange} />);
@@ -102,9 +96,7 @@ describe("AmountQuickAdd", () => {
   it("supports multiple undos in sequence", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
-      <AmountQuickAdd currentValue="" onChange={onChange} />,
-    );
+    const { rerender } = render(<AmountQuickAdd currentValue="" onChange={onChange} />);
 
     await user.click(screen.getByText("+R$10"));
     rerender(<AmountQuickAdd currentValue="10,00" onChange={onChange} />);

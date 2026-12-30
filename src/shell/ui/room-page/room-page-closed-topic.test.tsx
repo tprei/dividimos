@@ -56,10 +56,28 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Quintal da Odete" },
-      header: { title: "Quintal da Odete", occurredOn: "2026-12-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
+      header: {
+        title: "Quintal da Odete",
+        occurredOn: "2026-12-26",
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       items: [
-        { description: "Caldo de sururu", quantityMilliunits: 1_000, unitPriceCents: 2_146, totalPriceCents: 2_146, splitMode: "shared" },
-        { description: "Torresmo", quantityMilliunits: 1_000, unitPriceCents: 1_628, totalPriceCents: 1_628, splitMode: "shared" },
+        {
+          description: "Caldo de sururu",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 2_146,
+          totalPriceCents: 2_146,
+          splitMode: "shared",
+        },
+        {
+          description: "Torresmo",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 1_628,
+          totalPriceCents: 1_628,
+          splitMode: "shared",
+        },
       ],
       participants: [
         { id: HOST_SEAT, displayName: "Jurema Falcão", userId: HOST_ID },
@@ -79,10 +97,21 @@ async function seedRoom() {
       summaryCt: toPgBytea(draft.summaryCt),
       selfParticipantId: role === "host" ? HOST_SEAT : NIVALDO_SEAT,
       items: draft.items.map(({ id, ct }, ordinal) => ({
-        id, ordinal, revision: 1, quantityMilliunits: 1_000, ct: toPgBytea(ct), splitMode: "shared",
+        id,
+        ordinal,
+        revision: 1,
+        quantityMilliunits: 1_000,
+        ct: toPgBytea(ct),
+        splitMode: "shared",
       })),
       participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id, ordinal, isGuest: id !== HOST_SEAT, removed: false, erased: false, done: false, personCt: toPgBytea(ct),
+        id,
+        ordinal,
+        isGuest: id !== HOST_SEAT,
+        removed: false,
+        erased: false,
+        done: false,
+        personCt: toPgBytea(ct),
       })),
       claims: server.picked.map((itemId) => ({ itemId, participantId: NIVALDO_SEAT, ticks: 120_000 })),
       topic: SUBTOPIC,

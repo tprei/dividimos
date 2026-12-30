@@ -6,7 +6,12 @@ import type { PushPermission } from "@/notifications/application/push-state";
 import type { WebPushPreviewControl } from "@/notifications/ui/use-web-push-preview";
 import { PushFailure } from "@/shared/kernel/push-failure";
 import { useAppStore } from "@/store/app-store";
-import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/account/application/delete-account";
+import {
+  AccountDeletionOutcomeUnknownError,
+  AccountLocalWipeError,
+  deleteAccount,
+  previewAccountDeletion,
+} from "@/account/application/delete-account";
 import type { AccountDeletionResponse } from "@/account/domain/account-deletion";
 
 function deferred<T>() {
@@ -36,7 +41,6 @@ const mockUseWebPushPreview = vi.fn<() => WebPushPreviewControl>(() => ({
   isLoading: false,
   setEnabled: vi.fn(),
 }));
-
 
 const mockRouterReplace = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -140,8 +144,7 @@ function makeServerMerge() {
 }
 
 describe("SettingsPage", () => {
-  beforeEach(() => {
-  });
+  beforeEach(() => {});
 
   it("opens the account deletion dialog from the settings trigger", async () => {
     const { useAppStore } = await import("@/store/app-store");
@@ -152,9 +155,7 @@ describe("SettingsPage", () => {
 
     expect(await screen.findByText("Excluir sua conta do Dividimos?")).toBeDefined();
     expect(screen.getByText("Essa ação não pode ser desfeita.")).toBeDefined();
-    expect(
-      screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" })).toBeDisabled();
   });
 
   it("sends a partially wiped device to the public page with the clean-up notice", async () => {
@@ -308,16 +309,12 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
     expect(await screen.findByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeDefined();
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }),
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }));
     expect(screen.getByRole("button", { name: "Excluir mesmo assim" })).toBeEnabled();
 
     startNewSession();
     useAppStore.setState({ me: makeMe("user-b") });
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeNull());
 
     // The confirmations given for A are gone; B confirms from scratch.
     expect(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" })).toBeDisabled();
@@ -632,22 +629,22 @@ describe("SettingsPage browser notification previews", () => {
   it.each([
     { available: false, isSubscribed: true },
     { available: true, isSubscribed: false },
-  ])("hides the preview switch when available=$available and subscribed=$isSubscribed", ({
-    available,
-    isSubscribed,
-  }) => {
-    mockUseWebPushPreview.mockReturnValueOnce({ ...preview, available });
-    const previousSubscription = mockPushState.isSubscribed;
-    mockPushState.isSubscribed = isSubscribed;
-    try {
-      render(<SettingsPage />);
+  ])(
+    "hides the preview switch when available=$available and subscribed=$isSubscribed",
+    ({ available, isSubscribed }) => {
+      mockUseWebPushPreview.mockReturnValueOnce({ ...preview, available });
+      const previousSubscription = mockPushState.isSubscribed;
+      mockPushState.isSubscribed = isSubscribed;
+      try {
+        render(<SettingsPage />);
 
-      expect(screen.queryByRole("switch", { name: label })).not.toBeInTheDocument();
-      expect(screen.queryByText(disclosure)).not.toBeInTheDocument();
-    } finally {
-      mockPushState.isSubscribed = previousSubscription;
-    }
-  });
+        expect(screen.queryByRole("switch", { name: label })).not.toBeInTheDocument();
+        expect(screen.queryByText(disclosure)).not.toBeInTheDocument();
+      } finally {
+        mockPushState.isSubscribed = previousSubscription;
+      }
+    },
+  );
 
   it("starts off with a lock-screen disclosure and asks the hook to change the choice", () => {
     mockUseWebPushPreview.mockReturnValueOnce(preview);
@@ -674,9 +671,7 @@ describe("SettingsPage browser notification previews", () => {
     render(<SettingsPage />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByRole("switch", { name: label })).toHaveAccessibleDescription(
-      `${disclosure} ${message}`,
-    );
+    expect(screen.getByRole("switch", { name: label })).toHaveAccessibleDescription(`${disclosure} ${message}`);
   });
 
   it("keeps the disclosure visible but prevents further changes while saving", () => {
@@ -800,9 +795,7 @@ describe("SettingsPage account", () => {
       notificationPreferences: { expenses: false },
     });
     await waitFor(() => {
-      expect(
-        screen.queryByRole("button", { name: "Não salvou. Tentar novamente" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Não salvou. Tentar novamente" })).not.toBeInTheDocument();
     });
   });
 

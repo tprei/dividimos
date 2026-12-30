@@ -58,9 +58,7 @@ describe("useRoomEntry", () => {
     vi.clearAllMocks();
     useAppStore.getState().reset();
     mocks.create.mockResolvedValue(roomView);
-    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
-      "00000000-0000-4000-8000-000000000009",
-    );
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("00000000-0000-4000-8000-000000000009");
   });
 
   it("creates a one-host room from the reviewed receipt without touching a draft", async () => {
@@ -73,27 +71,42 @@ describe("useRoomEntry", () => {
 
     await act(() => result.current.shareReceipt(receipt, "2026-09-19"));
 
-    expect(mocks.create).toHaveBeenCalledWith({
-      groupTarget: { kind: "new", name: "Mercado" },
-      header: {
-        title: "Mercado",
-        occurredOn: "2026-09-19",
-        serviceFeeBasisPoints: 1_000,
-        fixedFeeCents: 50,
-        discountCents: 150,
-      },
-      items: [
-        { description: "Café", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "shared" },
-        { description: "Café", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "shared" },
-      ],
-      participants: [
-        {
-          id: "00000000-0000-4000-8000-000000000009",
-          displayName: "Ana",
-          userId: "user-host",
+    expect(mocks.create).toHaveBeenCalledWith(
+      {
+        groupTarget: { kind: "new", name: "Mercado" },
+        header: {
+          title: "Mercado",
+          occurredOn: "2026-09-19",
+          serviceFeeBasisPoints: 1_000,
+          fixedFeeCents: 50,
+          discountCents: 150,
         },
-      ],
-    }, expect.any(String));
+        items: [
+          {
+            description: "Café",
+            quantityMilliunits: 1_000,
+            unitPriceCents: 1_000,
+            totalPriceCents: 1_000,
+            splitMode: "shared",
+          },
+          {
+            description: "Café",
+            quantityMilliunits: 1_000,
+            unitPriceCents: 1_000,
+            totalPriceCents: 1_000,
+            splitMode: "shared",
+          },
+        ],
+        participants: [
+          {
+            id: "00000000-0000-4000-8000-000000000009",
+            displayName: "Ana",
+            userId: "user-host",
+          },
+        ],
+      },
+      expect.any(String),
+    );
     expect(mocks.replace).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
 
@@ -111,9 +124,7 @@ describe("useRoomEntry", () => {
     const { result } = renderHook(() =>
       useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
     );
-    await act(() =>
-      result.current.shareReceipt(receipt, "2026-09-19", { kind: "existing", groupId: "group-7" }),
-    );
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19", { kind: "existing", groupId: "group-7" }));
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ groupTarget: { kind: "existing", groupId: "group-7" } }),
@@ -140,9 +151,7 @@ describe("useRoomEntry", () => {
     const { result } = renderHook(() =>
       useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
     );
-    await act(() =>
-      result.current.shareReceipt(receipt, "2026-09-19", { kind: "new", name: "Sexta no bar" }),
-    );
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19", { kind: "new", name: "Sexta no bar" }));
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -175,10 +184,7 @@ describe("useRoomEntry", () => {
     );
     const twoLines = {
       ...receipt,
-      items: [
-        receipt.items[0],
-        { description: "Pão", quantity: 1_000, unitPriceCents: 500, totalCents: 500 },
-      ],
+      items: [receipt.items[0], { description: "Pão", quantity: 1_000, unitPriceCents: 500, totalCents: 500 }],
     };
 
     await act(() => result.current.shareReceipt(twoLines, "2026-09-19"));
@@ -217,9 +223,7 @@ describe("useRoomEntry", () => {
       }),
     );
 
-    await act(() =>
-      result.current.shareReceipt({ ...receipt, merchant: null }, "2026-09-19"),
-    );
+    await act(() => result.current.shareReceipt({ ...receipt, merchant: null }, "2026-09-19"));
 
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ groupTarget: { kind: "existing", groupId: "group-1" } }),

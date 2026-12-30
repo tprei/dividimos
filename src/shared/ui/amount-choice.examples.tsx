@@ -4,7 +4,10 @@ import { useState } from "react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { AmountChoice, type AmountChoiceProps } from "@/shared/ui/amount-choice";
 
-function Demo({ start, ...props }: Omit<AmountChoiceProps, "valueCents" | "onChange" | "label" | "leftLabel"> & { start?: number }) {
+function Demo({
+  start,
+  ...props
+}: Omit<AmountChoiceProps, "valueCents" | "onChange" | "label" | "leftLabel"> & { start?: number }) {
   const [cents, setCents] = useState(start ?? props.maxCents);
   return (
     <AmountChoice
@@ -29,6 +32,10 @@ export const amountChoiceExamples: ExampleSet = {
     { id: "part", title: "Receiving part of it", render: () => <Demo maxCents={23016} start={5000} tone="positive" /> },
     { id: "tiny", title: "Too small to halve", render: () => <Demo maxCents={150} tone="negative" /> },
     { id: "large", title: "Amounts that need more room", render: () => <Demo maxCents={12345678} tone="negative" /> },
-    { id: "disabled", title: "While the payment is being registered", render: () => <Demo maxCents={17238} tone="negative" disabled /> },
+    {
+      id: "disabled",
+      title: "While the payment is being registered",
+      render: () => <Demo maxCents={17238} tone="negative" disabled />,
+    },
   ],
 };

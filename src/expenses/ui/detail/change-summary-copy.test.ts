@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { describeVersion } from "./change-summary-copy";
 import type { ExpenseVersion } from "@/ledger/domain/expense-record";
 
-const nameOf = (id: string) =>
-  ({ "u1": "Alice", "u2": "Bruno", "u3": "Carol Souza" })[id] ?? "Alguém";
+const nameOf = (id: string) => ({ u1: "Alice", u2: "Bruno", u3: "Carol Souza" })[id] ?? "Alguém";
 
 function version(overrides: Partial<ExpenseVersion> = {}): ExpenseVersion {
   return {
@@ -42,17 +41,31 @@ describe("describeVersion", () => {
 
   it("describes a title change", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: ["Jantar", "Jantar na praia"], totalCents: null, participantsAdded: [], participantsRemoved: [], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: ["Jantar", "Jantar na praia"],
+          totalCents: null,
+          participantsAdded: [],
+          participantsRemoved: [],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Alice", nameOf },
     );
-    expect(sentences).toEqual([
-      "Alice mudou o nome de “Jantar” para “Jantar na praia”",
-    ]);
+    expect(sentences).toEqual(["Alice mudou o nome de “Jantar” para “Jantar na praia”"]);
   });
 
   it("describes a total change with BRL values", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: [10000, 12500], participantsAdded: [], participantsRemoved: [], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: [10000, 12500],
+          participantsAdded: [],
+          participantsRemoved: [],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Bruno", nameOf },
     );
     expect(sentences).toEqual(["Bruno mudou o total de R$\u00A0100,00 para R$\u00A0125,00"]);
@@ -60,7 +73,15 @@ describe("describeVersion", () => {
 
   it("describes one added participant", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: null, participantsAdded: ["u2"], participantsRemoved: [], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: null,
+          participantsAdded: ["u2"],
+          participantsRemoved: [],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Alice", nameOf },
     );
     expect(sentences).toEqual(["Alice adicionou Bruno"]);
@@ -68,7 +89,15 @@ describe("describeVersion", () => {
 
   it("joins two added participants with e", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: null, participantsAdded: ["u2", "u3"], participantsRemoved: [], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: null,
+          participantsAdded: ["u2", "u3"],
+          participantsRemoved: [],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Alice", nameOf },
     );
     expect(sentences).toEqual(["Alice adicionou Bruno e Carol Souza"]);
@@ -76,7 +105,15 @@ describe("describeVersion", () => {
 
   it("joins three added participants with commas and e", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: null, participantsAdded: ["u1", "u2", "u3"], participantsRemoved: [], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: null,
+          participantsAdded: ["u1", "u2", "u3"],
+          participantsRemoved: [],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Alice", nameOf },
     );
     expect(sentences).toEqual(["Alice adicionou Alice, Bruno e Carol Souza"]);
@@ -84,7 +121,15 @@ describe("describeVersion", () => {
 
   it("falls back to Alguém for unknown participant ids", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: null, participantsAdded: ["zz"], participantsRemoved: [], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: null,
+          participantsAdded: ["zz"],
+          participantsRemoved: [],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Alice", nameOf },
     );
     expect(sentences).toEqual(["Alice adicionou Alguém"]);
@@ -92,7 +137,15 @@ describe("describeVersion", () => {
 
   it("describes removed participants", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: null, participantsAdded: [], participantsRemoved: ["u2", "u3"], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: null,
+          participantsAdded: [],
+          participantsRemoved: ["u2", "u3"],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Carol Souza", nameOf },
     );
     expect(sentences).toEqual(["Carol Souza removeu Bruno e Carol Souza"]);
@@ -100,7 +153,15 @@ describe("describeVersion", () => {
 
   it("describes a payer change", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: null, participantsAdded: [], participantsRemoved: [], payersChanged: true } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: null,
+          participantsAdded: [],
+          participantsRemoved: [],
+          payersChanged: true,
+        },
+      }),
       { authorName: "Alice", nameOf },
     );
     expect(sentences).toEqual(["Alice mudou quem pagou"]);
@@ -130,7 +191,15 @@ describe("describeVersion", () => {
 
   it("falls back to a generic edit when nothing applies", () => {
     const sentences = describeVersion(
-      version({ changeSummary: { title: null, totalCents: null, participantsAdded: [], participantsRemoved: [], payersChanged: false } }),
+      version({
+        changeSummary: {
+          title: null,
+          totalCents: null,
+          participantsAdded: [],
+          participantsRemoved: [],
+          payersChanged: false,
+        },
+      }),
       { authorName: "Alice", nameOf },
     );
     expect(sentences).toEqual(["Alice editou a conta"]);

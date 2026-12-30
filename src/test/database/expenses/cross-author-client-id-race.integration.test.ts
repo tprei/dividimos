@@ -26,22 +26,25 @@ describe.skipIf(!isIntegrationTestReady)("client ids across authors in one group
         expectedRacers: 2,
         expectedLockWaiters: 2,
       },
-      () => dispatchInOrder({
-        databaseUrl,
-        queryContains: "append_expense_version",
-        first: () => aliceWrite.send(),
-        second: () => brunoWrite.send(),
-      }),
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: "append_expense_version",
+          first: () => aliceWrite.send(),
+          second: () => brunoWrite.send(),
+        }),
     );
 
     expect(contention.observed).toBe(true);
     expect(result[0].status).toBe("fulfilled");
     expect(result[1]).toMatchObject({ status: "rejected", reason: { code: "invalid_argument" } });
 
-    const stored = await withPg((pg) => pg.query<{ id: string; creatorId: string }>(
-      `SELECT id, creator_id AS "creatorId" FROM public.ledger_expenses WHERE client_id = $1 ORDER BY id`,
-      [first.clientId],
-    ));
+    const stored = await withPg((pg) =>
+      pg.query<{ id: string; creatorId: string }>(
+        `SELECT id, creator_id AS "creatorId" FROM public.ledger_expenses WHERE client_id = $1 ORDER BY id`,
+        [first.clientId],
+      ),
+    );
     expect(stored.rows).toEqual([{ id: first.expenseId, creatorId: alice.id }]);
     await expectActorsAgree([aliceActor, brunoActor], groupId, [expenseFact(first)]);
   });

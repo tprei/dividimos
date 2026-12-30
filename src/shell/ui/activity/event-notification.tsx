@@ -36,9 +36,13 @@ export function EventNotification({ event, preview, meId, onClose }: EventNotifi
         onClose();
       }}
       onDiscard={() => preview.discard(event.id)}
-      avatar={face
-        ? <GroupPersonAvatar person={face} />
-        : <UserAvatar id={event.groupId} name={groupName} avatarUrl={null} size="sm" />}
+      avatar={
+        face ? (
+          <GroupPersonAvatar person={face} />
+        ) : (
+          <UserAvatar id={event.groupId} name={groupName} avatarUrl={null} size="sm" />
+        )
+      }
     >
       <div className="min-w-0 flex-1">
         <p className={cn("text-sm leading-5 wrap-break-word", unread && "font-semibold")}>
@@ -50,7 +54,9 @@ export function EventNotification({ event, preview, meId, onClose }: EventNotifi
         </p>
         <p className="flex flex-wrap items-baseline gap-x-2 text-xs leading-4 text-muted-foreground">
           <span className="max-w-full wrap-break-word">{groupName}</span>
-          <time className="shrink-0" dateTime={event.createdAt}>{formatRelativeDate(event.createdAt)}</time>
+          <time className="shrink-0" dateTime={event.createdAt}>
+            {formatRelativeDate(event.createdAt)}
+          </time>
         </p>
       </div>
     </NotificationRow>

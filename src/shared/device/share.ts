@@ -14,13 +14,7 @@ export type ShareOutcome = "shared" | "dismissed" | "unsupported";
 
 /** "dispatched" requests a launch; it doesn't confirm installation or delivery. */
 export type KeyedWhatsAppOutcome =
-  | "dispatched"
-  | "shared"
-  | "copied"
-  | "dismissed"
-  | "unsupported"
-  | "clipboard_failed"
-  | "popup_blocked";
+  "dispatched" | "shared" | "copied" | "dismissed" | "unsupported" | "clipboard_failed" | "popup_blocked";
 
 export interface KeyedLinkShare {
   message: string;
@@ -33,10 +27,7 @@ function hasAndroidShareSheet(): boolean {
 }
 
 export function isShareSupported(): boolean {
-  return hasAndroidShareSheet() || (
-    typeof navigator !== "undefined" &&
-    typeof navigator.share === "function"
-  );
+  return hasAndroidShareSheet() || (typeof navigator !== "undefined" && typeof navigator.share === "function");
 }
 
 interface SharedMessage {
@@ -65,10 +56,7 @@ export async function shareLink(input: SharedMessage): Promise<ShareOutcome> {
   } catch (error) {
     // InvalidStateError means a share sheet is already open from an earlier
     // tap; falling back to copy would consume the gesture a second time.
-    if (
-      error instanceof DOMException &&
-      (error.name === "AbortError" || error.name === "InvalidStateError")
-    ) {
+    if (error instanceof DOMException && (error.name === "AbortError" || error.name === "InvalidStateError")) {
       return "dismissed";
     }
     return "unsupported";

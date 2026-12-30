@@ -48,6 +48,28 @@ const waitsShownElsewhere = [
   "SwipeableArchiveRow.onArchive",
   "SwipeableArchiveRow.onUnarchive",
 ];
+// Prettier's layout put these over the normal size limits. Each list shares one cap, the size of its largest entry then.
+// Take a file off its list once it fits the normal limit, and add no new ones.
+const filesWithALongFunction = [
+  "src/app/app/scan-invite/page.tsx",
+  "src/conversations/application/sealed-send.ts",
+  "src/conversations/ui/report/report-dialog.tsx",
+  "src/expenses/ui/voice/voice-assign-picker.tsx",
+  "src/expenses/ui/voice/voice-expense-button.tsx",
+  "src/expenses/ui/voice/voice-review.tsx",
+  "src/expenses/ui/wizard/use-type-step-scan.ts",
+  "src/groups/ui/invite/group-invite-panel.tsx",
+  "src/groups/ui/members/group-members-list.tsx",
+  "src/rooms/application/finalize-room.ts",
+  "src/rooms/ui/board/room-board.tsx",
+  "src/settlements/ui/pay/pix-qr-modal.tsx",
+];
+const longFiles = [
+  "src/expenses/application/change-expense.ts",
+  "src/groups/application/read-group.ts",
+  "src/keys/application/approve-device.ts",
+  "src/rooms/infrastructure/room-draft-format.ts",
+];
 const RECORD_GUARD_MESSAGE =
   "Decode outside data with a zod schema from src/shared/kernel/wire.ts; inspect caught errors and library objects with instanceof.";
 const RECORD_GUARD_NAME = "/^is(Record|Object|PlainObject|StringRecord)$/";
@@ -392,6 +414,18 @@ const eslintConfig = defineConfig([
     rules: {
       "max-lines": ["error", { max: 400, skipBlankLines: true, skipComments: true }],
       "max-lines-per-function": ["error", { max: 150, skipBlankLines: true, skipComments: true, IIFEs: true }],
+    },
+  },
+  {
+    files: longFiles,
+    rules: {
+      "max-lines": ["error", { max: 481, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
+    files: filesWithALongFunction,
+    rules: {
+      "max-lines-per-function": ["error", { max: 179, skipBlankLines: true, skipComments: true, IIFEs: true }],
     },
   },
   {

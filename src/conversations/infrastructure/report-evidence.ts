@@ -8,7 +8,11 @@ import {
 } from "@/groups/infrastructure/message-format";
 import { type ChatScope } from "@/groups/domain/message";
 import { verifySignature } from "@/keys/infrastructure/signing";
-import { isExactReportRecord, parseReportMessageOpening, type ReportMessageEvidence } from "@/conversations/domain/report";
+import {
+  isExactReportRecord,
+  parseReportMessageOpening,
+  type ReportMessageEvidence,
+} from "@/conversations/domain/report";
 import { RequestError } from "@/shared/kernel/request-error";
 
 export type LiveReportChatBinding = Readonly<{
@@ -23,7 +27,14 @@ export type LiveReportChatBinding = Readonly<{
 }>;
 
 const LIVE_BINDING_KEYS = [
-  "kind", "groupId", "clientId", "epoch", "senderGeneration", "ctDigest", "commitment", "authorSignature",
+  "kind",
+  "groupId",
+  "clientId",
+  "epoch",
+  "senderGeneration",
+  "ctDigest",
+  "commitment",
+  "authorSignature",
 ] as const;
 const SHA256_BYTES = 32;
 const MAX_INT4 = 2147483647;
@@ -54,9 +65,15 @@ export async function verifyReportMessageEvidence(input: {
   // Capture all signed fields and the opening before the first await. Sender identity
   // comes from the requested target checked by the binding RPC, never from evidence.
   const { kind, groupId, clientId, senderGeneration, epoch } = binding;
-  if (kind !== "live" || typeof groupId !== "string" || !isCanonicalUuid(groupId) ||
-      typeof clientId !== "string" || !isCanonicalUuid(clientId) ||
-      !isPositiveInt4(senderGeneration) || !isPositiveInt4(epoch)) {
+  if (
+    kind !== "live" ||
+    typeof groupId !== "string" ||
+    !isCanonicalUuid(groupId) ||
+    typeof clientId !== "string" ||
+    !isCanonicalUuid(clientId) ||
+    !isPositiveInt4(senderGeneration) ||
+    !isPositiveInt4(epoch)
+  ) {
     throw new RequestError("invalid_wire");
   }
   const scope: ChatScope = { groupId, clientId, senderId: targetUserId, senderGeneration, epoch };
@@ -67,8 +84,10 @@ export async function verifyReportMessageEvidence(input: {
   const signed = chatMessageSignatureInput(scope, ctDigest, commitment);
 
   // The caller must resolve this historical key from (targetUserId, senderGeneration).
-  if (!(await verifySignature(new Uint8Array(authorPublicRaw), signed, signature)) ||
-      !equalBytes(await chatTextCommitment(scope, saltBytes, text), commitment)) {
+  if (
+    !(await verifySignature(new Uint8Array(authorPublicRaw), signed, signature)) ||
+    !equalBytes(await chatTextCommitment(scope, saltBytes, text), commitment)
+  ) {
     throw new RequestError("invalid_argument");
   }
 }

@@ -7,10 +7,15 @@ function amountAad(copy: CopiedPix): Uint8Array {
   return encodeFields("copied-pix-amount", [copy.groupId, copy.counterpartyId, copy.copiedAt]);
 }
 
-export async function sealCopiedCents(ownerId: string, copy: CopiedPix & { cents: number }): Promise<string | undefined> {
+export async function sealCopiedCents(
+  ownerId: string,
+  copy: CopiedPix & { cents: number },
+): Promise<string | undefined> {
   try {
     return await runExclusive(ownerId, async () =>
-      toBase64Url(await aeadSeal(await deviceKey(ownerId), new TextEncoder().encode(String(copy.cents)), amountAad(copy))),
+      toBase64Url(
+        await aeadSeal(await deviceKey(ownerId), new TextEncoder().encode(String(copy.cents)), amountAad(copy)),
+      ),
     );
   } catch (error) {
     console.error("[copied-pix] could not keep the amount on this device:", error);
@@ -18,7 +23,10 @@ export async function sealCopiedCents(ownerId: string, copy: CopiedPix & { cents
   }
 }
 
-export async function openCopiedCents(ownerId: string, copy: CopiedPix & { sealedCents: string }): Promise<number | undefined> {
+export async function openCopiedCents(
+  ownerId: string,
+  copy: CopiedPix & { sealedCents: string },
+): Promise<number | undefined> {
   try {
     const plain = await runExclusive(ownerId, async () =>
       aeadOpen(await deviceKey(ownerId), fromBase64Url(copy.sealedCents), amountAad(copy)),

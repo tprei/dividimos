@@ -90,7 +90,8 @@ describe("InstallPrompt", () => {
   });
 
   describe("iPhone", () => {
-    const IOS_WEBVIEW = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+    const IOS_WEBVIEW =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
     const assign = vi.fn<(url: string) => void>();
 
     beforeEach(() => {
@@ -151,22 +152,33 @@ describe("InstallPrompt", () => {
   });
 
   it.each([
-    ["iPad Safari", IPAD_SAFARI_UA, "Instalar no iPad", [
-      "1Toque em CompartilharSe não aparecer, toque antes em três pontos",
-      "2Escolha Adicionar à Tela de InícioFica mais abaixo na lista",
-      "3Ative Abrir como App da WebSó se aparecer desativado",
-      "4Toque em Adicionar",
-    ]],
-    ["Instagram on iPad", "Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0", "Abra no Safari", [
-      "1Abra o menu deste app",
-      "2Escolha Abrir no navegadorOu Abrir no Safari",
-      "3Por lá, toque em Instalar",
-    ]],
-    ["Android Chrome", ANDROID_UA, "Instalar no Android", [
-      "1Abra o menu do navegador",
-      "2Escolha Instalar e criar atalhoOu Adicionar à tela inicial",
-      "3Toque em Instalar",
-    ]],
+    [
+      "iPad Safari",
+      IPAD_SAFARI_UA,
+      "Instalar no iPad",
+      [
+        "1Toque em CompartilharSe não aparecer, toque antes em três pontos",
+        "2Escolha Adicionar à Tela de InícioFica mais abaixo na lista",
+        "3Ative Abrir como App da WebSó se aparecer desativado",
+        "4Toque em Adicionar",
+      ],
+    ],
+    [
+      "Instagram on iPad",
+      "Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0",
+      "Abra no Safari",
+      ["1Abra o menu deste app", "2Escolha Abrir no navegadorOu Abrir no Safari", "3Por lá, toque em Instalar"],
+    ],
+    [
+      "Android Chrome",
+      ANDROID_UA,
+      "Instalar no Android",
+      [
+        "1Abra o menu do navegador",
+        "2Escolha Instalar e criar atalhoOu Adicionar à tela inicial",
+        "3Toque em Instalar",
+      ],
+    ],
   ])("lists the taps in order on %s without leaving the site", (_, userAgent, title, steps) => {
     const assign = vi.fn<(url: string) => void>();
     vi.stubGlobal("location", { assign });
@@ -182,7 +194,11 @@ describe("InstallPrompt", () => {
   describe("in-app browsers", () => {
     it.each([
       ["Facebook on Android", `${ANDROID_UA} [FB_IAB/FB4A;FBAV/480.0.0.0;]`, "Abra no Chrome"],
-      ["an unnamed Android web view", "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36", "Abra no Chrome"],
+      [
+        "an unnamed Android web view",
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36",
+        "Abra no Chrome",
+      ],
     ])("sends %s to the real browser", (_, userAgent, title) => {
       setUserAgent(userAgent);
       render(<InstallPrompt />);
@@ -299,7 +315,10 @@ describe("InstallPrompt", () => {
         answer({ outcome: "dismissed" });
       });
       const secondPrompt = vi.fn().mockResolvedValue(undefined);
-      window.__pwaInstallPrompt = makeInstallPromptEvent(secondPrompt, Promise.resolve({ outcome: "accepted" as const }));
+      window.__pwaInstallPrompt = makeInstallPromptEvent(
+        secondPrompt,
+        Promise.resolve({ outcome: "accepted" as const }),
+      );
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       });
@@ -387,5 +406,4 @@ describe("InstallPrompt", () => {
       expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeInTheDocument();
     });
   });
-
 });

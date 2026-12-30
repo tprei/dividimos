@@ -12,7 +12,10 @@ import { startNewSession } from "@/shared/backend/session";
 
 const pushMock = vi.fn();
 const session = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
-vi.mock("@/account/application/sign-in-listener", () => ({ currentSessionUserId: session, attachAuthListener: () => () => {} }));
+vi.mock("@/account/application/sign-in-listener", () => ({
+  currentSessionUserId: session,
+  attachAuthListener: () => () => {},
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock }),
@@ -58,7 +61,6 @@ const defaultProps = {
 };
 
 describe("JoinActions", () => {
-
   it("shows a skeleton header until the local capsule opens", async () => {
     const opening = Promise.withResolvers<InviteProfileV1>();
     vi.mocked(openInviteCapsule).mockReturnValueOnce(opening.promise);
@@ -83,7 +85,11 @@ describe("JoinActions", () => {
   });
 
   it("uses the embedded photo without reading a group photo", async () => {
-    vi.mocked(openInviteCapsule).mockResolvedValueOnce({ v: 1, name: "Viagem", avatar: { kind: "photo", jpeg: "_9j_" } });
+    vi.mocked(openInviteCapsule).mockResolvedValueOnce({
+      v: 1,
+      name: "Viagem",
+      avatar: { kind: "photo", jpeg: "_9j_" },
+    });
     render(<JoinActions {...defaultProps} />);
 
     expect(await screen.findByRole("heading", { name: "Viagem" })).toBeVisible();
@@ -150,7 +156,6 @@ describe("JoinActions", () => {
     expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
   });
 
-
   it("shows the sign-in tap as pending until the auth redirect leaves the page", async () => {
     session.mockResolvedValue(null);
     const user = userEvent.setup();
@@ -167,7 +172,11 @@ describe("JoinActions", () => {
 
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, {
+      linkKey: LINK_KEY,
+      preview: PREVIEW,
+      isCurrent: expect.any(Function),
+    });
     expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
   });
 
@@ -214,9 +223,7 @@ describe("JoinActions", () => {
 
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(
-      screen.getByText(requestErrorMessage(new Error("boom"))),
-    ).toBeInTheDocument();
+    expect(screen.getByText(requestErrorMessage(new Error("boom")))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Entrar no grupo" })).toBeEnabled();
   });
 
@@ -231,7 +238,11 @@ describe("JoinActions", () => {
 
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, {
+      linkKey: LINK_KEY,
+      preview: PREVIEW,
+      isCurrent: expect.any(Function),
+    });
   });
 
   it("opens a short link with the key its secret makes, and hands the secret to the join", async () => {
@@ -271,7 +282,11 @@ describe("JoinActions", () => {
     render(<JoinActions {...defaultProps} />);
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, {
+      linkKey: LINK_KEY,
+      preview: PREVIEW,
+      isCurrent: expect.any(Function),
+    });
     expect(window.location.search).toBe("");
     expect(sessionStorage.length).toBe(0);
   });

@@ -24,9 +24,7 @@ export function QuickChargeAmount({
   if (counterpartyName !== null) heading = payerIsSelf ? `Cobrar de ${counterpartyName}` : `Devo a ${counterpartyName}`;
   return (
     <div className="mb-3 text-center">
-      <div className="mb-1 text-xs text-muted-foreground">
-        {heading}
-      </div>
+      <div className="mb-1 text-xs text-muted-foreground">{heading}</div>
       <div className="flex items-center justify-center gap-1">
         <span className="text-lg font-bold text-muted-foreground">R$</span>
         <CurrencyInput
@@ -41,7 +39,9 @@ export function QuickChargeAmount({
         />
       </div>
       {!amountValid && (
-        <p role="alert" className="mt-1 text-xs text-destructive-text">{AMOUNT_HINT}</p>
+        <p role="alert" className="mt-1 text-xs text-destructive-text">
+          {AMOUNT_HINT}
+        </p>
       )}
       {amountValid && amountCents > 0 && (
         <div className="mt-1 text-xs text-muted-foreground" data-testid="quick-charge-preview">

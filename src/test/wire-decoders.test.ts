@@ -320,12 +320,8 @@ describe("additional wire decoders", () => {
       if (!result.ok) {
         expect(result.issue.path).toEqual(["key", "generation"]);
       }
-      expect(
-        decodeUserProfileWithKey({ ...profile, key: { ...key, identityPublicKey: "aa01" } }).ok,
-      ).toBe(false);
-      expect(
-        decodeUserProfileWithKey({ ...profile, key: { ...key, endorsement: "\\zz" } }).ok,
-      ).toBe(false);
+      expect(decodeUserProfileWithKey({ ...profile, key: { ...key, identityPublicKey: "aa01" } }).ok).toBe(false);
+      expect(decodeUserProfileWithKey({ ...profile, key: { ...key, endorsement: "\\zz" } }).ok).toBe(false);
     });
   });
 
@@ -417,15 +413,28 @@ describe("additional wire decoders", () => {
 
   it("decodes encrypted ledger events by fact ids and position, never by title", () => {
     const event = {
-      id: 3, groupId: "g-1", actorId: "u-1", kind: "expense_edited", expenseId: "e-1", settlementId: null,
-      subjectUserId: null, payload: {}, createdAt: "2026-09-01T00:00:00.000Z", actor: null,
+      id: 3,
+      groupId: "g-1",
+      actorId: "u-1",
+      kind: "expense_edited",
+      expenseId: "e-1",
+      settlementId: null,
+      subjectUserId: null,
+      payload: {},
+      createdAt: "2026-09-01T00:00:00.000Z",
+      actor: null,
       ledgerPosition: { seq: 7, versionNo: 2 },
     };
     expect(decodeLedgerEvents([event])).toEqual({ ok: true, value: [event] });
     expect(decodeLedgerEvents([{ ...event, ledgerPosition: null }]).ok).toBe(true);
-    expect(decodeLedgerEvents([{ ...event, expenseTitle: "Dinner" }])).toMatchObject({ ok: false, issue: { path: [0, "expenseTitle"] } });
-    expect(decodeLedgerEvents([{ ...event, ledgerPosition: { seq: 7 } }]))
-      .toMatchObject({ ok: false, issue: { path: [0, "ledgerPosition", "versionNo"] } });
+    expect(decodeLedgerEvents([{ ...event, expenseTitle: "Dinner" }])).toMatchObject({
+      ok: false,
+      issue: { path: [0, "expenseTitle"] },
+    });
+    expect(decodeLedgerEvents([{ ...event, ledgerPosition: { seq: 7 } }])).toMatchObject({
+      ok: false,
+      issue: { path: [0, "ledgerPosition", "versionNo"] },
+    });
   });
 
   it("decodes the optional assignmentRoom summary only on room events", () => {
@@ -467,15 +476,16 @@ describe("additional wire decoders", () => {
       ok: true,
       value: [{ assignmentRoom: { id: summary.id, status: "open", summaryCt: new Uint8Array([0x0c, 0x0d]) } }],
     });
-    expect(
-      decodeLedgerEvents([{ ...roomEvent, assignmentRoom: { ...summary, status: "draft" } }]),
-    ).toMatchObject({ ok: false, issue: { path: [0, "assignmentRoom", "status"] } });
+    expect(decodeLedgerEvents([{ ...roomEvent, assignmentRoom: { ...summary, status: "draft" } }])).toMatchObject({
+      ok: false,
+      issue: { path: [0, "assignmentRoom", "status"] },
+    });
     expect(
       decodeLedgerEvents([{ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "removed" }]),
     ).toMatchObject({ ok: true, value: [{ assignmentRoomAccess: "removed" }] });
-    expect(
-      decodeLedgerEvents([{ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "host" }]),
-    ).toMatchObject({ ok: false, issue: { path: [0, "assignmentRoomAccess"] } });
+    expect(decodeLedgerEvents([{ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "host" }])).toMatchObject(
+      { ok: false, issue: { path: [0, "assignmentRoomAccess"] } },
+    );
   });
 
   it("decodes invite link and preview", () => {
@@ -499,11 +509,17 @@ describe("additional wire decoders", () => {
     expect(decodeInvitePreview(preview).ok).toBe(true);
     expect(decodeInvitePreview({ ...preview, currentEpoch: 0 }).ok).toBe(false);
     expect(decodeInvitePreview({ ...preview, sealedKeyring: "0a0b" }).ok).toBe(false);
-    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 0, revision: 1, ct: "\\x0102" } }).ok).toBe(false);
+    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 0, revision: 1, ct: "\\x0102" } }).ok).toBe(
+      false,
+    );
     const photoSized = `\\x${"ab".repeat(16 * 1024)}`;
-    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: photoSized } }).ok).toBe(true);
+    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: photoSized } }).ok).toBe(
+      true,
+    );
     const oversized = `\\x${"ab".repeat(180 * 1024 + 1)}`;
-    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: oversized } }).ok).toBe(false);
+    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: oversized } }).ok).toBe(
+      false,
+    );
   });
 
   it("rejects a ready claim with version 0 at versionNo", () => {

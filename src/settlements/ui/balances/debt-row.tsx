@@ -22,7 +22,12 @@ function DebtRowNote({ row, action }: { row: DebtRow; action: string }) {
     return <span className="inline-flex items-center gap-0.5">saiu do grupo{chevron}</span>;
   }
   if (row.counterpartyKind === "guest") {
-    return <span className="inline-flex items-center gap-0.5"><Chip tone="guest">Convidado</Chip>{chevron}</span>;
+    return (
+      <span className="inline-flex items-center gap-0.5">
+        <Chip tone="guest">Convidado</Chip>
+        {chevron}
+      </span>
+    );
   }
   return (
     <span className="inline-flex items-center gap-0.5 text-sm leading-4 font-semibold text-primary-text">
@@ -32,11 +37,7 @@ function DebtRowNote({ row, action }: { row: DebtRow; action: string }) {
   );
 }
 
-export function DebtRowButton({
-  row,
-  displayName,
-  onSelect,
-}: DebtRowButtonProps) {
+export function DebtRowButton({ row, displayName, onSelect }: DebtRowButtonProps) {
   const name = displayName ?? row.counterpartyName;
   const group = row.isDm ? "Conversa" : row.groupName;
   const owes = row.direction === "owes";
@@ -47,11 +48,7 @@ export function DebtRowButton({
       subtitle={group}
       leading={
         row.counterpartyKind === "guest" ? (
-          <GuestAvatar
-            id={row.counterpartyId}
-            name={row.counterpartyName}
-            size="sm"
-          />
+          <GuestAvatar id={row.counterpartyId} name={row.counterpartyName} size="sm" />
         ) : (
           <UserAvatar
             id={row.counterpartyId}

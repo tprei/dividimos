@@ -84,7 +84,13 @@ function sharerNames(sharers: readonly Sharer[]): string {
   );
 }
 
-function OperandRow({ operand, people }: { operand: AmountOperand; people: ReadonlyMap<string, ComputedAmountPerson> | undefined }) {
+function OperandRow({
+  operand,
+  people,
+}: {
+  operand: AmountOperand;
+  people: ReadonlyMap<string, ComputedAmountPerson> | undefined;
+}) {
   const { sign, spoken } = OPERATORS[operand.op];
   const sharers = sharersOf(operand, people);
   return (
@@ -102,7 +108,11 @@ function OperandRow({ operand, people }: { operand: AmountOperand; people: Reado
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
               <div aria-hidden="true">
                 <AvatarStack
-                  people={sharers.map((person) => ({ id: person.id, name: person.displayName, avatarUrl: person.avatarUrl }))}
+                  people={sharers.map((person) => ({
+                    id: person.id,
+                    name: person.displayName,
+                    avatarUrl: person.avatarUrl,
+                  }))}
                   surface="card"
                 />
               </div>
@@ -112,7 +122,9 @@ function OperandRow({ operand, people }: { operand: AmountOperand; people: Reado
         </div>
       </dt>
       <dd className="text-right whitespace-nowrap tabular-nums">
-        {operand.cents !== undefined && <Money cents={operand.cents} size="sm" className="font-normal tracking-normal" />}
+        {operand.cents !== undefined && (
+          <Money cents={operand.cents} size="sm" className="font-normal tracking-normal" />
+        )}
       </dd>
     </div>
   );
@@ -139,7 +151,15 @@ function Calculation({ explanation, label, people }: Pick<AmountPopoverProps, "e
   );
 }
 
-export function AmountPopover({ cents, explanation, label, people, trigger, canOpen = true, children }: AmountPopoverProps) {
+export function AmountPopover({
+  cents,
+  explanation,
+  label,
+  people,
+  trigger,
+  canOpen = true,
+  children,
+}: AmountPopoverProps) {
   const [open, setOpen] = useState(false);
   if (open && !canOpen) setOpen(false);
   const explained = explanation.operands.length > 0;

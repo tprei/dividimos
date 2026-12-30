@@ -28,9 +28,9 @@ beforeEach(() => {
 
 describe("auth continuation", () => {
   it("sends incomplete profiles to onboarding with the safe destination", async () => {
-    await expect(
-      ContinuePage({ searchParams: Promise.resolve({ next: "/invite?token=abc" }) }),
-    ).rejects.toThrow("REDIRECT:/auth/onboard?next=%2Finvite%3Ftoken%3Dabc");
+    await expect(ContinuePage({ searchParams: Promise.resolve({ next: "/invite?token=abc" }) })).rejects.toThrow(
+      "REDIRECT:/auth/onboard?next=%2Finvite%3Ftoken%3Dabc",
+    );
   });
   it("sends an unauthenticated session to auth", async () => {
     mocks.getUser.mockResolvedValue({
@@ -38,9 +38,9 @@ describe("auth continuation", () => {
       error: new AuthSessionMissingError(),
     });
 
-    await expect(
-      ContinuePage({ searchParams: Promise.resolve({ next: "/groups" }) }),
-    ).rejects.toThrow("REDIRECT:/auth?next=%2Fgroups");
+    await expect(ContinuePage({ searchParams: Promise.resolve({ next: "/groups" }) })).rejects.toThrow(
+      "REDIRECT:/auth?next=%2Fgroups",
+    );
   });
 
   it("sends complete profiles to the requested destination", async () => {
@@ -49,9 +49,9 @@ describe("auth continuation", () => {
       me: { id: "user-a", onboarded: true },
     });
 
-    await expect(
-      ContinuePage({ searchParams: Promise.resolve({ next: "/groups" }) }),
-    ).rejects.toThrow("REDIRECT:/groups");
+    await expect(ContinuePage({ searchParams: Promise.resolve({ next: "/groups" }) })).rejects.toThrow(
+      "REDIRECT:/groups",
+    );
   });
   it("falls back safely when next is repeated instead of passing an array to redirects", async () => {
     mocks.resolveAuthProfile.mockResolvedValue({
@@ -59,8 +59,8 @@ describe("auth continuation", () => {
       me: { id: "user-a", onboarded: true },
     });
 
-    await expect(
-      ContinuePage({ searchParams: Promise.resolve({ next: ["/groups", "/admin"] }) }),
-    ).rejects.toThrow("REDIRECT:/app");
+    await expect(ContinuePage({ searchParams: Promise.resolve({ next: ["/groups", "/admin"] }) })).rejects.toThrow(
+      "REDIRECT:/app",
+    );
   });
 });

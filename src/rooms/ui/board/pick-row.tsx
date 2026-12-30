@@ -63,7 +63,11 @@ function RepeatButton({ text, onClick }: { text: string; onClick: () => void }) 
   );
 }
 
-function groupTap({ readOnly, panelId, onToggleGroup }: RowEndProps, item: RoomItem, group: GroupState | null): SpotTap | null {
+function groupTap(
+  { readOnly, panelId, onToggleGroup }: RowEndProps,
+  item: RoomItem,
+  group: GroupState | null,
+): SpotTap | null {
   if (readOnly || !group) return null;
   return { kind: "group", open: group.kind === "open", panelId, onTap: () => onToggleGroup(item.id) };
 }
@@ -152,7 +156,11 @@ function RowFoot({ row, target, isHost, showIcon, offersRepeat, onRepeat }: Pick
     >
       {row.kind === "units" && ownCents !== null && <OwnPriceText cents={ownCents} />}
       {offersRepeat && repeat ? (
-        <RepeatButton key={`${repeat.free} ${target.join(" ")}`} text={repeatText(repeat)} onClick={() => onRepeat(row.line)} />
+        <RepeatButton
+          key={`${repeat.free} ${target.join(" ")}`}
+          text={repeatText(repeat)}
+          onClick={() => onRepeat(row.line)}
+        />
       ) : (
         row.kind === "tally" && freeCents > 0 && <MissingText cents={freeCents} />
       )}
@@ -216,7 +224,9 @@ export function PickRowView(props: PickRowViewProps) {
         {!readOnly && (
           <button
             ref={mainRef}
-            data-room-items={lineItems(row.line).map((item) => item.id).join(" ")}
+            data-room-items={lineItems(row.line)
+              .map((item) => item.id)
+              .join(" ")}
             type="button"
             aria-label={rowActionName(row, targetNames(target, people, selfId))}
             aria-pressed={row.kind === "single" && !togglesGroup ? row.held : undefined}
@@ -244,7 +254,10 @@ export function PickRowView(props: PickRowViewProps) {
               </span>
             )}
             <RowTitle {...props} ownersId={ownersId} />
-            <div data-glide={row.kind === "tally" ? "" : undefined} className="ml-auto flex min-h-11 min-w-0 items-center">
+            <div
+              data-glide={row.kind === "tally" ? "" : undefined}
+              className="ml-auto flex min-h-11 min-w-0 items-center"
+            >
               <RowEnd {...props} panelId={panelId} />
             </div>
           </div>

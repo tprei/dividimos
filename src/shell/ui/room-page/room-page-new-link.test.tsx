@@ -110,10 +110,28 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Boteco do Genivaldo" },
-      header: { title: "Boteco do Genivaldo", occurredOn: "2026-12-27", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0, discountCents: 0 },
+      header: {
+        title: "Boteco do Genivaldo",
+        occurredOn: "2026-12-27",
+        serviceFeeBasisPoints: 1_000,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
       items: [
-        { description: "Pastel de queijo", quantityMilliunits: 1_000, unitPriceCents: 3_157, totalPriceCents: 3_157, splitMode: "shared" },
-        { description: "Moqueca", quantityMilliunits: 1_000, unitPriceCents: 8_282, totalPriceCents: 8_282, splitMode: "shared" },
+        {
+          description: "Pastel de queijo",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 3_157,
+          totalPriceCents: 3_157,
+          splitMode: "shared",
+        },
+        {
+          description: "Moqueca",
+          quantityMilliunits: 1_000,
+          unitPriceCents: 8_282,
+          totalPriceCents: 8_282,
+          splitMode: "shared",
+        },
       ],
       participants: [
         { id: HOST_SEAT, displayName: "Genivaldo Reis", userId: HOST_ID },
@@ -137,10 +155,21 @@ async function seedRoom() {
       summaryCt: toPgBytea(draft.summaryCt),
       selfParticipantId: seatId,
       items: draft.items.map(({ id, ct }, ordinal) => ({
-        id, ordinal, revision: 1, quantityMilliunits: 1_000, ct: toPgBytea(ct), splitMode: "shared",
+        id,
+        ordinal,
+        revision: 1,
+        quantityMilliunits: 1_000,
+        ct: toPgBytea(ct),
+        splitMode: "shared",
       })),
       participants: people.map(({ id, personCt, removed }, ordinal) => ({
-        id, ordinal, isGuest: id !== HOST_SEAT, removed, erased: false, done: false, personCt,
+        id,
+        ordinal,
+        isGuest: id !== HOST_SEAT,
+        removed,
+        erased: false,
+        done: false,
+        personCt,
       })),
       claims: people
         .filter(({ id, removed }) => id === IVONE_SEAT && !removed)
@@ -153,7 +182,9 @@ async function seedRoom() {
       room,
       groupTarget: { kind: "new" },
       participantRefs: people.map(({ id }) =>
-        id === HOST_SEAT ? { participantId: id, kind: "user", id: HOST_ID } : { participantId: id, kind: "guest", id: null },
+        id === HOST_SEAT
+          ? { participantId: id, kind: "user", id: HOST_ID }
+          : { participantId: id, kind: "guest", id: null },
       ),
     };
   };

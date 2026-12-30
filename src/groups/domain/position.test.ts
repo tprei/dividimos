@@ -45,8 +45,12 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
 
 describe("groupNetCents", () => {
   it("returns my own user balance and 0 without one", () => {
-    expect(groupNetCents(snapshot({ balances: [{ kind: "user", participantId: me.id, netCents: -4143 }] }), me.id)).toBe(-4143);
-    expect(groupNetCents(snapshot({ balances: [{ kind: "guest", participantId: "guest-1", netCents: 900 }] }), me.id)).toBe(0);
+    expect(
+      groupNetCents(snapshot({ balances: [{ kind: "user", participantId: me.id, netCents: -4143 }] }), me.id),
+    ).toBe(-4143);
+    expect(
+      groupNetCents(snapshot({ balances: [{ kind: "guest", participantId: "guest-1", netCents: 900 }] }), me.id),
+    ).toBe(0);
     expect(groupNetCents(snapshot({ balances: [] }), me.id)).toBe(0);
   });
 });

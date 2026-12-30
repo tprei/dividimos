@@ -119,12 +119,19 @@ function nextExpenseEntry(
   const next: ExpenseFoldEntry = {
     ...base,
     lastVersionNo: fact.versionNo === base.lastVersionNo + 1 ? fact.versionNo : base.lastVersionNo,
-    versions: [...base.versions, {
-      versionNo: fact.versionNo, seq: fact.seq, valid: verdict.ok,
-      reason: verdict.ok ? null : verdict.reason, lifecycle: fact.lifecycle,
-      authorId: fact.authorId, versionHash: fact.versionHash,
-      money: verdict.ok ? fact.money : null,
-    }],
+    versions: [
+      ...base.versions,
+      {
+        versionNo: fact.versionNo,
+        seq: fact.seq,
+        valid: verdict.ok,
+        reason: verdict.ok ? null : verdict.reason,
+        lifecycle: fact.lifecycle,
+        authorId: fact.authorId,
+        versionHash: fact.versionHash,
+        money: verdict.ok ? fact.money : null,
+      },
+    ],
   };
   if (!verdict.ok) {
     next.invalidLatest = verdict.reason !== "unsupported_schema";
@@ -207,7 +214,11 @@ function applySettlementVoid(state: GroupLedgerState, fact: DecryptedSettlementV
   const settlement = state.settlements.get(fact.settlementId);
   if (settlement === undefined) return;
   state.settlements.set(fact.settlementId, {
-    ...settlement, voided: true, voidSeq: fact.seq, voidedAt: fact.createdAt, voidedBy: fact.authorId,
+    ...settlement,
+    voided: true,
+    voidSeq: fact.seq,
+    voidedAt: fact.createdAt,
+    voidedBy: fact.authorId,
   });
   bumpNet(state.rawNets, foldKey(settlement.fromKind, settlement.fromId), -settlement.amountCents);
   bumpNet(state.rawNets, foldKey("user", settlement.toUserId), settlement.amountCents);

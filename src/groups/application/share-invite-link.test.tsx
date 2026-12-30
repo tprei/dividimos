@@ -21,7 +21,11 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: (_groupId: string, run: () => Promise<unknown>) => run(),
 }));
 vi.mock("@/keys/application/share-group-key", () => ({
-  inviteLinkKeyring: vi.fn(async (_groupId: string, linkKey: Uint8Array) => ({ linkKey, sealed: Uint8Array.of(1), epoch: 1 })),
+  inviteLinkKeyring: vi.fn(async (_groupId: string, linkKey: Uint8Array) => ({
+    linkKey,
+    sealed: Uint8Array.of(1),
+    epoch: 1,
+  })),
 }));
 vi.mock("@/groups/application/group-profile", () => ({
   sealInviteCapsule: vi.fn(async () => ({ ct: Uint8Array.of(9), epoch: 1, revision: 1 })),
@@ -91,7 +95,11 @@ describe("savedInviteLink", () => {
   it("hands back the link this device made while it still lets people in", async () => {
     const sent = await make(7 * 24);
 
-    await expect(savedInviteLink("g1")).resolves.toMatchObject({ token: sent.token, linkKey: sent.linkKey, expiresAt: sent.expiresAt });
+    await expect(savedInviteLink("g1")).resolves.toMatchObject({
+      token: sent.token,
+      linkKey: sent.linkKey,
+      expiresAt: sent.expiresAt,
+    });
     expect(asked()).toEqual(["create_invite_link", "preview_invite_link"]);
   });
 

@@ -35,7 +35,17 @@ export function useConsumptionSplit(peopleIds: string[], totalCents: number, act
       const amounts = totalCents > 0 ? consumed.fixed.shares : heldAmounts;
       splitBillByFixed(consumed.included.map((userId) => ({ userId, amountCents: amounts[userId] })));
     }
-  }, [active, consumed, heldAmounts, kept, peopleIds, splitBillByBasisPoints, splitBillByFixed, splitBillEqually, totalCents]);
+  }, [
+    active,
+    consumed,
+    heldAmounts,
+    kept,
+    peopleIds,
+    splitBillByBasisPoints,
+    splitBillByFixed,
+    splitBillEqually,
+    totalCents,
+  ]);
 
   return consumption;
 }

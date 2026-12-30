@@ -1,10 +1,8 @@
 import { isAcceptedAppOrigin, PRODUCTION_CLAIM_ORIGIN } from "@/groups/domain/claim-link";
 import { parseRoomLinkFragment } from "./room-fragment";
 
-const ROOM_ID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ROOM_PATH_RE =
-  /^\/room\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const ROOM_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ROOM_PATH_RE = /^\/room\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const WHITESPACE_RE = /\s/;
 
 export interface RoomQrResult {
@@ -17,27 +15,19 @@ function isRoomFragment(roomId: string, fragment: string): boolean {
   return !fragment.startsWith("#") && readRoomFragment(roomId, fragment) !== null;
 }
 
-export function buildRoomUrl(
-  roomId: string,
-  fragment: string
-): string {
+export function buildRoomUrl(roomId: string, fragment: string): string {
   if (!isRoomFragment(roomId, fragment)) {
     throw new Error("Invalid assignment room URL input");
   }
 
-  const origin =
-    process.env.NODE_ENV === "production"
-      ? PRODUCTION_CLAIM_ORIGIN
-      : window.location.origin;
+  const origin = process.env.NODE_ENV === "production" ? PRODUCTION_CLAIM_ORIGIN : window.location.origin;
   return `${origin}/room/${roomId.toLowerCase()}#${fragment}`;
 }
 
 // The room page reads the URL the browser already opened, so the accepted-origin
 // rule for scanned payloads does not apply: any host serving this app may hand a
 // guest an invite fragment.
-export function readRoomFragment(
-  roomId: string, hash: string,
-): { joinToken: string; roomKey: Uint8Array } | null {
+export function readRoomFragment(roomId: string, hash: string): { joinToken: string; roomKey: Uint8Array } | null {
   if (!ROOM_ID_RE.test(roomId)) return null;
   try {
     return parseRoomLinkFragment(hash.startsWith("#") ? hash.slice(1) : hash);
@@ -51,9 +41,7 @@ export function roomPath(pathname: string): string | null {
   return roomId ? `/room/${roomId.toLowerCase()}` : null;
 }
 
-export function parseRoomQrCode(
-  value: string
-): RoomQrResult | null {
+export function parseRoomQrCode(value: string): RoomQrResult | null {
   if (WHITESPACE_RE.test(value)) return null;
 
   let parsed: URL;

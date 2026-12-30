@@ -18,9 +18,7 @@ const RFC_9180_A_1_1 = {
   pkRm: "3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d",
   plaintext: "4265617574792069732074727574682c20747275746820626561757479",
   aad: "436f756e742d30",
-  ciphertext:
-    "f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a9" +
-    "6d8770ac83d07bea87e13c512a",
+  ciphertext: "f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a9" + "6d8770ac83d07bea87e13c512a",
 };
 
 function hexBytes(hex: string): Uint8Array {
@@ -48,23 +46,13 @@ async function publicRawFromScalar(scalar: Uint8Array): Promise<Uint8Array> {
   );
   const basePoint = new Uint8Array(32);
   basePoint[0] = 9;
-  const basePointKey = await globalThis.crypto.subtle.importKey(
-    "raw",
-    basePoint,
-    { name: "X25519" },
-    true,
-    [],
-  );
-  return new Uint8Array(
-    await globalThis.crypto.subtle.deriveBits({ name: "X25519", public: basePointKey }, key, 256),
-  );
+  const basePointKey = await globalThis.crypto.subtle.importKey("raw", basePoint, { name: "X25519" }, true, []);
+  return new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: "X25519", public: basePointKey }, key, 256));
 }
 
 describe("RFC 9180 A.1.1 base mode vector", () => {
   it("opens the RFC enc||ct with the RFC skRm to the RFC plaintext", async () => {
-    const recipientKey = await importDecryptionKey(
-      x25519Pkcs8FromScalar(hexBytes(RFC_9180_A_1_1.skRm)),
-    );
+    const recipientKey = await importDecryptionKey(x25519Pkcs8FromScalar(hexBytes(RFC_9180_A_1_1.skRm)));
     const plaintext = await hpkeOpen({
       recipientKey,
       recipientPublicRaw: hexBytes(RFC_9180_A_1_1.pkRm),
@@ -76,12 +64,8 @@ describe("RFC 9180 A.1.1 base mode vector", () => {
   });
 
   it("matches pkEm and pkRm as the X25519 public keys of skEm and skRm", async () => {
-    expect(toHex(await publicRawFromScalar(hexBytes(RFC_9180_A_1_1.skEm)))).toBe(
-      RFC_9180_A_1_1.pkEm,
-    );
-    expect(toHex(await publicRawFromScalar(hexBytes(RFC_9180_A_1_1.skRm)))).toBe(
-      RFC_9180_A_1_1.pkRm,
-    );
+    expect(toHex(await publicRawFromScalar(hexBytes(RFC_9180_A_1_1.skEm)))).toBe(RFC_9180_A_1_1.pkEm);
+    expect(toHex(await publicRawFromScalar(hexBytes(RFC_9180_A_1_1.skRm)))).toBe(RFC_9180_A_1_1.pkRm);
   });
 
   it("fails with decrypt_failed on wrong info, wrong aad, or tampered ciphertext", async () => {

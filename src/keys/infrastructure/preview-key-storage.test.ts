@@ -104,7 +104,10 @@ describe("web push preview key storage", () => {
   });
 
   it("rejects extractable keys, non-canonical group ids and non-positive epochs, storing none of the batch", async () => {
-    const extractable = await crypto.subtle.importKey("raw", new Uint8Array(32), "AES-GCM", true, ["encrypt", "decrypt"]);
+    const extractable = await crypto.subtle.importKey("raw", new Uint8Array(32), "AES-GCM", true, [
+      "encrypt",
+      "decrypt",
+    ]);
     const invalid = [
       { groupId: GROUP, epoch: 1, key: extractable },
       { groupId: GROUP.toUpperCase(), epoch: 1, key: await importAeadKey(randomBytes(32)) },
@@ -143,9 +146,24 @@ describe("web push preview stored records", () => {
 
   it("does not open stored key material that is not a nonextractable AES key", async () => {
     await replaceWebPushPreviewKeys({ namespace: NAMESPACE, userId: USER, keys: [await entry(GROUP, 3)] });
-    const extractable = await crypto.subtle.importKey("raw", new Uint8Array(32), "AES-GCM", true, ["encrypt", "decrypt"]);
-    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, { namespace: NAMESPACE, userId: USER, groupId: GROUP, epoch: 1, key: "not a key" });
-    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, { namespace: NAMESPACE, userId: USER, groupId: GROUP, epoch: 2, key: extractable });
+    const extractable = await crypto.subtle.importKey("raw", new Uint8Array(32), "AES-GCM", true, [
+      "encrypt",
+      "decrypt",
+    ]);
+    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, {
+      namespace: NAMESPACE,
+      userId: USER,
+      groupId: GROUP,
+      epoch: 1,
+      key: "not a key",
+    });
+    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, {
+      namespace: NAMESPACE,
+      userId: USER,
+      groupId: GROUP,
+      epoch: 2,
+      key: extractable,
+    });
 
     expect((await openingFor(USER, GROUP, 1)).key).toBeNull();
     expect((await openingFor(USER, GROUP, 2)).key).toBeNull();
@@ -154,7 +172,13 @@ describe("web push preview stored records", () => {
 
   it("replaces malformed and unwanted stored keys and leaves other accounts' rows alone", async () => {
     await replaceWebPushPreviewKeys({ namespace: NAMESPACE, userId: OTHER_USER, keys: [await entry(GROUP, 3)] });
-    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, { namespace: NAMESPACE, userId: USER, groupId: GROUP, epoch: 3, key: "not a key" });
+    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, {
+      namespace: NAMESPACE,
+      userId: USER,
+      groupId: GROUP,
+      epoch: 3,
+      key: "not a key",
+    });
     await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, {
       namespace: NAMESPACE,
       userId: USER,

@@ -4,7 +4,8 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 
 describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
   it("keeps the signed ledger and related storage inaccessible to browser roles", async () => {
-    const { rows } = await withPg((pg) => pg.query(`
+    const { rows } = await withPg((pg) =>
+      pg.query(`
       SELECT name FROM (VALUES
         ('public.ledger_expenses'), ('public.ledger_expense_versions'),
         ('public.ledger_settlements'), ('public.ledger_guests'), ('public.ledger_membership_facts'),
@@ -19,12 +20,14 @@ describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
            OR has_any_column_privilege(roles.role_name, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
       )
       ORDER BY 1
-    `));
+    `),
+    );
     expect(rows).toEqual([]);
   });
 
   it("retains encrypted storage, signed void fields, and validated foreign keys", async () => {
-    const { rows } = await withPg((pg) => pg.query(`
+    const { rows } = await withPg((pg) =>
+      pg.query(`
       SELECT format('%s.%I', required.rel, required.col) AS name FROM (VALUES
         ('public.users', 'pix_ct'), ('public.group_member_pix', 'ct'),
         ('public.group_events', 'ledger_seq'), ('public.ledger_expense_versions', 'room_bill_ct'),
@@ -59,7 +62,8 @@ describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
           AND c.confdeltype::text = required.delete_action
       )
       ORDER BY 1
-    `));
+    `),
+    );
     expect(rows).toEqual([]);
   });
 });

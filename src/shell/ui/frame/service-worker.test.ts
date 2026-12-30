@@ -24,10 +24,7 @@ class MockResponse {
   headers: { get: (name: string) => string | null };
   type: string;
   url: string;
-  constructor(
-    body = "",
-    init: { status?: number; contentType?: string; url?: string; type?: string } = {},
-  ) {
+  constructor(body = "", init: { status?: number; contentType?: string; url?: string; type?: string } = {}) {
     this.body = body;
     this.status = init.status ?? 200;
     this.ok = this.status >= 200 && this.status < 300;
@@ -54,10 +51,7 @@ class MockRequest {
   method: string;
   mode: string;
   destination: string;
-  constructor(
-    url: string,
-    init: { method?: string; mode?: string; destination?: string } = {},
-  ) {
+  constructor(url: string, init: { method?: string; mode?: string; destination?: string } = {}) {
     this.url = url;
     this.method = init.method ?? "GET";
     this.mode = init.mode ?? "cors";
@@ -122,7 +116,11 @@ function createSWEnv(origin = "https://dividimos.app") {
   const env: Record<string, unknown> = {
     self: {},
     caches: cacheStorage,
-    clients: { claim: vi.fn(async () => { clientsClaimed.value = true; }) },
+    clients: {
+      claim: vi.fn(async () => {
+        clientsClaimed.value = true;
+      }),
+    },
     location: new URL(origin),
     skipWaiting: vi.fn(),
     fetch: vi.fn((input: MockRequest | string) => {
@@ -158,7 +156,9 @@ function loadSW(env: Record<string, unknown>) {
 function makeExtendableEvent() {
   const promises: Promise<unknown>[] = [];
   return {
-    waitUntil: (p: Promise<unknown>) => { promises.push(p); },
+    waitUntil: (p: Promise<unknown>) => {
+      promises.push(p);
+    },
     _promises: promises,
   };
 }
@@ -260,10 +260,7 @@ describe("Service Worker", () => {
   });
 
   describe("fetch event", () => {
-    function makeFetchEvent(
-      url: string,
-      opts: { method?: string; mode?: string; destination?: string } = {}
-    ) {
+    function makeFetchEvent(url: string, opts: { method?: string; mode?: string; destination?: string } = {}) {
       let response: unknown;
       const pending: Promise<unknown>[] = [];
       return {
@@ -271,9 +268,15 @@ describe("Service Worker", () => {
         respondWith: (p: Promise<unknown> | unknown) => {
           response = p;
         },
-        waitUntil: (p: Promise<unknown>) => { pending.push(p); },
-        get _response() { return response; },
-        get _pending() { return pending; },
+        waitUntil: (p: Promise<unknown>) => {
+          pending.push(p);
+        },
+        get _response() {
+          return response;
+        },
+        get _pending() {
+          return pending;
+        },
       };
     }
 
@@ -336,9 +339,7 @@ describe("Service Worker", () => {
 
     it("serves optimized avatar images cache-first so repeat views skip the network", async () => {
       const fetchMock = env.env.fetch as Mock;
-      fetchMock.mockResolvedValue(
-        new MockResponse("avatar", { status: 200, contentType: "image/webp" }),
-      );
+      fetchMock.mockResolvedValue(new MockResponse("avatar", { status: 200, contentType: "image/webp" }));
       const avatarUrl =
         "https://dividimos.app/_next/image?url=https%3A%2F%2Flh3.googleusercontent.com%2Fa%2Fabc&w=96&q=75";
 
@@ -360,9 +361,7 @@ describe("Service Worker", () => {
 
     it("keeps the avatar cache bounded", async () => {
       const fetchMock = env.env.fetch as Mock;
-      fetchMock.mockResolvedValue(
-        new MockResponse("avatar", { status: 200, contentType: "image/webp" }),
-      );
+      fetchMock.mockResolvedValue(new MockResponse("avatar", { status: 200, contentType: "image/webp" }));
 
       for (let i = 0; i < 305; i++) {
         const event = makeFetchEvent(`https://dividimos.app/_next/image?url=p${i}&w=96&q=75`, {
@@ -380,39 +379,31 @@ describe("Service Worker", () => {
       expect(avatarCache._store.has("https://dividimos.app/_next/image?url=p304&w=96&q=75")).toBe(true);
     });
 
-    it.each([502, 503, 504])(
-      "serves the offline page when a navigation gets %i",
-      async (status) => {
-        const staticCache = await env.cacheStorage.open(`dividimos-static-${CACHE_VERSION}`);
-        const offline = new MockResponse("offline page", { status: 200 });
-        await staticCache.put("/offline.html", offline);
-        (env.env.fetch as Mock).mockResolvedValue(
-          new MockResponse("gateway", { status }),
-        );
+    it.each([502, 503, 504])("serves the offline page when a navigation gets %i", async (status) => {
+      const staticCache = await env.cacheStorage.open(`dividimos-static-${CACHE_VERSION}`);
+      const offline = new MockResponse("offline page", { status: 200 });
+      await staticCache.put("/offline.html", offline);
+      (env.env.fetch as Mock).mockResolvedValue(new MockResponse("gateway", { status }));
 
-        const event = makeFetchEvent("https://dividimos.app/sobre", {
-          mode: "navigate",
-        });
-        env.listeners["fetch"]![0]!(event);
+      const event = makeFetchEvent("https://dividimos.app/sobre", {
+        mode: "navigate",
+      });
+      env.listeners["fetch"]![0]!(event);
 
-        expect(await event._response).toBe(offline);
-      },
-    );
+      expect(await event._response).toBe(offline);
+    });
 
-    it.each([200, 404, 500, 302])(
-      "passes a %i navigation through untouched",
-      async (status) => {
-        const real = new MockResponse("app said so", { status });
-        (env.env.fetch as Mock).mockResolvedValue(real);
+    it.each([200, 404, 500, 302])("passes a %i navigation through untouched", async (status) => {
+      const real = new MockResponse("app said so", { status });
+      (env.env.fetch as Mock).mockResolvedValue(real);
 
-        const event = makeFetchEvent("https://dividimos.app/sobre", {
-          mode: "navigate",
-        });
-        env.listeners["fetch"]![0]!(event);
+      const event = makeFetchEvent("https://dividimos.app/sobre", {
+        mode: "navigate",
+      });
+      env.listeners["fetch"]![0]!(event);
 
-        expect(await event._response).toBe(real);
-      },
-    );
+      expect(await event._response).toBe(real);
+    });
 
     it("serves the offline page when a navigation never settles", async () => {
       vi.useFakeTimers();
@@ -435,9 +426,7 @@ describe("Service Worker", () => {
     });
 
     it("keeps the fetch event alive until the asset cache write settles", async () => {
-      (env.env.fetch as Mock).mockResolvedValue(
-        new MockResponse("body", { status: 200 }),
-      );
+      (env.env.fetch as Mock).mockResolvedValue(new MockResponse("body", { status: 200 }));
 
       const event = makeFetchEvent("https://dividimos.app/_next/static/chunk.js");
       env.listeners["fetch"]![0]!(event);

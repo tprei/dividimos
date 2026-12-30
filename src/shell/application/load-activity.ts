@@ -16,11 +16,18 @@ const EVENT_PAGE_SIZE = 50;
 async function storeEvents(events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
   const viewerId = await currentViewerId();
   const { groups } = useAppStore.getState();
-  const groupIds = new Set(events.flatMap(({ groupId, ledgerPosition }) =>
-    ledgerPosition !== null && isAcceptedMember(groups[groupId]?.members, viewerId) ? [groupId] : []));
-  const contexts = new Map(await Promise.all(
-    [...groupIds].map(async (groupId) => [groupId, await eventContext(viewerId, groupId, events, contentsWhileLocked)] as const),
-  ));
+  const groupIds = new Set(
+    events.flatMap(({ groupId, ledgerPosition }) =>
+      ledgerPosition !== null && isAcceptedMember(groups[groupId]?.members, viewerId) ? [groupId] : [],
+    ),
+  );
+  const contexts = new Map(
+    await Promise.all(
+      [...groupIds].map(
+        async (groupId) => [groupId, await eventContext(viewerId, groupId, events, contentsWhileLocked)] as const,
+      ),
+    ),
+  );
   return storedEvents(events, contexts);
 }
 

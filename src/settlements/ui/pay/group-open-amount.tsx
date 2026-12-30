@@ -3,7 +3,14 @@ import { cn } from "@/shared/ui/cn";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 
 /** Any amount at all, for a payment that is not part of a debt or goes past it. */
-export function GroupOpenAmount({ label, cents, onChange, onValidityChange, disabled, note }: {
+export function GroupOpenAmount({
+  label,
+  cents,
+  onChange,
+  onValidityChange,
+  disabled,
+  note,
+}: {
   label: string;
   cents: number;
   onChange: (cents: number) => void;
@@ -14,7 +21,9 @@ export function GroupOpenAmount({ label, cents, onChange, onValidityChange, disa
   return (
     <div className="flex flex-col items-center gap-2 text-center">
       <div className="flex items-baseline justify-center gap-1.5">
-        <span aria-hidden="true" className="text-xl font-bold text-muted-foreground">R$</span>
+        <span aria-hidden="true" className="text-xl font-bold text-muted-foreground">
+          R$
+        </span>
         <CurrencyInput
           autoFocus
           aria-label={label}
@@ -29,7 +38,11 @@ export function GroupOpenAmount({ label, cents, onChange, onValidityChange, disa
           data-testid="group-payment-amount"
         />
       </div>
-      {note && <p className="text-sm text-muted-foreground" data-testid="group-payment-overpay-note">{note}</p>}
+      {note && (
+        <p className="text-sm text-muted-foreground" data-testid="group-payment-overpay-note">
+          {note}
+        </p>
+      )}
       <div className="keyboard:hidden">
         <AmountQuickAdd valueCents={cents} onChangeCents={onChange} disabled={disabled} />
       </div>

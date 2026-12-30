@@ -1,12 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
-import {
-  readConfirmationPreferences,
-  updateConfirmationPreferences,
-} from "./confirmation-preferences";
+import { readConfirmationPreferences, updateConfirmationPreferences } from "./confirmation-preferences";
 
-const prefsKey = (userId: string): string =>
-  `dividimos-prefs:${getSupabaseStorageNamespace()}:${userId}`;
+const prefsKey = (userId: string): string => `dividimos-prefs:${getSupabaseStorageNamespace()}:${userId}`;
 
 describe("confirmation-preferences", () => {
   beforeEach(() => {

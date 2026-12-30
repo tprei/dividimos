@@ -55,7 +55,13 @@ async function cameraStartError(): Promise<string> {
  * Uses BarcodeDetector API on supported browsers (Chrome Android),
  * falls back to WASM-based decoding otherwise.
  */
-export function QrScannerView({ onDecode, paused = false, collapsed = false, onExpand, fill = false }: QrScannerViewProps) {
+export function QrScannerView({
+  onDecode,
+  paused = false,
+  collapsed = false,
+  onExpand,
+  fill = false,
+}: QrScannerViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const scannerRef = useRef<QrScanner | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,17 +96,13 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
 
         if (destroyed) return;
 
-        const scanner = new QrScannerCtor(
-          video,
-          (result) => handleDecode(result),
-          {
-            preferredCamera: "environment",
-            maxScansPerSecond: 5,
-            highlightScanRegion: false,
-            highlightCodeOutline: false,
-            returnDetailedScanResult: true,
-          },
-        );
+        const scanner = new QrScannerCtor(video, (result) => handleDecode(result), {
+          preferredCamera: "environment",
+          maxScansPerSecond: 5,
+          highlightScanRegion: false,
+          highlightCodeOutline: false,
+          returnDetailedScanResult: true,
+        });
 
         scannerRef.current = scanner;
         await scanner.start();
@@ -147,13 +149,17 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
 
   if (error) {
     return (
-      <div className={cn(
-        "flex items-center rounded-2xl border border-dashed border-destructive/30 bg-destructive/5 text-center",
-        collapsed ? "gap-2 p-3 text-left" : "flex-col gap-3 p-8",
-        fill && "h-full justify-center p-4",
-      )}>
+      <div
+        className={cn(
+          "flex items-center rounded-2xl border border-dashed border-destructive/30 bg-destructive/5 text-center",
+          collapsed ? "gap-2 p-3 text-left" : "flex-col gap-3 p-8",
+          fill && "h-full justify-center p-4",
+        )}
+      >
         <Camera className={cn("shrink-0 text-destructive-text", collapsed ? "size-4" : "size-8")} />
-        <p role="alert" className="text-sm text-destructive-text">{error}</p>
+        <p role="alert" className="text-sm text-destructive-text">
+          {error}
+        </p>
         {error === IOS_CAMERA_DENIED_MESSAGE && !collapsed && <OpenAppSettingsButton />}
       </div>
     );
@@ -163,7 +169,9 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
     <div className={cn("relative overflow-hidden rounded-2xl border bg-muted", fill && "h-full")}>
       {starting && !collapsed && (
         <motion.div
-          variants={popIn} initial="hidden" animate="visible"
+          variants={popIn}
+          initial="hidden"
+          animate="visible"
           className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/90"
         >
           <BrandMark state="working" className="size-10" />
@@ -182,12 +190,16 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
       />
       {!starting && !suspended && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className={cn("rounded-xl border-2 border-primary/50", fill ? "aspect-square h-3/4 max-h-52" : "size-40")} />
+          <div
+            className={cn("rounded-xl border-2 border-primary/50", fill ? "aspect-square h-3/4 max-h-52" : "size-40")}
+          />
         </div>
       )}
       {paused && !collapsed && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/90">
-          <p role="status" className="text-sm font-semibold">QR detectado</p>
+          <p role="status" className="text-sm font-semibold">
+            QR detectado
+          </p>
         </div>
       )}
       {collapsed && (

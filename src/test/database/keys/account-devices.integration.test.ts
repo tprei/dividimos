@@ -21,9 +21,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
 
-    await expect(
-      rpcErrorCode(client, "register_device", { p_label: "Celular" }),
-    ).resolves.toBe("no_account_keys");
+    await expect(rpcErrorCode(client, "register_device", { p_label: "Celular" })).resolves.toBe("no_account_keys");
 
     await rpcOk(client, "register_account_keys", {
       p_identity_public_key: hex(32),
@@ -43,16 +41,12 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     expect(devices.every((d) => d.lastSeenAt === null && d.revokedAt === null)).toBe(true);
 
     await rpcOk(second, "touch_device", { p_device_id: secondDevice.deviceId });
-    const afterTouch = await rpcOk<Array<{ id: string; lastSeenAt: string | null }>>(
-      second,
-      "list_my_devices",
-      {},
-    );
+    const afterTouch = await rpcOk<Array<{ id: string; lastSeenAt: string | null }>>(second, "list_my_devices", {});
     expect(afterTouch.find((d) => d.id === secondDevice.deviceId)?.lastSeenAt).not.toBeNull();
 
-    await expect(
-      rpcErrorCode(client, "touch_device", { p_device_id: secondDevice.deviceId }),
-    ).resolves.toBe("device_not_found");
+    await expect(rpcErrorCode(client, "touch_device", { p_device_id: secondDevice.deviceId })).resolves.toBe(
+      "device_not_found",
+    );
   });
 
   it("marks only the calling session's live row as current and never lists other accounts", async () => {
@@ -62,24 +56,28 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     const firstDevice = (await registerKeys(first, "Primeiro")).deviceId;
     const outsiderDevice = (await registerKeys(outsiderClient, "De fora")).deviceId;
     const second = await signInSecondSession(user);
-    const secondDevice = (
-      await rpcOk<{ deviceId: string }>(second, "register_device", { p_label: "Segundo" })
-    ).deviceId;
+    const secondDevice = (await rpcOk<{ deviceId: string }>(second, "register_device", { p_label: "Segundo" }))
+      .deviceId;
     const unregistered = await signInSecondSession(user);
 
     const marks = async (client: SupabaseClient) =>
       (await rpcOk<DeviceMark[]>(client, "list_my_devices", {})).map((d) => [d.id, d.current]);
-    expect(await marks(first)).toEqual([[firstDevice, true], [secondDevice, false]]);
-    expect(await marks(second)).toEqual([[firstDevice, false], [secondDevice, true]]);
-    expect(await marks(unregistered)).toEqual([[firstDevice, false], [secondDevice, false]]);
+    expect(await marks(first)).toEqual([
+      [firstDevice, true],
+      [secondDevice, false],
+    ]);
+    expect(await marks(second)).toEqual([
+      [firstDevice, false],
+      [secondDevice, true],
+    ]);
+    expect(await marks(unregistered)).toEqual([
+      [firstDevice, false],
+      [secondDevice, false],
+    ]);
     expect(await marks(outsiderClient)).toEqual([[outsiderDevice, true]]);
     const [row] = await rpcOk<Array<Record<string, unknown>>>(first, "list_my_devices", {});
-    expect(Object.keys(row).sort()).toEqual(
-      ["createdAt", "current", "id", "label", "lastSeenAt", "revokedAt"],
-    );
-    await expect(
-      expectRpcError(anonClient().rpc("list_my_devices", {})),
-    ).resolves.toMatch(/permission denied/);
+    expect(Object.keys(row).sort()).toEqual(["createdAt", "current", "id", "label", "lastSeenAt", "revokedAt"]);
+    await expect(expectRpcError(anonClient().rpc("list_my_devices", {}))).resolves.toMatch(/permission denied/);
 
     const claimless = await withPg(async (db) => {
       await db.query("begin");
@@ -88,20 +86,22 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
         await db.query("select set_config('request.jwt.claims', $1, true)", [
           JSON.stringify({ sub: user.id, role: "authenticated" }),
         ]);
-        const listed = await db.query<{ devices: DeviceMark[] }>(
-          "select public.list_my_devices() as devices",
-        );
+        const listed = await db.query<{ devices: DeviceMark[] }>("select public.list_my_devices() as devices");
         return listed.rows[0].devices.map((d) => [d.id, d.current]);
       } finally {
         await db.query("rollback");
       }
     });
-    expect(claimless).toEqual([[firstDevice, false], [secondDevice, false]]);
+    expect(claimless).toEqual([
+      [firstDevice, false],
+      [secondDevice, false],
+    ]);
 
-    await withPg((db) =>
-      db.query("update public.account_devices set revoked_at = now() where id = $1", [firstDevice]),
-    );
-    expect(await marks(first)).toEqual([[firstDevice, false], [secondDevice, false]]);
+    await withPg((db) => db.query("update public.account_devices set revoked_at = now() where id = $1", [firstDevice]));
+    expect(await marks(first)).toEqual([
+      [firstDevice, false],
+      [secondDevice, false],
+    ]);
   });
 
   it("registers the calling session again at the cap and refuses a novel session", async () => {
@@ -117,31 +117,26 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
       ),
     );
 
-    await expect(
-      rpcOk(client, "register_device", { p_label: "  Renomeado  " }),
-    ).resolves.toEqual({ deviceId });
-    await expect(
-      rpcErrorCode(client, "register_device", { p_label: "a".repeat(61) }),
-    ).resolves.toBe("invalid_argument");
+    await expect(rpcOk(client, "register_device", { p_label: "  Renomeado  " })).resolves.toEqual({ deviceId });
+    await expect(rpcErrorCode(client, "register_device", { p_label: "a".repeat(61) })).resolves.toBe(
+      "invalid_argument",
+    );
     const novel = await signInSecondSession(user);
-    await expect(
-      rpcErrorCode(novel, "register_device", { p_label: "Vigésimo primeiro" }),
-    ).resolves.toBe("too_many_devices");
-    await expect(
-      expectRpcError(anonClient().rpc("register_device", { p_label: "Sem conta" })),
-    ).resolves.toMatch(/permission denied/);
+    await expect(rpcErrorCode(novel, "register_device", { p_label: "Vigésimo primeiro" })).resolves.toBe(
+      "too_many_devices",
+    );
+    await expect(expectRpcError(anonClient().rpc("register_device", { p_label: "Sem conta" }))).resolves.toMatch(
+      /permission denied/,
+    );
 
     const devices = await withPg((db) =>
       db.query<{ id: string; label: string }>(
-        "select id::text, label from public.account_devices " +
-          "where user_id = $1 and session_id is not null",
+        "select id::text, label from public.account_devices " + "where user_id = $1 and session_id is not null",
         [user.id],
       ),
     );
     expect(devices.rows).toEqual([{ id: deviceId, label: "Renomeado" }]);
-    const total = await withPg((db) =>
-      db.query("select 1 from public.account_devices where user_id = $1", [user.id]),
-    );
+    const total = await withPg((db) => db.query("select 1 from public.account_devices where user_id = $1", [user.id]));
     expect(total.rowCount).toBe(20);
   });
 
@@ -166,10 +161,9 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     ).resolves.toBe("invalid_operation");
 
     const row = await withPg(async (db) =>
-      db.query<{ revoked_at: string | null }>(
-        "select revoked_at::text from public.account_devices where id = $1",
-        [device.deviceId],
-      ),
+      db.query<{ revoked_at: string | null }>("select revoked_at::text from public.account_devices where id = $1", [
+        device.deviceId,
+      ]),
     );
     expect(row.rows[0].revoked_at).toBeNull();
   });
@@ -208,9 +202,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
       ),
     );
 
-    const live = await withPg(async (db) =>
-      db.query("select 1 from auth.sessions where id = $1", [secondSession]),
-    );
+    const live = await withPg(async (db) => db.query("select 1 from auth.sessions where id = $1", [secondSession]));
     expect(live.rowCount).toBe(1);
 
     await rpcOk(first, "revoke_device", {
@@ -276,9 +268,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
       p_expected_generation: 1,
     });
 
-    await expect(
-      rpcErrorCode(second, "get_account_keys", { p_user_ids: [user.id] }),
-    ).resolves.toBe("session_revoked");
+    await expect(rpcErrorCode(second, "get_account_keys", { p_user_ids: [user.id] })).resolves.toBe("session_revoked");
   });
 
   it("refuses to touch or list another user's devices", async () => {
@@ -294,9 +284,9 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     ).deviceId;
 
     const strangerClient = authenticateAs(stranger);
-    await expect(
-      rpcErrorCode(strangerClient, "touch_device", { p_device_id: deviceId }),
-    ).resolves.toBe("device_not_found");
+    await expect(rpcErrorCode(strangerClient, "touch_device", { p_device_id: deviceId })).resolves.toBe(
+      "device_not_found",
+    );
     expect(await rpcOk(strangerClient, "list_my_devices", {})).toEqual([]);
   });
 });

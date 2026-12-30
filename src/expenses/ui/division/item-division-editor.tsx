@@ -22,7 +22,12 @@ function divisionSeed(value: ItemDivisionValue | null): SplitDraftSeed {
 }
 
 /** Null when nobody is in. A typed zero means the person is out. */
-function divisionOf(draft: SplitDraft, centsById: Record<string, number>, itemCents: number, centsBefore: number): ItemDivisionValue | null {
+function divisionOf(
+  draft: SplitDraft,
+  centsById: Record<string, number>,
+  itemCents: number,
+  centsBefore: number,
+): ItemDivisionValue | null {
   if (draft.included.length === 0) return null;
   if (draft.mode === "equal") return equalDivision(draft.included, itemCents, centsBefore);
   const authored = draft.mode === "percentage" ? draft.percent.shares : draft.fixed.shares;
@@ -50,7 +55,14 @@ export interface ItemDivisionEditorProps {
 }
 
 /** Who shares one item and how, with the same controls as the rest of the bill. */
-export function ItemDivisionEditor({ itemName, itemCents, centsBefore = 0, people, value, onChange }: ItemDivisionEditorProps) {
+export function ItemDivisionEditor({
+  itemName,
+  itemCents,
+  centsBefore = 0,
+  people,
+  value,
+  onChange,
+}: ItemDivisionEditorProps) {
   const peopleIds = useMemo(() => people.map((person) => person.id), [people]);
   const split = useSplitDraft({
     peopleIds,
@@ -60,7 +72,10 @@ export function ItemDivisionEditor({ itemName, itemCents, centsBefore = 0, peopl
     seed: () => divisionSeed(value),
   });
   const { draft, centsById } = split;
-  const division = useMemo(() => divisionOf(draft, centsById, itemCents, centsBefore), [draft, centsById, itemCents, centsBefore]);
+  const division = useMemo(
+    () => divisionOf(draft, centsById, itemCents, centsBefore),
+    [draft, centsById, itemCents, centsBefore],
+  );
   const handedOver = useRef(division);
   useEffect(() => {
     if (JSON.stringify(handedOver.current) === JSON.stringify(division)) return;

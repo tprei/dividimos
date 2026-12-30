@@ -12,17 +12,12 @@ type RegistrationHandler = (payload: { value: string }) => void | Promise<void>;
 type RegistrationErrorHandler = (payload: { error: string }) => void;
 let registrationHandler: RegistrationHandler | null = null;
 
-const mockAddListener = vi.fn(
-  (
-    event: string,
-    handler: RegistrationHandler | RegistrationErrorHandler,
-  ) => {
-    if (event === "registration") {
-      registrationHandler = handler as RegistrationHandler;
-    }
-    return Promise.resolve({ remove: vi.fn() });
-  },
-);
+const mockAddListener = vi.fn((event: string, handler: RegistrationHandler | RegistrationErrorHandler) => {
+  if (event === "registration") {
+    registrationHandler = handler as RegistrationHandler;
+  }
+  return Promise.resolve({ remove: vi.fn() });
+});
 
 const mockPlatform = "android";
 
@@ -45,10 +40,7 @@ vi.mock("@capacitor/push-notifications", () => ({
     register: (...args: unknown[]) => mockRegister(...args),
     unregister: (...args: unknown[]) => mockUnregister(...args),
     addListener: (...args: unknown[]) =>
-      mockAddListener(
-        args[0] as string,
-        args[1] as RegistrationHandler | RegistrationErrorHandler,
-      ),
+      mockAddListener(args[0] as string, args[1] as RegistrationHandler | RegistrationErrorHandler),
   },
 }));
 
@@ -99,8 +91,7 @@ describe("usePushNotifications", () => {
   };
   let mockRegistration: { pushManager: typeof mockPushManager };
 
-  const VAPID_KEY =
-    "BBFHYPW1DmrRx70PNTDn7G7v6GYpyno04I0DwwVdBwQaqek4oi65LJ34e-p4meJR7VfEn5UBpOeoVHGMYzGCpwc";
+  const VAPID_KEY = "BBFHYPW1DmrRx70PNTDn7G7v6GYpyno04I0DwwVdBwQaqek4oi65LJ34e-p4meJR7VfEn5UBpOeoVHGMYzGCpwc";
 
   /** The bytes the hook derives from the configured key. */
   function configuredKeyBytes(): ArrayBuffer {
@@ -340,7 +331,8 @@ describe("usePushNotifications", () => {
     mockPushManager.subscribe.mockResolvedValue(mockSub);
 
     // Set VAPID key
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = "BBFHYPW1DmrRx70PNTDn7G7v6GYpyno04I0DwwVdBwQaqek4oi65LJ34e-p4meJR7VfEn5UBpOeoVHGMYzGCpwc";
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY =
+      "BBFHYPW1DmrRx70PNTDn7G7v6GYpyno04I0DwwVdBwQaqek4oi65LJ34e-p4meJR7VfEn5UBpOeoVHGMYzGCpwc";
 
     const { result } = renderHook(() => usePushNotifications());
 
@@ -353,9 +345,12 @@ describe("usePushNotifications", () => {
       userVisibleOnly: true,
       applicationServerKey: expect.any(ArrayBuffer),
     });
-    expect(globalThis.fetch).toHaveBeenCalledWith("/api/push/subscribe", expect.objectContaining({
-      method: "POST",
-    }));
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "/api/push/subscribe",
+      expect.objectContaining({
+        method: "POST",
+      }),
+    );
     expect(result.current.isSubscribed).toBe(true);
 
     delete process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -393,9 +388,12 @@ describe("usePushNotifications", () => {
     });
 
     expect(existingSub.unsubscribe).toHaveBeenCalled();
-    expect(globalThis.fetch).toHaveBeenCalledWith("/api/push/unsubscribe", expect.objectContaining({
-      method: "POST",
-    }));
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "/api/push/unsubscribe",
+      expect.objectContaining({
+        method: "POST",
+      }),
+    );
     expect(result.current.isSubscribed).toBe(false);
   });
 
@@ -669,9 +667,7 @@ describe("usePushNotifications", () => {
       // Restart: permission is still granted, but the account said no.
       mockRegister.mockClear();
       const second = renderHook(() => usePushNotifications());
-      await waitFor(() =>
-        expect(second.result.current.isInitializing).toBe(false),
-      );
+      await waitFor(() => expect(second.result.current.isInitializing).toBe(false));
 
       expect(second.result.current.isSubscribed).toBe(false);
       expect(mockRegister).not.toHaveBeenCalled();

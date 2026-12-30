@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => ({
   epochKey: vi.fn(),
 }));
 vi.mock("@/shared/backend/rpc", () => ({ rpc: mocks.rpc, rpcVoid: mocks.rpcVoid }));
-vi.mock("@/keys/application/load-group-keys", () => ({ currentEpochKey: mocks.currentEpochKey, requestGroupKeys: vi.fn() }));
+vi.mock("@/keys/application/load-group-keys", () => ({
+  currentEpochKey: mocks.currentEpochKey,
+  requestGroupKeys: vi.fn(),
+}));
 vi.mock("@/keys/application/epoch-keys", () => ({ epochKey: mocks.epochKey }));
 vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: async <T>(_groupId: string, write: () => Promise<T>) => write(),
@@ -39,7 +42,10 @@ describe("renameGroup while the photo is replaced", () => {
 
     async function stored(revision: number, photoId: string, jpeg: Uint8Array) {
       const profile = await sealGroupProfile({
-        groupId: GROUP_ID, epoch: 1, revision, key,
+        groupId: GROUP_ID,
+        epoch: 1,
+        revision,
+        key,
         value: { v: 1, name: "Viagem", avatar: { kind: "photo", photoId } },
       });
       const photo = await sealGroupPhoto({ groupId: GROUP_ID, epoch: 1, photoId, key, bytes: jpeg });
@@ -62,9 +68,11 @@ describe("renameGroup while the photo is replaced", () => {
     expect(mocks.rpcVoid).toHaveBeenCalledOnce();
     const written = mocks.rpcVoid.mock.calls[0][1];
     expect(written.p_expected_profile_revision).toBe(2);
-    await expect(openGroupProfile({ groupId: GROUP_ID, epoch: 1, revision: 3, key, ct: fromPgBytea(written.p_profile_ct) }))
-      .resolves.toEqual({ v: 1, name: "Paraty", avatar: { kind: "photo", photoId: NEW_PHOTO } });
-    await expect(openGroupPhoto({ groupId: GROUP_ID, epoch: 1, photoId: NEW_PHOTO, key, ct: fromPgBytea(written.p_photo_ct) }))
-      .resolves.toEqual(NEW_JPEG);
+    await expect(
+      openGroupProfile({ groupId: GROUP_ID, epoch: 1, revision: 3, key, ct: fromPgBytea(written.p_profile_ct) }),
+    ).resolves.toEqual({ v: 1, name: "Paraty", avatar: { kind: "photo", photoId: NEW_PHOTO } });
+    await expect(
+      openGroupPhoto({ groupId: GROUP_ID, epoch: 1, photoId: NEW_PHOTO, key, ct: fromPgBytea(written.p_photo_ct) }),
+    ).resolves.toEqual(NEW_JPEG);
   });
 });

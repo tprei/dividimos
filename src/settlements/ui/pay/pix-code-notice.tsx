@@ -23,10 +23,14 @@ interface PixCodeNoticeProps {
 export function PixCodeNotice({ failure, recipientName, onRetry }: PixCodeNoticeProps) {
   const me = useMe();
   const [adding, setAdding] = useState(false);
-  const retryable = failure.status === "error" && (failure.reason === "rate-limited" || failure.reason === "unavailable");
+  const retryable =
+    failure.status === "error" && (failure.reason === "rate-limited" || failure.reason === "unavailable");
   const Icon = failure.status === "error" ? WifiOff : KeyRound;
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-border bg-muted/30 p-3">
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-border bg-muted/30 p-3"
+    >
       <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1 text-sm leading-5">
         {failure.status === "missing-key-recipient" && <p>{recipientName} ainda não liberou a chave Pix neste grupo</p>}
@@ -40,12 +44,17 @@ export function PixCodeNotice({ failure, recipientName, onRetry }: PixCodeNotice
       </div>
       {failure.status === "missing-key-owner" && me !== null && (
         <>
-          <Button variant="outline" onClick={() => setAdding(true)}>Cadastrar chave Pix</Button>
+          <Button variant="outline" onClick={() => setAdding(true)}>
+            Cadastrar chave Pix
+          </Button>
           <PixKeyDialog open={adding} onOpenChange={setAdding} me={me} onSaved={onRetry} />
         </>
       )}
       {retryable && (
-        <Button variant="outline" onClick={onRetry}><RefreshCw aria-hidden="true" />Tentar de novo</Button>
+        <Button variant="outline" onClick={onRetry}>
+          <RefreshCw aria-hidden="true" />
+          Tentar de novo
+        </Button>
       )}
     </div>
   );

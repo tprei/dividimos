@@ -29,10 +29,23 @@ export function ExpenseDetailHeader({
       back
       title={current.title}
       subtitle={detail.group.name}
-      action={<>
-        {canManage && !isDeleted && <Button variant="ghost" size="icon" aria-label="Editar conta" onClick={() => router.push(`/app/bill/new?edit=${expenseId}`)}><Pencil className="size-5" /></Button>}
-        <Button ref={menuAnchor} variant="ghost" size="icon" aria-label="Mais opções" onClick={onOpenMenu}><MoreHorizontal className="size-5" /></Button>
-      </>}
+      action={
+        <>
+          {canManage && !isDeleted && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Editar conta"
+              onClick={() => router.push(`/app/bill/new?edit=${expenseId}`)}
+            >
+              <Pencil className="size-5" />
+            </Button>
+          )}
+          <Button ref={menuAnchor} variant="ghost" size="icon" aria-label="Mais opções" onClick={onOpenMenu}>
+            <MoreHorizontal className="size-5" />
+          </Button>
+        </>
+      }
     />
   );
 }

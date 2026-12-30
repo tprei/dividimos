@@ -62,7 +62,12 @@ export function ProfileEditForm({ me, onDone }: ProfileEditFormProps) {
         onRetry={handle.retry}
       >
         <div className="relative">
-          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground fine-only:text-sm">@</span>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground fine-only:text-sm"
+          >
+            @
+          </span>
           <Input
             id="profile-handle"
             className="pl-8"

@@ -44,13 +44,13 @@ describe("showCachedGroups", () => {
     expect(painted.ledgerRead[GROUP]).toEqual({ kind: "stale", lastSeq: 3 });
     expect(selectMoneyRead(painted, GROUP)).toBe("loading");
     expect(selectDebtRows(painted)).toEqual([]);
-    expect(painted.groups[GROUP]?.recentExpenses).toEqual([
-      expect.objectContaining({ id: EXPENSE, title: "Almoço" }),
-    ]);
-    expect(painted.groups[GROUP]?.balances).toEqual(expect.arrayContaining([
-      { kind: "user", participantId: ME_ID, netCents: 500 },
-      { kind: "user", participantId: PEER, netCents: -500 },
-    ]));
+    expect(painted.groups[GROUP]?.recentExpenses).toEqual([expect.objectContaining({ id: EXPENSE, title: "Almoço" })]);
+    expect(painted.groups[GROUP]?.balances).toEqual(
+      expect.arrayContaining([
+        { kind: "user", participantId: ME_ID, netCents: 500 },
+        { kind: "user", participantId: PEER, netCents: -500 },
+      ]),
+    );
     expect(painted.groups[GROUP]?.pairwiseEdges).toHaveLength(1);
     expect(rpc).not.toHaveBeenCalled();
     expect(loadLedger).not.toHaveBeenCalled();

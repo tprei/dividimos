@@ -27,12 +27,7 @@ export interface SwipeableArchiveRowProps {
   children: ReactNode;
 }
 
-export function SwipeableArchiveRow({
-  action,
-  onArchive,
-  onUnarchive,
-  children,
-}: SwipeableArchiveRowProps) {
+export function SwipeableArchiveRow({ action, onArchive, onUnarchive, children }: SwipeableArchiveRowProps) {
   const controls = useAnimationControls();
   const x = useMotionValue(0);
   const actionWidth = useTransform(x, (value) => Math.max(0, -value));
@@ -113,9 +108,13 @@ export function SwipeableArchiveRow({
         dragElastic={0}
         dragMomentum={false}
         onDragStartCapture={(event) => event.preventDefault()}
-        onDragStart={() => { suppressClick.current = true; }}
+        onDragStart={() => {
+          suppressClick.current = true;
+        }}
         onDragEnd={handleDragEnd}
-        onPointerDownCapture={() => { suppressClick.current = open && !reducedMotion; }}
+        onPointerDownCapture={() => {
+          suppressClick.current = open && !reducedMotion;
+        }}
         className={cn("relative bg-card", reducedMotion ? "pr-11" : "touch-pan-y fine-only:pr-11")}
       >
         <div
@@ -136,7 +135,11 @@ export function SwipeableArchiveRow({
           aria-label={open ? "Ocultar ações" : "Mostrar ações"}
           aria-expanded={open}
           aria-controls={actionId}
-          className={cn("absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground", !reducedMotion && "bg-card [clip-path:inset(50%)] focus-visible:[clip-path:none] fine-only:[clip-path:none]")}
+          className={cn(
+            "absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground",
+            !reducedMotion &&
+              "bg-card [clip-path:inset(50%)] focus-visible:[clip-path:none] fine-only:[clip-path:none]",
+          )}
           onClick={() => {
             haptics.selectionChanged();
             reveal(!open);
@@ -147,13 +150,7 @@ export function SwipeableArchiveRow({
       </motion.div>
       {reducedMotion ? (
         <div id={actionId} hidden={!open} className="border-t bg-muted p-2">
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full gap-2"
-            aria-disabled={blocked}
-            onClick={activate}
-          >
+          <Button type="button" variant="ghost" className="w-full gap-2" aria-disabled={blocked} onClick={activate}>
             {actionContent}
           </Button>
         </div>

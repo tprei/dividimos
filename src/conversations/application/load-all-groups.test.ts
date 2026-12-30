@@ -21,15 +21,18 @@ import { showCachedGroups, readGroup } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { knownCurrentEpoch } from "@/keys/application/epoch-keys";
-import {
-  deleteCachedLedger,
-  readCachedContents,
-  readCachedLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { deleteCachedLedger, readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { selectMoneyRead } from "@/groups/application/money-read";
-import { allGroupsRequestMark, catchUpGroup, type EarlyReads, loadAllGroups, loadVisibleGroups, startEarlyReads } from "./load-all-groups";
+import {
+  allGroupsRequestMark,
+  catchUpGroup,
+  type EarlyReads,
+  loadAllGroups,
+  loadVisibleGroups,
+  startEarlyReads,
+} from "./load-all-groups";
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
 import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
@@ -69,13 +72,15 @@ function holdBatch() {
 
 beforeEach(async () => {
   await resetLedgerRefreshTest();
-  useAppStore.getState().applyLedgerMetadata([
-    ...GROUPS.map((id, index) => metadata(id, { lastActivityAt: ACTIVITIES[index] })),
-    metadata(INVITED, { status: "invited" }),
-  ]);
+  useAppStore
+    .getState()
+    .applyLedgerMetadata([
+      ...GROUPS.map((id, index) => metadata(id, { lastActivityAt: ACTIVITIES[index] })),
+      metadata(INVITED, { status: "invited" }),
+    ]);
   vi.mocked(readCachedLedger).mockResolvedValue(null);
   vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
-  rpcMock.mockImplementation(async (name, args) => name === RPC ? BATCH : ledgerRpc(name, args));
+  rpcMock.mockImplementation(async (name, args) => (name === RPC ? BATCH : ledgerRpc(name, args)));
 });
 
 describe("loadAllGroups", () => {
@@ -83,12 +88,16 @@ describe("loadAllGroups", () => {
     await loadAllGroups();
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
-    expect(rpcMock).toHaveBeenCalledWith(RPC, {
-      p_known: GROUPS.toReversed().map((groupId) => ({ groupId, afterSeq: 0, digest: null })),
-      p_fact_limit: 100,
-      p_chat_version: 1,
-      p_fact_version: 2,
-    }, expect.any(Function));
+    expect(rpcMock).toHaveBeenCalledWith(
+      RPC,
+      {
+        p_known: GROUPS.toReversed().map((groupId) => ({ groupId, afterSeq: 0, digest: null })),
+        p_fact_limit: 100,
+        p_chat_version: 1,
+        p_fact_version: 2,
+      },
+      expect.any(Function),
+    );
     expect(loadLedger).not.toHaveBeenCalled();
     expect(loadContentVersions).not.toHaveBeenCalled();
     expect(requestGroupKeys).not.toHaveBeenCalled();
@@ -105,9 +114,13 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
-      p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
-    }), expect.any(Function));
+    expect(rpcMock).toHaveBeenLastCalledWith(
+      RPC,
+      expect.objectContaining({
+        p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
+      }),
+      expect.any(Function),
+    );
     const after = useAppStore.getState();
     expect(after.groups).toBe(before.groups);
     expect(after.ledgerRead).toBe(before.ledgerRead);
@@ -130,9 +143,13 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
-      p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
-    }), expect.any(Function));
+    expect(rpcMock).toHaveBeenLastCalledWith(
+      RPC,
+      expect.objectContaining({
+        p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
+      }),
+      expect.any(Function),
+    );
     expect(useAppStore.getState().groups).toBe(before.groups);
   });
 
@@ -151,9 +168,13 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
-      p_known: [{ groupId: group.groupId, afterSeq: 0, digest: null }],
-    }), expect.any(Function));
+    expect(rpcMock).toHaveBeenLastCalledWith(
+      RPC,
+      expect.objectContaining({
+        p_known: [{ groupId: group.groupId, afterSeq: 0, digest: null }],
+      }),
+      expect.any(Function),
+    );
     expect(useAppStore.getState().groups[group.groupId].unreadCount).toBe(3);
   });
 
@@ -165,9 +186,18 @@ describe("loadAllGroups", () => {
       metadata: {
         ...group.change.metadata,
         lastMessage: {
-          id: groupId(5), clientId: groupId(6), groupId: group.groupId, senderId: PEER, sender: null,
-          createdAt: AT, erased: false, epoch: 1, senderGeneration: 1, ct: "\\x0102",
-          commitment: "\\x" + "00".repeat(32), signature: "\\x" + "00".repeat(64),
+          id: groupId(5),
+          clientId: groupId(6),
+          groupId: group.groupId,
+          senderId: PEER,
+          sender: null,
+          createdAt: AT,
+          erased: false,
+          epoch: 1,
+          senderGeneration: 1,
+          ct: "\\x0102",
+          commitment: "\\x" + "00".repeat(32),
+          signature: "\\x" + "00".repeat(64),
         },
       },
     } satisfies NonNullable<AllGroupsEntry["change"]>;
@@ -178,9 +208,13 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
-      p_known: expect.arrayContaining([{ groupId: group.groupId, afterSeq: 0, digest: null }]),
-    }), expect.any(Function));
+    expect(rpcMock).toHaveBeenLastCalledWith(
+      RPC,
+      expect.objectContaining({
+        p_known: expect.arrayContaining([{ groupId: group.groupId, afterSeq: 0, digest: null }]),
+      }),
+      expect.any(Function),
+    );
   });
 
   it("re-reads a ready group that was projected with a pending edit", async () => {
@@ -193,9 +227,13 @@ describe("loadAllGroups", () => {
 
       await loadAllGroups();
 
-      expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
-        p_known: expect.arrayContaining([{ groupId: id, afterSeq: 0, digest: null }]),
-      }), expect.any(Function));
+      expect(rpcMock).toHaveBeenLastCalledWith(
+        RPC,
+        expect.objectContaining({
+          p_known: expect.arrayContaining([{ groupId: id, afterSeq: 0, digest: null }]),
+        }),
+        expect.any(Function),
+      );
     } finally {
       unstage();
     }
@@ -300,7 +338,9 @@ describe("loadAllGroups", () => {
   });
 
   it("reads no group on its own when the load itself fails", async () => {
-    rpcMock.mockImplementation(async () => { throw new Error("offline"); });
+    rpcMock.mockImplementation(async () => {
+      throw new Error("offline");
+    });
 
     await expect(loadAllGroups()).rejects.toThrow("offline");
 
@@ -322,7 +362,7 @@ describe("loadAllGroups", () => {
   });
 
   it("waits for one keyring sync before opening changed groups with an unknown epoch", async () => {
-    vi.mocked(knownCurrentEpoch).mockImplementation((id) => id === GROUPS[1] ? undefined : 1);
+    vi.mocked(knownCurrentEpoch).mockImplementation((id) => (id === GROUPS[1] ? undefined : 1));
     const started = Promise.withResolvers<void>();
     const keys = Promise.withResolvers<void>();
     vi.mocked(requestGroupKeys).mockImplementation(() => {
@@ -350,10 +390,14 @@ describe("loadAllGroups", () => {
     await loadAllGroups();
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, "get_group_ledger_metadata"]);
-    expect(rpcMock).toHaveBeenLastCalledWith("get_group_ledger_metadata", {
-      p_group_id: departed,
-      p_chat_version: 1,
-    }, expect.any(Function));
+    expect(rpcMock).toHaveBeenLastCalledWith(
+      "get_group_ledger_metadata",
+      {
+        p_group_id: departed,
+        p_chat_version: 1,
+      },
+      expect.any(Function),
+    );
     expect(useAppStore.getState().groups[departed]).toBeUndefined();
     expect(deleteCachedLedger).toHaveBeenCalledExactlyOnceWith(departed);
   });
@@ -362,9 +406,8 @@ describe("loadAllGroups", () => {
     const [valid, bad, other] = GROUPS;
     const groups = BATCH.groups.map(({ groupId, digest, currentEpoch, change }) => {
       if (change === null) throw new Error("expected changed fixture");
-      const metadata = groupId === bad
-        ? { ...change.metadata, group: { ...change.metadata.group, id: other } }
-        : change.metadata;
+      const metadata =
+        groupId === bad ? { ...change.metadata, group: { ...change.metadata.group, id: other } } : change.metadata;
       return { groupId, digest, currentEpoch, metadata, ledger: change.ledger, contents: change.contents };
     });
     rpcMock.mockImplementation(async (name, args, decode) => {
@@ -383,10 +426,10 @@ describe("loadAllGroups", () => {
     try {
       await loadAllGroups();
 
-      expect(report).toHaveBeenCalledExactlyOnceWith(
-        "[ledger-portfolio] ignored malformed group entries",
-        { code: "invalid_wire", path: ["groups", 1, "metadata", "group", "id"] },
-      );
+      expect(report).toHaveBeenCalledExactlyOnceWith("[ledger-portfolio] ignored malformed group entries", {
+        code: "invalid_wire",
+        path: ["groups", 1, "metadata", "group", "id"],
+      });
     } finally {
       report.mockRestore();
     }
@@ -479,10 +522,11 @@ it("waits for keyring sync before bootstrap reads the portfolio", async () => {
 
 describe("loadVisibleGroups when the read of every group fails", () => {
   const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
-  const loseTheRead = () => rpcMock.mockImplementation(async (name, args) => {
-    if (name === RPC) throw new RequestError("network");
-    return ledgerRpc(name, args);
-  });
+  const loseTheRead = () =>
+    rpcMock.mockImplementation(async (name, args) => {
+      if (name === RPC) throw new RequestError("network");
+      return ledgerRpc(name, args);
+    });
 
   it("shows the failure of groups no read has reached yet instead of loading forever", async () => {
     loseTheRead();
@@ -675,8 +719,11 @@ describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
 
     expect(portfolioReads()).toBe(3);
     const fallbackRead = rpcMock.mock.invocationCallOrder.filter((_, index) => rpcMock.mock.calls[index][0] === RPC)[2];
-    const groupReads = vi.mocked(loadLedgerFrom).mock.calls.flatMap(([groupId], index) =>
-      groupId === id ? [vi.mocked(loadLedgerFrom).mock.invocationCallOrder[index]] : []);
+    const groupReads = vi
+      .mocked(loadLedgerFrom)
+      .mock.calls.flatMap(([groupId], index) =>
+        groupId === id ? [vi.mocked(loadLedgerFrom).mock.invocationCallOrder[index]] : [],
+      );
     expect(groupReads).toHaveLength(1);
     expect(groupReads[0]).toBeGreaterThan(fallbackRead);
     expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");
@@ -710,12 +757,18 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
   it.each<[string, { lost?: boolean; sealed?: SealedGroupLedgerMetadata[]; before?: () => void; after?: () => void }]>([
     ["the answer was lost", { lost: true }],
     ["the bootstrap shows something it does not", { sealed: answered.map((group) => ({ ...group, unreadCount: 4 })) }],
-    ["a group came in after the request left", {
-      before: () => useAppStore.getState().applyLedgerMetadata([metadata(INVITED)]),
-    }],
-    ["the screen moved on after the bootstrap", {
-      after: () => useAppStore.getState().setGroupArchivedAt(GROUPS[0], AT),
-    }],
+    [
+      "a group came in after the request left",
+      {
+        before: () => useAppStore.getState().applyLedgerMetadata([metadata(INVITED)]),
+      },
+    ],
+    [
+      "the screen moved on after the bootstrap",
+      {
+        after: () => useAppStore.getState().setGroupArchivedAt(GROUPS[0], AT),
+      },
+    ],
   ])("asks again when %s", async (_why, { lost, sealed, before, after }) => {
     if (lost) rpcMock.mockRejectedValueOnce(new RequestError("network"));
     const early = startEarlyReads();
@@ -759,13 +812,15 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
     const bootstrap = (name: string, unreadCount = 3) => {
       const shown = metadata(id, { lastActivityAt: ACTIVITIES[0] });
       useAppStore.getState().applyLedgerBootstrap({
-        me, groups: [{ ...shown, unreadCount, group: { ...shown.group, name } }], serverTime: AT,
+        me,
+        groups: [{ ...shown, unreadCount, group: { ...shown.group, name } }],
+        serverTime: AT,
       });
     };
 
     async function openFirst() {
       bootstrap(UNOPENED_GROUP_NAME);
-      rpcMock.mockImplementation(async (name, args) => name === RPC ? { groups: [group] } : ledgerRpc(name, args));
+      rpcMock.mockImplementation(async (name, args) => (name === RPC ? { groups: [group] } : ledgerRpc(name, args)));
       const opening = Promise.withResolvers<void>();
       const ledger = Promise.withResolvers<CachedGroupLedger>();
       vi.mocked(loadLedgerFrom).mockImplementationOnce(async () => {
@@ -780,7 +835,8 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
     async function expectOneMoreRead(portfolios: number): Promise<void> {
       await vi.waitFor(() => expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready"));
       expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([
-        ...Array.from({ length: portfolios }, () => RPC), "get_group_ledger_metadata",
+        ...Array.from({ length: portfolios }, () => RPC),
+        "get_group_ledger_metadata",
       ]);
     }
 
@@ -840,10 +896,18 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
 
     it("reads it once more after a message arrived", async () => {
       const first = await openFirst();
-      useAppStore.getState().patch((state) => mergeChatBroadcast(state, id, {
-        id: groupId(5), clientId: groupId(6), groupId: id, senderId: PEER, sender: null,
-        createdAt: AT, erased: false, content: "Cheguei",
-      }));
+      useAppStore.getState().patch((state) =>
+        mergeChatBroadcast(state, id, {
+          id: groupId(5),
+          clientId: groupId(6),
+          groupId: id,
+          senderId: PEER,
+          sender: null,
+          createdAt: AT,
+          erased: false,
+          content: "Cheguei",
+        }),
+      );
       first.finish();
       await first.load;
 

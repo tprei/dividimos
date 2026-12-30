@@ -1,23 +1,12 @@
 "use client";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
 import { draftContents, itemCountText } from "@/expenses/domain/draft-content";
 import { formatBRL } from "@/shared/kernel/cents";
 
 export type DiscardDraftMode =
-  | "type-switch"
-  | "saved-edit"
-  | "voice"
-  | "banner-discard"
-  | "pending-discard"
-  | "new-bill";
+  "type-switch" | "saved-edit" | "voice" | "banner-discard" | "pending-discard" | "new-bill";
 
 export interface DiscardDraftDialogProps {
   open: boolean;
@@ -97,7 +86,12 @@ export function DiscardDraftDialog({
   const { title, body, keep, discard } = discardQuestion(mode, { draftTitle, itemCount, totalCents });
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onKeep(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onKeep();
+      }}
+    >
       <DialogContent showCloseButton={false}>
         <DialogHeader className="text-left space-y-2">
           <DialogTitle className="text-lg font-bold wrap-break-word">{title}</DialogTitle>

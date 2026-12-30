@@ -32,21 +32,26 @@ export interface WithWhomProps {
 
 /** "Com quem?": one tap on a group answers, and people can be picked one by one. */
 export function WithWhom({
-  meId, groups, groupsPending, groupId, onPickGroup, newGroupName, onNewGroup,
-  people, pickedIds, onTogglePerson, onOtherPerson, answer, onContinue,
+  meId,
+  groups,
+  groupsPending,
+  groupId,
+  onPickGroup,
+  newGroupName,
+  onNewGroup,
+  people,
+  pickedIds,
+  onTogglePerson,
+  onOtherPerson,
+  answer,
+  onContinue,
 }: WithWhomProps) {
   const naming = newGroupName !== null;
   return (
     <div className="space-y-4">
       <section className="space-y-1.5">
         <h3 className={HINT_CLASS}>Um grupo</h3>
-        <GroupPickList
-          meId={meId}
-          groups={groups}
-          groupsPending={groupsPending}
-          groupId={groupId}
-          onPick={onPickGroup}
-        >
+        <GroupPickList meId={meId} groups={groups} groupsPending={groupsPending} groupId={groupId} onPick={onPickGroup}>
           <NewGroupRow
             name={newGroupName}
             autoFocus

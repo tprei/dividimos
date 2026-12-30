@@ -95,10 +95,7 @@ describe("sealCharge", () => {
   });
 
   it("refuses a description whose capsule would exceed 1024 bytes", async () => {
-    await expectCode(
-      seal(await fixture(), { v: 1, amountCents: 1, description: "\u0001".repeat(160) }),
-      "malformed",
-    );
+    await expectCode(seal(await fixture(), { v: 1, amountCents: 1, description: "\u0001".repeat(160) }), "malformed");
   });
 
   it.each([

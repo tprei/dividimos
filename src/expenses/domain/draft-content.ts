@@ -52,10 +52,7 @@ export type DraftInspectionState = Pick<
  * A bill opened from a conversation starts with its group, the other person and a name,
  * so those alone say nothing. Neither does a date on its own.
  */
-export function hasMeaningfulDraft(
-  state: DraftInspectionState,
-  currentUserId: string,
-): boolean {
+export function hasMeaningfulDraft(state: DraftInspectionState, currentUserId: string): boolean {
   if (!state.expense) {
     return false;
   }

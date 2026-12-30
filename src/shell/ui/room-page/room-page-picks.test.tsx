@@ -70,11 +70,20 @@ function held(itemId: string, participantId: string, ticks = 120_000): RoomClaim
   return { itemId, participantId, ticks };
 }
 
-function room(options: { role?: RoomView["role"]; self?: string; items?: RoomItem[]; claims?: RoomClaim[] } = {}): RoomView {
+function room(
+  options: { role?: RoomView["role"]; self?: string; items?: RoomItem[]; claims?: RoomClaim[] } = {},
+): RoomView {
   const { role = "host", self = "ana", items = [PLATE], claims = [] } = options;
-  const person = (id: string, ordinal: number, displayName: string) => (
-    { id, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false, done: false }
-  );
+  const person = (id: string, ordinal: number, displayName: string) => ({
+    id,
+    ordinal,
+    displayName,
+    avatarUrl: null,
+    isGuest: true,
+    removed: false,
+    erased: false,
+    done: false,
+  });
   const snapshot = {
     id: ROOM_ID,
     revision: 4,
@@ -102,7 +111,11 @@ function server(): RoomView {
   return view;
 }
 
-function commit(itemId: string, claims: (current: RoomClaim[]) => RoomClaim[], patch: Partial<RoomItem> = {}): RoomView {
+function commit(
+  itemId: string,
+  claims: (current: RoomClaim[]) => RoomClaim[],
+  patch: Partial<RoomItem> = {},
+): RoomView {
   const view = server();
   const next: RoomView = {
     ...view,
@@ -183,7 +196,12 @@ describe("RoomPageClient picks", () => {
     await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
 
     expect(screen.getByRole("button", { name: "Tirar Prato" })).toHaveAttribute("aria-pressed", "true");
-    expect(mocks.shareMember).toHaveBeenCalledWith({ roomId: ROOM_ID, itemId: "plate", participantId: "ana", member: true });
+    expect(mocks.shareMember).toHaveBeenCalledWith({
+      roomId: ROOM_ID,
+      itemId: "plate",
+      participantId: "ana",
+      member: true,
+    });
     expect(leaving()).toBe(true);
   });
 
@@ -194,7 +212,12 @@ describe("RoomPageClient picks", () => {
     await user.click(screen.getByRole("button", { name: "Você" }));
     await user.click(screen.getByRole("button", { name: "Marcar Prato para Bia" }));
 
-    expect(mocks.shareMember).toHaveBeenCalledWith({ roomId: ROOM_ID, itemId: "plate", participantId: "bia", member: true });
+    expect(mocks.shareMember).toHaveBeenCalledWith({
+      roomId: ROOM_ID,
+      itemId: "plate",
+      participantId: "bia",
+      member: true,
+    });
     await waitFor(() => expect(leaving()).toBe(false));
   });
 
@@ -203,7 +226,12 @@ describe("RoomPageClient picks", () => {
 
     await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
 
-    expect(mocks.shareMember).toHaveBeenCalledWith({ roomId: ROOM_ID, itemId: "plate", participantId: "bia", member: true });
+    expect(mocks.shareMember).toHaveBeenCalledWith({
+      roomId: ROOM_ID,
+      itemId: "plate",
+      participantId: "bia",
+      member: true,
+    });
     expect(screen.getByRole("button", { name: "Tirar Prato" })).toBeInTheDocument();
   });
 
@@ -255,11 +283,18 @@ describe("RoomPageClient picks", () => {
 
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Divisão de Prato" })).toBeInTheDocument();
-    expect(mocks.shareMember).toHaveBeenCalledWith({ roomId: ROOM_ID, itemId: "plate", participantId: "bia", member: false });
+    expect(mocks.shareMember).toHaveBeenCalledWith({
+      roomId: ROOM_ID,
+      itemId: "plate",
+      participantId: "bia",
+      member: false,
+    });
   });
 
   it("saves an adjusted split without a save button", async () => {
-    mocks.switchSplitMode.mockImplementation(async () => commit("plate", (claims) => claims, { splitMode: "per_unit" }));
+    mocks.switchSplitMode.mockImplementation(async () =>
+      commit("plate", (claims) => claims, { splitMode: "per_unit" }),
+    );
     mocks.setItemClaims.mockImplementation(async ({ shares }: { shares: { participantId: string; ticks: number }[] }) =>
       commit("plate", () => shares.map(({ participantId, ticks }) => held("plate", participantId, ticks))),
     );
@@ -275,7 +310,10 @@ describe("RoomPageClient picks", () => {
         roomId: ROOM_ID,
         itemId: "plate",
         expectedItemRevision: 3,
-        shares: [{ participantId: "ana", ticks: 84_000 }, { participantId: "bia", ticks: 36_000 }],
+        shares: [
+          { participantId: "ana", ticks: 84_000 },
+          { participantId: "bia", ticks: 36_000 },
+        ],
       }),
     );
   });
@@ -337,7 +375,9 @@ describe("RoomPageClient picks", () => {
 
     await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
 
-    expect(await screen.findByText("Seu acesso foi removido. Peça um link novo a quem criou a sala.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Seu acesso foi removido. Peça um link novo a quem criou a sala."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(requestErrorMessage(new RequestError("invalid_token")))).not.toBeInTheDocument();
   });
 
@@ -360,7 +400,10 @@ describe("RoomPageClient picks", () => {
 
     expect(mocks.splitLeftovers).toHaveBeenCalledWith({
       roomId: ROOM_ID,
-      items: [{ itemId: "plate", expectedItemRevision: 2 }, { itemId: "beer", expectedItemRevision: 7 }],
+      items: [
+        { itemId: "plate", expectedItemRevision: 2 },
+        { itemId: "beer", expectedItemRevision: 7 },
+      ],
       participantIds: ["ana", "bia"],
     });
     expect(await screen.findByText("O resto foi dividido entre todos.")).toBeInTheDocument();
@@ -551,7 +594,10 @@ describe("RoomPageClient picks", () => {
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
     expect(pendingPlate()).toMatchObject({
       kind: "split",
-      shares: [{ participantId: "ana", ticks: 84_000 }, { participantId: "bia", ticks: 36_000 }],
+      shares: [
+        { participantId: "ana", ticks: 84_000 },
+        { participantId: "bia", ticks: 36_000 },
+      ],
     });
 
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
@@ -599,7 +645,10 @@ describe("RoomPageClient picks", () => {
       return setMember(input);
     });
     const user = await open(room({ role: "participant", self: "bia", items: juices }));
-    const owners = () => server().room.claims.map((claim) => `${claim.itemId} ${claim.participantId}`).sort();
+    const owners = () =>
+      server()
+        .room.claims.map((claim) => `${claim.itemId} ${claim.participantId}`)
+        .sort();
     await user.click(screen.getByRole("button", { name: "Somar 1 Suco" }));
     await waitFor(() => expect(owners()).toEqual(["juice-1 ana", "juice-2 bia"]));
 

@@ -88,18 +88,12 @@ function stubCanvasCapture(blob: Blob): void {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage: vi.fn(),
   } as unknown as CanvasRenderingContext2D);
-  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
-    (callback: BlobCallback) => {
-      callback(blob);
-    },
-  );
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback: BlobCallback) => {
+    callback(blob);
+  });
 }
 
-function setVideoDimensions(
-  video: HTMLVideoElement,
-  width: number,
-  height: number,
-): void {
+function setVideoDimensions(video: HTMLVideoElement, width: number, height: number): void {
   Object.defineProperty(video, "videoWidth", { configurable: true, value: width });
   Object.defineProperty(video, "videoHeight", {
     configurable: true,
@@ -114,14 +108,8 @@ async function flushMicrotasks(): Promise<void> {
 // Stub object-URL helpers without replacing the URL constructor used by QR parsing.
 const fakeUrl = "blob:http://localhost/fake-preview";
 const originalUrlConstructor = globalThis.URL;
-const originalMediaDevices = Object.getOwnPropertyDescriptor(
-  window.navigator,
-  "mediaDevices",
-);
-const originalVisibilityState = Object.getOwnPropertyDescriptor(
-  document,
-  "visibilityState",
-);
+const originalMediaDevices = Object.getOwnPropertyDescriptor(window.navigator, "mediaDevices");
+const originalVisibilityState = Object.getOwnPropertyDescriptor(document, "visibilityState");
 
 beforeEach(() => {
   useAppStore.setState({ me: makeMe("user-a") });
@@ -173,18 +161,10 @@ describe("ReceiptScanner", () => {
     async function selectFile() {
       const onProcess = vi.fn();
       const user = userEvent.setup();
-      stubMediaDevices(
-        vi.fn<GetUserMedia>(() =>
-          Promise.resolve(createFakeStream().stream),
-        ),
-      );
-      const { container } = render(
-        <Scanner onProcess={onProcess} onBack={vi.fn()} />,
-      );
+      stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream)));
+      const { container } = render(<Scanner onProcess={onProcess} onBack={vi.fn()} />);
 
-      const galleryInput = container.querySelector(
-        'input[type="file"]',
-      ) as HTMLInputElement;
+      const galleryInput = container.querySelector('input[type="file"]') as HTMLInputElement;
 
       const mockFile = createMockFile();
       await user.upload(galleryInput, mockFile);
@@ -213,14 +193,10 @@ describe("ReceiptScanner", () => {
       const { stream } = createFakeStream();
       const getUserMedia = vi.fn<GetUserMedia>(() => Promise.resolve(stream));
       stubMediaDevices(getUserMedia);
-      const { container } = render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-      );
+      const { container } = render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
 
-      const galleryInput = container.querySelector(
-        'input[type="file"]',
-      ) as HTMLInputElement;
+      const galleryInput = container.querySelector('input[type="file"]') as HTMLInputElement;
       await userEvent.upload(galleryInput, createMockFile());
       expect(screen.getByAltText("Foto da nota fiscal")).toBeInTheDocument();
 
@@ -234,18 +210,10 @@ describe("ReceiptScanner", () => {
     it("returns to the camera and gallery choice when going back from the photo", async () => {
       const onBack = vi.fn();
       const user = userEvent.setup();
-      stubMediaDevices(
-        vi.fn<GetUserMedia>(() =>
-          Promise.resolve(createFakeStream().stream),
-        ),
-      );
-      const { container } = render(
-        <Scanner onProcess={vi.fn()} onBack={onBack} />,
-      );
+      stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream)));
+      const { container } = render(<Scanner onProcess={vi.fn()} onBack={onBack} />);
 
-      const galleryInput = container.querySelector(
-        'input[type="file"]',
-      ) as HTMLInputElement;
+      const galleryInput = container.querySelector('input[type="file"]') as HTMLInputElement;
       await user.upload(galleryInput, createMockFile());
 
       await user.click(screen.getByRole("button", { name: "Voltar" }));
@@ -268,7 +236,6 @@ describe("ReceiptScanner", () => {
 
       expect(URL.revokeObjectURL).toHaveBeenCalledWith(fakeUrl);
     });
-
   });
 
   describe("after the photo is sent", () => {
@@ -327,16 +294,12 @@ describe("ReceiptScanner", () => {
     });
 
     it("never clicks a hidden file input when opened with the camera", async () => {
-      const clickInput = vi
-        .spyOn(HTMLInputElement.prototype, "click")
-        .mockImplementation(() => {});
+      const clickInput = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
       const { stream } = createFakeStream();
       const getUserMedia = vi.fn<GetUserMedia>(() => Promise.resolve(stream));
       stubMediaDevices(getUserMedia);
 
-      render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-      );
+      render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
 
       expect(getUserMedia).toHaveBeenCalledOnce();
@@ -344,26 +307,19 @@ describe("ReceiptScanner", () => {
       expect(screen.getByTestId("receipt-camera-video")).toBeInTheDocument();
     });
 
-
     it("enables the shutter on metadata and feeds the capture into Processar", async () => {
       const onProcess = vi.fn();
       const { stream, stops } = createFakeStream();
       stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(stream)));
       stubCanvasCapture(new Blob(["fake-jpeg"], { type: "image/jpeg" }));
-      const toBlob = vi
-        .spyOn(HTMLCanvasElement.prototype, "toBlob")
-        .mockImplementation((callback: BlobCallback) => {
-          callback(new Blob(["fake-jpeg"], { type: "image/jpeg" }));
-        });
+      const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback: BlobCallback) => {
+        callback(new Blob(["fake-jpeg"], { type: "image/jpeg" }));
+      });
 
-      render(
-        <Scanner onProcess={onProcess} onBack={vi.fn()} />,
-      );
+      render(<Scanner onProcess={onProcess} onBack={vi.fn()} />);
       await flushMicrotasks();
 
-      const video = screen.getByTestId(
-        "receipt-camera-video",
-      ) as HTMLVideoElement;
+      const video = screen.getByTestId("receipt-camera-video") as HTMLVideoElement;
       expect(screen.getByLabelText("Capturar foto")).toBeDisabled();
 
       setVideoDimensions(video, 640, 480);
@@ -373,11 +329,7 @@ describe("ReceiptScanner", () => {
       expect(shutter).toBeEnabled();
       await userEvent.click(shutter);
 
-      expect(toBlob).toHaveBeenCalledWith(
-        expect.any(Function),
-        "image/jpeg",
-        0.92,
-      );
+      expect(toBlob).toHaveBeenCalledWith(expect.any(Function), "image/jpeg", 0.92);
       for (const stop of stops) {
         expect(stop).toHaveBeenCalledOnce();
       }
@@ -395,9 +347,7 @@ describe("ReceiptScanner", () => {
       const deferred = Promise.withResolvers<MediaStream>();
       stubMediaDevices(vi.fn<GetUserMedia>(() => deferred.promise));
 
-      const { unmount } = render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-      );
+      const { unmount } = render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       unmount();
 
       await act(async () => {
@@ -443,16 +393,11 @@ describe("ReceiptScanner", () => {
       expect(onBack).toHaveBeenCalledOnce();
     });
 
-
     it("hands off to the gallery picker inside the same user gesture", async () => {
       const { stream, stops } = createFakeStream();
       stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(stream)));
-      const clickInput = vi
-        .spyOn(HTMLInputElement.prototype, "click")
-        .mockImplementation(() => {});
-      const { container } = render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-      );
+      const clickInput = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+      const { container } = render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
 
       await userEvent.click(screen.getByText("Galeria"));
@@ -463,9 +408,7 @@ describe("ReceiptScanner", () => {
       }
       expect(screen.queryByTestId("receipt-camera-video")).toBeNull();
 
-      const galleryInput = container.querySelector(
-        'input[type="file"]',
-      ) as HTMLInputElement;
+      const galleryInput = container.querySelector('input[type="file"]') as HTMLInputElement;
       await userEvent.upload(galleryInput, createMockFile());
       expect(screen.getByAltText("Foto da nota fiscal")).toBeInTheDocument();
     });
@@ -475,9 +418,7 @@ describe("ReceiptScanner", () => {
       const getUserMedia = vi.fn<GetUserMedia>(() => Promise.resolve(stream));
       stubMediaDevices(getUserMedia);
 
-      render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-      );
+      render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
 
       Object.defineProperty(document, "visibilityState", {
@@ -514,9 +455,7 @@ describe("ReceiptScanner", () => {
       getUserMedia.mockResolvedValueOnce(stream);
       stubMediaDevices(getUserMedia);
 
-      render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-      );
+      render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
 
       const alert = screen.getByRole("alert");
@@ -556,14 +495,10 @@ describe("ReceiptScanner", () => {
       stubMediaDevices(getUserMedia);
       stubCanvasCapture(new Blob(["fake-jpeg"], { type: "image/jpeg" }));
 
-      render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-      );
+      render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />);
       await flushMicrotasks();
 
-      const video = screen.getByTestId(
-        "receipt-camera-video",
-      ) as HTMLVideoElement;
+      const video = screen.getByTestId("receipt-camera-video") as HTMLVideoElement;
       setVideoDimensions(video, 640, 480);
       fireEvent(video, new Event("loadedmetadata"));
       await userEvent.click(screen.getByLabelText("Capturar foto"));
@@ -586,9 +521,7 @@ describe("ReceiptScanner", () => {
     it("launches the native camera immediately and falls back to choices when cancelled", async () => {
       const onBack = vi.fn();
       const galleryPhoto = createMockFile("galeria.jpg");
-      mockTakeNativePhoto
-        .mockResolvedValueOnce({ kind: "cancelled" })
-        .mockResolvedValueOnce({ kind: "cancelled" });
+      mockTakeNativePhoto.mockResolvedValueOnce({ kind: "cancelled" }).mockResolvedValueOnce({ kind: "cancelled" });
       mockPickNativeGalleryPhoto.mockResolvedValueOnce({
         kind: "captured",
         file: galleryPhoto,
@@ -622,10 +555,7 @@ describe("ReceiptScanner", () => {
       const deferred = Promise.withResolvers<PhotoOutcome>();
       mockTakeNativePhoto.mockReturnValue(deferred.promise);
 
-      render(
-        <Scanner onProcess={vi.fn()} onBack={vi.fn()} />,
-        { wrapper: StrictMode },
-      );
+      render(<Scanner onProcess={vi.fn()} onBack={vi.fn()} />, { wrapper: StrictMode });
       await flushMicrotasks();
 
       expect(mockTakeNativePhoto).toHaveBeenCalledOnce();
@@ -695,26 +625,18 @@ describe("ReceiptScanner", () => {
 describe("ReceiptScanner AI consent", () => {
   it("renders manual entry instead of any capture surface without consent", async () => {
     __resetAiConsentForTests();
-    const getUserMedia = vi.fn<GetUserMedia>(() =>
-      Promise.resolve(createFakeStream().stream),
-    );
+    const getUserMedia = vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream));
     stubMediaDevices(getUserMedia);
     const onBack = vi.fn();
-    const { container } = render(
-      <Scanner onProcess={vi.fn()} onBack={onBack} />,
-    );
+    const { container } = render(<Scanner onProcess={vi.fn()} onBack={onBack} />);
     await flushMicrotasks();
 
-    expect(
-      screen.getByText("Permita o uso de IA antes de escanear uma nota."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Permita o uso de IA antes de escanear uma nota.")).toBeInTheDocument();
     expect(screen.queryByTestId("receipt-camera-video")).not.toBeInTheDocument();
     expect(container.querySelector('input[type="file"]')).toBeNull();
     expect(getUserMedia).not.toHaveBeenCalled();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Voltar e preencher manualmente" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Voltar e preencher manualmente" }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
@@ -725,8 +647,6 @@ describe("ReceiptScanner AI consent", () => {
     await flushMicrotasks();
 
     expect(mockTakeNativePhoto).not.toHaveBeenCalled();
-    expect(
-      screen.getByText("Permita o uso de IA antes de escanear uma nota."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Permita o uso de IA antes de escanear uma nota.")).toBeInTheDocument();
   });
 });

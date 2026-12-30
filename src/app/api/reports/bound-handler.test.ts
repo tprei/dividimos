@@ -190,32 +190,45 @@ describe("postBoundReport", () => {
   it("accepts exactly 32 KiB including a UTF-8 scalar split across chunks", async () => {
     const json = utf8(JSON.stringify({ ...PROFILE, details: "😀" }));
     const split = json.indexOf(0xf0) + 1;
-    const { request } = streamedRequest([json.subarray(0, split), json.subarray(split), utf8(" ".repeat(CAP - json.length))]);
+    const { request } = streamedRequest([
+      json.subarray(0, split),
+      json.subarray(split),
+      utf8(" ".repeat(CAP - json.length)),
+    ]);
     writeReport.mockResolvedValue({ data: { ...RECEIPT, details: "😀" }, error: null });
     const response = await postBoundReport(request);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ reportId: REPORT_ID, delivered: true });
     expect(rpc).toHaveBeenNthCalledWith(1, "report_content", {
-      p_reporter_id: REPORTER_ID, p_target_user_id: SCOPE.senderId, p_reason: "assedio", p_details: "😀",
-      p_message_id: null, p_message_snapshot: null, p_commitment: null, p_ct_digest: null,
+      p_reporter_id: REPORTER_ID,
+      p_target_user_id: SCOPE.senderId,
+      p_reason: "assedio",
+      p_details: "😀",
+      p_message_id: null,
+      p_message_snapshot: null,
+      p_commitment: null,
+      p_ct_digest: null,
     });
     expect(from).not.toHaveBeenCalled();
     expectDelivered();
     expect(telegramBody()).toMatchObject({ text: expect.stringContaining("Grupo: Sem grupo disponível") });
   });
 
-  it.each([undefined, { "content-length": "1" }])("rejects one byte over the stream cap with headers %j", async (headers) => {
-    const json = JSON.stringify(PROFILE);
-    const { request, cancel, pull } = streamedRequest([utf8(json.padEnd(CAP)), utf8(" "), utf8("unread")], headers);
-    await expectFailure(await postBoundReport(request), 400, "invalid_argument");
-    expect(pull).toHaveBeenCalledTimes(2);
-    expect(cancel).toHaveBeenCalledOnce();
-    const declared = streamedRequest([utf8(json)], { "content-length": String(CAP + 1) });
-    await expectFailure(await postBoundReport(declared.request), 400, "invalid_argument");
-    expect(declared.pull).not.toHaveBeenCalled();
-    await expectFailure(await postBoundReport(new Request(REPORTS_URL, { method: "POST" })), 400, "invalid_argument");
-    expect(createAdminClient).not.toHaveBeenCalled();
-  });
+  it.each([undefined, { "content-length": "1" }])(
+    "rejects one byte over the stream cap with headers %j",
+    async (headers) => {
+      const json = JSON.stringify(PROFILE);
+      const { request, cancel, pull } = streamedRequest([utf8(json.padEnd(CAP)), utf8(" "), utf8("unread")], headers);
+      await expectFailure(await postBoundReport(request), 400, "invalid_argument");
+      expect(pull).toHaveBeenCalledTimes(2);
+      expect(cancel).toHaveBeenCalledOnce();
+      const declared = streamedRequest([utf8(json)], { "content-length": String(CAP + 1) });
+      await expectFailure(await postBoundReport(declared.request), 400, "invalid_argument");
+      expect(declared.pull).not.toHaveBeenCalled();
+      await expectFailure(await postBoundReport(new Request(REPORTS_URL, { method: "POST" })), 400, "invalid_argument");
+      expect(createAdminClient).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects malformed UTF-8 instead of silently reporting replacement text", async () => {
     const json = JSON.stringify({ ...PROFILE, details: "!" });
@@ -236,24 +249,41 @@ describe("postBoundReport", () => {
     const response = await postBoundReport(jsonRequest(input));
     expect(response.status).toBe(200);
     expect(rpc).toHaveBeenNthCalledWith(1, "read_report_chat_binding", {
-      p_reporter_id: REPORTER_ID, p_target_user_id: SCOPE.senderId, p_message_id: MESSAGE_ID,
+      p_reporter_id: REPORTER_ID,
+      p_target_user_id: SCOPE.senderId,
+      p_message_id: MESSAGE_ID,
     });
     expect(from).toHaveBeenCalledWith("account_keys");
     expect(select).toHaveBeenCalledWith("identity_public_key");
-    expect(eq.mock.calls).toEqual([["user_id", SCOPE.senderId], ["generation", SCOPE.senderGeneration]]);
+    expect(eq.mock.calls).toEqual([
+      ["user_id", SCOPE.senderId],
+      ["generation", SCOPE.senderGeneration],
+    ]);
     expect(rpc).toHaveBeenNthCalledWith(2, "report_content", {
-      p_reporter_id: REPORTER_ID, p_target_user_id: SCOPE.senderId, p_message_id: MESSAGE_ID,
-      p_reason: "assedio", p_details: null, p_message_snapshot: EXACT_TEXT,
-      p_commitment: binding.commitment, p_ct_digest: binding.ctDigest,
+      p_reporter_id: REPORTER_ID,
+      p_target_user_id: SCOPE.senderId,
+      p_message_id: MESSAGE_ID,
+      p_reason: "assedio",
+      p_details: null,
+      p_message_snapshot: EXACT_TEXT,
+      p_commitment: binding.commitment,
+      p_ct_digest: binding.ctDigest,
     });
     expectDelivered();
   });
 
   it("refuses a false opening without persisting or notifying", async () => {
     const { input } = await liveMessage();
-    await expectFailure(await postBoundReport(jsonRequest({
-      ...input, evidence: { ...input.evidence, text: EXACT_TEXT.normalize("NFC") },
-    })), 400, "invalid_argument");
+    await expectFailure(
+      await postBoundReport(
+        jsonRequest({
+          ...input,
+          evidence: { ...input.evidence, text: EXACT_TEXT.normalize("NFC") },
+        }),
+      ),
+      400,
+      "invalid_argument",
+    );
     expect(maybeSingle).toHaveBeenCalledOnce();
     expectNoWriteOrDelivery();
   });
@@ -328,7 +358,10 @@ describe("postBoundReport", () => {
   it("retries Telegram from the persisted snapshot and retains delivery and receipt failures", async () => {
     const text = `linha\n${"m".repeat(500)}`;
     const stored = reported(text);
-    readBinding.mockResolvedValue({ data: { ...stored, report: { ...stored.report, details: "d".repeat(301) } }, error: null });
+    readBinding.mockResolvedValue({
+      data: { ...stored, report: { ...stored.report, details: "d".repeat(301) } },
+      error: null,
+    });
     const input = { ...messageInput(text), details: "Não substituir" };
     telegram.mockResolvedValueOnce(Response.json({ ok: false }));
     markNotified.mockResolvedValueOnce({ error: { message: "write failed" } });
@@ -353,9 +386,14 @@ describe("postBoundReport", () => {
     expect(telegramBody()).toEqual({
       chat_id: TEST_CHAT,
       text: [
-        `Denúncia Dividimos: ${REPORT_ID}`, "Motivo: Outro motivo", "Quem denunciou: denunciante",
-        "Pessoa denunciada: denunciado", `Grupo: ${SCOPE.groupId}`, `Mensagem: linha ${"m".repeat(494)}…`,
-        `Detalhes: ${"d".repeat(300)}…`, "Revisar no Supabase em até 24 horas.",
+        `Denúncia Dividimos: ${REPORT_ID}`,
+        "Motivo: Outro motivo",
+        "Quem denunciou: denunciante",
+        "Pessoa denunciada: denunciado",
+        `Grupo: ${SCOPE.groupId}`,
+        `Mensagem: linha ${"m".repeat(494)}…`,
+        `Detalhes: ${"d".repeat(300)}…`,
+        "Revisar no Supabase em até 24 horas.",
       ].join("\n"),
       link_preview_options: { is_disabled: true },
     });

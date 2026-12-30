@@ -17,10 +17,13 @@ export function selectLedgerRead(state: Pick<AppState, "ledgerRead">, groupId: s
 
 /** Changes when one of these groups shows a newer ledger, so what a screen read from them can be read again. */
 export function selectLedgerPositions(state: Pick<AppState, "ledgerRead">, groupIds: readonly string[]): string {
-  return [...groupIds].sort().map((groupId) => {
-    const read = state.ledgerRead[groupId];
-    return read?.kind === "ready" || read?.kind === "stale" ? `${groupId}:${read.lastSeq}` : groupId;
-  }).join();
+  return [...groupIds]
+    .sort()
+    .map((groupId) => {
+      const read = state.ledgerRead[groupId];
+      return read?.kind === "ready" || read?.kind === "stale" ? `${groupId}:${read.lastSeq}` : groupId;
+    })
+    .join();
 }
 
 export type MoneyRead = "ready" | "loading" | "locked" | "error";
@@ -60,12 +63,7 @@ let displayedArchivedGroupIdsCache: DisplayedArchivedGroupIdsCache | null = null
 export function selectDisplayedArchivedGroupIds(state: AppState): ReadonlySet<string> {
   const meId = state.me?.id ?? null;
   const cache = displayedArchivedGroupIdsCache;
-  if (
-    cache !== null &&
-    cache.groups === state.groups &&
-    cache.ledgerRead === state.ledgerRead &&
-    cache.meId === meId
-  ) {
+  if (cache !== null && cache.groups === state.groups && cache.ledgerRead === state.ledgerRead && cache.meId === meId) {
     return cache.ids;
   }
   const next = new Set<string>();
@@ -73,9 +71,7 @@ export function selectDisplayedArchivedGroupIds(state: AppState): ReadonlySet<st
     if (selectGroupDisplayedArchived(state, snapshot)) next.add(snapshot.group.id);
   }
   const ids =
-    cache !== null && cache.ids.size === next.size && [...next].every((id) => cache.ids.has(id))
-      ? cache.ids
-      : next;
+    cache !== null && cache.ids.size === next.size && [...next].every((id) => cache.ids.has(id)) ? cache.ids : next;
   displayedArchivedGroupIdsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, ids };
   return ids;
 }
@@ -100,10 +96,7 @@ export function selectAggregateMoneyRead(state: AppState): MoneyRead {
 /** A group whose balances can hold money between the viewer and this person: both in it, or the person left it. */
 function carriesMoneyWith(snapshot: GroupSnapshot, meId: string | undefined, userId: string): boolean {
   if (!isAcceptedMember(snapshot.members, meId)) return false;
-  return (
-    isAcceptedMember(snapshot.members, userId)
-    || snapshot.formerMembers.some((former) => former.id === userId)
-  );
+  return isAcceptedMember(snapshot.members, userId) || snapshot.formerMembers.some((former) => former.id === userId);
 }
 
 export function personMoneyGroupIds(state: AppState, userId: string): string[] {

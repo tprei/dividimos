@@ -24,7 +24,14 @@ describe("receiptCharges", () => {
     ],
     [
       "every discount and every other fee summed",
-      [line("discount", 1000), line("delivery_fee", 849), line("service_fee", 461), line("tip", 500), line("other_fee", 90), line("discount", 2000)],
+      [
+        line("discount", 1000),
+        line("delivery_fee", 849),
+        line("service_fee", 461),
+        line("tip", 500),
+        line("other_fee", 90),
+        line("discount", 2000),
+      ],
       { discountCents: 3000, serviceFeeBasisPoints: 0, fixedFeesCents: 1900 },
     ],
     [

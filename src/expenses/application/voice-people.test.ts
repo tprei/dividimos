@@ -62,21 +62,13 @@ describe("voicePeople", () => {
     ]);
     const blocked = makeGroupMember("user-carla", "Carla Dias").user;
 
-    const people = voicePeople(
-      null,
-      { "g-casa": casa, "g-trip": trip },
-      ["g-casa", "g-trip"],
-      "user-me",
-      [blocked],
-    );
+    const people = voicePeople(null, { "g-casa": casa, "g-trip": trip }, ["g-casa", "g-trip"], "user-me", [blocked]);
 
     expect(people.map((person) => person.name)).toEqual(["Ana Souza", "Berg Lopes", "Diego Ramos"]);
   });
 
   it("caps the list at 100 people when no group is selected", () => {
-    const members = Array.from({ length: 120 }, (_, index) =>
-      makeGroupMember(`user-${index}`, `Pessoa ${index}`),
-    );
+    const members = Array.from({ length: 120 }, (_, index) => makeGroupMember(`user-${index}`, `Pessoa ${index}`));
     const big = snapshot("g-big", [makeGroupMember("user-me", "Marina Neves"), ...members]);
 
     const people = voicePeople(null, { "g-big": big }, ["g-big"], "user-me", []);

@@ -42,17 +42,12 @@ export async function fetchWithDeadline(
 
 /** Did this failure come from an abort (ours or the caller's)? */
 function isAbort(error: unknown): boolean {
-  return (
-    error instanceof DOMException &&
-    (error.name === "AbortError" || error.name === "TimeoutError")
-  );
+  return error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError");
 }
 
 export class ReceiptTimeoutError extends Error {
   readonly timeout = true as const;
-  constructor(
-    message = "A leitura demorou demais. Tente novamente.",
-  ) {
+  constructor(message = "A leitura demorou demais. Tente novamente.") {
     super(message);
     this.name = "ReceiptTimeoutError";
   }
@@ -64,16 +59,13 @@ export class ReceiptTimeoutError extends Error {
  * trusted, so the review screen never opens on it.
  */
 export class ReceiptInvalidError extends Error {
-  constructor(
-    message = "Os valores não fecharam. Tente uma foto com a nota inteira e nítida.",
-  ) {
+  constructor(message = "Os valores não fecharam. Tente uma foto com a nota inteira e nítida.") {
     super(message);
     this.name = "ReceiptInvalidError";
   }
 }
 
-const EMPTY_RECEIPT_MESSAGE =
-  "Não encontramos itens nessa foto. Tente uma com a nota inteira e nítida.";
+const EMPTY_RECEIPT_MESSAGE = "Não encontramos itens nessa foto. Tente uma com a nota inteira e nítida.";
 
 export interface ScanFailure {
   message: string;
@@ -129,18 +121,10 @@ function assertReconciledReceipt(result: ScannedReceipt): ScannedReceipt {
  * Returns the parsed receipt result on success. An optional `signal` lets the
  * caller abort the upload when the scan attempt is invalidated.
  */
-export async function scanReceipt(
-  file: File,
-  signal?: AbortSignal,
-): Promise<ScannedReceipt> {
+export async function scanReceipt(file: File, signal?: AbortSignal): Promise<ScannedReceipt> {
   const compressed = await compressImage(file, { readableSide: READABLE_SIDE_PX });
   const buffer = await compressed.arrayBuffer();
-  const base64 = btoa(
-    new Uint8Array(buffer).reduce(
-      (data, byte) => data + String.fromCharCode(byte),
-      "",
-    ),
-  );
+  const base64 = btoa(new Uint8Array(buffer).reduce((data, byte) => data + String.fromCharCode(byte), ""));
 
   let res: Response;
   try {

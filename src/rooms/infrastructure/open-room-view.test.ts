@@ -18,11 +18,22 @@ const GUEST_SLOT = "2c4a0b13-88d5-4b6f-9b41-3a6c2d7e0f51";
 const ITEM_ID = "3d5b1c24-99e6-4c7a-9a52-4b7d3e8f1a62";
 
 const HEADER: RoomHeaderV1 = {
-  v: 1, title: "Churrasco", occurredOn: "2026-02-14", serviceFeeBasisPoints: 1000, fixedFeeCents: 500, newGroupName: null,
+  v: 1,
+  title: "Churrasco",
+  occurredOn: "2026-02-14",
+  serviceFeeBasisPoints: 1000,
+  fixedFeeCents: 500,
+  newGroupName: null,
 };
 const ITEM: RoomItemV1 & { id: string; ordinal: number } = {
-  id: ITEM_ID, ordinal: 0, v: 1, description: "Picanha", quantityMilliunits: 1000, unitPriceCents: 5000,
-  totalPriceCents: 5000, icon: null,
+  id: ITEM_ID,
+  ordinal: 0,
+  v: 1,
+  description: "Picanha",
+  quantityMilliunits: 1000,
+  unitPriceCents: 5000,
+  totalPriceCents: 5000,
+  icon: null,
 };
 const PEOPLE: (RoomPersonV1 & { id: string })[] = [
   { id: HOST_SLOT, v: 1, displayName: "Ana", avatarUrl: null },
@@ -50,12 +61,22 @@ function participantViewWire(
       summaryCt: toPgBytea(sealed.summaryCt),
       selfParticipantId: HOST_SLOT,
       items: sealed.items.map((row) => ({
-        id: row.id, ordinal: row.ordinal, revision: 1, quantityMilliunits: row.quantityMilliunits,
-        ct: toPgBytea(row.ct), ...item,
+        id: row.id,
+        ordinal: row.ordinal,
+        revision: 1,
+        quantityMilliunits: row.quantityMilliunits,
+        ct: toPgBytea(row.ct),
+        ...item,
       })),
       participants: sealed.people.map((row, ordinal) => ({
-        id: row.id, ordinal, isGuest: row.id === GUEST_SLOT, removed: false, erased: false, done: false,
-        personCt: toPgBytea(row.ct), ...(row.id === HOST_SLOT ? host : {}),
+        id: row.id,
+        ordinal,
+        isGuest: row.id === GUEST_SLOT,
+        removed: false,
+        erased: false,
+        done: false,
+        personCt: toPgBytea(row.ct),
+        ...(row.id === HOST_SLOT ? host : {}),
       })),
       claims: [],
       topic: null,

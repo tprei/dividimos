@@ -42,56 +42,54 @@ export function useWizardScan({ me, flow, startGroup, leaveReceipt }: UseWizardS
     dispatch({ type: "discard-scan" });
   }, [dispatch, leaveReceipt]);
 
-  const handleReviewSubmit = useCallback((result: ScannedReceipt, occurredOn: string) => {
-    if (!me || refuseWhileSavePending()) return;
-    const liveStore = useDraftStore.getState();
+  const handleReviewSubmit = useCallback(
+    (result: ScannedReceipt, occurredOn: string) => {
+      if (!me || refuseWhileSavePending()) return;
+      const liveStore = useDraftStore.getState();
 
-    const candidate = buildScanDraftCandidate({
-      result,
-      occurredOn,
-      groupId: startGroup?.group.id ?? null,
-      participants: [me, ...otherAcceptedMembers(startGroup?.members, me.id).map((member) => member.user)],
-      creatorId: me.id,
-      nowIso: new Date().toISOString(),
-    });
+      const candidate = buildScanDraftCandidate({
+        result,
+        occurredOn,
+        groupId: startGroup?.group.id ?? null,
+        participants: [me, ...otherAcceptedMembers(startGroup?.members, me.id).map((member) => member.user)],
+        creatorId: me.id,
+        nowIso: new Date().toISOString(),
+      });
 
-    // A remembered "replace the draft" answer says nothing about an edit left open.
-    if (!ownsDraft && askBeforeReplacingEdit(dispatch, () => applyScanReplacement(candidate), discardScannedReceipt)) {
-      return;
-    }
+      // A remembered "replace the draft" answer says nothing about an edit left open.
+      if (
+        !ownsDraft &&
+        askBeforeReplacingEdit(dispatch, () => applyScanReplacement(candidate), discardScannedReceipt)
+      ) {
+        return;
+      }
 
-    if (!hasMeaningfulDraft(liveStore, me.id)) {
-      applyScanReplacement(candidate);
-      return;
-    }
+      if (!hasMeaningfulDraft(liveStore, me.id)) {
+        applyScanReplacement(candidate);
+        return;
+      }
 
-    // The receipt answers how much. The name typed right before it still counts.
-    if (ownsDraft && hasOnlyFirstAnswer(liveStore, me.id)) {
-      const title = liveStore.expense?.title.trim() || candidate.expense.title;
-      applyScanReplacement({ ...candidate, expense: { ...candidate.expense, title } });
-      return;
-    }
+      // The receipt answers how much. The name typed right before it still counts.
+      if (ownsDraft && hasOnlyFirstAnswer(liveStore, me.id)) {
+        const title = liveStore.expense?.title.trim() || candidate.expense.title;
+        applyScanReplacement({ ...candidate, expense: { ...candidate.expense, title } });
+        return;
+      }
 
-    if (confirmations.scanDraftChoice === "replace") {
-      applyScanReplacement(candidate);
-      toast.success("Rascunho substituído pela nota escaneada.");
-      return;
-    }
-    if (confirmations.scanDraftChoice === "keep") {
-      discardScannedReceipt();
-      return;
-    }
+      if (confirmations.scanDraftChoice === "replace") {
+        applyScanReplacement(candidate);
+        toast.success("Rascunho substituído pela nota escaneada.");
+        return;
+      }
+      if (confirmations.scanDraftChoice === "keep") {
+        discardScannedReceipt();
+        return;
+      }
 
-    dispatch({ type: "ask", dialog: { kind: "replace", candidate, draft: draftSummary(liveStore) } });
-  }, [
-    applyScanReplacement,
-    confirmations.scanDraftChoice,
-    discardScannedReceipt,
-    me,
-    ownsDraft,
-    startGroup,
-    dispatch,
-  ]);
+      dispatch({ type: "ask", dialog: { kind: "replace", candidate, draft: draftSummary(liveStore) } });
+    },
+    [applyScanReplacement, confirmations.scanDraftChoice, discardScannedReceipt, me, ownsDraft, startGroup, dispatch],
+  );
 
   const handleKeepDraft = useCallback(() => {
     dispatch({ type: "close-dialog" });

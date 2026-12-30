@@ -11,7 +11,9 @@ export function PersonBillsSection({ bills }: { bills: RecentExpenseItem[] | nul
       <SectionCard>
         {bills === null ? (
           <div role="status" aria-label="Carregando contas" className="divide-y divide-border">
-            {[0, 1].map((row) => <PersonBillRowSkeleton key={row} />)}
+            {[0, 1].map((row) => (
+              <PersonBillRowSkeleton key={row} />
+            ))}
           </div>
         ) : (
           bills.map((bill) => <RecentBillRow key={bill.id} bill={bill} />)

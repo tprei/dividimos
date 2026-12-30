@@ -2,16 +2,7 @@ import { PersonDetailPage } from "@/shell/ui/person-page/person-detail-page";
 import type { SharedSpending } from "@/ledger/domain/spending";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { AppState } from "@/store/app-store";
-import {
-  birthday,
-  caioDm,
-  lunch,
-  pizza,
-  settled,
-  showTickets,
-  trucoChat,
-  withoutBills,
-} from "../sample/conversations";
+import { birthday, caioDm, lunch, pizza, settled, showTickets, trucoChat, withoutBills } from "../sample/conversations";
 import { groupsState, vizinhos } from "../sample/groups";
 import { caio } from "../sample/people";
 import type { Screens } from "../screen";

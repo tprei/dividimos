@@ -60,7 +60,10 @@ export function PixSheet({ payee, note, cents, titleRef, onClose }: PixSheetProp
           </div>
         </div>
         <div className="mt-3 space-y-2 px-4 pb-4">
-          <p role="status" className="flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground empty:hidden">
+          <p
+            role="status"
+            className="flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground empty:hidden"
+          >
             {copied && (
               <>
                 <Check aria-hidden="true" className="size-4 shrink-0 text-success-text" />
@@ -76,9 +79,20 @@ export function PixSheet({ payee, note, cents, titleRef, onClose }: PixSheetProp
               onClick={copied ? copyPix : onClose}
               className={buttonVariants({ variant: "outline", size: "icon" })}
             >
-              {copied ? <Copy aria-hidden="true" className="size-5" /> : <SlidersHorizontal aria-hidden="true" className="size-5" />}
+              {copied ? (
+                <Copy aria-hidden="true" className="size-5" />
+              ) : (
+                <SlidersHorizontal aria-hidden="true" className="size-5" />
+              )}
             </button>
-            <button type="button" onClick={copied ? onClose : copyPix} className={cn(buttonVariants(), "h-auto min-h-11 min-w-0 flex-1 px-3 py-1.5 text-sm leading-5 whitespace-normal")}>
+            <button
+              type="button"
+              onClick={copied ? onClose : copyPix}
+              className={cn(
+                buttonVariants(),
+                "h-auto min-h-11 min-w-0 flex-1 px-3 py-1.5 text-sm leading-5 whitespace-normal",
+              )}
+            >
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               {copied ? "Já paguei" : `Copiar Pix de ${formatBRL(cents)}`}
             </button>

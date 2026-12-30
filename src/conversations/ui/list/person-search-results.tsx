@@ -35,9 +35,7 @@ export function PersonSearchResults({
         </div>
       )}
       {result === "not_found" && (
-        <p className="text-sm text-muted-foreground">
-          Nenhum usuário encontrado com @{handle}
-        </p>
+        <p className="text-sm text-muted-foreground">Nenhum usuário encontrado com @{handle}</p>
       )}
       {result === "failed" && (
         <div role="alert" className="flex items-center justify-between gap-3">
@@ -55,13 +53,7 @@ export function PersonSearchResults({
           aria-busy={creatingId === result.id}
           className="flex w-full items-center gap-3 rounded-xl border bg-muted/30 p-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-50"
         >
-          <UserAvatar
-            id={result.id}
-            name={result.name}
-            avatarUrl={result.avatarUrl}
-            size="sm"
-            isBot={result.isBot}
-          />
+          <UserAvatar id={result.id} name={result.name} avatarUrl={result.avatarUrl} size="sm" isBot={result.isBot} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{result.name}</p>
             <p className="text-xs text-muted-foreground">@{result.handle}</p>
@@ -76,9 +68,7 @@ export function PersonSearchResults({
               )
             )}
           </div>
-          {creatingId === result.id && (
-            <BrandMark state="working" className="size-5" />
-          )}
+          {creatingId === result.id && <BrandMark state="working" className="size-5" />}
         </button>
       )}
     </div>

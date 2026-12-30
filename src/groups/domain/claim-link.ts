@@ -31,8 +31,7 @@ export const CLAIM_TOKEN_RE = /^gst1_[A-Za-z0-9_-]{43}$/;
 // smuggle extra data past the fragment check.
 const WHITESPACE_RE = /\s/;
 
-const LOOPBACK_ORIGIN_RE =
-  /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d+$/;
+const LOOPBACK_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d+$/;
 
 export function isAcceptedAppOrigin(origin: string): boolean {
   if (origin === PRODUCTION_CLAIM_ORIGIN) return true;
@@ -62,10 +61,7 @@ export function parseClaimFragment(fragment: string): ClaimCredential | null {
  * reachable. The credential lives only in the fragment.
  */
 export function buildClaimUrl(credential: ClaimCredential): string {
-  const origin =
-    process.env.NODE_ENV === "production"
-      ? PRODUCTION_CLAIM_ORIGIN
-      : window.location.origin;
+  const origin = process.env.NODE_ENV === "production" ? PRODUCTION_CLAIM_ORIGIN : window.location.origin;
   return `${origin}/claim#${claimFragment(credential)}`;
 }
 

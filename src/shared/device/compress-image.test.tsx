@@ -31,14 +31,9 @@ beforeEach(() => {
   mockBitmap = makeBitmap(3000, 4000);
   mockCtx = makeCtx();
 
-  vi.stubGlobal(
-    "createImageBitmap",
-    vi.fn().mockResolvedValue(mockBitmap),
-  );
+  vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(mockBitmap));
 
-  convertToBlobMock = vi.fn().mockResolvedValue(
-    new Blob(["compressed"], { type: "image/jpeg" }),
-  );
+  convertToBlobMock = vi.fn().mockResolvedValue(new Blob(["compressed"], { type: "image/jpeg" }));
   savedOffscreenCanvas = globalThis.OffscreenCanvas;
 
   class FakeOffscreenCanvas {
@@ -142,13 +137,7 @@ describe("compressImage", () => {
   it("draws the image onto the canvas context", async () => {
     await compressImage(makeFile());
     expect(mockCtx.drawImage).toHaveBeenCalledOnce();
-    expect(mockCtx.drawImage).toHaveBeenCalledWith(
-      mockBitmap,
-      0,
-      0,
-      expect.any(Number),
-      expect.any(Number),
-    );
+    expect(mockCtx.drawImage).toHaveBeenCalledWith(mockBitmap, 0, 0, expect.any(Number), expect.any(Number));
   });
 
   it("falls back to HTMLCanvasElement when OffscreenCanvas is unavailable", async () => {
@@ -166,9 +155,7 @@ describe("compressImage", () => {
       toBlob: toBlobMock,
     };
 
-    vi.spyOn(document, "createElement").mockReturnValue(
-      fakeCanvas as unknown as HTMLElement,
-    );
+    vi.spyOn(document, "createElement").mockReturnValue(fakeCanvas as unknown as HTMLElement);
 
     const result = await compressImage(makeFile("foto.jpg"));
     expect(result.name).toBe("foto.jpg");
@@ -182,9 +169,7 @@ describe("decode policy", () => {
     const decode = vi.fn();
     vi.stubGlobal("createImageBitmap", decode);
 
-    await expect(compressImage(makeFile("huge.jpg", 13 * 1024 * 1024))).rejects.toThrow(
-      ImagePolicyError,
-    );
+    await expect(compressImage(makeFile("huge.jpg", 13 * 1024 * 1024))).rejects.toThrow(ImagePolicyError);
     // The whole point: no raster is ever allocated.
     expect(decode).not.toHaveBeenCalled();
   });
@@ -205,10 +190,7 @@ describe("decode policy", () => {
   });
 
   it("reports an undecodable image as retryable", async () => {
-    vi.stubGlobal(
-      "createImageBitmap",
-      vi.fn().mockRejectedValue(new Error("not an image")),
-    );
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("not an image")));
 
     const error = await compressImage(makeFile()).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ImagePolicyError);

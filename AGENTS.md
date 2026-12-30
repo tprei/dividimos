@@ -39,6 +39,7 @@ AI code must be easy for a human to audit.
 - Prefer boring, explicit code.
 - Keep files small: at most 400 lines in `src/`, not counting blank lines, comments and tests (enforced by lint).
 - Keep functions small: at most 150 lines, counted the same way (enforced by lint).
+- The files listed in `filesWithALongFunction` and `longFiles` in `eslint.config.mjs` are temporary exceptions to those two limits. The lists only shrink, and no new file goes on them.
 - Do not create broad abstractions before there is repeated pain.
 - Do not add dependencies without explaining why.
 - Do not generate styling blobs.

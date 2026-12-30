@@ -75,11 +75,11 @@ export function IntroCarousel({ playStory }: IntroCarouselProps) {
           phase === "dragging" ? "cursor-grabbing" : "cursor-grab",
         )}
       >
-        <motion.div
-          className="flex h-full flex-col intro-landscape:flex-row"
-          style={{ x: storyX }}
-        >
-          <div data-intro-scene="" className="relative z-1 min-h-0 flex-1 intro-landscape:h-full intro-landscape:basis-[52%]">
+        <motion.div className="flex h-full flex-col intro-landscape:flex-row" style={{ x: storyX }}>
+          <div
+            data-intro-scene=""
+            className="relative z-1 min-h-0 flex-1 intro-landscape:h-full intro-landscape:basis-[52%]"
+          >
             {storyOpen && (
               <TableStory
                 step={INTRO_SLIDES[Math.min(index, STORY_COUNT - 1)].step}

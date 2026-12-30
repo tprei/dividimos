@@ -46,21 +46,46 @@ describe("directory key and registration enforce exact keys and generation", () 
   });
 
   it("accepts only the row mutations the old decoder accepted", () => {
-    expect(wireMutations(ROW).filter((m) => decodeDirectoryKeyRows([m.value]).ok).map((m) => m.label)).toEqual([
-      "userId=x", "userId=bytea", "userId=badBytea",
-      "generation=1", "generation=2^31", "generation=2^53",
-      "identityPublicKey=bytea", "encryptionPublicKey=bytea",
-      "endorsement=null", "endorsement=bytea",
-      "createdAt=empty", "createdAt=x", "createdAt=bytea", "createdAt=badBytea",
-      "supersededAt=null", "supersededAt=empty", "supersededAt=x", "supersededAt=bytea", "supersededAt=badBytea",
+    expect(
+      wireMutations(ROW)
+        .filter((m) => decodeDirectoryKeyRows([m.value]).ok)
+        .map((m) => m.label),
+    ).toEqual([
+      "userId=x",
+      "userId=bytea",
+      "userId=badBytea",
+      "generation=1",
+      "generation=2^31",
+      "generation=2^53",
+      "identityPublicKey=bytea",
+      "encryptionPublicKey=bytea",
+      "endorsement=null",
+      "endorsement=bytea",
+      "createdAt=empty",
+      "createdAt=x",
+      "createdAt=bytea",
+      "createdAt=badBytea",
+      "supersededAt=null",
+      "supersededAt=empty",
+      "supersededAt=x",
+      "supersededAt=bytea",
+      "supersededAt=badBytea",
     ]);
   });
 
   it("accepts only the registration mutations the old decoder accepted", () => {
     const registration = { generation: 1, deviceId: ALICE };
-    expect(wireMutations(registration).filter((m) => decodeRegisteredKeys(m.value).ok).map((m) => m.label)).toEqual([
-      "generation=1", "generation=2^31", "generation=2^53",
-      "deviceId=x", "deviceId=bytea", "deviceId=badBytea",
+    expect(
+      wireMutations(registration)
+        .filter((m) => decodeRegisteredKeys(m.value).ok)
+        .map((m) => m.label),
+    ).toEqual([
+      "generation=1",
+      "generation=2^31",
+      "generation=2^53",
+      "deviceId=x",
+      "deviceId=bytea",
+      "deviceId=badBytea",
     ]);
   });
 });

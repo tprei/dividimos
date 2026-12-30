@@ -22,7 +22,12 @@ interface HomeOpenRoomsCardProps {
   onOpen: (room: OpenRoom) => void;
 }
 
-function HomeRoomRow({ item, pending, disabled, onOpen }: {
+function HomeRoomRow({
+  item,
+  pending,
+  disabled,
+  onOpen,
+}: {
   item: HomeRoomCardItem;
   pending: boolean;
   disabled: boolean;
@@ -41,16 +46,17 @@ function HomeRoomRow({ item, pending, disabled, onOpen }: {
   }
 
   const inReview = item.kind === "hosted" && room.status === "closed";
-  const navigation: ListRowProps = item.kind === "hosted"
-    ? { title: room.title, href: `/room/${room.id}` }
-    : {
-        title: room.title,
-        disabled,
-        onClick: () => {
-          haptics.tap();
-          onOpen(item.room);
-        },
-      };
+  const navigation: ListRowProps =
+    item.kind === "hosted"
+      ? { title: room.title, href: `/room/${room.id}` }
+      : {
+          title: room.title,
+          disabled,
+          onClick: () => {
+            haptics.tap();
+            onOpen(item.room);
+          },
+        };
 
   return (
     <ListRow

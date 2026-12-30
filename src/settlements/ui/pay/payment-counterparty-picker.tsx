@@ -25,13 +25,24 @@ interface PaymentCounterpartyPickerProps<P extends Person> {
 }
 
 export function PaymentCounterpartyPicker<P extends Person>({
-  title = "Com quem?", people, selectedId, onPick, names, shortNames, disabled,
+  title = "Com quem?",
+  people,
+  selectedId,
+  onPick,
+  names,
+  shortNames,
+  disabled,
 }: PaymentCounterpartyPickerProps<P>) {
   const titleId = useId();
-  const focusIndex = Math.max(people.findIndex((person) => person.id === selectedId), 0);
+  const focusIndex = Math.max(
+    people.findIndex((person) => person.id === selectedId),
+    0,
+  );
   return (
     <section aria-labelledby={titleId}>
-      <h3 id={titleId} className="mb-2 text-sm text-muted-foreground">{title}</h3>
+      <h3 id={titleId} className="mb-2 text-sm text-muted-foreground">
+        {title}
+      </h3>
       <div
         role="radiogroup"
         aria-labelledby={titleId}
@@ -57,15 +68,28 @@ export function PaymentCounterpartyPicker<P extends Person>({
               }
               className="flex w-17 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl px-1 py-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              <span className={cn("relative rounded-full ring-offset-2 ring-offset-card transition-shadow", selected ? "ring-2 ring-primary" : "ring-0")}>
+              <span
+                className={cn(
+                  "relative rounded-full ring-offset-2 ring-offset-card transition-shadow",
+                  selected ? "ring-2 ring-primary" : "ring-0",
+                )}
+              >
                 <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="md" />
                 {selected && (
-                  <span aria-hidden="true" className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground"
+                  >
                     <Check className="size-3" strokeWidth={3} />
                   </span>
                 )}
               </span>
-              <span className={cn("w-full truncate text-center text-xs", selected ? "font-semibold text-foreground" : "text-muted-foreground")}>
+              <span
+                className={cn(
+                  "w-full truncate text-center text-xs",
+                  selected ? "font-semibold text-foreground" : "text-muted-foreground",
+                )}
+              >
                 {shortNames.get(person.id) ?? person.name}
               </span>
             </button>

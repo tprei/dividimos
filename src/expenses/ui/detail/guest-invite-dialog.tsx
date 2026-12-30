@@ -22,7 +22,12 @@ function missingNote(guest: GuestParticipant, unconfirmed: boolean): string {
 
 function linkState(link: ClaimLink, guest: GuestParticipant): ShareLinkState {
   if (link.claimUrl !== null) {
-    return { status: "ready", url: link.claimUrl, replacing: link.working === "issue", disabling: link.working === "revoke" };
+    return {
+      status: "ready",
+      url: link.claimUrl,
+      replacing: link.working === "issue",
+      disabling: link.working === "revoke",
+    };
   }
   return {
     status: "missing",
@@ -79,11 +84,16 @@ export function GuestInviteDialog({
           codeLabel={`QR code do convite de ${guest.displayName}`}
           face={<GuestAvatar id={guest.id} name={guest.displayName} size="sm" />}
           name={guest.displayName}
-          detail={<>Parte de <Money cents={shareCents} size="sm" /></>}
+          detail={
+            <>
+              Parte de <Money cents={shareCents} size="sm" />
+            </>
+          }
           message={`Sua parte em "${expenseTitle}" deu ${formatBRL(shareCents)}. Confirma aqui:`}
           onWhatsApp={(share) => void shareKeyed({ ...share, phone })}
           footer={
-            (link.claimUrl !== null || link.unconfirmed) && link.canReplace && (
+            (link.claimUrl !== null || link.unconfirmed) &&
+            link.canReplace && (
               <ShareLinkControls
                 onReplace={link.unconfirmed ? undefined : () => void link.issue()}
                 replacing={link.working === "issue"}
@@ -95,9 +105,7 @@ export function GuestInviteDialog({
           }
         >
           {link.expiresAt && (
-            <p className="text-center text-xs text-muted-foreground">
-              Expira em {fullDate(link.expiresAt)}
-            </p>
+            <p className="text-center text-xs text-muted-foreground">Expira em {fullDate(link.expiresAt)}</p>
           )}
         </SharePanel>
       </ShareDialogContent>

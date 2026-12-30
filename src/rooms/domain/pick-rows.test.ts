@@ -53,7 +53,12 @@ describe("shared unit", () => {
   it("groups a line of several units saved as one shared item, and never a real tally", () => {
     const held = [fixtureClaim("coca", "ana", 180_000), fixtureClaim("coca", "bia", 180_000)];
     const rowOf = (splitMode: "shared" | "per_unit") => {
-      const coca = fixtureItem("coca", 0, { quantityMilliunits: 3_000, totalPriceCents: 1_800, unitPriceCents: 600, splitMode });
+      const coca = fixtureItem("coca", 0, {
+        quantityMilliunits: 3_000,
+        totalPriceCents: 1_800,
+        unitPriceCents: 600,
+        splitMode,
+      });
       const view = hostRoomView(fixtureRoom({ items: [coca], claims: held }));
       return pickRows(view, money(view), ["ana"])[0];
     };

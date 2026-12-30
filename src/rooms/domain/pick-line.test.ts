@@ -15,10 +15,19 @@ import {
 import type { RoomClaim, RoomItem, RoomView } from "@/rooms/domain/room";
 import type { RoomLine } from "@/rooms/domain/room-lines";
 import { projectRoomMoney } from "@/rooms/domain/room-preview";
-import { fixtureClaim, fixtureItem, fixturePerson, fixtureRoom, guestRoomView, hostRoomView } from "@/test/room-domain-fixtures";
+import {
+  fixtureClaim,
+  fixtureItem,
+  fixturePerson,
+  fixtureRoom,
+  guestRoomView,
+  hostRoomView,
+} from "@/test/room-domain-fixtures";
 
 const pizza = fixtureItem("pizza", 0);
-const cokes = ["coca-1", "coca-2", "coca-3", "coca-4"].map((id, ordinal) => fixtureItem(id, ordinal, { description: "Coca" }));
+const cokes = ["coca-1", "coca-2", "coca-3", "coca-4"].map((id, ordinal) =>
+  fixtureItem(id, ordinal, { description: "Coca" }),
+);
 const chopp = fixtureItem("chopp", 0, { quantityMilliunits: 3_000, splitMode: "per_unit" });
 const members = (itemId: string, changes: Record<string, boolean>) => ({ itemId, edit: { kind: "members", changes } });
 const whole = (itemId: string, participantId: string) => ({
@@ -53,7 +62,10 @@ describe("lit people", () => {
   });
 
   it("drops a person who left the room", () => {
-    const left = fixtureRoom({ items: [pizza], participants: [fixturePerson("ana", 0), fixturePerson("bia", 1, { removed: true })] });
+    const left = fixtureRoom({
+      items: [pizza],
+      participants: [fixturePerson("ana", 0), fixturePerson("bia", 1, { removed: true })],
+    });
 
     expect(toggleLit(left, ["bia"], "ana")).toEqual(["ana"]);
   });
@@ -70,8 +82,11 @@ describe("tapping a unit", () => {
   });
 
   it("adds only the missing lit people when several are lit", () => {
-    expect(tap([fixtureClaim("pizza", "bia", 60_000), fixtureClaim("pizza", "caio", 60_000)], ["ana", "bia"]))
-      .toEqual(["ana", "bia", "caio"]);
+    expect(tap([fixtureClaim("pizza", "bia", 60_000), fixtureClaim("pizza", "caio", 60_000)], ["ana", "bia"])).toEqual([
+      "ana",
+      "bia",
+      "caio",
+    ]);
     expect(tap([fixtureClaim("pizza", "caio")], ["ana", "bia"])).toEqual(["ana", "bia", "caio"]);
   });
 
@@ -151,8 +166,7 @@ describe("tally line", () => {
 
   it("adds one unit, shared equally by the lit people", () => {
     expect(add([], ["bia"])).toEqual(step("chopp", { bia: 120_000 }, true));
-    expect(add([], ["ana", "bia", "caio"]))
-      .toEqual(step("chopp", { ana: 40_000, bia: 40_000, caio: 40_000 }, true));
+    expect(add([], ["ana", "bia", "caio"])).toEqual(step("chopp", { ana: 40_000, bia: 40_000, caio: 40_000 }, true));
   });
 
   it("adds only the free remainder and refuses when nothing is free", () => {
@@ -161,10 +175,12 @@ describe("tally line", () => {
   });
 
   it("takes one unit, or what the person still has, off one lit person", () => {
-    expect(takeFromTally(room([fixtureClaim("chopp", "bia", 240_000)]), chopp, ["bia"]))
-      .toEqual(step("chopp", { bia: -120_000 }, false));
-    expect(takeFromTally(room([fixtureClaim("chopp", "bia", 60_000)]), chopp, ["bia"]))
-      .toEqual(step("chopp", { bia: -60_000 }, false));
+    expect(takeFromTally(room([fixtureClaim("chopp", "bia", 240_000)]), chopp, ["bia"])).toEqual(
+      step("chopp", { bia: -120_000 }, false),
+    );
+    expect(takeFromTally(room([fixtureClaim("chopp", "bia", 60_000)]), chopp, ["bia"])).toEqual(
+      step("chopp", { bia: -60_000 }, false),
+    );
   });
 
   it("takes a shared unit back only while every lit person holds their part", () => {

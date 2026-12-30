@@ -48,12 +48,7 @@ export function endorsementMessage(
   identityPublic: Uint8Array,
   encryptionPublic: Uint8Array,
 ): Uint8Array {
-  return encodeFields(ACCOUNT_KEY_ENDORSEMENT_LABEL, [
-    userId,
-    generation,
-    identityPublic,
-    encryptionPublic,
-  ]);
+  return encodeFields(ACCOUNT_KEY_ENDORSEMENT_LABEL, [userId, generation, identityPublic, encryptionPublic]);
 }
 
 export function deviceApprovalAad(userId: string, requestId: string): Uint8Array {
@@ -154,10 +149,7 @@ export function parseKeyringPayload(bytes: Uint8Array): { groupId: string; epoch
   return { groupId, epochs };
 }
 
-export async function deriveSelfDataKeyBytes(
-  identityPkcs8: Uint8Array,
-  userId: string,
-): Promise<Uint8Array> {
+export async function deriveSelfDataKeyBytes(identityPkcs8: Uint8Array, userId: string): Promise<Uint8Array> {
   return hkdfSha256({ ikm: identityPkcs8, salt: utf8(userId), info: utf8(SELF_DATA_INFO), length: 32 });
 }
 
@@ -166,10 +158,7 @@ export async function deriveVendorDataKeyBytes(seed: Uint8Array): Promise<Uint8A
   return hkdfSha256({ ikm: seed, salt: new Uint8Array(0), info: utf8(VENDOR_DATA_INFO), length: 32 });
 }
 
-export async function deriveReceiptDigestKeyBytes(
-  identityPkcs8: Uint8Array,
-  userId: string,
-): Promise<Uint8Array> {
+export async function deriveReceiptDigestKeyBytes(identityPkcs8: Uint8Array, userId: string): Promise<Uint8Array> {
   return hkdfSha256({
     ikm: identityPkcs8,
     salt: utf8(userId),

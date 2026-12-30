@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { dmSnapshot, me, member, readyReads, snapshot } from "@/test/store-fixtures";
 import { useAppStore } from "../../store/app-store";
-import {
-  groupNameOf,
-  selectPendingInvitations,
-  selectGroupListSections,
-} from "@/groups/application/group-lists";
+import { groupNameOf, selectPendingInvitations, selectGroupListSections } from "@/groups/application/group-lists";
 
 beforeEach(() => {
   useAppStore.getState().reset();
@@ -122,9 +118,7 @@ describe("selectPendingInvitations", () => {
       groupOrder: ["g1", "g2", "g3"],
     });
 
-    expect(
-      selectPendingInvitations(useAppStore.getState()).map((s) => s.group.id),
-    ).toEqual(["g1", "g3"]);
+    expect(selectPendingInvitations(useAppStore.getState()).map((s) => s.group.id)).toEqual(["g1", "g3"]);
   });
 
   it("includes invited DMs alongside invited groups, in groupOrder order", () => {
@@ -152,9 +146,7 @@ describe("selectPendingInvitations", () => {
       groupOrder: ["g1", "dm1", "g2"],
     });
 
-    expect(
-      selectPendingInvitations(useAppStore.getState()).map((s) => s.group.id),
-    ).toEqual(["g1", "dm1"]);
+    expect(selectPendingInvitations(useAppStore.getState()).map((s) => s.group.id)).toEqual(["g1", "dm1"]);
   });
 
   it("excludes groups where the viewer already accepted", () => {

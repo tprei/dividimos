@@ -31,8 +31,7 @@ export function useRoomEntry(roomId: string) {
   const wasGuestRef = useRef(false);
 
   const readAddress = useEffectEvent(() => {
-    const fragmentToken =
-      inviteFragmentRef.current === undefined ? captureRoomLink(roomId) : inviteFragmentRef.current;
+    const fragmentToken = inviteFragmentRef.current === undefined ? captureRoomLink(roomId) : inviteFragmentRef.current;
     inviteFragmentRef.current = fragmentToken;
     try {
       const memberToken = getRoomMemberToken(roomId);

@@ -23,20 +23,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 // A room change draws the screen right away, so it can land between two updates of the same failure.
-it.each([0, 1, 2, 3, 4])("shows a failed read with its retry ready when the room changes %i steps later", async (steps) => {
-  const failed = Promise.withResolvers<RoomCompletion>();
-  vi.mocked(loadRoomCompletion).mockReturnValue(failed.promise);
-  const drawn: { failed: boolean; pending: boolean }[] = [];
-  renderHook(() => {
-    useRoomStore((state) => state.epoch);
-    const { error, pending } = useRoomCompletion("room-1", FINISHED);
-    drawn.push({ failed: error !== null, pending });
-  });
+it.each([0, 1, 2, 3, 4])(
+  "shows a failed read with its retry ready when the room changes %i steps later",
+  async (steps) => {
+    const failed = Promise.withResolvers<RoomCompletion>();
+    vi.mocked(loadRoomCompletion).mockReturnValue(failed.promise);
+    const drawn: { failed: boolean; pending: boolean }[] = [];
+    renderHook(() => {
+      useRoomStore((state) => state.epoch);
+      const { error, pending } = useRoomCompletion("room-1", FINISHED);
+      drawn.push({ failed: error !== null, pending });
+    });
 
-  failed.reject(new RequestError("network"));
-  for (let step = 0; step < steps; step += 1) await Promise.resolve();
-  useRoomStore.getState().reset();
+    failed.reject(new RequestError("network"));
+    for (let step = 0; step < steps; step += 1) await Promise.resolve();
+    useRoomStore.getState().reset();
 
-  await vi.waitFor(() => expect(drawn).toContainEqual({ failed: true, pending: false }));
-  expect(drawn).not.toContainEqual({ failed: true, pending: true });
-});
+    await vi.waitFor(() => expect(drawn).toContainEqual({ failed: true, pending: false }));
+    expect(drawn).not.toContainEqual({ failed: true, pending: true });
+  },
+);

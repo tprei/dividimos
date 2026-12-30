@@ -28,8 +28,7 @@ export function useGroupReadAck({
     key: string;
     id: string | null;
   }>({ key: renderedBoundaryKey, id: null });
-  const renderedThroughId =
-    renderedBoundary.key === renderedBoundaryKey ? renderedBoundary.id : null;
+  const renderedThroughId = renderedBoundary.key === renderedBoundaryKey ? renderedBoundary.id : null;
   const lastAcknowledgedRef = useRef<string | null>(null);
   const handleRenderedThrough = useCallback(
     (messageId: string | null) => {
@@ -46,14 +45,6 @@ export function useGroupReadAck({
     markRead(groupId, readableThroughId).catch(() => {
       lastAcknowledgedRef.current = null;
     });
-  }, [
-    groupId,
-    historyStatus,
-    me,
-    myStatus,
-    readableThroughId,
-    renderedThroughId,
-    snapshot,
-  ]);
+  }, [groupId, historyStatus, me, myStatus, readableThroughId, renderedThroughId, snapshot]);
   return handleRenderedThrough;
 }

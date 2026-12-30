@@ -51,9 +51,7 @@ export async function sealOwnPix(account: UnlockedAccount, value: PixVaultV1): P
 }
 
 export async function openOwnPix(account: UnlockedAccount, ct: Uint8Array): Promise<PixVaultV1> {
-  return decodeVaultJson(
-    await aeadOpen(account.selfDataKey, ct, ownPixAad(account.userId, account.generation)),
-  );
+  return decodeVaultJson(await aeadOpen(account.selfDataKey, ct, ownPixAad(account.userId, account.generation)));
 }
 
 export async function sealGroupPix(input: {

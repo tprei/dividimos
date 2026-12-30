@@ -27,7 +27,6 @@ vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   openPixCode: mocks.openPixCode,
 }));
 
-
 vi.mock("@/shared/device/haptics", () => ({
   haptics: {
     tap: vi.fn(),
@@ -49,9 +48,7 @@ vi.mock("react-hot-toast", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 vi.mock("@/shared/ui/animated-checkmark", () => ({
@@ -62,7 +59,6 @@ vi.mock("@/shared/ui/celebration", () => ({
   Celebration: () => null,
   preloadCelebration: () => undefined,
 }));
-
 
 const storeMe: Me = {
   id: "user-me",
@@ -127,10 +123,11 @@ const codeFor = (amountCents: number) => `br-code-${amountCents}`;
 
 const oneBill = { expenseId: "exp-1", cents: 4200, counted: [] };
 
-const sendPayment = (amountCents: number, operationId: string, answer: Promise<void>) => sendMemberPayment(
-  { operationId, groupId: "group-456", fromId: storeMe.id, toUserId: "user-123", amountCents, allowOverpay: false },
-  () => answer,
-);
+const sendPayment = (amountCents: number, operationId: string, answer: Promise<void>) =>
+  sendMemberPayment(
+    { operationId, groupId: "group-456", fromId: storeMe.id, toUserId: "user-123", amountCents, allowOverpay: false },
+    () => answer,
+  );
 
 const lostIds = new Set<string>();
 
@@ -149,7 +146,6 @@ const defaultProps = {
   onMarkPaid: vi.fn(),
   mode: "pay" as const,
 };
-
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -233,7 +229,9 @@ describe("PixQrModal", () => {
     fireEvent.click(await readyButton(/Já paguei de outro jeito/));
     expect(await screen.findByRole("button", { name: "Fechar" })).toBeInTheDocument();
 
-    await act(async () => { copying.resolve(); });
+    await act(async () => {
+      copying.resolve();
+    });
     expect(useAppStore.getState().copiedPix).toEqual([]);
   });
 
@@ -290,19 +288,23 @@ describe("PixQrModal", () => {
 
   describe("opening the bank", () => {
     const stayOnPage = (event: Event) => event.preventDefault();
-    const browseFrom = (device: string) => vi.stubGlobal("navigator", {
-      ...navigator,
-      userAgent: `Mozilla/5.0 (${device}) AppleWebKit/605.1.15`,
-      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
-    });
+    const browseFrom = (device: string) =>
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        userAgent: `Mozilla/5.0 (${device}) AppleWebKit/605.1.15`,
+        clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
 
     beforeEach(() => {
       localStorage.clear();
       browseFrom("iPhone; CPU iPhone OS 18_7 like Mac OS X");
-      vi.stubGlobal("IntersectionObserver", class {
-        observe() {}
-        disconnect() {}
-      });
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          observe() {}
+          disconnect() {}
+        },
+      );
       window.addEventListener("click", stayOnPage);
     });
 
@@ -317,7 +319,10 @@ describe("PixQrModal", () => {
       fireEvent.click(await screen.findByRole("link", { name: bank }));
     }
 
-    const comeBack = () => act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    const comeBack = () =>
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
 
     it("opens the bank only after copying and remembers it on this phone", async () => {
       const { unmount } = render(<PixQrModal {...defaultProps} />);
@@ -325,8 +330,10 @@ describe("PixQrModal", () => {
       // A double tap on copy must not leave for the bank.
       expect(await screen.findByRole("button", { name: "Abrir banco" })).toBeDisabled();
       fireEvent.click(await readyButton(/^Abrir banco$/));
-      expect(await screen.findByRole("link", { name: "BTG" }))
-        .toHaveAttribute("href", "https://banking.btgpactual.com/banking/deeplink/");
+      expect(await screen.findByRole("link", { name: "BTG" })).toHaveAttribute(
+        "href",
+        "https://banking.btgpactual.com/banking/deeplink/",
+      );
       fireEvent.click(screen.getByRole("link", { name: "BTG" }));
       unmount();
 
@@ -334,8 +341,10 @@ describe("PixQrModal", () => {
       await readyButton(/Copiar Pix/);
       expect(screen.queryByText("Abrir BTG")).not.toBeInTheDocument();
       fireEvent.click(await readyButton(/Copiar Pix/));
-      expect(await screen.findByRole("link", { name: "Abrir BTG" }))
-        .toHaveAttribute("href", "https://banking.btgpactual.com/banking/deeplink/");
+      expect(await screen.findByRole("link", { name: "Abrir BTG" })).toHaveAttribute(
+        "href",
+        "https://banking.btgpactual.com/banking/deeplink/",
+      );
     });
 
     it("asks if it was paid once the person is back, until the code is copied again", async () => {
@@ -374,7 +383,9 @@ describe("PixQrModal", () => {
       fireEvent.click(await readyButton(/^Abrir banco$/));
       await screen.findByRole("link", { name: "BTG" });
 
-      act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } }); });
+      act(() => {
+        useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } });
+      });
 
       await waitFor(() => expect(screen.queryByRole("link", { name: "BTG" })).not.toBeInTheDocument());
       expect(screen.getByRole("button", { name: "Abrir banco" })).toBeDisabled();
@@ -443,18 +454,24 @@ describe("PixQrModal", () => {
   });
 
   it("waits for a group that is still catching up instead of calling it an error", async () => {
-    act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } }); });
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } });
+    });
     render(<PixQrModal {...defaultProps} />);
 
     expect(screen.getByRole("button", { name: /Copiar Pix/ })).toBeDisabled();
     expect(mocks.openPixCode).not.toHaveBeenCalled();
 
-    act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 2 } } }); });
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 2 } } });
+    });
     expect(await readyButton(/Copiar Pix/)).toBeEnabled();
   });
 
   it("reveals the selectable code when the clipboard rejects and recovers on retry", async () => {
-    const writeText = stubClipboard(vi.fn().mockRejectedValueOnce(new Error("Clipboard blocked")).mockResolvedValue(undefined));
+    const writeText = stubClipboard(
+      vi.fn().mockRejectedValueOnce(new Error("Clipboard blocked")).mockResolvedValue(undefined),
+    );
     render(<PixQrModal {...defaultProps} />);
 
     fireEvent.click(await readyButton(/Copiar Pix/));
@@ -477,7 +494,10 @@ describe("PixQrModal", () => {
     expect(tudo(4000)).toHaveAttribute("aria-pressed", "true");
 
     act(() => seedLiveGroup(-9000, 9000));
-    expect(screen.getByRole("button", { name: `Outro valor, ${formatBRL(5000)}` })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: `Outro valor, ${formatBRL(5000)}` })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("stays payable at the net cap when a reroute dissolves the pair edge", () => {
@@ -497,20 +517,14 @@ describe("PixQrModal", () => {
 
   it("shows the recipient missing-key card with an out-of-band register CTA", async () => {
     const onMarkPaid = vi.fn().mockResolvedValue(undefined);
-    mocks.openPixCode.mockRejectedValue(
-      new PixRequestError(404, "Destinatário sem chave Pix configurada"),
-    );
+    mocks.openPixCode.mockRejectedValue(new PixRequestError(404, "Destinatário sem chave Pix configurada"));
 
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Bob Santos ainda não liberou a chave Pix neste grupo/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Bob Santos ainda não liberou a chave Pix neste grupo/)).toBeInTheDocument();
     });
-    expect(
-      screen.queryByRole("button", { name: /Copiar Pix/i }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copiar Pix/i })).not.toBeInTheDocument();
 
     const registerButton = screen.getByRole("button", {
       name: "Registrar pagamento",
@@ -528,28 +542,16 @@ describe("PixQrModal", () => {
     render(<PixQrModal {...defaultProps} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("Não foi possível gerar o código Pix"),
-      ).toBeInTheDocument();
+      expect(screen.getByText("Não foi possível gerar o código Pix")).toBeInTheDocument();
     });
-    expect(
-      screen.getByText("Sem conexão? Confira a internet e tente de novo."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Tentar de novo/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Chave Pix não cadastrada/),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Copiar Pix/i }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Sem conexão? Confira a internet e tente de novo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tentar de novo/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Chave Pix não cadastrada/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copiar Pix/i })).not.toBeInTheDocument();
   });
 
   it("registers the missing key right there", async () => {
-    mocks.openPixCode.mockRejectedValue(
-      new PixRequestError(404, "Voce nao tem chave Pix configurada"),
-    );
+    mocks.openPixCode.mockRejectedValue(new PixRequestError(404, "Voce nao tem chave Pix configurada"));
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -558,7 +560,8 @@ describe("PixQrModal", () => {
   });
 
   it("rotates the operation id only when the fold terminally rejected the payment", async () => {
-    const onMarkPaid = vi.fn()
+    const onMarkPaid = vi
+      .fn()
       .mockRejectedValueOnce(new RequestError("network"))
       .mockRejectedValueOnce(new RequestError("fact_rejected"))
       .mockResolvedValueOnce(undefined);
@@ -636,9 +639,17 @@ describe("PixQrModal", () => {
     fireEvent.click(await readyButton(/Já paguei/i));
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
     const [[, operationId]] = onMarkPaid.mock.calls;
-    const showLanded = (id: string) => act(() => endLandedMemberPayments(ledgerWithPayment("group-456", {
-      operationId: id, authorId: storeMe.id, toUserId: "user-123", amountCents: 5000,
-    })));
+    const showLanded = (id: string) =>
+      act(() =>
+        endLandedMemberPayments(
+          ledgerWithPayment("group-456", {
+            operationId: id,
+            authorId: storeMe.id,
+            toUserId: "user-123",
+            amountCents: 5000,
+          }),
+        ),
+      );
 
     await onMarkPaid(5000, "another-payment").catch(() => undefined);
     showLanded("another-payment");
@@ -665,9 +676,16 @@ describe("PixQrModal", () => {
     second.unmount();
 
     render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
-    act(() => endLandedMemberPayments(ledgerWithPayment("group-456", {
-      operationId: sent, authorId: storeMe.id, toUserId: "user-123", amountCents: 5000,
-    })));
+    act(() =>
+      endLandedMemberPayments(
+        ledgerWithPayment("group-456", {
+          operationId: sent,
+          authorId: storeMe.id,
+          toUserId: "user-123",
+          amountCents: 5000,
+        }),
+      ),
+    );
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -702,7 +720,8 @@ describe("PixQrModal", () => {
   it("sends the other half as its own payment while the first one is still being sent", async () => {
     const answer = Promise.withResolvers<void>();
     const onMarkPaid = vi.fn((amountCents: number, operationId: string) =>
-      sendPayment(amountCents, operationId, answer.promise));
+      sendPayment(amountCents, operationId, answer.promise),
+    );
     const first = render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
     fireEvent.click(metade(5000));
     fireEvent.click(await readyButton(/Já paguei/i));
@@ -714,11 +733,14 @@ describe("PixQrModal", () => {
     const [[, firstHalf], [cents, secondHalf]] = onMarkPaid.mock.calls;
     expect(cents).toBe(5000);
     expect(secondHalf).not.toBe(firstHalf);
-    await act(async () => { answer.resolve(); });
+    await act(async () => {
+      answer.resolve();
+    });
   });
 
   it("starts a new payment when the one before it was undone by the other person", async () => {
-    const onMarkPaid = vi.fn()
+    const onMarkPaid = vi
+      .fn()
       .mockRejectedValueOnce(new RequestError("network"))
       .mockRejectedValueOnce(new RequestError("settlement_voided"))
       .mockResolvedValueOnce(undefined);
@@ -796,9 +818,11 @@ describe("PixQrModal", () => {
 
     fireEvent.click(await readyButton(/Copiar Pix/));
 
-    await waitFor(() => expect(useAppStore.getState().copiedPix).toEqual([
-      expect.objectContaining({ counterpartyId: "user-123", cents: 4200, billExpenseId: "exp-1" }),
-    ]));
+    await waitFor(() =>
+      expect(useAppStore.getState().copiedPix).toEqual([
+        expect.objectContaining({ counterpartyId: "user-123", cents: 4200, billExpenseId: "exp-1" }),
+      ]),
+    );
   });
 
   it("offers only what is open when that is under the bill limit", () => {
@@ -861,11 +885,7 @@ describe("PixQrModal", () => {
       return (
         <>
           <button onClick={() => setOpen(true)}>Abrir</button>
-          <PixQrModal
-            {...defaultProps}
-            open={open}
-            onClose={() => setOpen(false)}
-          />
+          <PixQrModal {...defaultProps} open={open} onClose={() => setOpen(false)} />
         </>
       );
     }
@@ -873,7 +893,9 @@ describe("PixQrModal", () => {
     const { getByText } = render(<Harness />);
     const triggerButton = getByText("Abrir") as HTMLButtonElement;
     triggerButton.focus();
-    act(() => { triggerButton.click(); });
+    act(() => {
+      triggerButton.click();
+    });
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeInTheDocument();
@@ -921,13 +943,7 @@ describe("PixQrModal", () => {
   it("hides the modal close button in success state and fires onClose on Fechar", async () => {
     const onClose = vi.fn();
     const onMarkPaid = vi.fn().mockResolvedValue(undefined);
-    render(
-      <PixQrModal
-        {...defaultProps}
-        onClose={onClose}
-        onMarkPaid={onMarkPaid}
-      />,
-    );
+    render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
 
     fireEvent.click(await readyButton(/Já paguei/i));
 
@@ -971,9 +987,7 @@ describe("PixQrModal", () => {
     });
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Não há nada pendente com/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Não há nada pendente com/)).toBeInTheDocument();
     });
     expect(screen.queryByText(/Agora é/)).not.toBeInTheDocument();
   });
@@ -1016,9 +1030,7 @@ describe("PixQrModal", () => {
     });
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Registrando…")).toBeInTheDocument();
@@ -1039,21 +1051,15 @@ describe("PixQrModal", () => {
       seedLiveGroup(-10000, 10000);
       throw new RequestError("network");
     });
-    render(
-      <PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />,
-    );
+    render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }));
 
     await waitFor(() => {
       expect(toastError).toHaveBeenCalledWith(expect.any(String));
     });
     expect(tudo(10000)).toHaveAttribute("aria-pressed", "true");
-    expect(
-      screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i })).toBeEnabled();
 
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -1075,16 +1081,12 @@ describe("PixQrModal", () => {
   });
 
   it("does not send an over-max amount and never surfaces the overpay RPC error", async () => {
-    const onMarkPaid = vi.fn().mockRejectedValue(
-      new RequestError("amount_exceeds_debt"),
-    );
+    const onMarkPaid = vi.fn().mockRejectedValue(new RequestError("amount_exceeds_debt"));
 
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: /Já paguei|Registrar pagamento/ }),
-      ).toBeEnabled();
+      expect(screen.getByRole("button", { name: /Já paguei|Registrar pagamento/ })).toBeEnabled();
     });
 
     act(() => {
@@ -1092,9 +1094,7 @@ describe("PixQrModal", () => {
     });
     expect(tudo(4000)).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Já paguei|Registrar pagamento/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Já paguei|Registrar pagamento/ }));
 
     await waitFor(() => {
       expect(onMarkPaid).toHaveBeenCalledWith(4000, expect.any(String));
@@ -1104,5 +1104,4 @@ describe("PixQrModal", () => {
     });
     expect(haptics.error).not.toHaveBeenCalled();
   });
-
 });

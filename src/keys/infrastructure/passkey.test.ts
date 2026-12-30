@@ -9,7 +9,10 @@ vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: vi.fn() } }))
 class FakeCredential {
   readonly id = "credential";
   readonly type = "public-key";
-  constructor(readonly rawId: ArrayBuffer, private readonly prf: AuthenticationExtensionsPRFOutputs) {}
+  constructor(
+    readonly rawId: ArrayBuffer,
+    private readonly prf: AuthenticationExtensionsPRFOutputs,
+  ) {}
   getClientExtensionResults(): AuthenticationExtensionsClientOutputs {
     return { prf: this.prf };
   }
@@ -46,7 +49,10 @@ it("creates a discoverable, verified credential on this origin and keeps its 32-
   expect(publicKey).toMatchObject({
     rp: { id: "dividimos.app", name: "Dividimos" },
     user: { name: "@ana", displayName: "@ana" },
-    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+    pubKeyCredParams: [
+      { type: "public-key", alg: -7 },
+      { type: "public-key", alg: -257 },
+    ],
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
   const handle = userHandle(create.mock.calls[0]?.[0]);
@@ -58,7 +64,8 @@ it("creates a discoverable, verified credential on this origin and keeps its 32-
 
 it("registers a second backup on the same login under a fresh user handle without excluding credentials", async () => {
   const otherId = new Uint8Array(16).fill(8);
-  create.mockResolvedValueOnce(withPrf({ enabled: true, results: { first: OUTPUT.slice().buffer } }))
+  create
+    .mockResolvedValueOnce(withPrf({ enabled: true, results: { first: OUTPUT.slice().buffer } }))
     .mockResolvedValueOnce(withPrf({ enabled: true, results: { first: OUTPUT.slice().buffer } }, otherId));
   await expect(createBackupPasskey(USER)).resolves.toStrictEqual({ kind: "ok", credentialId: RAW_ID, output: OUTPUT });
   await expect(createBackupPasskey(USER)).resolves.toStrictEqual({ kind: "ok", credentialId: otherId, output: OUTPUT });
@@ -80,7 +87,9 @@ it("asks the new credential once more when creation enables PRF without an outpu
   get.mockResolvedValue(withPrf({ results: { first: OUTPUT.slice().buffer } }));
   await expect(createBackupPasskey(USER)).resolves.toStrictEqual({ kind: "ok", credentialId: RAW_ID, output: OUTPUT });
   expect(get).toHaveBeenCalledOnce();
-  expect(get.mock.calls[0]?.[0].publicKey?.allowCredentials).toStrictEqual([{ type: "public-key", id: RAW_ID.slice().buffer }]);
+  expect(get.mock.calls[0]?.[0].publicKey?.allowCredentials).toStrictEqual([
+    { type: "public-key", id: RAW_ID.slice().buffer },
+  ]);
 });
 
 it("reports no PRF when neither creation nor the follow-up assertion yields 32 bytes", async () => {
@@ -95,7 +104,11 @@ it("reports no PRF when neither creation nor the follow-up assertion yields 32 b
 it("reads a discoverable credential, treats a dismissed prompt as cancelled and surfaces other failures", async () => {
   get.mockResolvedValueOnce(withPrf({ results: { first: OUTPUT.slice().buffer } }));
   await expect(readBackupPasskey()).resolves.toStrictEqual({ kind: "ok", credentialId: RAW_ID, output: OUTPUT });
-  expect(get.mock.calls[0]?.[0].publicKey).toMatchObject({ rpId: "dividimos.app", allowCredentials: undefined, userVerification: "required" });
+  expect(get.mock.calls[0]?.[0].publicKey).toMatchObject({
+    rpId: "dividimos.app",
+    allowCredentials: undefined,
+    userVerification: "required",
+  });
   get.mockRejectedValueOnce(new DOMException("dismissed", "NotAllowedError"));
   await expect(readBackupPasskey()).resolves.toEqual({ kind: "cancelled" });
   get.mockRejectedValueOnce(new DOMException("blocked", "SecurityError"));

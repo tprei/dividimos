@@ -17,7 +17,11 @@ export default function JoinError({ error, reset }: { error: Error & { digest?: 
       <InviteScreen
         title="Não deu pra abrir o convite"
         from="Pode ser a conexão."
-        actions={<Button size="lg" onClick={reset}>Tentar de novo</Button>}
+        actions={
+          <Button size="lg" onClick={reset}>
+            Tentar de novo
+          </Button>
+        }
         about
         onBack={leave}
       />

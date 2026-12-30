@@ -3,11 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
-import {
-  shareKeyedLinkToWhatsApp,
-  type KeyedLinkShare,
-  type KeyedWhatsAppOutcome,
-} from "@/shared/device/share";
+import { shareKeyedLinkToWhatsApp, type KeyedLinkShare, type KeyedWhatsAppOutcome } from "@/shared/device/share";
 
 function announce(outcome: KeyedWhatsAppOutcome): void {
   switch (outcome) {
@@ -40,17 +36,20 @@ export function useKeyedWhatsAppShare(active = true): (share: KeyedLinkShare) =>
     };
   }, [active]);
 
-  return useCallback(async (share: KeyedLinkShare) => {
-    if (!active || pendingRef.current !== null) return null;
-    const run = Symbol();
-    pendingRef.current = run;
-    try {
-      const outcome = await shareKeyedLinkToWhatsApp(share);
-      if (pendingRef.current !== run) return null;
-      announce(outcome);
-      return outcome;
-    } finally {
-      if (pendingRef.current === run) pendingRef.current = null;
-    }
-  }, [active]);
+  return useCallback(
+    async (share: KeyedLinkShare) => {
+      if (!active || pendingRef.current !== null) return null;
+      const run = Symbol();
+      pendingRef.current = run;
+      try {
+        const outcome = await shareKeyedLinkToWhatsApp(share);
+        if (pendingRef.current !== run) return null;
+        announce(outcome);
+        return outcome;
+      } finally {
+        if (pendingRef.current === run) pendingRef.current = null;
+      }
+    },
+    [active],
+  );
 }

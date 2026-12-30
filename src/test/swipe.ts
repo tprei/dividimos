@@ -12,7 +12,10 @@ interface Swipe {
 }
 
 /** Drags across `target` with real pointer events, a frame apart so the pan recognizer sees each one. */
-export async function swipe(target: Element, { x, y = 0, pointerType = "touch", cancelled = false }: Swipe): Promise<void> {
+export async function swipe(
+  target: Element,
+  { x, y = 0, pointerType = "touch", cancelled = false }: Swipe,
+): Promise<void> {
   const fire = (type: "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel", progress: number) => {
     const event = createEvent[type](target, { isPrimary: true, pointerId: 1, pointerType, button: 0 });
     // happy-dom leaves the page position out, and the recognizer reads nothing else.

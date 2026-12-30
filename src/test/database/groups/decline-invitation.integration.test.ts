@@ -24,7 +24,11 @@ async function queryRows<T extends Record<string, unknown>>(sql: string, params:
 const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
 async function claimTokenRow(guestId: string) {
-  const rows = await queryRows<{ revoked_at: string | null; sealed_keyring: string | null; sealed_preview: string | null }>(
+  const rows = await queryRows<{
+    revoked_at: string | null;
+    sealed_keyring: string | null;
+    sealed_preview: string | null;
+  }>(
     "SELECT revoked_at::text, encode(sealed_keyring, 'hex') AS sealed_keyring, encode(sealed_preview, 'hex') AS sealed_preview " +
       "FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1",
     [guestId],
@@ -58,7 +62,10 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     );
     expect(wrapsBefore[0].count).toBeGreaterThan(0);
 
-    const ack = actorRpcValue(await invited.client.rpc("decline_invitation", { p_group_id: groupId }), decodeMutationAck);
+    const ack = actorRpcValue(
+      await invited.client.rpc("decline_invitation", { p_group_id: groupId }),
+      decodeMutationAck,
+    );
     expect(ack.eventId).toBeNull();
 
     const state = await queryRows<{
@@ -89,11 +96,13 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     await expect(invited.history(input.expenseId)).rejects.toMatchObject({ code: "not_a_member" });
     const { balances } = await expectActorsAgree([author, observer], groupId);
     expect(balances).toHaveLength(3);
-    expect(balances).toEqual(expect.arrayContaining([
-      { kind: "user", participantId: owner.id, netCents: 2000 },
-      { kind: "user", participantId: member.id, netCents: -1000 },
-      { kind: "user", participantId: invitee.id, netCents: -1000 },
-    ]));
+    expect(balances).toEqual(
+      expect.arrayContaining([
+        { kind: "user", participantId: owner.id, netCents: 2000 },
+        { kind: "user", participantId: member.id, netCents: -1000 },
+        { kind: "user", participantId: invitee.id, netCents: -1000 },
+      ]),
+    );
   });
 
   it("refuses a repeat, an outsider, and an excluded invitee with stable codes", async () => {
@@ -109,8 +118,12 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
 
     actorRpcValue(await repeat.client.rpc("decline_invitation", { p_group_id: groupId }), decodeMutationAck);
     expect(await expectRpcError(repeat.client.rpc("decline_invitation", { p_group_id: groupId }))).toBe("not_invited");
-    expect(await expectRpcError(outsider.client.rpc("decline_invitation", { p_group_id: groupId }))).toBe("not_invited");
-    expect(await expectRpcError(excluded.client.rpc("decline_invitation", { p_group_id: groupId }))).toBe("member_excluded");
+    expect(await expectRpcError(outsider.client.rpc("decline_invitation", { p_group_id: groupId }))).toBe(
+      "not_invited",
+    );
+    expect(await expectRpcError(excluded.client.rpc("decline_invitation", { p_group_id: groupId }))).toBe(
+      "member_excluded",
+    );
   });
 
   it("deletes an empty pending DM, records the opt-out, and refuses the inviter's reopen", async () => {
@@ -118,7 +131,10 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     const inviterClient = authenticateAs(inviter);
     const groupId = await openDm(inviter, invitee);
 
-    const ack = actorRpcValue(await authenticateAs(invitee).rpc("decline_invitation", { p_group_id: groupId }), decodeMutationAck);
+    const ack = actorRpcValue(
+      await authenticateAs(invitee).rpc("decline_invitation", { p_group_id: groupId }),
+      decodeMutationAck,
+    );
     expect(ack.eventId).toBeNull();
 
     const state = await queryRows<{ groups: number; opt_outs: number }>(
@@ -141,7 +157,10 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     await owner.createExpense(input);
     const before = await owner.history(input.expenseId);
 
-    const ack = actorRpcValue(await authenticateAs(invitee).rpc("decline_invitation", { p_group_id: groupId }), decodeMutationAck);
+    const ack = actorRpcValue(
+      await authenticateAs(invitee).rpc("decline_invitation", { p_group_id: groupId }),
+      decodeMutationAck,
+    );
     expect(ack.eventId).toBeNull();
 
     const state = await queryRows<{ dm_closed_at: string | null; expenses: number; opt_outs: number }>(
@@ -155,7 +174,9 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     expect(state[0].expenses).toBe(1);
     expect(state[0].opt_outs).toBe(1);
     expect(await owner.history(input.expenseId)).toEqual(before);
-    expect(await expectRpcError(inviterClient.rpc("get_or_create_dm", await dmArgs(inviter, invitee.id)))).toBe("member_excluded");
+    expect(await expectRpcError(inviterClient.rpc("get_or_create_dm", await dmArgs(inviter, invitee.id)))).toBe(
+      "member_excluded",
+    );
   });
 
   it("revokes every sealed guest claim token when a pending DM closes", async () => {
@@ -169,7 +190,10 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
       await prepareActorClaim(owner, { groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview })
     ).send();
     expect(
-      actorRpcValue(await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 2 }), decodeLedgerClaimCapability),
+      actorRpcValue(
+        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 2 }),
+        decodeLedgerClaimCapability,
+      ),
     ).toMatchObject({ status: "ready", guestId });
 
     actorRpcValue(await authenticateAs(invitee).rpc("decline_invitation", { p_group_id: groupId }), decodeMutationAck);
@@ -179,7 +203,10 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     expect(token?.sealed_keyring).toBeNull();
     expect(token?.sealed_preview).toBeNull();
     expect(
-      actorRpcValue(await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 2 }), decodeLedgerClaimCapability),
+      actorRpcValue(
+        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 2 }),
+        decodeLedgerClaimCapability,
+      ),
     ).toMatchObject({ status: "not_found" });
     const dmState = await queryRows<{ dm_closed_at: string | null }>(
       "SELECT dm_closed_at::text FROM public.groups WHERE id = $1",

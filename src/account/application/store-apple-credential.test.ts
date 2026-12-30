@@ -29,9 +29,7 @@ describe("registerAppleCredential", () => {
       new Response(JSON.stringify({ ok: false, code: "apple_identity_mismatch" }), { status: 403 }),
     );
 
-    const thrown = await registerAppleCredential("code-2").catch(
-      (error: unknown) => error,
-    );
+    const thrown = await registerAppleCredential("code-2").catch((error: unknown) => error);
     expect(thrown).toBeInstanceOf(AppleCredentialError);
     const failure = thrown as AppleCredentialError;
     expect(failure.code).toBe("apple_identity_mismatch");

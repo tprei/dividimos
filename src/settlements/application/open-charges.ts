@@ -73,10 +73,7 @@ export async function vendorAccount(): Promise<UnlockedAccount> {
   return unlockedAccountFor(userId);
 }
 
-export async function openChargeWire(
-  account: UnlockedAccount,
-  wire: ChargeWire,
-): Promise<Charge> {
+export async function openChargeWire(account: UnlockedAccount, wire: ChargeWire): Promise<Charge> {
   if (wire.userId !== account.userId) throw new RequestError("invalid_payload");
   const base = {
     id: wire.id,
@@ -109,10 +106,7 @@ export async function openChargeWire(
   };
 }
 
-export async function openChargePage(
-  account: UnlockedAccount,
-  page: SealedChargePage,
-): Promise<ChargePage> {
+export async function openChargePage(account: UnlockedAccount, page: SealedChargePage): Promise<ChargePage> {
   if (page.complete !== (page.nextCursor === null)) throw new RequestError("invalid_payload");
   const charges = await Promise.all(page.charges.map((wire) => openChargeWire(account, wire)));
   return {
@@ -124,19 +118,13 @@ export async function openChargePage(
   };
 }
 
-function confirmedWithin(
-  confirmedAt: string | null,
-  day: { from: string; until: string },
-): boolean {
+function confirmedWithin(confirmedAt: string | null, day: { from: string; until: string }): boolean {
   if (confirmedAt === null) return false;
   const at = Date.parse(confirmedAt);
   return at >= Date.parse(day.from) && at < Date.parse(day.until);
 }
 
-export async function loadReceivedTodayCents(
-  account: UnlockedAccount,
-  now = new Date(),
-): Promise<number | null> {
+export async function loadReceivedTodayCents(account: UnlockedAccount, now = new Date()): Promise<number | null> {
   const day = vendorDayWindow(now);
   let total = 0;
   const seenIds = new Set<string>();
@@ -157,11 +145,7 @@ export async function loadReceivedTodayCents(
     if (page.complete !== (page.nextCursor === null)) throw new RequestError("invalid_payload");
     const charges = await Promise.all(page.charges.map((wire) => openChargeWire(account, wire)));
     for (const charge of charges) {
-      if (
-        charge.status !== "received" ||
-        seenIds.has(charge.id) ||
-        !confirmedWithin(charge.confirmedAt, day)
-      ) {
+      if (charge.status !== "received" || seenIds.has(charge.id) || !confirmedWithin(charge.confirmedAt, day)) {
         throw new RequestError("invalid_payload");
       }
       seenIds.add(charge.id);

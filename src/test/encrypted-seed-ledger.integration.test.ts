@@ -45,7 +45,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
 
     const account = await validateAccountBundle(fromBase64Url(ana.accountKeys.bundle));
     const client = authenticateAs(ana);
-    const directory = actorRpcValue(await client.rpc("get_account_keys", { p_user_ids: [ana.id] }), decodeDirectoryKeyRows);
+    const directory = actorRpcValue(
+      await client.rpc("get_account_keys", { p_user_ids: [ana.id] }),
+      decodeDirectoryKeyRows,
+    );
     expect(directory).toHaveLength(1);
     expect(directory[0]).toMatchObject({ userId: ana.id, generation: ana.accountKeys.generation, supersededAt: null });
     expect(fromPgBytea(directory[0].identityPublicKey)).toEqual(account.identityPublicRaw);
@@ -84,37 +87,55 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
       title: "Pizza cifrada",
       totalCents: 10_000,
     });
-    expect(settlements.map(({ fromUserId, toUserId, amountCents }) => ({ fromUserId, toUserId, amountCents })))
-      .toEqual(expect.arrayContaining([bia.id, caio.id, duda.id].map((id) => ({
-        fromUserId: id, toUserId: ana.id, amountCents: 2500,
-      }))));
+    expect(settlements.map(({ fromUserId, toUserId, amountCents }) => ({ fromUserId, toUserId, amountCents }))).toEqual(
+      expect.arrayContaining(
+        [bia.id, caio.id, duda.id].map((id) => ({
+          fromUserId: id,
+          toUserId: ana.id,
+          amountCents: 2500,
+        })),
+      ),
+    );
     expect(settlements).toHaveLength(3);
     expect(await seed.getBalances(duda.id, group.id)).toEqual([]);
 
     const detail = await seed.getExpense(caio.id, expense.id);
     expect(detail.current).toMatchObject({ title: "Pizza cifrada", totalCents: 10_000 });
-    expect(detail.participants.map(({ user, shareCents, paidCents }) => [user?.id, shareCents, paidCents]))
-      .toEqual(members.map((id) => [id, 2500, id === ana.id ? 10_000 : 0]));
+    expect(detail.participants.map(({ user, shareCents, paidCents }) => [user?.id, shareCents, paidCents])).toEqual(
+      members.map((id) => [id, 2500, id === ana.id ? 10_000 : 0]),
+    );
 
     await seed.editExpense(ana.id, {
-      groupId: group.id, expenseId: expense.id, expectedVersionNo: 1,
-      header: { ...detail.current, title: "Pizza grande" }, payload: detail.current.payload,
+      groupId: group.id,
+      expenseId: expense.id,
+      expectedVersionNo: 1,
+      header: { ...detail.current, title: "Pizza grande" },
+      payload: detail.current.payload,
     });
-    await expect(seed.editExpense(bia.id, {
-      groupId: group.id, expenseId: expense.id, expectedVersionNo: 1,
-      header: detail.current, payload: detail.current.payload,
-    })).rejects.toMatchObject({ code: "stale_version" });
+    await expect(
+      seed.editExpense(bia.id, {
+        groupId: group.id,
+        expenseId: expense.id,
+        expectedVersionNo: 1,
+        header: detail.current,
+        payload: detail.current.payload,
+      }),
+    ).rejects.toMatchObject({ code: "stale_version" });
     expect((await seed.getExpense(bia.id, expense.id)).current).toMatchObject({ title: "Pizza grande", versionNo: 2 });
 
     const withGuest = await seed.createExpense(group.id, ana.id, [ana.id], {
       title: "Pastel com convidada",
       totalCents: 4000,
-      participants: [{ kind: "user", userId: ana.id }, { kind: "guest", guestId: null, displayName: "Eva" }],
+      participants: [
+        { kind: "user", userId: ana.id },
+        { kind: "guest", guestId: null, displayName: "Eva" },
+      ],
       shares: [2000, 2000],
       payers: [{ participantIndex: 0, amountCents: 4000 }],
     });
-    const guestId = (await seed.getExpense(ana.id, withGuest.id)).participants
-      .find(({ guest }) => guest?.displayName === "Eva")?.guest?.id;
+    const guestId = (await seed.getExpense(ana.id, withGuest.id)).participants.find(
+      ({ guest }) => guest?.displayName === "Eva",
+    )?.guest?.id;
     if (!guestId) throw new Error("The seeded expense has no guest");
     const claim = await seed.createGuestClaimToken(ana.id, group.id, guestId);
     await (await peers.open(eva.id)).claimGuest(claim);
@@ -129,8 +150,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
       seed.createUser({ name: "Bia DM", pixKey: "bia.dm@example.com" }),
     ]);
     const dm = await seed.createDmGroup(ana, bia);
-    expect(await (await peerLedger([ana]).open(ana.id)).groupPix(dm.id, bia.id))
-      .toEqual({ v: 1, type: "email", key: "bia.dm@example.com" });
+    expect(await (await peerLedger([ana]).open(ana.id)).groupPix(dm.id, bia.id)).toEqual({
+      v: 1,
+      type: "email",
+      key: "bia.dm@example.com",
+    });
     await seed.createExpense(dm.id, bia.id, [ana.id, bia.id], { title: "Almoço", totalCents: 5000 });
     const owed = [
       { kind: "user", participantId: ana.id, netCents: -2500 },
@@ -140,15 +164,26 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
 
     const settlementId = crypto.randomUUID();
     const ack = await seed.recordPayment(ana.id, {
-      groupId: dm.id, settlementId, operationId: settlementId, fromKind: "user",
-      fromId: ana.id, toUserId: bia.id, amountCents: 2500, allowOverpay: false,
+      groupId: dm.id,
+      settlementId,
+      operationId: settlementId,
+      fromKind: "user",
+      fromId: ana.id,
+      toUserId: bia.id,
+      amountCents: 2500,
+      allowOverpay: false,
     });
     expect(ack.settlementId).toBe(settlementId);
     expect(await seed.getBalances(bia.id, dm.id)).toEqual([]);
 
     await seed.voidPayment(bia.id, { groupId: dm.id, settlementId });
     expect(await seed.getSettlement(ana.id, dm.id, settlementId)).toEqual({
-      id: settlementId, fromKind: "user", fromId: ana.id, toUserId: bia.id, amountCents: 2500, voided: true,
+      id: settlementId,
+      fromKind: "user",
+      fromId: ana.id,
+      toUserId: bia.id,
+      amountCents: 2500,
+      voided: true,
     });
     const restored = await seed.getBalances(ana.id, dm.id);
     expect(restored).toHaveLength(2);

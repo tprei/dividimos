@@ -20,11 +20,7 @@ interface BlockProfile {
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
   if (error) {
     throw new Error(`${fn} failed: ${error.message}`);
@@ -32,11 +28,7 @@ async function rpcOk<T>(
   return data as T;
 }
 
-async function rpcErrorCode(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<string> {
+async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
@@ -106,33 +98,22 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     await anonRpc("get_user_blocks", {});
 
     const selectError = await blockerClient.from("user_blocks").select("*");
-    expect(selectError.error?.message).toMatch(
-      /permission denied for table user_blocks/,
-    );
+    expect(selectError.error?.message).toMatch(/permission denied for table user_blocks/);
 
     const insertError = await blockerClient.from("user_blocks").insert({
       blocker_id: blocker.id,
       blocked_id: target.id,
     });
-    expect(insertError.error?.message).toMatch(
-      /permission denied for table user_blocks/,
-    );
+    expect(insertError.error?.message).toMatch(/permission denied for table user_blocks/);
 
-    const deleteError = await blockerClient
-      .from("user_blocks")
-      .delete()
-      .eq("blocker_id", blocker.id);
-    expect(deleteError.error?.message).toMatch(
-      /permission denied for table user_blocks/,
-    );
+    const deleteError = await blockerClient.from("user_blocks").delete().eq("blocker_id", blocker.id);
+    expect(deleteError.error?.message).toMatch(/permission denied for table user_blocks/);
 
     const guardError = await rpcErrorCode(blockerClient, "assert_user_contact_allowed", {
       p_actor: blocker.id,
       p_other: target.id,
     });
-    expect(guardError).toMatch(
-      /permission denied for function assert_user_contact_allowed/,
-    );
+    expect(guardError).toMatch(/permission denied for function assert_user_contact_allowed/);
 
     const pushError = await rpcErrorCode(blockerClient, "get_push_blockers", {
       p_actor_id: blocker.id,
@@ -162,27 +143,17 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     const notOnboarded = await createTestUser({ onboarded: false });
     const actorClient = authenticateAs(actor);
 
-    expect(
-      await rpcErrorCode(actorClient, "block_user", { p_user_id: actor.id }),
-    ).toBe("invalid_argument");
-    expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: null })).toBe(
-      "invalid_argument",
-    );
-    expect(
-      await rpcErrorCode(actorClient, "unblock_user", { p_user_id: actor.id }),
-    ).toBe("invalid_argument");
-    expect(await rpcErrorCode(actorClient, "unblock_user", { p_user_id: null })).toBe(
-      "invalid_argument",
-    );
+    expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: actor.id })).toBe("invalid_argument");
+    expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: null })).toBe("invalid_argument");
+    expect(await rpcErrorCode(actorClient, "unblock_user", { p_user_id: actor.id })).toBe("invalid_argument");
+    expect(await rpcErrorCode(actorClient, "unblock_user", { p_user_id: null })).toBe("invalid_argument");
 
     expect(
       await rpcErrorCode(actorClient, "block_user", {
         p_user_id: crypto.randomUUID(),
       }),
     ).toBe("user_not_found");
-    expect(
-      await rpcErrorCode(actorClient, "block_user", { p_user_id: notOnboarded.id }),
-    ).toBe("user_not_found");
+    expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: notOnboarded.id })).toBe("user_not_found");
 
     const list = await rpcOk<BlockProfile[]>(actorClient, "get_user_blocks", {});
     expect(list).toEqual([]);
@@ -198,9 +169,7 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
       );
     });
 
-    expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: target.id })).toBe(
-      "block_rate_limited",
-    );
+    expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: target.id })).toBe("block_rate_limited");
     expect(await rpcOk<BlockProfile[]>(actorClient, "get_user_blocks", {})).toEqual([]);
   });
 
@@ -210,10 +179,7 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     const brunoClient = authenticateAs(bruno);
 
     await withPg(async (client) => {
-      await client.query(
-        "insert into public.dm_opt_outs (user_id, other_user_id) values ($1, $2)",
-        [ana.id, bruno.id],
-      );
+      await client.query("insert into public.dm_opt_outs (user_id, other_user_id) values ($1, $2)", [ana.id, bruno.id]);
     });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });

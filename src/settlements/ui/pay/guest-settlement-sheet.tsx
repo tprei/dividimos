@@ -50,13 +50,17 @@ function liveRefusalOf(
 }
 
 export function GuestSettlementSheet({
-  groupId, creditorId, guest, onClose, proof, onRegistered,
+  groupId,
+  creditorId,
+  guest,
+  onClose,
+  proof,
+  onRegistered,
 }: GuestSettlementSheetProps) {
   const inFlight = useRef(false);
   const [registeredCents, setRegisteredCents] = useState<number>();
   const [submission, setSubmission] = useState<
-    | { status: "idle" | "confirming" }
-    | { status: "error"; message: string; refused: boolean }
+    { status: "idle" | "confirming" } | { status: "error"; message: string; refused: boolean }
   >({ status: "idle" });
   const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));
   const liveCents = useAppStore((s) => selectGuestReceiptCents(s, groupId, guest.id, creditorId));

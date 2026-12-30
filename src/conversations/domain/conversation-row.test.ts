@@ -46,10 +46,7 @@ function member(groupId: string, user: Person) {
   };
 }
 
-function makeSnapshot(
-  kind: "dm" | "group",
-  overrides: Partial<GroupSnapshot> = {},
-): GroupSnapshot {
+function makeSnapshot(kind: "dm" | "group", overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   const groupId = kind === "dm" ? "dm-1" : "group-1";
   return {
     group: {
@@ -64,7 +61,10 @@ function makeSnapshot(
     },
     dmCounterparty: kind === "dm" ? carol : null,
     dmState: "normal",
-    members: kind === "dm" ? [member(groupId, me), member(groupId, carol)] : [member(groupId, me), member(groupId, carol), member(groupId, dan)],
+    members:
+      kind === "dm"
+        ? [member(groupId, me), member(groupId, carol)]
+        : [member(groupId, me), member(groupId, carol), member(groupId, dan)],
     balances: [],
     guests: [],
     settlements: [],

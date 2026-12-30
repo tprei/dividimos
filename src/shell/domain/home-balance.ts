@@ -24,6 +24,6 @@ export function counterpartyDisplayNames(rows: readonly DebtRow[]): Map<string, 
       name: row.counterpartyName,
       handle: row.counterpartyHandle,
     })),
-    { style: "full" }
+    { style: "full" },
   );
 }

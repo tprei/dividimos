@@ -94,26 +94,14 @@ describe.skipIf(!isIntegrationTestReady)("closed DM pairs", () => {
 
   it("reopens a closed pair with committed args and repeats it idempotently", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    const first = await rpcOk<DmResult>(
-      authenticateAs(ana),
-      "get_or_create_dm",
-      await dmArgs(ana, bruno.id),
-    );
+    const first = await rpcOk<DmResult>(authenticateAs(ana), "get_or_create_dm", await dmArgs(ana, bruno.id));
     await closeDm(first.groupId);
 
-    const restart = await rpcOk<DmResult>(
-      authenticateAs(bruno),
-      "get_or_create_dm",
-      await dmArgs(bruno, ana.id),
-    );
+    const restart = await rpcOk<DmResult>(authenticateAs(bruno), "get_or_create_dm", await dmArgs(bruno, ana.id));
     expect(restart.created).toBe(true);
     expect(restart.groupId).not.toBe(first.groupId);
 
-    const repeat = await rpcOk<DmResult>(
-      authenticateAs(ana),
-      "get_or_create_dm",
-      await dmArgs(ana, bruno.id),
-    );
+    const repeat = await rpcOk<DmResult>(authenticateAs(ana), "get_or_create_dm", await dmArgs(ana, bruno.id));
     expect(repeat).toMatchObject({ groupId: restart.groupId, created: false });
   });
 
@@ -129,7 +117,10 @@ describe.skipIf(!isIntegrationTestReady)("closed DM pairs", () => {
     expect(await dmGroupsFor(ana, bruno)).toEqual([{ id: first.groupId, closed: true }]);
 
     const restart = await rpcOk<DmResult>(authenticateAs(bruno), "get_or_create_dm", await dmArgs(bruno, ana.id));
-    const discovered = await rpcOk<DmResult>(authenticateAs(ana), "get_or_create_dm", { p_user_id: bruno.id, p_wraps: null });
+    const discovered = await rpcOk<DmResult>(authenticateAs(ana), "get_or_create_dm", {
+      p_user_id: bruno.id,
+      p_wraps: null,
+    });
     expect(discovered).toMatchObject({ groupId: restart.groupId, created: false });
   });
 
@@ -140,9 +131,7 @@ describe.skipIf(!isIntegrationTestReady)("closed DM pairs", () => {
     const before = await groupFacts(first.groupId);
 
     const refusal = await expectRpcError(
-      Promise.resolve(
-        authenticateAs(ana).rpc("send_nudge", { p_group_id: first.groupId, p_user_id: bruno.id }),
-      ),
+      Promise.resolve(authenticateAs(ana).rpc("send_nudge", { p_group_id: first.groupId, p_user_id: bruno.id })),
     );
     expect(refusal).toBe("dm_closed");
     expect(await groupFacts(first.groupId)).toEqual(before);

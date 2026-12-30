@@ -20,12 +20,12 @@ const PRESENT: Status = { isPending: false, isDeparted: false };
 const DEPARTED: Status = { isPending: false, isDeparted: true };
 
 /** Everyone who can have a balance in the group, including those who left. */
-export function settlementPeople(
-  { members, formerMembers, guests, formerGuests }: Pick<
-    GroupSnapshot,
-    "members" | "formerMembers" | "guests" | "formerGuests"
-  >,
-): SettlementPerson[] {
+export function settlementPeople({
+  members,
+  formerMembers,
+  guests,
+  formerGuests,
+}: Pick<GroupSnapshot, "members" | "formerMembers" | "guests" | "formerGuests">): SettlementPerson[] {
   const user = ({ id, name, handle, avatarUrl }: (typeof formerMembers)[number], status: Status) => ({
     id,
     name,

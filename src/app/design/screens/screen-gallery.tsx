@@ -20,12 +20,23 @@ interface ScreenGalleryProps {
   onThemeChange: (theme: ThemePreference) => void;
 }
 
-export function ScreenGallery({ title, source, entries, numbered, width, onWidthChange, theme, onThemeChange }: ScreenGalleryProps) {
+export function ScreenGallery({
+  title,
+  source,
+  entries,
+  numbered,
+  width,
+  onWidthChange,
+  theme,
+  onThemeChange,
+}: ScreenGalleryProps) {
   const [zoom, setZoom] = useState<Zoom>(75);
   return (
     <>
       <h1 className="text-3xl leading-tight font-bold tracking-tight wrap-anywhere">{title}</h1>
-      {source && <code className="mt-1 block font-mono text-sm wrap-anywhere text-muted-foreground select-text">{source}</code>}
+      {source && (
+        <code className="mt-1 block font-mono text-sm wrap-anywhere text-muted-foreground select-text">{source}</code>
+      )}
       <div className="mt-5 mb-6">
         <CatalogControls width={width} onWidthChange={onWidthChange} theme={theme} onThemeChange={onThemeChange}>
           <ControlField label="Zoom">
@@ -83,7 +94,10 @@ function PhonePreview({ entry, title, width, scale, theme }: PhonePreviewProps) 
           {entry.ref}
         </a>
       </figcaption>
-      <div className="overflow-hidden rounded-2xl border border-border bg-background" style={{ height: PHONE_HEIGHT * scale }}>
+      <div
+        className="overflow-hidden rounded-2xl border border-border bg-background"
+        style={{ height: PHONE_HEIGHT * scale }}
+      >
         <iframe
           src={source}
           title={`${title}: ${entry.title}`}

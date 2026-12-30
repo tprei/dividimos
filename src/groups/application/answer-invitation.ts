@@ -49,9 +49,7 @@ export async function acceptInvitation(groupId: string): Promise<MutationAck | n
   }
 
   const meId = useAppStore.getState().me?.id;
-  const mine = memberOf(useAppStore
-    .getState()
-    .groups[groupId]?.members, meId);
+  const mine = memberOf(useAppStore.getState().groups[groupId]?.members, meId);
   if (mine?.status !== "accepted") {
     throw refusal ?? new RequestError("unknown");
   }

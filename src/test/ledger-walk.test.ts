@@ -23,9 +23,7 @@ describe("planEpisode", () => {
   });
 
   it("refuses a journey with nobody to split with", () => {
-    expect(() => planEpisode({ seed: 1, memberCount: 1, steps: 4 })).toThrow(
-      /at least two members/,
-    );
+    expect(() => planEpisode({ seed: 1, memberCount: 1, steps: 4 })).toThrow(/at least two members/);
   });
 
   it("closes every journey at zero and proposes only legal actions", () => {
@@ -48,8 +46,7 @@ describe("planEpisode", () => {
           plan.actions.forEach((action, index) => {
             const before = factsAfter(plan, index, ids);
             const balances = projectBalances(before);
-            const netOf = (member: number) =>
-              balances.find((row) => row.participantId === ids[member])?.netCents ?? 0;
+            const netOf = (member: number) => balances.find((row) => row.participantId === ids[member])?.netCents ?? 0;
 
             switch (action.kind) {
               case "create": {
@@ -62,13 +59,10 @@ describe("planEpisode", () => {
                 expect(shares.reduce((sum, value) => sum + value, 0)).toBe(totalCents);
                 expect(payers.reduce((sum, payer) => sum + payer.amountCents, 0)).toBe(totalCents);
                 expect(payers.every((payer) => payer.amountCents > 0)).toBe(true);
-                expect(new Set(payers.map((payer) => payer.participantIndex)).size).toBe(
-                  payers.length,
-                );
+                expect(new Set(payers.map((payer) => payer.participantIndex)).size).toBe(payers.length);
                 expect(serviceFeeBps).toBeGreaterThanOrEqual(0);
                 expect(serviceFeeBps).toBeLessThanOrEqual(10_000);
-                expect(payers.every(({ participantIndex }) =>
-                  participants[participantIndex] !== undefined)).toBe(true);
+                expect(payers.every(({ participantIndex }) => participants[participantIndex] !== undefined)).toBe(true);
                 seenExpenses.set(action.key, { active: true, participants });
                 break;
               }
@@ -147,13 +141,19 @@ describe("planEpisode", () => {
 });
 
 it("diagnoses balance and pairwise differences independently", () => {
-  const facts: LedgerFact[] = [{
-    kind: "expense", clientId: "a0", expenseId: "a0", status: "active", versionNo: 1,
-    rows: [
-      { participantId: "m0", shareCents: 30, paidCents: 80 },
-      { participantId: "m1", shareCents: 50, paidCents: 0 },
-    ],
-  }];
+  const facts: LedgerFact[] = [
+    {
+      kind: "expense",
+      clientId: "a0",
+      expenseId: "a0",
+      status: "active",
+      versionNo: 1,
+      rows: [
+        { participantId: "m0", shareCents: 30, paidCents: 80 },
+        { participantId: "m1", shareCents: 50, paidCents: 0 },
+      ],
+    },
+  ];
   const balances: BalanceRow[] = [
     { kind: "user", participantId: "m0", netCents: 50 },
     { kind: "user", participantId: "m1", netCents: -50 },

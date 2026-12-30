@@ -40,7 +40,8 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
 }
 
 export function TypeStepScanner({ step }: { step: TypeStepState }) {
-  const { startingPhoto, reading, failure, handleScanProcess, resetScanState, typeItems, leaveScanner, dialogProps } = step;
+  const { startingPhoto, reading, failure, handleScanProcess, resetScanState, typeItems, leaveScanner, dialogProps } =
+    step;
   return (
     <>
       <ReceiptScanner
@@ -81,16 +82,18 @@ export function TypeStepVoice({ step }: { step: TypeStepState }) {
         onResult={handleVoiceResult}
         onError={handleVoiceError}
         onRecordStart={handleVoiceRecordStart}
-        review={voiceResult && me ? (
-          <VoiceReview
-            result={voiceResult}
-            me={me}
-            people={people}
-            inGroup={voiceInGroup}
-            onConfirm={onVoiceConfirm}
-            onCancel={handleVoiceCancel}
-          />
-        ) : undefined}
+        review={
+          voiceResult && me ? (
+            <VoiceReview
+              result={voiceResult}
+              me={me}
+              people={people}
+              inGroup={voiceInGroup}
+              onConfirm={onVoiceConfirm}
+              onCancel={handleVoiceCancel}
+            />
+          ) : undefined
+        }
       />
       {!voiceResult && voiceError && (
         <motion.p
@@ -106,7 +109,10 @@ export function TypeStepVoice({ step }: { step: TypeStepState }) {
         <Button
           variant="ghost"
           className="w-full"
-          onClick={() => { setShowVoiceInput(false); setVoiceError(null); }}
+          onClick={() => {
+            setShowVoiceInput(false);
+            setVoiceError(null);
+          }}
         >
           Voltar
         </Button>

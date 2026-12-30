@@ -28,7 +28,9 @@ vi.mock("@/expenses/application/save-expense", () => ({
   expenseGroupId: vi.fn(async () => "g1"),
 }));
 vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({ run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send) }),
+  createWriteSlot: () => ({
+    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
+  }),
   newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
@@ -249,23 +251,26 @@ describe("a bill left while it had no amount", () => {
   it.each([
     { erased: "at once", keys: "{Backspace}" },
     { erased: "digit by digit", keys: "{End}{Backspace>6/}" },
-  ])("keeps the proportion of what each person was given and paid when the total is erased $erased", async ({ keys }) => {
-    recordedMoqueca({ shares: [25_000, 21_040, 14_513], paid: [20_000, 40_553, 0], method: "fixed" });
-    const user = userEvent.setup();
-    const page = render(<NewBillPage />);
-    await user.click(await openAnswer("Moqueca"));
-    await user.tripleClick(textbox("Valor total"));
-    await user.keyboard(keys);
-    expect(textbox("Valor total")).toHaveValue("");
+  ])(
+    "keeps the proportion of what each person was given and paid when the total is erased $erased",
+    async ({ keys }) => {
+      recordedMoqueca({ shares: [25_000, 21_040, 14_513], paid: [20_000, 40_553, 0], method: "fixed" });
+      const user = userEvent.setup();
+      const page = render(<NewBillPage />);
+      await user.click(await openAnswer("Moqueca"));
+      await user.tripleClick(textbox("Valor total"));
+      await user.keyboard(keys);
+      expect(textbox("Valor total")).toHaveValue("");
 
-    const { payload } = await reopenEditAndType(user, page, "312,23");
+      const { payload } = await reopenEditAndType(user, page, "312,23");
 
-    expect(payload.shares).toEqual([12_891, 10_849, 7_483]);
-    expect(payload.payers).toEqual([
-      { participantIndex: 0, amountCents: 10_313 },
-      { participantIndex: 1, amountCents: 20_910 },
-    ]);
-  });
+      expect(payload.shares).toEqual([12_891, 10_849, 7_483]);
+      expect(payload.payers).toEqual([
+        { participantIndex: 0, amountCents: 10_313 },
+        { participantIndex: 1, amountCents: 20_910 },
+      ]);
+    },
+  );
 
   it("keeps what each person paid when somebody comes in while there is no total", async () => {
     recordedMoqueca({ shares: [20_185, 20_184, 20_184], paid: [20_000, 40_553, 0], method: "equal" });

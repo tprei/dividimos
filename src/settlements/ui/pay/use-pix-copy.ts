@@ -18,8 +18,15 @@ interface LastCopy {
 }
 
 /** `shown` is on screen now. Its code is null while it is not known. */
-export function usePixCopy(copiedBefore: { cents?: number } | undefined, shown: { code: string | null; cents: number }) {
-  const [last, setLast] = useState<LastCopy>({ copy: copiedBefore ? "copied" : "idle", code: null, cents: copiedBefore?.cents });
+export function usePixCopy(
+  copiedBefore: { cents?: number } | undefined,
+  shown: { code: string | null; cents: number },
+) {
+  const [last, setLast] = useState<LastCopy>({
+    copy: copiedBefore ? "copied" : "idle",
+    code: null,
+    cents: copiedBefore?.cents,
+  });
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -48,7 +55,8 @@ export function usePixCopy(copiedBefore: { cents?: number } | undefined, shown: 
   };
 
   // The debt can change after the copy, and the copied code still asks for the old amount.
-  const outdated = (last.cents !== undefined && last.cents !== shown.cents) ||
+  const outdated =
+    (last.cents !== undefined && last.cents !== shown.cents) ||
     (last.code !== null && shown.code !== null && last.code !== shown.code);
   const copy = outdated ? "idle" : last.copy;
   return { copy, copiedEarlier: copy === "copied" && last.code === null, copyCode, resetCopy };

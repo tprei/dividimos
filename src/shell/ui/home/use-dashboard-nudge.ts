@@ -12,9 +12,7 @@ export function useDashboardNudge() {
    * Session-scoped on purpose: the RPC's 24h cooldown is the real authority,
    * this only stops the button from looking idle after it fired.
    */
-  const [nudgeStates, setNudgeStates] = useState<
-    Record<string, "sending" | "sent">
-  >({});
+  const [nudgeStates, setNudgeStates] = useState<Record<string, "sending" | "sent">>({});
 
   const handleNudge = async (groupId: string, counterpartyId: string) => {
     const key = `${groupId}:${counterpartyId}`;
@@ -75,16 +73,12 @@ export function useDashboardNudge() {
               }
             });
           }),
-        { duration: 8000 }
+        { duration: 8000 },
       );
     } catch (error) {
       // A cooldown means today's reminder already went out, so the button
       // must stay spent rather than invite a second pointless attempt.
-      settle(
-        error instanceof RequestError && error.code === "nudge_cooldown"
-          ? "sent"
-          : null
-      );
+      settle(error instanceof RequestError && error.code === "nudge_cooldown" ? "sent" : null);
       toast.error(requestErrorMessage(error));
     }
   };

@@ -13,10 +13,7 @@ export function getNodePosition(index: number, total: number): { x: number; y: n
   };
 }
 
-export function getCurvedPath(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-): string {
+export function getCurvedPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.sqrt(dx * dx + dy * dy);

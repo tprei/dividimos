@@ -33,9 +33,15 @@ describe("parseWizardModes chat actor fields", () => {
 
   it("keeps what each of them consumed, and rejects parts it cannot read", () => {
     const charge = {
-      groupId: "group-1", title: "Uber", amount: "12193", participantIds: "user-me,user-other", payerId: "user-me",
+      groupId: "group-1",
+      title: "Uber",
+      amount: "12193",
+      participantIds: "user-me,user-other",
+      payerId: "user-me",
     };
-    expect(parseWizardModes(params({ ...charge, shares: "0,12193" })).chatDraft?.actors?.shareCents).toEqual([0, 12193]);
+    expect(parseWizardModes(params({ ...charge, shares: "0,12193" })).chatDraft?.actors?.shareCents).toEqual([
+      0, 12193,
+    ]);
     for (const shares of ["", "12193", "0,121.93", "-1,12194", "0,6000,6193"]) {
       expect(parseWizardModes(params({ ...charge, shares })).chatDraft).toBeNull();
     }
@@ -67,11 +73,7 @@ describe("parseWizardModes chat actor fields", () => {
   });
 
   it("preserves old chat draft URLs without actor fields", () => {
-    expect(
-      parseWizardModes(
-        params({ groupId: "group-1", title: "Jantar", amount: "10000" }),
-      ).chatDraft,
-    ).toEqual({
+    expect(parseWizardModes(params({ groupId: "group-1", title: "Jantar", amount: "10000" })).chatDraft).toEqual({
       groupId: "group-1",
       title: "Jantar",
       amountCents: 10000,

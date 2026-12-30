@@ -9,11 +9,7 @@ import {
   groupReadKey,
   settlementReadKey,
 } from "@/store/read-keys";
-import {
-  metadataOfSnapshot,
-  sameGroupMetadata,
-  type OpenedGroupMetadata,
-} from "@/groups/domain/group-snapshot";
+import { metadataOfSnapshot, sameGroupMetadata, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ExpenseReadHealth, ExpenseSummary } from "@/ledger/domain/expense-record";
@@ -21,11 +17,7 @@ import { forgetLandedAttemptIds } from "@/ledger/infrastructure/attempt-storage"
 import { getSupabase } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import {
-  deleteCachedLedger,
-  readCachedContents,
-  readCachedLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { deleteCachedLedger, readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { groupHasNewEvents, groupMoneyPublished } from "@/groups/application/group-read-connections";
 import { openGroupMetadata } from "./open-group-metadata";
 import { hasStagedFacts, optimisticContents, optimisticLedgerState } from "@/ledger/application/pending-facts";
@@ -118,12 +110,15 @@ export function fenceDroppedGroupReads(
 export function dropGroupInvitedAgain(answered: OpenedGroupMetadata, atRequest: GroupSnapshot | undefined): boolean {
   const state = useAppStore.getState();
   const groupId = answered.group.id;
-  if (!invitedAgain({
-    held: state.groups[groupId]?.members,
-    atRequest: atRequest?.members,
-    answered: answered.members,
-    viewerId: state.me?.id,
-  })) return false;
+  if (
+    !invitedAgain({
+      held: state.groups[groupId]?.members,
+      atRequest: atRequest?.members,
+      answered: answered.members,
+      viewerId: state.me?.id,
+    })
+  )
+    return false;
   state.removeGroup(groupId);
   fenceDroppedGroupReads([groupId], state);
   return true;
@@ -144,12 +139,8 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
   const session = currentSession();
   const viewerId = await currentViewerId();
   if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
-  const sealedMetadata = prefetched === null
-    ? readSealedGroupMetadata(groupId)
-    : Promise.resolve(prefetched.metadata);
-  const metadataRead = sealedMetadata
-    .then(openChatMetadata)
-    .then((chat) => openGroupMetadata(groupId, chat));
+  const sealedMetadata = prefetched === null ? readSealedGroupMetadata(groupId) : Promise.resolve(prefetched.metadata);
+  const metadataRead = sealedMetadata.then(openChatMetadata).then((chat) => openGroupMetadata(groupId, chat));
   let ledgerRead: Promise<CachedGroupLedger> | null = null;
   if (isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId)) {
     ledgerRead = prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger);
@@ -159,9 +150,8 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
   if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
   if (!isAcceptedMember(meta.members, viewerId)) return { kind: "invited", meta };
   // Without an opened profile the group stays locked, whatever the ledger folds to.
-  const ledger = await (ledgerRead ?? (
-    prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger)
-  ));
+  const ledger = await (ledgerRead ??
+    (prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger)));
   if (prefetched !== null) {
     session.assertCurrent();
     await savePrefetchedContents(groupId, prefetched.contents);
@@ -188,7 +178,7 @@ async function readyView(input: {
     .flatMap(({ id, versionNo }) => (pending.get(id)?.has(versionNo) ? [] : [{ expenseId: id, versionNo }]));
   const contents = await contentsFor(groupId, heads);
   for (const [expenseId, versions] of pending) {
-    contents.set(expenseId, new Map([...contents.get(expenseId) ?? [], ...versions]));
+    contents.set(expenseId, new Map([...(contents.get(expenseId) ?? []), ...versions]));
   }
   const projection = projectGroup({ meta, ledger, shown: state, contents, viewerId, moneyConfirmed: true });
   return { confirmed: ledger.state, state, pending: hasStagedFacts(ledger.state), projection };
@@ -200,7 +190,11 @@ async function readyView(input: {
  * newer fold is never among them: that read published a later seq, which
  * this older fold could not replace.
  */
-function dropRefusedCreates(input: { groupId: string; shown: readonly ExpenseSummary[]; state: GroupLedgerState }): void {
+function dropRefusedCreates(input: {
+  groupId: string;
+  shown: readonly ExpenseSummary[];
+  state: GroupLedgerState;
+}): void {
   const { groupId, shown, state } = input;
   const gone = new Set(shown.flatMap(({ id }) => (state.expenses.has(id) ? [] : [id])));
   if (gone.size === 0) return;
@@ -209,9 +203,10 @@ function dropRefusedCreates(input: { groupId: string; shown: readonly ExpenseSum
     return {
       expenses: Object.fromEntries(Object.entries(store.expenses).filter(([id]) => !gone.has(id))),
       expenseHealth: Object.fromEntries(Object.entries(store.expenseHealth).filter(([id]) => !gone.has(id))),
-      expenseLists: list === undefined
-        ? store.expenseLists
-        : { ...store.expenseLists, [groupId]: { ...list, ids: list.ids.filter((id) => !gone.has(id)) } },
+      expenseLists:
+        list === undefined
+          ? store.expenseLists
+          : { ...store.expenseLists, [groupId]: { ...list, ids: list.ids.filter((id) => !gone.has(id)) } },
     };
   });
 }
@@ -258,13 +253,19 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
   let previousHealth: Readonly<Record<string, ExpenseReadHealth>> | undefined;
   let committed: GroupSnapshot | undefined;
   try {
-    read = await trackedRead(key, attempt, () => readGroupLedger(groupId, prefetched), (value) => {
-      if (prefetched !== null && !sameGroupMetadata(useAppStore.getState().groups[groupId], prefetched.snapshot)) return;
-      // Group summaries can advance recorded health without refreshing an open expense's history.
-      if (value.kind === "ready") previousHealth = useAppStore.getState().expenseHealth;
-      if (value.kind === "invited") dropGroupInvitedAgain(value.meta, atRequest);
-      committed = publishGroupLedger(value, prefetched?.digest ?? null);
-    });
+    read = await trackedRead(
+      key,
+      attempt,
+      () => readGroupLedger(groupId, prefetched),
+      (value) => {
+        if (prefetched !== null && !sameGroupMetadata(useAppStore.getState().groups[groupId], prefetched.snapshot))
+          return;
+        // Group summaries can advance recorded health without refreshing an open expense's history.
+        if (value.kind === "ready") previousHealth = useAppStore.getState().expenseHealth;
+        if (value.kind === "invited") dropGroupInvitedAgain(value.meta, atRequest);
+        committed = publishGroupLedger(value, prefetched?.digest ?? null);
+      },
+    );
   } catch (error) {
     if (error instanceof RequestError && error.code === "not_a_member") {
       useAppStore.getState().removeGroup(groupId);
@@ -278,11 +279,11 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
   if (read === null) return;
   const state = useAppStore.getState();
   if (
-    read.kind === "ready"
-    && previousHealth !== undefined
-    && committed !== undefined
-    && state.groups[groupId] === committed
-    && isCurrentRead(key, attempt)
+    read.kind === "ready" &&
+    previousHealth !== undefined &&
+    committed !== undefined &&
+    state.groups[groupId] === committed &&
+    isCurrentRead(key, attempt)
   ) {
     groupMoneyPublished.call({ groupId, state: read.view.confirmed, previousHealth });
   }
@@ -314,8 +315,12 @@ export function readyMetadataDigest(groupId: string): string | null {
   const { groups, ledgerRead } = useAppStore.getState();
   const group = groups[groupId];
   const read = ledgerRead[groupId];
-  if (read?.kind !== "ready" || read.pending === true || lockedChat(group?.lastMessage)
-    || !sameGroupMetadata(group, entry.digest.snapshot)) {
+  if (
+    read?.kind !== "ready" ||
+    read.pending === true ||
+    lockedChat(group?.lastMessage) ||
+    !sameGroupMetadata(group, entry.digest.snapshot)
+  ) {
     return null;
   }
   return entry.digest.value;
@@ -327,17 +332,30 @@ export function moneyCaughtUp(groupId: string): boolean {
   const { groups, ledgerRead } = useAppStore.getState();
   const shown = groups[groupId];
   const money = ledgerRead[groupId];
-  return read !== undefined && read.session.isCurrent() && shown !== undefined && money?.kind === "ready"
-    && shown.group.ledgerVersion <= Math.max(money.lastSeq, read.meta.group.ledgerVersion);
+  return (
+    read !== undefined &&
+    read.session.isCurrent() &&
+    shown !== undefined &&
+    money?.kind === "ready" &&
+    shown.group.ledgerVersion <= Math.max(money.lastSeq, read.meta.group.ledgerVersion)
+  );
 }
 
 /** What the group shows now, with the archive flag, dm state, and overview its last ready read reported. */
 function shownMetadata(shown: GroupSnapshot, read: OpenedGroupMetadata): OpenedGroupMetadata {
   return {
-    group: shown.group, dmCounterparty: shown.dmCounterparty, dmState: read.dmState, members: shown.members, lastEventId: shown.lastEventId,
-    unreadCount: shown.unreadCount, lastMessage: shown.lastMessage, lastActivityAt: shown.lastActivityAt,
-    financialHistorySharedAt: shown.financialHistorySharedAt, archivedAt: read.archivedAt,
-    formerMembers: departedMembersOf(shown), overview: read.overview,
+    group: shown.group,
+    dmCounterparty: shown.dmCounterparty,
+    dmState: read.dmState,
+    members: shown.members,
+    lastEventId: shown.lastEventId,
+    unreadCount: shown.unreadCount,
+    lastMessage: shown.lastMessage,
+    lastActivityAt: shown.lastActivityAt,
+    financialHistorySharedAt: shown.financialHistorySharedAt,
+    archivedAt: read.archivedAt,
+    formerMembers: departedMembersOf(shown),
+    overview: read.overview,
   };
 }
 
@@ -377,14 +395,18 @@ export async function drainGroups(queue: string[], run: (groupId: string) => Pro
  */
 export async function showCachedGroups(): Promise<void> {
   const session = currentSession();
-  const sessionViewerId = await getSupabase().auth.getSession().then(
-    ({ data }) => data.session?.user.id,
-    () => undefined,
-  );
+  const sessionViewerId = await getSupabase()
+    .auth.getSession()
+    .then(
+      ({ data }) => data.session?.user.id,
+      () => undefined,
+    );
   const { groupOrder, groups, ledgerRead, lastBootstrappedAccountId, me } = useAppStore.getState();
   const viewerId = me?.id;
   if (
-    !session.isCurrent() || viewerId === undefined || lastBootstrappedAccountId !== viewerId ||
+    !session.isCurrent() ||
+    viewerId === undefined ||
+    lastBootstrappedAccountId !== viewerId ||
     sessionViewerId !== viewerId
   ) {
     return;
@@ -416,7 +438,12 @@ async function showCachedGroup(groupId: string, session: Session, viewerId: stri
     return;
   }
   const projection = projectGroup({
-    meta: metadataOfSnapshot(current), ledger, shown: ledger.state, contents, viewerId, moneyConfirmed: false,
+    meta: metadataOfSnapshot(current),
+    ledger,
+    shown: ledger.state,
+    contents,
+    viewerId,
+    moneyConfirmed: false,
   });
   useAppStore.getState().applyLedgerProjection({
     ...withCachedContent(projection, contents),
@@ -434,4 +461,3 @@ function withCachedContent(projection: GroupProjection, contents: ContentVersion
     health: Object.fromEntries(Object.entries(projection.health).filter(([id]) => kept.has(id))),
   };
 }
-

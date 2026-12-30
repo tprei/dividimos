@@ -40,7 +40,10 @@ describe("the place of a demo", () => {
   });
 
   it("keeps a lost download to itself and reloads only once the connection is back", async () => {
-    const request = vi.fn<() => Promise<Response>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(new Response());
+    const request = vi
+      .fn<() => Promise<Response>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(new Response());
     vi.stubGlobal("fetch", request);
     const reload = vi.spyOn(window.location, "reload").mockReturnValue();
     const Slot = demoAt(() => Promise.reject(new Error("offline")), PhoneWaiting);

@@ -33,10 +33,15 @@ export function onMemberPaymentLanded(listener: (payment: LandedPayment) => void
  */
 export function unansweredPayment({ groupId, fromId, toUserId, billId }: PaymentPair): UnansweredPayment | null {
   const meId = useAppStore.getState().me?.id;
-  const unanswered = payments.find((sent) =>
-    !sent.counted && sent.authorId === meId &&
-    sent.groupId === groupId && sent.fromId === fromId && sent.toUserId === toUserId &&
-    (billId === undefined || sent.billId === undefined || sent.billId === billId));
+  const unanswered = payments.find(
+    (sent) =>
+      !sent.counted &&
+      sent.authorId === meId &&
+      sent.groupId === groupId &&
+      sent.fromId === fromId &&
+      sent.toUserId === toUserId &&
+      (billId === undefined || sent.billId === undefined || sent.billId === billId),
+  );
   if (unanswered === undefined) return null;
   const { id, amountCents, allowOverpay } = unanswered;
   return { operationId: id, amountCents, allowOverpay };
@@ -47,7 +52,10 @@ export async function sendMemberPayment<T>(payment: MemberPayment, send: () => P
   const authorId = useAppStore.getState().me?.id;
   const held = payments.all().find(({ write }) => write.id === operationId)?.write;
   // A retry can change the amount, and the next screen starts from the last one sent.
-  const sent = Object.assign(held ?? { ...pair, id: operationId, authorId, counted: false }, { amountCents, allowOverpay });
+  const sent = Object.assign(held ?? { ...pair, id: operationId, authorId, counted: false }, {
+    amountCents,
+    allowOverpay,
+  });
   const ack = await payments.send(sent, send);
   // The group sheet may have started this payment and another screen finished it.
   if (authorId !== undefined) forgetAttemptId("group-payment", attemptScope(authorId, pair.groupId), operationId);

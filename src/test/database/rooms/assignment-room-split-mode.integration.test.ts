@@ -192,9 +192,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room split modes", () => {
     await rebalanceShared(room.roomId, itemId);
     const claims = await claimsInOrder(room.roomId, itemId);
     expect(claims.map((claim) => claim.participantId)).toEqual([room.hostParticipantId, ...joinedIds]);
-    expect(claims.map((claim) => claim.ticks)).toEqual([
-      17_143, 17_143, 17_143, 17_143, 17_143, 17_143, 17_142,
-    ]);
+    expect(claims.map((claim) => claim.ticks)).toEqual([17_143, 17_143, 17_143, 17_143, 17_143, 17_143, 17_142]);
     expect(claims.reduce((sum, claim) => sum + claim.ticks, 0)).toBe(ITEM_CAPACITY_TICKS);
   });
 

@@ -20,11 +20,7 @@ function ArchivableRow({ mode, title }: { mode: RowMode; title: string }) {
       onArchive={() => setArchived(true)}
       onUnarchive={() => setArchived(false)}
     >
-      <ListRow
-        title={title}
-        subtitle="3 pessoas"
-        trailing={<Money cents={12000} tone="negative" size="sm" />}
-      />
+      <ListRow title={title} subtitle="3 pessoas" trailing={<Money cents={12000} tone="negative" size="sm" />} />
     </SwipeableArchiveRow>
   );
 }

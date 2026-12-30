@@ -45,7 +45,8 @@ function claimsByItem(room: RoomSnapshot): ValidationResult<Map<string, OrderedC
     const participant = participantById.get(participantId);
     if (!participant) return fail({ code: "invalid_cents", path: ["claims", index, "participantId"] });
     if (participant.removed) continue;
-    if (!Number.isSafeInteger(ticks) || ticks < 0) return fail({ code: "invalid_cents", path: ["claims", index, "ticks"] });
+    if (!Number.isSafeInteger(ticks) || ticks < 0)
+      return fail({ code: "invalid_cents", path: ["claims", index, "ticks"] });
     if (ticks > MAX_CLAIM_TICKS) return fail({ code: "amount_out_of_range", path: ["claims", index, "ticks"] });
     const itemClaims = claims.get(itemId);
     if (!itemClaims) return fail({ code: "invalid_cents", path: ["claims", index, "itemId"] });

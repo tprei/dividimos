@@ -8,7 +8,9 @@ import { printedBill, visitorRoom, VISITOR } from "./sample-bill";
 
 function pick(view: RoomView, description: string): RoomView {
   const line = roomLines(view.room.items).find((candidate) =>
-    candidate.kind === "units" ? candidate.items[0].description === description : candidate.item.description === description,
+    candidate.kind === "units"
+      ? candidate.items[0].description === description
+      : candidate.item.description === description,
   );
   if (!line) throw new Error(`${description} is not on the bill`);
   const picked = pickLine(view, line, [VISITOR.id]);

@@ -3,7 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DeleteAccountDialog, type DeleteAccountDialogState } from "./delete-account-dialog";
 
 vi.mock("next/link", () => ({
-  default: ({ children, href, ...rest }: { children: React.ReactNode; href: string; "aria-label"?: string; className?: string }) => (
+  default: ({
+    children,
+    href,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+    "aria-label"?: string;
+    className?: string;
+  }) => (
     <a href={href} {...rest}>
       {children}
     </a>
@@ -43,13 +52,7 @@ describe("DeleteAccountDialog", () => {
   });
 
   it("blocks submissions and dismissal while loading", () => {
-    render(
-      <DeleteAccountDialog
-        {...base}
-        confirmed
-        state={{ status: "loading" }}
-      />,
-    );
+    render(<DeleteAccountDialog {...base} confirmed state={{ status: "loading" }} />);
 
     expect(screen.getByRole("button", { name: "Excluindo sua conta…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
@@ -73,9 +76,13 @@ describe("DeleteAccountDialog", () => {
     };
     const { rerender } = render(<DeleteAccountDialog {...base} confirmed state={state} />);
 
-    expect(screen.getByRole("link", { name: "Abrir grupo Grupo devendo" }).getAttribute("href")).toBe("/app/groups/g-1");
+    expect(screen.getByRole("link", { name: "Abrir grupo Grupo devendo" }).getAttribute("href")).toBe(
+      "/app/groups/g-1",
+    );
     expect(screen.getByText("Saldo em aberto")).toBeDefined();
-    expect(screen.getByRole("link", { name: "Abrir grupo Grupo trancado" }).getAttribute("href")).toBe("/app/groups/g-2");
+    expect(screen.getByRole("link", { name: "Abrir grupo Grupo trancado" }).getAttribute("href")).toBe(
+      "/app/groups/g-2",
+    );
     expect(screen.getByText("Não deu para conferir o saldo")).toBeDefined();
     expect(screen.getByRole("button", { name: "Excluir mesmo assim" })).toBeDisabled();
 

@@ -5,7 +5,11 @@ import { disconnectDeviceKeepingPixAndRooms } from "./disconnect-device";
 
 const steps: string[] = [];
 const {
-  refreshOwnPixMock, keepHostedRoomKeysMock, resealHostedRoomKeysMock, disconnectDeviceMock, settleAccountKeysMock,
+  refreshOwnPixMock,
+  keepHostedRoomKeysMock,
+  resealHostedRoomKeysMock,
+  disconnectDeviceMock,
+  settleAccountKeysMock,
 } = vi.hoisted(() => ({
   refreshOwnPixMock: vi.fn(),
   keepHostedRoomKeysMock: vi.fn(),
@@ -130,7 +134,11 @@ describe("disconnectDeviceKeepingPixAndRooms", () => {
     await expect(disconnectDeviceKeepingPixAndRooms("d-2")).rejects.toMatchObject({ code: "network" });
 
     expect(steps).toEqual([
-      "read the Pix key", "keep the room keys", "settle the account keys", "read the Pix key", "seal the room keys again",
+      "read the Pix key",
+      "keep the room keys",
+      "settle the account keys",
+      "read the Pix key",
+      "seal the room keys again",
     ]);
   });
 

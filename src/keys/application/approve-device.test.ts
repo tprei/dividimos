@@ -36,9 +36,21 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./unlock-account";
 import { currentSession, startNewSession } from "@/shared/backend/session";
 
-vi.mock("@/shared/backend/rpc", async (actual) => ({ ...await actual<typeof ClientModule>(), rpc: vi.fn(), rpcVoid: vi.fn() }));
-vi.mock("./unlock-account", () => ({ recoveryAccountUserId: async () => ME, restoreAccountBundle: vi.fn(), supersedeHeldAccount: vi.fn(), validateActiveAccountBundle: vi.fn() }));
-vi.mock("@/keys/infrastructure/key-storage", async (actual) => ({ ...await actual<typeof KeystoreModule>(), exportAccountBundle: vi.fn() }));
+vi.mock("@/shared/backend/rpc", async (actual) => ({
+  ...(await actual<typeof ClientModule>()),
+  rpc: vi.fn(),
+  rpcVoid: vi.fn(),
+}));
+vi.mock("./unlock-account", () => ({
+  recoveryAccountUserId: async () => ME,
+  restoreAccountBundle: vi.fn(),
+  supersedeHeldAccount: vi.fn(),
+  validateActiveAccountBundle: vi.fn(),
+}));
+vi.mock("@/keys/infrastructure/key-storage", async (actual) => ({
+  ...(await actual<typeof KeystoreModule>()),
+  exportAccountBundle: vi.fn(),
+}));
 const ME = "11111111-1111-4111-8111-111111111111";
 const ID = "22222222-2222-4222-8222-222222222222";
 const nonce = toPgBytea(new Uint8Array(32).fill(1));
@@ -61,8 +73,10 @@ beforeEach(async () => {
   useKeyStore.getState().setUserId(ME);
   useKeyStore.getState().setStatus("needs_unlock");
   expiresAt = new Date(Date.now() + 600_000).toISOString();
-  wire = { create_device_approval_request: { requestId: ID, expiresAt },
-    get_device_approval: { status: "awaiting_reveal", approverNonce: nonce } };
+  wire = {
+    create_device_approval_request: { requestId: ID, expiresAt },
+    get_device_approval: { status: "awaiting_reveal", approverNonce: nonce },
+  };
   reply(wire);
   vi.mocked(rpcVoid).mockResolvedValue();
 });
@@ -99,11 +113,15 @@ async function inboxWithOneRequest(): Promise<DeviceApprovalRow> {
 }
 
 it("counts a newly registered device that hasn't been touched yet and keeps the current session marker", async () => {
-  wire.list_my_devices = [{ id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: null, revokedAt: null, current: true }];
+  wire.list_my_devices = [
+    { id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: null, revokedAt: null, current: true },
+  ];
   await expect(listAccountDevices()).resolves.toEqual([
     { id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: expiresAt, revokedAt: null, current: true },
   ]);
-  wire.list_my_devices = [{ id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: null, revokedAt: null, current: null }];
+  wire.list_my_devices = [
+    { id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: null, revokedAt: null, current: null },
+  ];
   await expect(listAccountDevices()).rejects.toMatchObject({ code: "invalid_wire" });
 });
 
@@ -113,7 +131,10 @@ it("binds the first nonce and never reveals again for a different one", async ()
     wire.get_device_approval = { status: "awaiting_bundle", approverNonce: nonce };
     throw new RequestError("network");
   });
-  await expect(advanceDeviceApproval(ID)).resolves.toMatchObject({ kind: "waiting", code: expect.stringMatching(/^\d{3} \d{3}$/) });
+  await expect(advanceDeviceApproval(ID)).resolves.toMatchObject({
+    kind: "waiting",
+    code: expect.stringMatching(/^\d{3} \d{3}$/),
+  });
   wire.get_device_approval = { status: "awaiting_bundle", approverNonce: toPgBytea(new Uint8Array(32)) };
   await expect(advanceDeviceApproval(ID)).rejects.toMatchObject({ code: "invalid_wire" });
   expect(rpcVoid).toHaveBeenCalledOnce();
@@ -125,8 +146,12 @@ it("consumes only once and opens the bundle with the committed ephemeral key", a
   const reveal = vi.mocked(rpcVoid).mock.calls[0]?.[1];
   if (!reveal || !("p_ephemeral_public_key" in reveal)) throw new Error("reveal missing");
   const bundle = utf8("bundle");
-  const sealed = await hpkeSeal({ recipientPublicRaw: fromPgBytea(reveal.p_ephemeral_public_key), plaintext: bundle,
-    info: utf8(DEVICE_APPROVAL_INFO), aad: deviceApprovalAad(ME, ID) });
+  const sealed = await hpkeSeal({
+    recipientPublicRaw: fromPgBytea(reveal.p_ephemeral_public_key),
+    plaintext: bundle,
+    info: utf8(DEVICE_APPROVAL_INFO),
+    aad: deviceApprovalAad(ME, ID),
+  });
   wire.get_device_approval = { status: "approved", approverNonce: nonce };
   wire.consume_device_approval = { status: "approved", sealedBundle: toPgBytea(sealed) };
   await Promise.all([advanceDeviceApproval(ID), advanceDeviceApproval(ID)]);
@@ -150,8 +175,16 @@ it.each(["cancel", "switch"])("drops an awaited approval status after %s", async
 });
 
 it("decodes a waiting request, challenges once, refuses changed commitments and dismisses without writing", async () => {
-  const waiting = { id: ID, deviceLabel: "Chrome", createdAt: new Date().toISOString(), expiresAt,
-    commitment: nonce, approverNonce: null, ephemeralPublicKey: null, requesterNonce: null };
+  const waiting = {
+    id: ID,
+    deviceLabel: "Chrome",
+    createdAt: new Date().toISOString(),
+    expiresAt,
+    commitment: nonce,
+    approverNonce: null,
+    ephemeralPublicKey: null,
+    requesterNonce: null,
+  };
   wire.list_device_approval_requests = [waiting];
   useKeyStore.getState().setStatus("ready");
   await loadDeviceApprovals();
@@ -160,7 +193,9 @@ it("decodes a waiting request, challenges once, refuses changed commitments and 
   await Promise.all([challengeDeviceApproval(row), challengeDeviceApproval(row)]);
   expect(rpcVoid).toHaveBeenCalledOnce();
   await expect(verifiedDeviceApprovalCode(row)).resolves.toBeNull();
-  await expect(verifiedDeviceApprovalCode({ ...row, commitment: new Uint8Array(32) })).rejects.toMatchObject({ code: "invalid_wire" });
+  await expect(verifiedDeviceApprovalCode({ ...row, commitment: new Uint8Array(32) })).rejects.toMatchObject({
+    code: "invalid_wire",
+  });
   await expect(approveDevice(row)).rejects.toMatchObject({ code: "invalid_wire" });
   dismissDeviceApproval(ID);
   await loadDeviceApprovals();
@@ -174,8 +209,16 @@ async function approvableRequest() {
   await startDeviceApproval();
   const committed = vi.mocked(rpc).mock.calls[0]?.[1];
   if (!committed || !("p_commitment" in committed)) throw new Error("commitment missing");
-  const waiting = { id: ID, deviceLabel: "Chrome", createdAt: new Date().toISOString(), expiresAt,
-    commitment: committed.p_commitment, approverNonce: null, ephemeralPublicKey: null, requesterNonce: null };
+  const waiting = {
+    id: ID,
+    deviceLabel: "Chrome",
+    createdAt: new Date().toISOString(),
+    expiresAt,
+    commitment: committed.p_commitment,
+    approverNonce: null,
+    ephemeralPublicKey: null,
+    requesterNonce: null,
+  };
   useKeyStore.getState().setStatus("ready");
   wire.list_device_approval_requests = [waiting];
   const [row] = await listDeviceApprovalRequests();
@@ -187,8 +230,14 @@ async function approvableRequest() {
   const progress = await advanceDeviceApproval(ID);
   const reveal = vi.mocked(rpcVoid).mock.calls[1]?.[1];
   if (!reveal || !("p_ephemeral_public_key" in reveal)) throw new Error("reveal missing");
-  wire.list_device_approval_requests = [{ ...waiting, approverNonce: response.p_approver_nonce,
-    ephemeralPublicKey: reveal.p_ephemeral_public_key, requesterNonce: reveal.p_requester_nonce }];
+  wire.list_device_approval_requests = [
+    {
+      ...waiting,
+      approverNonce: response.p_approver_nonce,
+      ephemeralPublicKey: reveal.p_ephemeral_public_key,
+      requesterNonce: reveal.p_requester_nonce,
+    },
+  ];
   const [revealed] = await listDeviceApprovalRequests();
   if (!revealed) throw new Error("revealed request missing");
   const code = await verifiedDeviceApprovalCode(revealed);
@@ -370,12 +419,18 @@ const DEVICE = { id: ID, label: "Chrome", createdAt: CREATED, lastSeenAt: null, 
 
 async function requestAccepted(row: Record<string, unknown>): Promise<boolean> {
   wire.list_device_approval_requests = [row];
-  return listDeviceApprovalRequests().then(() => true, () => false);
+  return listDeviceApprovalRequests().then(
+    () => true,
+    () => false,
+  );
 }
 
 async function deviceAccepted(row: Record<string, unknown>): Promise<boolean> {
   wire.list_my_devices = [row];
-  return listAccountDevices().then(() => true, () => false);
+  return listAccountDevices().then(
+    () => true,
+    () => false,
+  );
 }
 
 it("accepts only the request mutations the old decoder accepted", async () => {
@@ -384,9 +439,16 @@ it("accepts only the request mutations the old decoder accepted", async () => {
     if (await requestAccepted(value)) accepted.push(label);
   }
   expect(accepted).toEqual([
-    "id=x", "id=bytea", "id=badBytea",
-    "deviceLabel=empty", "deviceLabel=x", "deviceLabel=bytea", "deviceLabel=badBytea",
-    "approverNonce=null", "ephemeralPublicKey=null", "requesterNonce=null",
+    "id=x",
+    "id=bytea",
+    "id=badBytea",
+    "deviceLabel=empty",
+    "deviceLabel=x",
+    "deviceLabel=bytea",
+    "deviceLabel=badBytea",
+    "approverNonce=null",
+    "ephemeralPublicKey=null",
+    "requesterNonce=null",
   ]);
 });
 
@@ -396,9 +458,16 @@ it("accepts only the device mutations the old decoder accepted", async () => {
     if (await deviceAccepted(value)) accepted.push(label);
   }
   expect(accepted).toEqual([
-    "id=x", "id=bytea", "id=badBytea",
-    "label=empty", "label=x", "label=bytea", "label=badBytea",
-    "lastSeenAt=null", "revokedAt=null", "current=true",
+    "id=x",
+    "id=bytea",
+    "id=badBytea",
+    "label=empty",
+    "label=x",
+    "label=bytea",
+    "label=badBytea",
+    "lastSeenAt=null",
+    "revokedAt=null",
+    "current=true",
   ]);
 });
 
@@ -410,18 +479,28 @@ describe("rejects invalid approval field combinations before recovery", () => {
     ["a 31-byte commitment", { commitment: toPgBytea(new Uint8Array(31)) }],
     ["a 33-byte commitment", { commitment: toPgBytea(new Uint8Array(33)) }],
     ["a 31-byte approver nonce", { approverNonce: toPgBytea(new Uint8Array(31)) }],
-    ["a 33-byte requester nonce", { ephemeralPublicKey: nonce, approverNonce: nonce, requesterNonce: toPgBytea(new Uint8Array(33)) }],
-    ["a 33-byte ephemeral public key", { ephemeralPublicKey: toPgBytea(new Uint8Array(33)), approverNonce: nonce, requesterNonce: nonce }],
+    [
+      "a 33-byte requester nonce",
+      { ephemeralPublicKey: nonce, approverNonce: nonce, requesterNonce: toPgBytea(new Uint8Array(33)) },
+    ],
+    [
+      "a 33-byte ephemeral public key",
+      { ephemeralPublicKey: toPgBytea(new Uint8Array(33)), approverNonce: nonce, requesterNonce: nonce },
+    ],
   ])("rejects a request with %s", async (_label, patch) => {
     expect(await requestAccepted({ ...REQUEST, ...patch })).toBe(false);
   });
 
   it("accepts a request with the approver nonce and the full ephemeral pair", async () => {
-    expect(await requestAccepted({ ...REQUEST, approverNonce: nonce, ephemeralPublicKey: nonce, requesterNonce: nonce })).toBe(true);
+    expect(
+      await requestAccepted({ ...REQUEST, approverNonce: nonce, ephemeralPublicKey: nonce, requesterNonce: nonce }),
+    ).toBe(true);
   });
 
   it("requires a lastSeenAt key and reports a null value as the creation time", async () => {
-    expect(await deviceAccepted({ id: ID, label: "Chrome", createdAt: CREATED, revokedAt: null, current: true })).toBe(false);
+    expect(await deviceAccepted({ id: ID, label: "Chrome", createdAt: CREATED, revokedAt: null, current: true })).toBe(
+      false,
+    );
     wire.list_my_devices = [DEVICE];
     await expect(listAccountDevices()).resolves.toEqual([
       { id: ID, label: "Chrome", createdAt: CREATED, lastSeenAt: CREATED, revokedAt: null, current: true },

@@ -67,27 +67,15 @@ export function NotificationPreferencesSection() {
   const me = useMe();
   const prefs = me?.notificationPreferences ?? {};
 
-  const chainsRef = useRef<Record<NotificationCategory, Promise<void>>>(
-    emptyCategoryRecord(Promise.resolve()),
-  );
-  const generationsRef = useRef<Record<NotificationCategory, number>>(
-    emptyCategoryRecord(0),
-  );
-  const intentsRef = useRef<Record<NotificationCategory, boolean>>(
-    emptyCategoryRecord(true),
-  );
-  const pendingRef = useRef<Record<NotificationCategory, number>>(
-    emptyCategoryRecord(0),
-  );
+  const chainsRef = useRef<Record<NotificationCategory, Promise<void>>>(emptyCategoryRecord(Promise.resolve()));
+  const generationsRef = useRef<Record<NotificationCategory, number>>(emptyCategoryRecord(0));
+  const intentsRef = useRef<Record<NotificationCategory, boolean>>(emptyCategoryRecord(true));
+  const pendingRef = useRef<Record<NotificationCategory, number>>(emptyCategoryRecord(0));
 
   // Each category shows its own state: the switch moves immediately, but the
   // row says so until the write lands, and says so louder if it fails.
-  const [saving, setSaving] = useState<Record<NotificationCategory, boolean>>(() =>
-    emptyCategoryRecord(false),
-  );
-  const [failed, setFailed] = useState<Record<NotificationCategory, boolean>>(() =>
-    emptyCategoryRecord(false),
-  );
+  const [saving, setSaving] = useState<Record<NotificationCategory, boolean>>(() => emptyCategoryRecord(false));
+  const [failed, setFailed] = useState<Record<NotificationCategory, boolean>>(() => emptyCategoryRecord(false));
 
   const toggleCategory = (category: NotificationCategory) => {
     const currentMe = useAppStore.getState().me;
@@ -166,15 +154,17 @@ export function NotificationPreferencesSection() {
           detail={saving[cat.key] ? "Salvando..." : cat.description}
           checked={prefs[cat.key] !== false}
           onCheckedChange={() => toggleCategory(cat.key)}
-          problem={failed[cat.key] && (
-            <button
-              type="button"
-              onClick={() => toggleCategory(cat.key)}
-              className="inline-flex min-h-11 items-center text-left font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
-            >
-              Não salvou. Tentar novamente
-            </button>
-          )}
+          problem={
+            failed[cat.key] && (
+              <button
+                type="button"
+                onClick={() => toggleCategory(cat.key)}
+                className="inline-flex min-h-11 items-center text-left font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
+              >
+                Não salvou. Tentar novamente
+              </button>
+            )
+          }
         />
       ))}
     </SectionCard>

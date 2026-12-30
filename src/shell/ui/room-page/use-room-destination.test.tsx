@@ -71,7 +71,12 @@ describe("useRoomDestination", () => {
   it("waits for the group's real name instead of the one kept on the device", async () => {
     useAppStore.setState({ groups: { g1: withoutOpenedIdentity(group) } });
     let arrive = () => undefined as void;
-    mocks.loadGroup.mockImplementation(() => new Promise<void>((resolve) => { arrive = resolve; }));
+    mocks.loadGroup.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          arrive = resolve;
+        }),
+    );
     const { result } = renderHook(() => useRoomDestination(view, routes));
     expect(result.current).toEqual({ status: "reading" });
 
@@ -84,7 +89,9 @@ describe("useRoomDestination", () => {
   });
 
   it("counts everyone signed in but the host for a new group, with nothing to read", () => {
-    const { result } = renderHook(() => useRoomDestination({ ...view, groupTarget: { kind: "new", name: "Sexta no bar" } }, routes));
+    const { result } = renderHook(() =>
+      useRoomDestination({ ...view, groupTarget: { kind: "new", name: "Sexta no bar" } }, routes),
+    );
 
     expect(result.current).toEqual({
       status: "read",
@@ -103,7 +110,11 @@ describe("useRoomDestination", () => {
     const { result } = renderHook(() => useRoomDestination(view, routes));
     await act(async () => undefined);
 
-    expect(result.current).toEqual({ status: "read", place: { kind: "group", snapshot: conversation }, joiningIds: [] });
+    expect(result.current).toEqual({
+      status: "read",
+      place: { kind: "group", snapshot: conversation },
+      joiningIds: [],
+    });
   });
 
   it("offers another try when the group could not be read", async () => {

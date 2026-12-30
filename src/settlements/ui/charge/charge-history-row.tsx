@@ -7,10 +7,7 @@ import { timeAgo } from "@/shared/kernel/relative-time";
 
 export function ChargeHistoryRow({ charge, index }: { charge: Charge; index: number }) {
   return (
-    <motion.div
-      variants={index < 6 ? staggerItem : undefined}
-      className="flex items-center gap-3 p-3"
-    >
+    <motion.div variants={index < 6 ? staggerItem : undefined} className="flex items-center gap-3 p-3">
       <div
         aria-hidden="true"
         className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
@@ -36,20 +33,14 @@ export function ChargeHistoryRow({ charge, index }: { charge: Charge; index: num
         ) : (
           <>
             <Money cents={charge.amountCents} size="sm" />
-            {charge.description && (
-              <p className="text-xs text-muted-foreground truncate">
-                {charge.description}
-              </p>
-            )}
+            {charge.description && <p className="text-xs text-muted-foreground truncate">{charge.description}</p>}
           </>
         )}
       </div>
       <div className="text-right">
         <span
           className={`text-xs font-semibold ${
-            charge.status === "received"
-              ? "text-success-text"
-              : "text-muted-foreground"
+            charge.status === "received" ? "text-success-text" : "text-muted-foreground"
           }`}
         >
           {charge.status === "received" ? "Recebido" : "Pendente"}

@@ -8,12 +8,7 @@ import type { AppState } from "@/store/app-store";
  * updates don't recompute the graph; the still-payable cap is
  * `selectOutstandingCents` in src/groups/domain/debts.ts.
  */
-export function selectPairEdgeCents(
-  state: AppState,
-  groupId: string,
-  fromId: string,
-  toId: string,
-): number {
+export function selectPairEdgeCents(state: AppState, groupId: string, fromId: string, toId: string): number {
   for (const transfer of selectTransfers(state, groupId)) {
     if (transfer.fromId === fromId && transfer.toId === toId) return transfer.amountCents;
   }
@@ -24,12 +19,7 @@ export function selectPairEdgeCents(
  * No receipt unless the money read is ready and the guest is still on the
  * expense: a stale or former guest must not be offered a settlement.
  */
-export function selectGuestReceiptCents(
-  state: AppState,
-  groupId: string,
-  guestId: string,
-  creditorId: string,
-): number {
+export function selectGuestReceiptCents(state: AppState, groupId: string, guestId: string, creditorId: string): number {
   if (selectMoneyRead(state, groupId) !== "ready") return 0;
   if (!selectGroup(state, groupId)?.guests.some((guest) => guest.id === guestId)) return 0;
   return selectPairEdgeCents(state, groupId, guestId, creditorId);

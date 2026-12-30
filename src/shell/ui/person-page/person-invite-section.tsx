@@ -44,7 +44,9 @@ function InviteRow({ group, person, displayName }: { group: GroupSnapshot; perso
       trailingAlign="center"
       trailing={
         <>
-          <span role="status" className="text-xs text-muted-foreground empty:absolute">{invited && "Convite enviado"}</span>
+          <span role="status" className="text-xs text-muted-foreground empty:absolute">
+            {invited && "Convite enviado"}
+          </span>
           {!invited && (
             <InviteButton
               aria-label={`Convidar ${displayName} pra ${name}`}

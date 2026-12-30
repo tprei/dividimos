@@ -35,7 +35,16 @@ const MENU: Record<GuideItem, { description: string; icon: ItemIcon; cents: numb
 };
 
 function participant(id: GuidePerson, ordinal: number): RoomParticipant {
-  return { id, ordinal, displayName: NAMES[id], avatarUrl: null, isGuest: false, removed: false, erased: false, done: false };
+  return {
+    id,
+    ordinal,
+    displayName: NAMES[id],
+    avatarUrl: null,
+    isGuest: false,
+    removed: false,
+    erased: false,
+    done: false,
+  };
 }
 
 function roomItem(id: GuideItem, ordinal: number): RoomItem {
@@ -78,7 +87,9 @@ export function guideRoom(
     topic: null,
   };
   const view: RoomView =
-    role === "host" ? { role, groupTarget: { kind: "new", name: room.title }, participantRefs: [], room } : { role, room };
+    role === "host"
+      ? { role, groupTarget: { kind: "new", name: room.title }, participantRefs: [], room }
+      : { role, room };
   return { view, target: ["marina"], openGroupId: null };
 }
 
@@ -112,7 +123,10 @@ export function playGuideAction(current: GuideRoom, action: GuideAction): GuideR
       const item = room.items.find(({ id }) => id === action.itemId);
       if (!item) return current;
       const shares = pairSplit(capacityTicks(item), itemShares(room, item.id), room.selfParticipantId, action.percent);
-      return { ...current, view: applyItemEdits(view, { [item.id]: { kind: "split", shares, revision: item.revision } }) };
+      return {
+        ...current,
+        view: applyItemEdits(view, { [item.id]: { kind: "split", shares, revision: item.revision } }),
+      };
     }
     case "done":
       return withRoom(current, {

@@ -21,7 +21,17 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
 import { invalidateReadAttempts } from "@/store/read-status";
-import { DEVICE_ID, G1, G2, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow } from "@/test/keys-test-fixtures";
+import {
+  DEVICE_ID,
+  G1,
+  G2,
+  type Generated,
+  keyRow,
+  makeKeys,
+  ME,
+  OTHER,
+  signedProofRow,
+} from "@/test/keys-test-fixtures";
 import { HistoryContent } from "./history-content";
 
 vi.mock("next/navigation", () => ({
@@ -37,8 +47,14 @@ const AT = "2026-11-02T10:00:00.000Z";
 const NEW_GENERATION = 2;
 
 const livia: Me = {
-  id: ME, handle: "livia", name: "Lívia Prado", avatarUrl: null, isBot: false, email: "livia@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: ME,
+  handle: "livia",
+  name: "Lívia Prado",
+  avatarUrl: null,
+  isBot: false,
+  email: "livia@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 
 type ServerGroup = {
@@ -62,36 +78,71 @@ async function groupWith(friendId: string, groupId: string, key: string): Promis
   const friendKeys = await makeKeys();
   server.directory.push(keyRow({ userId: friendId, generation: 1, keys: friendKeys }));
   server.groups[groupId] = {
-    friendId, friendKeys, key: utf8(key), contents: [],
+    friendId,
+    friendKeys,
+    key: utf8(key),
+    contents: [],
     facts: [ME, friendId].map((userId, index) => ({
-      kind: "membership", seq: index + 1, groupId, userId, change: "accepted", createdAt: AT,
+      kind: "membership",
+      seq: index + 1,
+      groupId,
+      userId,
+      change: "accepted",
+      createdAt: AT,
     })),
   };
 }
 
-async function friendRecords(groupId: string, bill: {
-  id: number; title: string; totalCents: number; liviaPays?: boolean; shares: [livia: number, friend: number];
-}): Promise<void> {
+async function friendRecords(
+  groupId: string,
+  bill: {
+    id: number;
+    title: string;
+    totalCents: number;
+    liviaPays?: boolean;
+    shares: [livia: number, friend: number];
+  },
+): Promise<void> {
   const group = server.groups[groupId];
   const metadata: ExpenseVersionMetadata = {
-    kind: "expense_version", seq: group.facts.length + 1, groupId,
+    kind: "expense_version",
+    seq: group.facts.length + 1,
+    groupId,
     expenseId: `99999999-9999-4999-8999-${String(bill.id).padStart(12, "0")}`,
-    versionNo: 1, authorId: group.friendId, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-    participantUserIds: [ME, group.friendId], guestIds: [],
+    versionNo: 1,
+    authorId: group.friendId,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    lifecycle: "active",
+    participantUserIds: [ME, group.friendId],
+    guestIds: [],
     createdAt: new Date(Date.parse(AT) + bill.id * 60_000).toISOString(),
   };
   const sealed = await sealExpenseVersion({
     metadata,
     money: {
-      v: 1, expenseType: "single_amount", totalCents: bill.totalCents,
-      participants: [{ kind: "user", userId: ME }, { kind: "user", userId: group.friendId }],
+      v: 1,
+      expenseType: "single_amount",
+      totalCents: bill.totalCents,
+      participants: [
+        { kind: "user", userId: ME },
+        { kind: "user", userId: group.friendId },
+      ],
       shares: bill.shares,
       payers: [{ participantIndex: bill.liviaPays ? 0 : 1, amountCents: bill.totalCents }],
       assignmentRoomId: null,
     },
     content: {
-      v: 1, title: bill.title, merchantName: null, occurredOn: "2026-11-01", serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0, items: [], itemAssignments: null, splitMethod: "equal",
+      v: 1,
+      title: bill.title,
+      merchantName: null,
+      occurredOn: "2026-11-01",
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      items: [],
+      itemAssignments: null,
+      splitMethod: "equal",
     },
     epochKey: await importAeadKey(group.key),
     signingKey: await importSigningKey(group.friendKeys.identity.privatePkcs8),
@@ -99,8 +150,10 @@ async function friendRecords(groupId: string, bill: {
   });
   group.facts.push({
     ...metadata,
-    moneyCt: toPgBytea(sealed.moneyCt), contentHash: toPgBytea(sealed.contentHash),
-    prevHash: toPgBytea(sealed.prevHash), signature: toPgBytea(sealed.signature),
+    moneyCt: toPgBytea(sealed.moneyCt),
+    contentHash: toPgBytea(sealed.contentHash),
+    prevHash: toPgBytea(sealed.prevHash),
+    signature: toPgBytea(sealed.signature),
   });
   const { expenseId, versionNo, epoch, createdAt } = metadata;
   group.contents.push({ expenseId, versionNo, epoch, createdAt, contentCt: toPgBytea(sealed.contentCt) });
@@ -121,32 +174,59 @@ async function friendOpensTheApp(groupId: string): Promise<void> {
 
 function metadataOf(groupId: string): SealedGroupLedgerMetadata {
   const { friendId, facts } = server.groups[groupId];
-  const friend = { id: friendId, handle: friendId.slice(0, 4), name: friendId.slice(0, 4), avatarUrl: null, isBot: false };
+  const friend = {
+    id: friendId,
+    handle: friendId.slice(0, 4),
+    name: friendId.slice(0, 4),
+    avatarUrl: null,
+    isBot: false,
+  };
   return {
     group: {
-      id: groupId, kind: "group", creatorId: friendId, dmUserA: null, dmUserB: null,
-      ledgerVersion: facts.length, createdAt: AT,
+      id: groupId,
+      kind: "group",
+      creatorId: friendId,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: facts.length,
+      createdAt: AT,
     },
-    dmCounterparty: null, dmState: "normal",
+    dmCounterparty: null,
+    dmState: "normal",
     members: [livia, friend].map(({ id, handle, name, avatarUrl, isBot }) => ({
-      groupId, userId: id, status: "accepted", invitedBy: null, acceptedAt: AT,
+      groupId,
+      userId: id,
+      status: "accepted",
+      invitedBy: null,
+      acceptedAt: AT,
       user: { id, handle, name, avatarUrl, isBot },
     })),
-    lastEventId: facts.length, unreadCount: 0, lastMessage: null, lastActivityAt: AT, archivedAt: null,
-    financialHistorySharedAt: null, formerMembers: [], profile: null,
+    lastEventId: facts.length,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: AT,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: null,
   };
 }
 
 async function proofsOf(groupIds: string[]) {
-  return Promise.all(groupIds.map((groupId) => {
-    const { friendId, friendKeys, key } = server.groups[groupId];
-    return signedProofRow(friendKeys, { groupId, epoch: 1, creatorId: friendId, raw: key });
-  }));
+  return Promise.all(
+    groupIds.map((groupId) => {
+      const { friendId, friendKeys, key } = server.groups[groupId];
+      return signedProofRow(friendKeys, { groupId, epoch: 1, creatorId: friendId, raw: key });
+    }),
+  );
 }
 
 type Args = {
-  p_group_id: string; p_after_seq: number; p_user_ids: string[];
-  p_identity_public_key: string; p_encryption_public_key: string;
+  p_group_id: string;
+  p_after_seq: number;
+  p_user_ids: string[];
+  p_identity_public_key: string;
+  p_encryption_public_key: string;
   p_versions: { expenseId: string; versionNo: number }[];
   p_known: { groupId: string; afterSeq: number }[];
 };
@@ -161,15 +241,25 @@ async function answer(name: string, args: Args): Promise<unknown> {
     case "get_my_keyring_state":
       return {
         groups: Object.keys(server.groups).map((groupId) => ({ groupId, currentEpoch: 1, rotationRequiredAt: null })),
-        wraps: server.released, pending: [], epochs: await proofsOf(Object.keys(server.groups)),
+        wraps: server.released,
+        pending: [],
+        epochs: await proofsOf(Object.keys(server.groups)),
       };
     case "get_group_keyring_state":
       return { ...EMPTY_GROUP_STATE, epochs: await proofsOf([args.p_group_id]) };
     case "get_ledger_portfolio_since":
-      return { groups: await Promise.all(args.p_known.map(async ({ groupId, afterSeq }) => ({
-        groupId, digest: "0".repeat(32), currentEpoch: 1, metadata: metadataOf(groupId), contents: [],
-        ledger: await answer("get_ledger_since", { ...args, p_group_id: groupId, p_after_seq: afterSeq }),
-      }))) };
+      return {
+        groups: await Promise.all(
+          args.p_known.map(async ({ groupId, afterSeq }) => ({
+            groupId,
+            digest: "0".repeat(32),
+            currentEpoch: 1,
+            metadata: metadataOf(groupId),
+            contents: [],
+            ledger: await answer("get_ledger_since", { ...args, p_group_id: groupId, p_after_seq: afterSeq }),
+          })),
+        ),
+      };
     case "get_group_ledger_metadata":
       return metadataOf(args.p_group_id);
     case "get_ledger_since": {
@@ -189,13 +279,17 @@ async function answer(name: string, args: Args): Promise<unknown> {
 /** Lívia signs in on the phone she just bought and taps "Continuar sem backup". */
 async function startOnTheNewPhone(): Promise<void> {
   useAppStore.setState({ me: livia, hydrated: true });
-  useAppStore.getState().applyLedgerMetadata(Object.keys(server.groups).map((groupId) => {
-    const { group, ...meta } = metadataOf(groupId);
-    return {
-      ...meta, lastMessage: null, overview: { avatar: { kind: "initials" } },
-      group: { ...group, name: groupId === REPUBLICA ? "República" : "Trilha do Itatiaia" },
-    };
-  }));
+  useAppStore.getState().applyLedgerMetadata(
+    Object.keys(server.groups).map((groupId) => {
+      const { group, ...meta } = metadataOf(groupId);
+      return {
+        ...meta,
+        lastMessage: null,
+        overview: { avatar: { kind: "initials" } },
+        group: { ...group, name: groupId === REPUBLICA ? "República" : "Trilha do Itatiaia" },
+      };
+    }),
+  );
   await unlockAccountKeys(ME);
   expect(useKeyStore.getState().status).toBe("needs_unlock");
   await startWithoutBackup();
@@ -223,7 +317,11 @@ beforeEach(async () => {
 async function republicaHasTwoBills(): Promise<void> {
   await friendRecords(REPUBLICA, { id: 1, title: "Feira da quarta", totalCents: 10_014, shares: [5_007, 5_007] });
   await friendRecords(REPUBLICA, {
-    id: 3, title: "Conta de luz", totalCents: 41_323, liviaPays: true, shares: [20_662, 20_661],
+    id: 3,
+    title: "Conta de luz",
+    totalCents: 41_323,
+    liviaPays: true,
+    shares: [20_662, 20_661],
   });
 }
 
@@ -233,7 +331,8 @@ describe("Contas on a new phone while a group is still locked", () => {
     await startOnTheNewPhone();
     await friendOpensTheApp(REPUBLICA);
     expect(useAppStore.getState().ledgerRead).toMatchObject({
-      [REPUBLICA]: { kind: "ready" }, [TRILHA]: { kind: "locked" },
+      [REPUBLICA]: { kind: "ready" },
+      [TRILHA]: { kind: "locked" },
     });
 
     render(<HistoryContent />);

@@ -131,12 +131,8 @@ describe.skipIf(!isIntegrationTestReady)("chat/voice parse routes — real rate-
     seededSubjects.push(currentUserId);
     mockParseChatExpense.mockClear();
 
-    const responses = await Promise.all(
-      Array.from({ length: 31 }, () => chatParsePost(chatRequest())),
-    );
-    const statuses = await Promise.all(
-      responses.map(async (r) => ({ status: r.status, body: await r.json() })),
-    );
+    const responses = await Promise.all(Array.from({ length: 31 }, () => chatParsePost(chatRequest())));
+    const statuses = await Promise.all(responses.map(async (r) => ({ status: r.status, body: await r.json() })));
 
     const successes = statuses.filter((s) => s.status === 200);
     const limited = statuses.filter((s) => s.status === 429);

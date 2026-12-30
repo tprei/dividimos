@@ -12,11 +12,7 @@ const options: SelectOption[] = [
   { value: "random", label: "Chave aleatória" },
 ];
 
-function SelectFieldHarness({
-  onChange,
-}: {
-  onChange: (value: string) => void;
-}) {
+function SelectFieldHarness({ onChange }: { onChange: (value: string) => void }) {
   const [value, setValue] = React.useState("email");
   return (
     <SelectField
@@ -44,8 +40,6 @@ describe("SelectField", () => {
     await user.click(screen.getByRole("option", { name: "Telefone" }));
 
     expect(handleChange).toHaveBeenCalledWith("phone");
-    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
-      "Telefone",
-    );
+    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent("Telefone");
   });
 });

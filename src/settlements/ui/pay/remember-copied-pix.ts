@@ -7,5 +7,6 @@ export async function rememberCopiedPix(copy: CopiedPix & { cents: number }): Pr
   noteCopiedPix(copy);
   if (!me) return;
   const sealedCents = await sealCopiedCents(me.id, copy);
-  if (sealedCents !== undefined && useAppStore.getState().copiedPix.includes(copy)) noteCopiedPix({ ...copy, sealedCents });
+  if (sealedCents !== undefined && useAppStore.getState().copiedPix.includes(copy))
+    noteCopiedPix({ ...copy, sealedCents });
 }

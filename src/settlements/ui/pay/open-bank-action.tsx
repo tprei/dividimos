@@ -44,11 +44,22 @@ export function OpenBankAction({ opening: { bank, opened, onChoose, onOpen }, di
         <PopoverTrigger
           disabled={disabled}
           aria-label={bank ? "Trocar de banco" : undefined}
-          render={bank
-            ? <Button variant="ghost" className="h-auto min-h-11 px-2 text-muted-foreground" />
-            : <Button className={wideAction} />}
+          render={
+            bank ? (
+              <Button variant="ghost" className="h-auto min-h-11 px-2 text-muted-foreground" />
+            ) : (
+              <Button className={wideAction} />
+            )
+          }
         >
-          {bank ? "Trocar" : <><Landmark aria-hidden="true" />Abrir banco</>}
+          {bank ? (
+            "Trocar"
+          ) : (
+            <>
+              <Landmark aria-hidden="true" />
+              Abrir banco
+            </>
+          )}
         </PopoverTrigger>
       </div>
       <PopoverContent
@@ -77,7 +88,9 @@ function BankGrid({ onPick }: { onPick: (bankId: BankId) => void }) {
   const [hasMore, setHasMore] = useState(false);
   const watchEnd = useCallback((end: HTMLDivElement | null) => {
     if (!end) return;
-    const observer = new IntersectionObserver(([entry]) => setHasMore(!entry.isIntersecting), { root: end.parentElement });
+    const observer = new IntersectionObserver(([entry]) => setHasMore(!entry.isIntersecting), {
+      root: end.parentElement,
+    });
     observer.observe(end);
     return () => observer.disconnect();
   }, []);
@@ -85,7 +98,10 @@ function BankGrid({ onPick }: { onPick: (bankId: BankId) => void }) {
   return (
     <div className="relative flex min-h-0 flex-col">
       <div className="min-h-0 scroll-pt-4 scroll-pb-20 overflow-y-auto overscroll-contain px-2">
-        <div aria-hidden="true" className="pointer-events-none sticky top-0 z-10 -mb-2 h-4 bg-linear-to-b from-popover" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none sticky top-0 z-10 -mb-2 h-4 bg-linear-to-b from-popover"
+        />
         <div className="grid grid-cols-[repeat(auto-fit,minmax(4.125rem,1fr))]">
           {BANKS.map((bank) => (
             <a
@@ -103,13 +119,26 @@ function BankGrid({ onPick }: { onPick: (bankId: BankId) => void }) {
       </div>
       <div
         aria-hidden="true"
-        className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-popover transition-opacity", !hasMore && "opacity-0")}
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-popover transition-opacity",
+          !hasMore && "opacity-0",
+        )}
       />
     </div>
   );
 }
 
-function BankLink({ bank, main, disabled, onOpen }: { bank: Bank; main: boolean; disabled: boolean; onOpen: () => void }) {
+function BankLink({
+  bank,
+  main,
+  disabled,
+  onOpen,
+}: {
+  bank: Bank;
+  main: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
   const variant = main ? "default" : "outline";
   const label = (
     <>
@@ -118,7 +147,12 @@ function BankLink({ bank, main, disabled, onOpen }: { bank: Bank; main: boolean;
     </>
   );
   // A link has no disabled state, so it only becomes one when it may be tapped.
-  if (disabled) return <Button disabled variant={variant} className={wideAction}>{label}</Button>;
+  if (disabled)
+    return (
+      <Button disabled variant={variant} className={wideAction}>
+        {label}
+      </Button>
+    );
   return (
     <a href={bank.url} onClick={onOpen} className={cn(buttonVariants({ variant }), wideAction)}>
       {label}

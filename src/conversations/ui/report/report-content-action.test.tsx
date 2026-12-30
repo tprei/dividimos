@@ -24,7 +24,9 @@ function ReportPerson() {
   const { openReport, dialog } = useReportContent({ subject, messageId: null, evidence: null });
   return (
     <>
-      <button type="button" onClick={openReport}>Denunciar pessoa</button>
+      <button type="button" onClick={openReport}>
+        Denunciar pessoa
+      </button>
       {dialog}
     </>
   );
@@ -86,13 +88,7 @@ describe("ReportContentAction", () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValue(pending.promise);
-    render(
-      <ReportContentAction
-        subject={subject}
-        messageId="m-1"
-        evidence={messageEvidence}
-      />,
-    );
+    render(<ReportContentAction subject={subject} messageId="m-1" evidence={messageEvidence} />);
     await openMessageDialog(user);
     await fillAndSubmit(user, "");
 
@@ -102,51 +98,46 @@ describe("ReportContentAction", () => {
 
     pending.reject(new RequestError("report_delivery_failed"));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(
-      "A denúncia foi salva, mas ainda não chegou à equipe. Tente enviar de novo.",
-    );
+    expect(alert).toHaveTextContent("A denúncia foi salva, mas ainda não chegou à equipe. Tente enviar de novo.");
     expect(screen.queryByText("Denúncia enviada")).not.toBeInTheDocument();
     expect(screen.queryByText(/Protocolo:/)).not.toBeInTheDocument();
   });
 
-  it.each(["report_delivery_failed", "unknown"] as const)("retries the frozen report after %s and shows success only after acceptance", async (code) => {
-    const user = userEvent.setup();
-    const first = Promise.withResolvers<ReportResult>();
-    reportContent.mockReturnValueOnce(first.promise);
-    render(
-      <ReportContentAction
-        subject={subject}
-        messageId="m-1"
-        evidence={messageEvidence}
-      />,
-    );
-    await openMessageDialog(user);
-    await fillAndSubmit(user, "primeira tentativa");
+  it.each(["report_delivery_failed", "unknown"] as const)(
+    "retries the frozen report after %s and shows success only after acceptance",
+    async (code) => {
+      const user = userEvent.setup();
+      const first = Promise.withResolvers<ReportResult>();
+      reportContent.mockReturnValueOnce(first.promise);
+      render(<ReportContentAction subject={subject} messageId="m-1" evidence={messageEvidence} />);
+      await openMessageDialog(user);
+      await fillAndSubmit(user, "primeira tentativa");
 
-    first.reject(new RequestError(code));
-    await screen.findByRole("alert");
+      first.reject(new RequestError(code));
+      await screen.findByRole("alert");
 
-    const expected: BoundReportInput = {
-      targetUserId: "target-1",
-      messageId: "m-1",
-      evidence: messageEvidence,
-      reason: "outro",
-      details: "primeira tentativa",
-    };
-    expect(reportContent).toHaveBeenCalledWith(expected);
-    expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeDisabled();
-    expect(screen.getByLabelText("Detalhes (opcional)")).toBeDisabled();
-    expect(screen.getByText("Ao tentar de novo, vamos reenviar a mesma denúncia.")).toBeInTheDocument();
+      const expected: BoundReportInput = {
+        targetUserId: "target-1",
+        messageId: "m-1",
+        evidence: messageEvidence,
+        reason: "outro",
+        details: "primeira tentativa",
+      };
+      expect(reportContent).toHaveBeenCalledWith(expected);
+      expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeDisabled();
+      expect(screen.getByLabelText("Detalhes (opcional)")).toBeDisabled();
+      expect(screen.getByText("Ao tentar de novo, vamos reenviar a mesma denúncia.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Tentar enviar de novo" }));
-    await waitFor(() => {
-      expect(reportContent).toHaveBeenCalledTimes(2);
-    });
-    expect(reportContent).toHaveBeenLastCalledWith(expected);
+      await user.click(screen.getByRole("button", { name: "Tentar enviar de novo" }));
+      await waitFor(() => {
+        expect(reportContent).toHaveBeenCalledTimes(2);
+      });
+      expect(reportContent).toHaveBeenLastCalledWith(expected);
 
-    await screen.findByText("Denúncia enviada");
-    expect(screen.getByText(/Protocolo:/)).toHaveTextContent(success.reportId);
-  });
+      await screen.findByText("Denúncia enviada");
+      expect(screen.getByText(/Protocolo:/)).toHaveTextContent(success.reportId);
+    },
+  );
 
   it("prevents duplicate submissions and dismissal during an in-flight request", async () => {
     const user = userEvent.setup();
@@ -171,13 +162,7 @@ describe("ReportContentAction", () => {
 
   it("opens reporting from the message menu and restores focus on close", async () => {
     const user = userEvent.setup();
-    render(
-      <ReportContentAction
-        subject={subject}
-        messageId="m-1"
-        evidence={messageEvidence}
-      />,
-    );
+    render(<ReportContentAction subject={subject} messageId="m-1" evidence={messageEvidence} />);
 
     await openMessageDialog(user);
     expect(screen.getByText("Mensagem selecionada")).toBeInTheDocument();
@@ -191,9 +176,7 @@ describe("ReportContentAction", () => {
     await waitFor(() => {
       expect(screen.queryByText("Denunciar mensagem")).not.toBeInTheDocument();
     });
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Opções da mensagem" }),
-    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Opções da mensagem" }));
     expect(reportContent).not.toHaveBeenCalled();
   });
 
@@ -201,24 +184,12 @@ describe("ReportContentAction", () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValue(pending.promise);
-    const { rerender } = render(
-      <ReportContentAction
-        subject={subject}
-        messageId="m-1"
-        evidence={messageEvidence}
-      />,
-    );
+    const { rerender } = render(<ReportContentAction subject={subject} messageId="m-1" evidence={messageEvidence} />);
     await openMessageDialog(user);
     await user.click(screen.getByRole("radio", { name: "Golpe ou spam" }));
     await user.click(screen.getByRole("button", { name: "Enviar denúncia" }));
 
-    rerender(
-      <ReportContentAction
-        subject={subject}
-        messageId="m-1"
-        evidence={null}
-      />,
-    );
+    rerender(<ReportContentAction subject={subject} messageId="m-1" evidence={null} />);
     expect(screen.getByText(/texto da mensagem:/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enviando…" })).toBeInTheDocument();
 
@@ -227,13 +198,7 @@ describe("ReportContentAction", () => {
   });
 
   it("hides the message menu when the message is not reportable", () => {
-    render(
-      <ReportContentAction
-        subject={subject}
-        messageId="m-1"
-        evidence={null}
-      />,
-    );
+    render(<ReportContentAction subject={subject} messageId="m-1" evidence={null} />);
     expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
   });
 
@@ -284,31 +249,34 @@ describe("ReportContentAction", () => {
     expect(reportContent).toHaveBeenCalledOnce();
   });
 
-  it.each(["retained", "erased"])("keeps the frozen input across cancel and reopen with the original %s", async (original) => {
-    const user = userEvent.setup();
-    reportContent.mockRejectedValueOnce(new RequestError("report_delivery_failed"));
-    const message = (evidence: ReportMessageEvidence | null) => (
-      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} />
-    );
-    const { rerender } = render(message(messageEvidence));
-    await openMessageDialog(user);
-    await fillAndSubmit(user, "primeira tentativa salva");
-    await screen.findByRole("alert");
+  it.each(["retained", "erased"])(
+    "keeps the frozen input across cancel and reopen with the original %s",
+    async (original) => {
+      const user = userEvent.setup();
+      reportContent.mockRejectedValueOnce(new RequestError("report_delivery_failed"));
+      const message = (evidence: ReportMessageEvidence | null) => (
+        <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} />
+      );
+      const { rerender } = render(message(messageEvidence));
+      await openMessageDialog(user);
+      await fillAndSubmit(user, "primeira tentativa salva");
+      await screen.findByRole("alert");
 
-    await user.click(screen.getByRole("button", { name: "Cancelar" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    if (original === "erased") rerender(message(null));
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      if (original === "erased") rerender(message(null));
 
-    await openMessageDialog(user);
-    expect(screen.getByLabelText("Detalhes (opcional)")).toBeDisabled();
-    expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("primeira tentativa salva");
-    expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeChecked();
-    expect(screen.getByText(/texto da mensagem:/).textContent).toBe(messageEvidence.text);
-    expect(reportContent).toHaveBeenCalledOnce();
+      await openMessageDialog(user);
+      expect(screen.getByLabelText("Detalhes (opcional)")).toBeDisabled();
+      expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("primeira tentativa salva");
+      expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeChecked();
+      expect(screen.getByText(/texto da mensagem:/).textContent).toBe(messageEvidence.text);
+      expect(reportContent).toHaveBeenCalledOnce();
 
-    await user.click(screen.getByRole("button", { name: "Tentar enviar de novo" }));
-    await screen.findByText("Denúncia enviada");
-    expect(reportContent).toHaveBeenCalledTimes(2);
-    expect(reportContent).toHaveBeenLastCalledWith(reportContent.mock.calls[0]?.[0]);
-  });
+      await user.click(screen.getByRole("button", { name: "Tentar enviar de novo" }));
+      await screen.findByText("Denúncia enviada");
+      expect(reportContent).toHaveBeenCalledTimes(2);
+      expect(reportContent).toHaveBeenLastCalledWith(reportContent.mock.calls[0]?.[0]);
+    },
+  );
 });

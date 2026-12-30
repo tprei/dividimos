@@ -26,7 +26,11 @@ interface GroupPaymentBodyProps {
 }
 
 /** With nothing to settle this way, a debt the other way around is the likely mix-up. */
-function nothingOwed(counterparty: GroupPaymentCounterparty | null, otherShortName: string, payerIsSelf: boolean): string {
+function nothingOwed(
+  counterparty: GroupPaymentCounterparty | null,
+  otherShortName: string,
+  payerIsSelf: boolean,
+): string {
   const reverseCents = (payerIsSelf ? counterparty?.owedToMeCents : counterparty?.owedByMeCents) ?? 0;
   if (reverseCents === 0) return "Vocês estão em dia nesse grupo.";
   return payerIsSelf
@@ -93,9 +97,13 @@ export function GroupPaymentBody({
           onChange={setChosenCents}
           onValidityChange={setAmountValid}
           disabled={formDisabled}
-          note={debtCents === 0 ? null : guest
-            ? "Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."
-            : "O que passar da dívida vira crédito."}
+          note={
+            debtCents === 0
+              ? null
+              : guest
+                ? "Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."
+                : "O que passar da dívida vira crédito."
+          }
         />
       ) : debtCents > 0 ? (
         <AmountChoice

@@ -28,7 +28,12 @@ export function shareOf({ totalCents, sharedBy }: GroupBill, person: SamplePerso
 export const GROUP_DEBTS: readonly Transfer[] = GROUP_BILLS.flatMap((bill) =>
   bill.sharedBy
     .filter((person) => person !== bill.paidBy)
-    .map((person): Transfer => ({ fromKind: "user", fromId: person.id, toId: bill.paidBy.id, amountCents: shareOf(bill, person) })),
+    .map((person): Transfer => ({
+      fromKind: "user",
+      fromId: person.id,
+      toId: bill.paidBy.id,
+      amountCents: shareOf(bill, person),
+    })),
 );
 
 export const GROUP_BALANCES: BalanceRow[] = GROUP_PEOPLE.map((person) => ({

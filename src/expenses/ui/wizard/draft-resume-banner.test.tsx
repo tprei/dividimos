@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { DraftResumeBanner } from "./draft-resume-banner";
 
 describe("DraftResumeBanner", () => {
-
   it("calls onContinue when clicking Continuar", async () => {
     const user = userEvent.setup();
     const onContinue = vi.fn();

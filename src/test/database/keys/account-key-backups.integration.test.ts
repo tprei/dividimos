@@ -5,11 +5,7 @@ import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
 
-function storeBackup(
-  client: SupabaseClient,
-  generation: number,
-  digest = hex(32),
-): Promise<{ id: string }> {
+function storeBackup(client: SupabaseClient, generation: number, digest = hex(32)): Promise<{ id: string }> {
   return rpcOk(client, "store_account_key_backup", {
     p_generation: generation,
     p_credential_id_digest: digest,
@@ -91,19 +87,17 @@ describe.skipIf(!isIntegrationTestReady)("account key backups", () => {
 
     const otherClient = authenticateAs(other);
     expect(await rpcOk(otherClient, "list_account_key_backups", {})).toEqual([]);
-    await expect(
-      rpcErrorCode(otherClient, "delete_account_key_backup", { p_id: first.id }),
-    ).resolves.toBe("backup_not_found");
+    await expect(rpcErrorCode(otherClient, "delete_account_key_backup", { p_id: first.id })).resolves.toBe(
+      "backup_not_found",
+    );
 
     await rpcOk(client, "delete_account_key_backup", { p_id: first.id });
-    expect(
-      (await rpcOk<Array<{ id: string }>>(client, "list_account_key_backups", {})).map(
-        (b) => b.id,
-      ),
-    ).toEqual([second.id]);
-    await expect(
-      rpcErrorCode(client, "delete_account_key_backup", { p_id: first.id }),
-    ).resolves.toBe("backup_not_found");
+    expect((await rpcOk<Array<{ id: string }>>(client, "list_account_key_backups", {})).map((b) => b.id)).toEqual([
+      second.id,
+    ]);
+    await expect(rpcErrorCode(client, "delete_account_key_backup", { p_id: first.id })).resolves.toBe(
+      "backup_not_found",
+    );
   });
 
   it("drops superseded backups before the cap so a fresh generation can back up", async () => {
@@ -180,10 +174,7 @@ describe.skipIf(!isIntegrationTestReady)("account key backups", () => {
     ).resolves.toMatch(/permission denied/);
 
     const rows = await withPg((db) =>
-      db.query<{ id: string }>(
-        "select id::text from public.account_key_backups where user_id = $1",
-        [user.id],
-      ),
+      db.query<{ id: string }>("select id::text from public.account_key_backups where user_id = $1", [user.id]),
     );
     expect(rows.rows).toEqual([{ id: superseded.id }]);
   });

@@ -118,7 +118,10 @@ async function signInWithoutKeys(actor: E2eeActor): Promise<void> {
 
 async function storedOwnPix(userId: string): Promise<string | null> {
   const rows = await withPg((db) =>
-    db.query<{ pix_hex: string | null }>("select encode(pix_ct, 'hex') as pix_hex from public.users where id = $1", [userId]));
+    db.query<{ pix_hex: string | null }>("select encode(pix_ct, 'hex') as pix_hex from public.users where id = $1", [
+      userId,
+    ]),
+  );
   const hex = rows.rows[0]?.pix_hex ?? null;
   return hex === null ? null : `\\x${hex}`;
 }
@@ -135,14 +138,20 @@ async function payCode({ amountCents, ...payee }: Parameters<typeof openPixCode>
 
 async function sharedPixCount(userId: string): Promise<number> {
   const rows = await withPg((db) =>
-    db.query<{ count: string }>("select count(*)::text as count from public.group_member_pix where user_id = $1", [userId]));
+    db.query<{ count: string }>("select count(*)::text as count from public.group_member_pix where user_id = $1", [
+      userId,
+    ]),
+  );
   return Number(rows.rows[0]?.count ?? "0");
 }
 
 async function storedCopies(userId: string): Promise<Map<string, { epoch: number; updated_at: string }>> {
-  const { rows } = await withPg((db) => db.query<{ group_id: string; epoch: number; updated_at: string }>(
-    "select group_id, epoch, updated_at::text from public.group_member_pix where user_id = $1", [userId],
-  ));
+  const { rows } = await withPg((db) =>
+    db.query<{ group_id: string; epoch: number; updated_at: string }>(
+      "select group_id, epoch, updated_at::text from public.group_member_pix where user_id = $1",
+      [userId],
+    ),
+  );
   return new Map(rows.map(({ group_id, ...copy }) => [group_id, copy]));
 }
 
@@ -240,10 +249,13 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     browser.client = await browserSession(ana);
     await refreshOwnPix();
 
-    await vi.waitFor(async () => {
-      const copies = await storedCopies(ana.id);
-      expect([copies.get(lost)?.epoch, copies.get(waiting)?.epoch]).toEqual([1, 2]);
-    }, { timeout: 15_000, interval: 200 });
+    await vi.waitFor(
+      async () => {
+        const copies = await storedCopies(ana.id);
+        expect([copies.get(lost)?.epoch, copies.get(waiting)?.epoch]).toEqual([1, 2]);
+      },
+      { timeout: 15_000, interval: 200 },
+    );
     expect((await storedCopies(ana.id)).get(kept)).toEqual(before.get(kept));
   });
 
@@ -259,10 +271,16 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     const unchanged = await storedOwnPix(ana.id);
     if (unchanged === null) throw new Error("the own ciphertext was not stored");
-    expect((await anaActor.client.rpc("put_my_pix", { p_ct: unchanged, p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
+    expect(
+      (await anaActor.client.rpc("put_my_pix", { p_ct: unchanged, p_account_generation: await registerTestKeys(ana) }))
+        .error,
+    ).toBeNull();
     expect(await sharedPixCount(ana.id)).toBe(1);
 
-    expect((await anaActor.client.rpc("put_my_pix", { p_ct: BLOB(200), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
+    expect(
+      (await anaActor.client.rpc("put_my_pix", { p_ct: BLOB(200), p_account_generation: await registerTestKeys(ana) }))
+        .error,
+    ).toBeNull();
     expect(await sharedPixCount(ana.id)).toBe(0);
     await signIn(anaActor);
     expect(await loadMyPix()).toEqual({ kind: "invalid", ct: new Uint8Array(200).fill(0xab) });
@@ -292,36 +310,61 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
     const anon = anonClient();
 
-    expect(await rawRpcError(anon, "put_my_pix", { p_ct: BLOB(100), p_account_generation: 1 })).toMatch(/permission denied for function put_my_pix/);
+    expect(await rawRpcError(anon, "put_my_pix", { p_ct: BLOB(100), p_account_generation: 1 })).toMatch(
+      /permission denied for function put_my_pix/,
+    );
     expect(await rawRpcError(anon, "get_my_pix", {})).toMatch(/permission denied for function get_my_pix/);
-    expect(await rawRpcError(anon, "get_my_pix_copies", {})).toMatch(/permission denied for function get_my_pix_copies/);
-    expect(await rawRpcError(anon, "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    })).toMatch(/permission denied for function put_group_pix/);
-    expect(await rawRpcError(anon, "get_group_pix", { p_group_id: groupId, p_user_id: ana.id }))
-      .toMatch(/permission denied for function get_group_pix/);
-    expect(await rawRpcError(anon, "complete_onboarding", { p_handle: "sem_chave", p_name: "Anon", p_pix_ct: BLOB(100) }))
-      .toMatch(/permission denied for function complete_onboarding/);
+    expect(await rawRpcError(anon, "get_my_pix_copies", {})).toMatch(
+      /permission denied for function get_my_pix_copies/,
+    );
+    expect(
+      await rawRpcError(anon, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toMatch(/permission denied for function put_group_pix/);
+    expect(await rawRpcError(anon, "get_group_pix", { p_group_id: groupId, p_user_id: ana.id })).toMatch(
+      /permission denied for function get_group_pix/,
+    );
+    expect(
+      await rawRpcError(anon, "complete_onboarding", { p_handle: "sem_chave", p_name: "Anon", p_pix_ct: BLOB(100) }),
+    ).toMatch(/permission denied for function complete_onboarding/);
   });
 
   it("denies outsiders, invited members, unaccepted payees and unknown groups", async () => {
     const [ana, bruno, carla, dora] = await createTestUsers(4);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], invited: [dora] });
 
-    expect(await rawRpcError(authenticateAs(carla), "get_group_pix", { p_group_id: groupId, p_user_id: ana.id }))
-      .toBe("not_a_member");
-    expect(await rawRpcError(authenticateAs(carla), "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    })).toBe("not_a_member");
-    expect(await rawRpcError(authenticateAs(dora), "get_group_pix", { p_group_id: groupId, p_user_id: ana.id }))
-      .toBe("not_a_member");
-    expect(await rawRpcError(authenticateAs(bruno), "get_group_pix", { p_group_id: groupId, p_user_id: dora.id }))
-      .toBe("user_not_found");
-    expect(await rawRpcError(authenticateAs(bruno), "get_group_pix", { p_group_id: crypto.randomUUID(), p_user_id: ana.id }))
-      .toBe("group_not_found");
-    expect(await rawRpcError(authenticateAs(ana), "put_group_pix", {
-      p_group_id: crypto.randomUUID(), p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    })).toBe("group_not_found");
+    expect(await rawRpcError(authenticateAs(carla), "get_group_pix", { p_group_id: groupId, p_user_id: ana.id })).toBe(
+      "not_a_member",
+    );
+    expect(
+      await rawRpcError(authenticateAs(carla), "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("not_a_member");
+    expect(await rawRpcError(authenticateAs(dora), "get_group_pix", { p_group_id: groupId, p_user_id: ana.id })).toBe(
+      "not_a_member",
+    );
+    expect(await rawRpcError(authenticateAs(bruno), "get_group_pix", { p_group_id: groupId, p_user_id: dora.id })).toBe(
+      "user_not_found",
+    );
+    expect(
+      await rawRpcError(authenticateAs(bruno), "get_group_pix", { p_group_id: crypto.randomUUID(), p_user_id: ana.id }),
+    ).toBe("group_not_found");
+    expect(
+      await rawRpcError(authenticateAs(ana), "put_group_pix", {
+        p_group_id: crypto.randomUUID(),
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("group_not_found");
   });
 
   it("refuses a blocked pair even between accepted members", async () => {
@@ -333,11 +376,13 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     await saveMyPix(PIX, null);
     await publishGroupPix(groupId, await savedOwnSeal());
     await withPg((db) =>
-      db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]));
+      db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]),
+    );
 
     await signIn(brunoActor);
-    expect(await rawRpcError(brunoActor.client, "get_group_pix", { p_group_id: groupId, p_user_id: ana.id }))
-      .toBe("member_excluded");
+    expect(await rawRpcError(brunoActor.client, "get_group_pix", { p_group_id: groupId, p_user_id: ana.id })).toBe(
+      "member_excluded",
+    );
   });
 
   it("enforces the ciphertext bounds, the epoch and the table foreign keys", async () => {
@@ -346,23 +391,56 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const client = authenticateAs(ana);
     const generation = await registerTestKeys(ana);
 
-    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(0), p_account_generation: generation })).toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(1025), p_account_generation: generation })).toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: 0 })).toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: null })).toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 0, p_ct: BLOB(100), p_own_ct: BLOB(100) }))
-      .toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 2, p_ct: BLOB(100), p_own_ct: BLOB(100) }))
-      .toBe("stale_epoch");
-    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(1025), p_own_ct: BLOB(100) }))
-      .toBe("invalid_argument");
+    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(0), p_account_generation: generation })).toBe(
+      "invalid_argument",
+    );
+    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(1025), p_account_generation: generation })).toBe(
+      "invalid_argument",
+    );
+    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: 0 })).toBe(
+      "invalid_argument",
+    );
+    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: null })).toBe(
+      "invalid_argument",
+    );
+    expect(
+      await rawRpcError(client, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 0,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("invalid_argument");
+    expect(
+      await rawRpcError(client, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 2,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("stale_epoch");
+    expect(
+      await rawRpcError(client, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(1025),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("invalid_argument");
     expect((await client.rpc("put_my_pix", { p_ct: BLOB(100), p_account_generation: generation })).error).toBeNull();
-    await expect(client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100) }))
-      .resolves.toMatchObject({ data: null });
+    await expect(
+      client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100) }),
+    ).resolves.toMatchObject({ data: null });
 
-    await expect(withPg((db) =>
-      db.query("insert into public.group_member_pix (group_id, user_id, epoch, ct) values ($1, $2, 99, $3)",
-        [groupId, bruno.id, Buffer.from("ab")]))).rejects.toMatchObject({ code: "23503" });
+    await expect(
+      withPg((db) =>
+        db.query("insert into public.group_member_pix (group_id, user_id, epoch, ct) values ($1, $2, 99, $3)", [
+          groupId,
+          bruno.id,
+          Buffer.from("ab"),
+        ]),
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
   });
 
   it("refuses an own save under a superseded generation and accepts the active one", async () => {
@@ -380,8 +458,9 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const active = await registerTestKeys(ana);
     expect(active).toBe(stale + 1);
 
-    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: stale }))
-      .toBe("stale_account_key");
+    expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: stale })).toBe(
+      "stale_account_key",
+    );
     expect(await storedOwnPix(ana.id)).toBe(BLOB(100));
 
     expect((await rawRpc(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: active })).error).toBeNull();
@@ -392,11 +471,15 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
 
-    await withPg((db) =>
-      db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]));
-    expect(await rawRpcError(authenticateAs(ana), "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    })).toBe("epoch_rotation_required");
+    await withPg((db) => db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]));
+    expect(
+      await rawRpcError(authenticateAs(ana), "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("epoch_rotation_required");
   });
 
   it("rate limits own vault reads per caller", async () => {
@@ -417,32 +500,52 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const owner = await createTestUser({ handle: "dono_do_handle" });
 
     const first = await authenticateAs(fresh).rpc("complete_onboarding", {
-      p_handle: "chaveada", p_name: "Chaveada", p_pix_ct: BLOB(120),
+      p_handle: "chaveada",
+      p_name: "Chaveada",
+      p_pix_ct: BLOB(120),
     });
     expect(first.error).toBeNull();
     expect(decodedKind(first.data)).toEqual({ kind: "completed" });
     expect(await storedOwnPix(fresh.id)).toBe(BLOB(120));
     const repeated = await rawRpc(authenticateAs(fresh), "complete_onboarding", {
-      p_handle: "outra", p_name: "Chaveada", p_pix_ct: BLOB(120),
+      p_handle: "outra",
+      p_name: "Chaveada",
+      p_pix_ct: BLOB(120),
     });
     expect(repeated.error).toBeNull();
     expect(decodedKind(repeated.data)).toEqual({ kind: "already_completed" });
-    expect(await rawRpcError(authenticateAs(fresh), "complete_onboarding", {
-      p_handle: "chaveada2", p_name: "Chaveada", p_pix_ct: BLOB(1025),
-    })).toBe("invalid_argument");
-    expect(await rawRpcError(authenticateAs(clashing), "complete_onboarding", {
-      p_handle: owner.handle, p_name: "Chaveada", p_pix_ct: BLOB(120),
-    })).toBe("handle_taken");
+    expect(
+      await rawRpcError(authenticateAs(fresh), "complete_onboarding", {
+        p_handle: "chaveada2",
+        p_name: "Chaveada",
+        p_pix_ct: BLOB(1025),
+      }),
+    ).toBe("invalid_argument");
+    expect(
+      await rawRpcError(authenticateAs(clashing), "complete_onboarding", {
+        p_handle: owner.handle,
+        p_name: "Chaveada",
+        p_pix_ct: BLOB(120),
+      }),
+    ).toBe("handle_taken");
     const settled = await rawRpc(authenticateAs(owner), "complete_onboarding", {
-      p_handle: "chaveada3", p_name: "Chaveada", p_pix_ct: BLOB(120),
+      p_handle: "chaveada3",
+      p_name: "Chaveada",
+      p_pix_ct: BLOB(120),
     });
     expect(settled.error).toBeNull();
     expect(decodedKind(settled.data)).toEqual({ kind: "already_completed" });
 
     await withPg((db) =>
-      db.query("update public.users set pix_ct = $1::bytea where id = $2", [Buffer.from("cd".repeat(40), "hex"), skipping.id]));
+      db.query("update public.users set pix_ct = $1::bytea where id = $2", [
+        Buffer.from("cd".repeat(40), "hex"),
+        skipping.id,
+      ]),
+    );
     const skipped = await rawRpc(authenticateAs(skipping), "complete_onboarding", {
-      p_handle: "sem_chave", p_name: "Sem Chave", p_pix_ct: null,
+      p_handle: "sem_chave",
+      p_name: "Sem Chave",
+      p_pix_ct: null,
     });
     expect(skipped.error).toBeNull();
     expect(decodedKind(skipped.data)).toEqual({ kind: "completed" });
@@ -455,28 +558,40 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
       createTestUser({ onboarded: false }),
     ]);
     const handle = `comum_${crypto.randomUUID().slice(0, 8)}`;
-    const { result, contention } = await forceLockContentionRace(process.env.SUPABASE_DB_URL ?? "", {
-      lockSql: "select id from public.users where id in ($1, $2) for update",
-      lockParams: [first.id, second.id],
-      queryContains: ["complete_onboarding"],
-      expectedRacers: 2,
-    }, () => Promise.all([
-      rawRpc(authenticateAs(first), "complete_onboarding", {
-        p_handle: `  ${handle.toUpperCase()}  `, p_name: "Primeira Pessoa", p_pix_ct: null,
-      }),
-      authenticateAs(second).rpc("complete_onboarding", {
-        p_handle: handle, p_name: "Segunda Pessoa", p_pix_ct: BLOB(120),
-      }),
-    ]));
+    const { result, contention } = await forceLockContentionRace(
+      process.env.SUPABASE_DB_URL ?? "",
+      {
+        lockSql: "select id from public.users where id in ($1, $2) for update",
+        lockParams: [first.id, second.id],
+        queryContains: ["complete_onboarding"],
+        expectedRacers: 2,
+      },
+      () =>
+        Promise.all([
+          rawRpc(authenticateAs(first), "complete_onboarding", {
+            p_handle: `  ${handle.toUpperCase()}  `,
+            p_name: "Primeira Pessoa",
+            p_pix_ct: null,
+          }),
+          authenticateAs(second).rpc("complete_onboarding", {
+            p_handle: handle,
+            p_name: "Segunda Pessoa",
+            p_pix_ct: BLOB(120),
+          }),
+        ]),
+    );
 
     expect(contention.observed).toBe(true);
-    expect(result).toEqual(expect.arrayContaining([
-      expect.objectContaining({ error: null, data: { kind: "completed" } }),
-      expect.objectContaining({ error: expect.objectContaining({ code: "P0001", message: "handle_taken" }) }),
-    ]));
+    expect(result).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ error: null, data: { kind: "completed" } }),
+        expect.objectContaining({ error: expect.objectContaining({ code: "P0001", message: "handle_taken" }) }),
+      ]),
+    );
     const loser = result[0].error === null ? second : first;
     expect(await authenticateAs(loser).rpc("get_my_profile")).toMatchObject({
-      error: null, data: { handle: loser.handle, name: loser.name, onboarded: false },
+      error: null,
+      data: { handle: loser.handle, name: loser.name, onboarded: false },
     });
     expect(await storedOwnPix(loser.id)).toBeNull();
   });
@@ -492,11 +607,11 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     await publishGroupPix(groupId, await savedOwnSeal());
 
     await signIn(anaActor);
-    expect(await loadGroupPix(groupId, bruno.id))
-      .toEqual({ kind: "ready", pix: OTHER_PIX, hint: "8a7b6c5d...e1f0" });
+    expect(await loadGroupPix(groupId, bruno.id)).toEqual({ kind: "ready", pix: OTHER_PIX, hint: "8a7b6c5d...e1f0" });
 
     const rows = await withPg((db) =>
-      db.query<{ user_id: string }>("select user_id from public.group_member_pix where group_id = $1", [groupId]));
+      db.query<{ user_id: string }>("select user_id from public.group_member_pix where group_id = $1", [groupId]),
+    );
     expect(rows.rows.map(({ user_id }) => user_id)).toEqual([bruno.id]);
   });
 
@@ -504,10 +619,16 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const client = authenticateAs(ana);
-    expect((await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
+    expect(
+      (await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: await registerTestKeys(ana) }))
+        .error,
+    ).toBeNull();
 
     const posted = await rawRpc(client, "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
+      p_group_id: groupId,
+      p_epoch: 1,
+      p_ct: BLOB(100),
+      p_own_ct: BLOB(100),
     });
     expect(posted.error).toBeNull();
     expect(await sharedPixCount(ana.id)).toBe(1);
@@ -518,9 +639,14 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     expect(await storedOwnPix(ana.id)).toBeNull();
 
-    expect(await rawRpcError(authenticateAs(ana), "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    })).toBe("pix_changed");
+    expect(
+      await rawRpcError(authenticateAs(ana), "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("pix_changed");
     expect(await sharedPixCount(ana.id)).toBe(0);
   });
 
@@ -528,11 +654,19 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const client = authenticateAs(ana);
-    expect((await rawRpc(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
+    expect(
+      (await rawRpc(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: await registerTestKeys(ana) }))
+        .error,
+    ).toBeNull();
 
-    expect(await rawRpcError(client, "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    })).toBe("pix_changed");
+    expect(
+      await rawRpcError(client, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("pix_changed");
     expect(await sharedPixCount(ana.id)).toBe(0);
   });
 
@@ -540,12 +674,23 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const client = authenticateAs(ana);
-    expect((await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
-    expect((await rawRpc(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
+    expect(
+      (await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: await registerTestKeys(ana) }))
+        .error,
+    ).toBeNull();
+    expect(
+      (await rawRpc(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: await registerTestKeys(ana) }))
+        .error,
+    ).toBeNull();
 
-    expect(await rawRpcError(client, "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    })).toBe("pix_changed");
+    expect(
+      await rawRpcError(client, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(100),
+      }),
+    ).toBe("pix_changed");
     expect(await sharedPixCount(ana.id)).toBe(0);
   });
 
@@ -553,14 +698,27 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const client = authenticateAs(ana);
-    expect((await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: await registerTestKeys(ana) })).error).toBeNull();
+    expect(
+      (await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: await registerTestKeys(ana) }))
+        .error,
+    ).toBeNull();
 
-    expect(await rawRpcError(client, "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: null,
-    })).toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(1025),
-    })).toBe("invalid_argument");
+    expect(
+      await rawRpcError(client, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: null,
+      }),
+    ).toBe("invalid_argument");
+    expect(
+      await rawRpcError(client, "put_group_pix", {
+        p_group_id: groupId,
+        p_epoch: 1,
+        p_ct: BLOB(100),
+        p_own_ct: BLOB(1025),
+      }),
+    ).toBe("invalid_argument");
     expect(await sharedPixCount(ana.id)).toBe(0);
   });
 
@@ -570,7 +728,9 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
         `select to_regprocedure('public.put_group_pix(uuid, integer, bytea)') is not null as three_arg,
                 to_regprocedure('public.put_group_pix(uuid, integer, bytea, bytea)') is not null as four_arg,
                 has_function_privilege('anon', 'public.put_group_pix(uuid, integer, bytea, bytea)', 'EXECUTE') as anon,
-                has_function_privilege('authenticated', 'public.put_group_pix(uuid, integer, bytea, bytea)', 'EXECUTE') as authenticated`));
+                has_function_privilege('authenticated', 'public.put_group_pix(uuid, integer, bytea, bytea)', 'EXECUTE') as authenticated`,
+      ),
+    );
     expect(grants.rows[0]).toEqual({ three_arg: false, four_arg: true, anon: false, authenticated: true });
   });
 
@@ -582,25 +742,39 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const client = authenticateAs(ana);
     const generation = await registerTestKeys(ana);
-    expect((await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: generation })).error).toBeNull();
+    expect(
+      (await rawRpc(client, "put_my_pix", { p_ct: BLOB(100), p_account_generation: generation })).error,
+    ).toBeNull();
     const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
-    const save = () => Promise.resolve(rawRpc(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: generation }));
-    const post = () => Promise.resolve(rawRpc(client, "put_group_pix", {
-      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
-    }));
+    const save = () =>
+      Promise.resolve(rawRpc(client, "put_my_pix", { p_ct: BLOB(120), p_account_generation: generation }));
+    const post = () =>
+      Promise.resolve(
+        rawRpc(client, "put_group_pix", {
+          p_group_id: groupId,
+          p_epoch: 1,
+          p_ct: BLOB(100),
+          p_own_ct: BLOB(100),
+        }),
+      );
 
-    const { result, contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: "select id from public.users where id = $1 for update",
-      lockParams: [ana.id],
-      queryContains: ["put_my_pix", "put_group_pix"],
-      expectedRacers: 2,
-      expectedLockWaiters: 2,
-    }, () => dispatchInOrder({
+    const { result, contention } = await forceLockContentionRace(
       databaseUrl,
-      queryContains: postFirst ? "put_group_pix" : "put_my_pix",
-      first: postFirst ? post : save,
-      second: postFirst ? save : post,
-    }));
+      {
+        lockSql: "select id from public.users where id = $1 for update",
+        lockParams: [ana.id],
+        queryContains: ["put_my_pix", "put_group_pix"],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
+      },
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: postFirst ? "put_group_pix" : "put_my_pix",
+          first: postFirst ? post : save,
+          second: postFirst ? save : post,
+        }),
+    );
 
     expect(contention.observed).toBe(true);
     const [saveOutcome, postOutcome] = postFirst ? [result[1], result[0]] : [result[0], result[1]];
@@ -618,12 +792,19 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     async (handle) => {
       const newcomer = await createTestUser({ onboarded: false });
 
-      expect(await rawRpcError(authenticateAs(newcomer), "complete_onboarding", {
-        p_handle: handle, p_name: "Novo", p_pix_ct: BLOB(100),
-      })).toBe("handle_taken");
+      expect(
+        await rawRpcError(authenticateAs(newcomer), "complete_onboarding", {
+          p_handle: handle,
+          p_name: "Novo",
+          p_pix_ct: BLOB(100),
+        }),
+      ).toBe("handle_taken");
       expect(await storedOwnPix(newcomer.id)).toBeNull();
       const row = await withPg((db) =>
-        db.query<{ onboarded: boolean; handle: string }>("select onboarded, handle from public.users where id = $1", [newcomer.id]));
+        db.query<{ onboarded: boolean; handle: string }>("select onboarded, handle from public.users where id = $1", [
+          newcomer.id,
+        ]),
+      );
       expect(row.rows[0]).toEqual({ onboarded: false, handle: newcomer.handle });
     },
   );
@@ -633,7 +814,9 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const holder = await createTestUser({ handle, onboarded: false });
 
     const completed = await rawRpc(authenticateAs(holder), "complete_onboarding", {
-      p_handle: handle, p_name: "Titular", p_pix_ct: BLOB(100),
+      p_handle: handle,
+      p_name: "Titular",
+      p_pix_ct: BLOB(100),
     });
     expect(completed.error).toBeNull();
     expect(decodedKind(completed.data)).toEqual({ kind: "completed" });
@@ -644,9 +827,13 @@ describe.skipIf(!isIntegrationTestReady)("replacing the own key", () => {
   async function keyedAccount(user: TestUser) {
     const client = authenticateAs(user);
     const generation = await registerTestKeys(user);
-    const put = async (ct: string, expected: string | null, owner = user.id) => rawRpc(client, "put_my_pix", {
-      p_ct: ct, p_account_generation: generation, p_owner_id: owner, p_expected_ct: expected,
-    });
+    const put = async (ct: string, expected: string | null, owner = user.id) =>
+      rawRpc(client, "put_my_pix", {
+        p_ct: ct,
+        p_account_generation: generation,
+        p_owner_id: owner,
+        p_expected_ct: expected,
+      });
     return { client, generation, put };
   }
 
@@ -670,8 +857,10 @@ describe.skipIf(!isIntegrationTestReady)("replacing the own key", () => {
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const { client, put } = await keyedAccount(ana);
     expect((await put(BLOB(100), null)).error).toBeNull();
-    expect((await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100) })).error)
-      .toBeNull();
+    expect(
+      (await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100) }))
+        .error,
+    ).toBeNull();
 
     expect((await put(BLOB(100), null)).error).toBeNull();
     expect(await sharedPixCount(ana.id)).toBe(1);
@@ -708,7 +897,9 @@ describe.skipIf(!isIntegrationTestReady)("replacing the own key", () => {
     expect(await expectRpcError(put(BLOB(1025), null))).toBe("invalid_argument");
     expect(await rawRpcError(client, "put_my_pix", { ...args, p_owner_id: null })).toBe("invalid_argument");
     expect(await rawRpcError(client, "put_my_pix", { ...args, p_account_generation: null })).toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_my_pix", { ...args, p_account_generation: generation + 1 })).toBe("stale_account_key");
+    expect(await rawRpcError(client, "put_my_pix", { ...args, p_account_generation: generation + 1 })).toBe(
+      "stale_account_key",
+    );
     expect(await rawRpcError(anonClient(), "put_my_pix", args)).toMatch(/permission denied for function put_my_pix/);
     expect(await storedOwnPix(ana.id)).toBeNull();
   });
@@ -719,18 +910,23 @@ describe.skipIf(!isIntegrationTestReady)("replacing the own key", () => {
     expect((await put(BLOB(100), null)).error).toBeNull();
     const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
 
-    const { result, contention } = await forceLockContentionRace(databaseUrl, {
-      lockSql: "select id from public.users where id = $1 for update",
-      lockParams: [ana.id],
-      queryContains: ["put_my_pix"],
-      expectedRacers: 2,
-      expectedLockWaiters: 2,
-    }, () => dispatchInOrder({
+    const { result, contention } = await forceLockContentionRace(
       databaseUrl,
-      queryContains: "put_my_pix",
-      first: () => put(BLOB(120), BLOB(100)),
-      second: () => put(BLOB(140), BLOB(100)),
-    }));
+      {
+        lockSql: "select id from public.users where id = $1 for update",
+        lockParams: [ana.id],
+        queryContains: ["put_my_pix"],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
+      },
+      () =>
+        dispatchInOrder({
+          databaseUrl,
+          queryContains: "put_my_pix",
+          first: () => put(BLOB(120), BLOB(100)),
+          second: () => put(BLOB(140), BLOB(100)),
+        }),
+    );
 
     expect(contention.observed).toBe(true);
     expect(result).toMatchObject([
@@ -771,7 +967,12 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
 
     const code = await payCode({ groupId, recipientUserId: ana.id, amountCents: 800 });
     expect(code).toBe(
-      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: payeeName, merchantCity: "SAO PAULO", amountCents: 800 }),
+      generatePixCopiaECola({
+        pixKey: RANDOM_KEY,
+        merchantName: payeeName,
+        merchantCity: "SAO PAULO",
+        amountCents: 800,
+      }),
     );
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
   });
@@ -779,8 +980,9 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
   it("refuses an over-edge amount, a dissolved edge and the creditor direction", async () => {
     const { groupId, ana, bruno, anaActor, brunoActor } = await payableEdgeFixture();
 
-    const refusal = await payCode({ groupId, recipientUserId: ana.id, amountCents: 801 })
-      .catch((error: unknown) => error);
+    const refusal = await payCode({ groupId, recipientUserId: ana.id, amountCents: 801 }).catch(
+      (error: unknown) => error,
+    );
     expect(refusal).toBeInstanceOf(PixRequestError);
     expect(refusal).toMatchObject({ status: 403, message: "Acesso negado" });
 
@@ -795,13 +997,13 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
       allowOverpay: false,
     });
     await readGroup(groupId);
-    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 1 }))
-      .rejects.toMatchObject({ status: 403 });
+    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 1 })).rejects.toMatchObject({ status: 403 });
 
     await signIn(anaActor);
     await readGroup(groupId);
-    await expect(payCode({ groupId, recipientUserId: bruno.id, amountCents: 100 }))
-      .rejects.toMatchObject({ status: 403 });
+    await expect(payCode({ groupId, recipientUserId: bruno.id, amountCents: 100 })).rejects.toMatchObject({
+      status: 403,
+    });
   });
 
   it("maps a missing payee key and a missing own key to their PT-BR refusals", async () => {
@@ -812,10 +1014,14 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
 
     await signIn(brunoActor);
     await readGroup(groupId);
-    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
-      .rejects.toMatchObject({ status: 404, message: "Destinatário sem chave Pix configurada" });
-    await expect(generateSelfPixCode({ amountCents: 500 }))
-      .rejects.toMatchObject({ status: 404, message: "Voce nao tem chave Pix configurada" });
+    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 800 })).rejects.toMatchObject({
+      status: 404,
+      message: "Destinatário sem chave Pix configurada",
+    });
+    await expect(generateSelfPixCode({ amountCents: 500 })).rejects.toMatchObject({
+      status: 404,
+      message: "Voce nao tem chave Pix configurada",
+    });
   });
 
   it("reports a locked group instead of a payable guess", async () => {
@@ -824,8 +1030,9 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     await signInWithoutKeys(brunoActor);
     await readGroup(groupId);
     expect(useAppStore.getState().ledgerRead[groupId]).toMatchObject({ kind: "locked" });
-    const failure = await payCode({ groupId, recipientUserId: ana.id, amountCents: 800 })
-      .catch((error: unknown) => error);
+    const failure = await payCode({ groupId, recipientUserId: ana.id, amountCents: 800 }).catch(
+      (error: unknown) => error,
+    );
     expect(failure).toBeInstanceOf(RequestError);
     expect(failure).toMatchObject({ code: "group_locked", message: "As chaves deste grupo ainda não chegaram." });
   });
@@ -858,15 +1065,19 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     const { groupId, ana, bruno, brunoActor } = await payableEdgeFixture();
 
     useAppStore.getState().reset();
-    await expect(generateSelfPixCode({ amountCents: 500 }))
-      .rejects.toMatchObject({ status: 401, message: "Não autenticado" });
+    await expect(generateSelfPixCode({ amountCents: 500 })).rejects.toMatchObject({
+      status: 401,
+      message: "Não autenticado",
+    });
 
     await signIn(brunoActor);
     await readGroup(groupId);
     await withPg((db) =>
-      db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]));
-    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
-      .rejects.toMatchObject({ code: "member_excluded" });
+      db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]),
+    );
+    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 800 })).rejects.toMatchObject({
+      code: "member_excluded",
+    });
   });
 
   it("completes keyed onboarding with a sealed key and never clears it on a later skip", async () => {
@@ -875,19 +1086,22 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
 
     await signIn(actor);
     browser.client = await browserSession(fresh);
-    await expect(completeOnboarding({ expectedUserId: fresh.id, handle: "Guarda_Chave", name: "Chaveada", pix: PIX }))
-      .resolves.toEqual({ kind: "completed" });
+    await expect(
+      completeOnboarding({ expectedUserId: fresh.id, handle: "Guarda_Chave", name: "Chaveada", pix: PIX }),
+    ).resolves.toEqual({ kind: "completed" });
 
     const stored = await storedOwnPix(fresh.id);
     expect(stored).toMatch(/^\\x[0-9a-f]+$/);
     expect(await loadMyPix()).toMatchObject(READY_PIX);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
 
-    await expect(completeOnboarding({ expectedUserId: fresh.id, handle: "outra", name: "Outro Nome", pix: null }))
-      .resolves.toEqual({ kind: "already_completed" });
+    await expect(
+      completeOnboarding({ expectedUserId: fresh.id, handle: "outra", name: "Outro Nome", pix: null }),
+    ).resolves.toEqual({ kind: "already_completed" });
     expect(await storedOwnPix(fresh.id)).toBe(stored);
     expect(await authenticateAs(fresh).rpc("get_my_profile")).toMatchObject({
-      error: null, data: { handle: "guarda_chave", name: "Chaveada", onboarded: true },
+      error: null,
+      data: { handle: "guarda_chave", name: "Chaveada", onboarded: true },
     });
   });
 
@@ -897,14 +1111,25 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     useKeyStore.getState().reset();
     browser.client = await browserSession(fresh);
 
-    await expect(completeOnboarding({
-      expectedUserId: fresh.id, handle: "suporte_oficial", name: "Sem Chave", pix: null,
-    })).rejects.toMatchObject({ code: "handle_taken" });
-    await expect(completeOnboarding({
-      expectedUserId: fresh.id, handle: fresh.handle, name: "Sem Chave", pix: null,
-    })).resolves.toEqual({ kind: "completed" });
+    await expect(
+      completeOnboarding({
+        expectedUserId: fresh.id,
+        handle: "suporte_oficial",
+        name: "Sem Chave",
+        pix: null,
+      }),
+    ).rejects.toMatchObject({ code: "handle_taken" });
+    await expect(
+      completeOnboarding({
+        expectedUserId: fresh.id,
+        handle: fresh.handle,
+        name: "Sem Chave",
+        pix: null,
+      }),
+    ).resolves.toEqual({ kind: "completed" });
     expect(await authenticateAs(fresh).rpc("get_my_profile")).toMatchObject({
-      error: null, data: { handle: fresh.handle, name: "Sem Chave", onboarded: true },
+      error: null,
+      data: { handle: fresh.handle, name: "Sem Chave", onboarded: true },
     });
     expect(useKeyStore.getState().account).toBeNull();
     expect(await storedOwnPix(fresh.id)).toBeNull();

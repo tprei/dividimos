@@ -94,7 +94,7 @@ export async function adoptGroupKeyring(
     const id = `${input.groupId}:${epoch}`;
     if (cachedEpochKey(id, session) === null) continue;
     const proof = proofs.find((candidate) => candidate.epoch === epoch && candidate.groupId === input.groupId);
-    if (!await verifyProof({ proof, raw: key, creatorRows, session, ownerId })) continue;
+    if (!(await verifyProof({ proof, raw: key, creatorRows, session, ownerId }))) continue;
     if (!isCurrent()) return;
     if (cachedEpochKey(id, session) === null) continue;
     await saveEpochKey({ ownerId, groupId: input.groupId, epoch, raw: key });

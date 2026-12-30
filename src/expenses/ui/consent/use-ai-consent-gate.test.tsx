@@ -20,13 +20,7 @@ function makeMe(id: string): Me {
   };
 }
 
-function GateHarness({
-  onAction,
-  onDecline,
-}: {
-  onAction: () => void;
-  onDecline?: () => void;
-}) {
+function GateHarness({ onAction, onDecline }: { onAction: () => void; onDecline?: () => void }) {
   const { requestConsent, dialogProps } = useAiConsentGate();
   return (
     <div>

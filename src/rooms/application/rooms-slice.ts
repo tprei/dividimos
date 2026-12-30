@@ -140,19 +140,11 @@ export function withRoomSummaries(
   return { assignmentRoomSummaries, openAssignmentRoomsByGroupId, hostedAssignmentRooms };
 }
 
-function relistRoom(
-  listed: OpenRoom[],
-  summary: RoomSummary,
-  viewerId: string | null,
-): OpenRoom[] {
+function relistRoom(listed: OpenRoom[], summary: RoomSummary, viewerId: string | null): OpenRoom[] {
   if (summary.status !== "open") return listed.filter((room) => room.id !== summary.id);
   const selfClaimed =
-    viewerId !== null &&
-    summary.locked === false &&
-    summary.claimers.some((claimer) => claimer.userId === viewerId);
-  return listed.map((room) =>
-    room.id === summary.id ? { ...summary, joined: room.joined || selfClaimed } : room,
-  );
+    viewerId !== null && summary.locked === false && summary.claimers.some((claimer) => claimer.userId === viewerId);
+  return listed.map((room) => (room.id === summary.id ? { ...summary, joined: room.joined || selfClaimed } : room));
 }
 
 export function withRoomAccess(state: RoomsState, entries: RoomAccessEntry[]): Partial<RoomLists> {

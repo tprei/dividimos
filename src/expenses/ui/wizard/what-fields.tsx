@@ -31,7 +31,15 @@ export interface WhatFieldsProps {
 
 /** What it was, how much and when, on one card. */
 export function WhatFields({
-  title, onTitleChange, occurredOn, onOccurredOnChange, amount, ready, onDone, autoFocus, aside,
+  title,
+  onTitleChange,
+  occurredOn,
+  onOccurredOnChange,
+  amount,
+  ready,
+  onDone,
+  autoFocus,
+  aside,
 }: WhatFieldsProps) {
   const titleRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -75,11 +83,15 @@ export function WhatFields({
             enterKeyHint="done"
             className="flex-1 basis-44"
           />
-          <Button type="submit" className="h-14 px-6 text-base large-text:grow" disabled={!ready}>OK</Button>
+          <Button type="submit" className="h-14 px-6 text-base large-text:grow" disabled={!ready}>
+            OK
+          </Button>
         </div>
       )}
       {amount?.unread !== undefined && (
-        <p role="alert" className="px-1 text-sm text-destructive-text">{AMOUNT_HINT}</p>
+        <p role="alert" className="px-1 text-sm text-destructive-text">
+          {AMOUNT_HINT}
+        </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <DateField

@@ -19,30 +19,41 @@ interface DraftAttempt {
 export function useDraftMessageId(scope: string) {
   const attemptRef = useRef<DraftAttempt | null>(null);
 
-  const abandon = useCallback((attempt: DraftAttempt): void => {
-    attemptRef.current = null;
-    abandonChatDraft(scope, attempt.clientId);
-  }, [scope]);
+  const abandon = useCallback(
+    (attempt: DraftAttempt): void => {
+      attemptRef.current = null;
+      abandonChatDraft(scope, attempt.clientId);
+    },
+    [scope],
+  );
 
-  const messageIdFor = useCallback((content: string): string => {
-    const session = currentSession();
-    const attempt = attemptRef.current;
-    if (
-      attempt !== null && attempt.content === content && attempt.session === session &&
-      !isChatDraftRevoked(scope, attempt.clientId)
-    ) {
-      return attempt.clientId;
-    }
-    if (attempt !== null) abandon(attempt);
-    const clientId = crypto.randomUUID();
-    attemptRef.current = { clientId, content, session };
-    return clientId;
-  }, [abandon, scope]);
+  const messageIdFor = useCallback(
+    (content: string): string => {
+      const session = currentSession();
+      const attempt = attemptRef.current;
+      if (
+        attempt !== null &&
+        attempt.content === content &&
+        attempt.session === session &&
+        !isChatDraftRevoked(scope, attempt.clientId)
+      ) {
+        return attempt.clientId;
+      }
+      if (attempt !== null) abandon(attempt);
+      const clientId = crypto.randomUUID();
+      attemptRef.current = { clientId, content, session };
+      return clientId;
+    },
+    [abandon, scope],
+  );
 
-  const draftEdited = useCallback((content: string): void => {
-    const attempt = attemptRef.current;
-    if (attempt !== null && attempt.content !== content) abandon(attempt);
-  }, [abandon]);
+  const draftEdited = useCallback(
+    (content: string): void => {
+      const attempt = attemptRef.current;
+      if (attempt !== null && attempt.content !== content) abandon(attempt);
+    },
+    [abandon],
+  );
 
   const draftSent = useCallback((): void => {
     // The facade released the draft when it published the acknowledgement.

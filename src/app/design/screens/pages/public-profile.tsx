@@ -13,7 +13,9 @@ export const screens: Screens = {
     ...address,
     shell: "none",
     signedOut: true,
-    render: () => <OutsideProfile person={leo} title={leo.name} from={`@${leo.handle}`} action={signIn} signedIn={false} />,
+    render: () => (
+      <OutsideProfile person={leo} title={leo.name} from={`@${leo.handle}`} action={signIn} signedIn={false} />
+    ),
   },
   own: {
     path: `/u/${marina.handle}`,

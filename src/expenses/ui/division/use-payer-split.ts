@@ -97,7 +97,19 @@ export function usePayerSplit({
       if (part > 0) setPayerAmount(id, part);
       else removePayerEntry(id);
     }
-  }, [centsById, draft, heldAmounts, kept, participantIds, removePayerEntry, setPayerAmount, setPayerFull, soleId, splitPaymentEqually, totalCents]);
+  }, [
+    centsById,
+    draft,
+    heldAmounts,
+    kept,
+    participantIds,
+    removePayerEntry,
+    setPayerAmount,
+    setPayerFull,
+    soleId,
+    splitPaymentEqually,
+    totalCents,
+  ]);
 
   const sole = useMemo(
     () =>

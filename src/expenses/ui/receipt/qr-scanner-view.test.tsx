@@ -91,9 +91,7 @@ describe("QrScannerView camera lifecycle", () => {
     rerender(<QrScannerView {...baseProps} />);
 
     release();
-    await waitFor(() =>
-      expect(screen.queryByText("Iniciando câmera…")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByText("Iniciando câmera…")).not.toBeInTheDocument());
     expect(scanner.start).toHaveBeenCalledTimes(1);
     expect(scanner.pause).not.toHaveBeenCalled();
     expect(qr.instances).toHaveLength(1);

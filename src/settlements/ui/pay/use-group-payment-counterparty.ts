@@ -13,7 +13,10 @@ interface GroupPaymentCounterpartyOptions {
 }
 
 export function useGroupPaymentCounterparty({
-  counterparties, guest, initialPayerIsSelf, payerKnown,
+  counterparties,
+  guest,
+  initialPayerIsSelf,
+  payerKnown,
 }: GroupPaymentCounterpartyOptions) {
   const [selectedId, setSelectedId] = useState(() => largestBalanceId(counterparties));
   const counterparty = counterparties.find((member) => member.id === selectedId) ?? counterparties[0] ?? null;

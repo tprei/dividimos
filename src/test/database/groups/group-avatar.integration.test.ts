@@ -53,41 +53,67 @@ describe.skipIf(!isIntegrationTestReady)("group profile setter and metadata", ()
   it("stores the sealed profile at the next revision and returns it only to accepted members", async () => {
     const groupId = await createKeyedGroup({ owner, accepted: [member], invited: [pending] });
     const ct = await sealedProfile(groupId, 2);
-    const ack = rpcData(await ownerClient.rpc("set_group_avatar", {
-      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: ct,
-    }));
+    const ack = rpcData(
+      await ownerClient.rpc("set_group_avatar", {
+        p_group_id: groupId,
+        p_expected_profile_revision: 1,
+        p_profile_epoch: 1,
+        p_profile_ct: ct,
+      }),
+    );
     expect(ack).toEqual({ groupId, ledgerVersion: expect.any(Number), profileRevision: 2 });
 
-    const metadata = rpcData(await memberClient.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }));
+    const metadata = rpcData(
+      await memberClient.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }),
+    );
     expect(metadata).toMatchObject({ profile: { epoch: 1, revision: 2, ct } });
     expect(metadata).toHaveProperty("group");
     expect(metadata).not.toHaveProperty(["group", "name"]);
     expect(metadata).not.toHaveProperty("avatar");
 
-    await expect(expectRpcError(outsiderClient.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 })))
-      .resolves.toContain("not_a_member");
+    await expect(
+      expectRpcError(outsiderClient.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 })),
+    ).resolves.toContain("not_a_member");
   });
 
   it("replays an identical write and rejects a stale revision or another epoch", async () => {
     const groupId = await createKeyedGroup({ owner, accepted: [member] });
     const args = {
-      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: await sealedProfile(groupId, 2),
+      p_group_id: groupId,
+      p_expected_profile_revision: 1,
+      p_profile_epoch: 1,
+      p_profile_ct: await sealedProfile(groupId, 2),
     };
     const ack = rpcData(await ownerClient.rpc("set_group_avatar", args));
     expect(rpcData(await ownerClient.rpc("set_group_avatar", args))).toEqual(ack);
 
-    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
-      ...args, p_profile_ct: await sealedProfile(groupId, 2),
-    }))).resolves.toContain("stale_version");
-    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
-      ...args, p_expected_profile_revision: 2, p_profile_epoch: 2, p_profile_ct: await sealedProfile(groupId, 3),
-    }))).resolves.toContain("stale_epoch");
+    await expect(
+      expectRpcError(
+        ownerClient.rpc("set_group_avatar", {
+          ...args,
+          p_profile_ct: await sealedProfile(groupId, 2),
+        }),
+      ),
+    ).resolves.toContain("stale_version");
+    await expect(
+      expectRpcError(
+        ownerClient.rpc("set_group_avatar", {
+          ...args,
+          p_expected_profile_revision: 2,
+          p_profile_epoch: 2,
+          p_profile_ct: await sealedProfile(groupId, 3),
+        }),
+      ),
+    ).resolves.toContain("stale_epoch");
   });
 
   it("limits the setter to accepted members", async () => {
     const groupId = await createKeyedGroup({ owner, accepted: [member], invited: [pending] });
     const args = {
-      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: await sealedProfile(groupId, 2),
+      p_group_id: groupId,
+      p_expected_profile_revision: 1,
+      p_profile_epoch: 1,
+      p_profile_ct: await sealedProfile(groupId, 2),
     };
     await expect(expectRpcError(service.rpc("set_group_avatar", args))).resolves.toMatch(/permission denied/);
     await expect(expectRpcError(pendingClient.rpc("set_group_avatar", args))).resolves.toContain("not_a_member");
@@ -97,18 +123,37 @@ describe.skipIf(!isIntegrationTestReady)("group profile setter and metadata", ()
   it("rejects malformed envelopes, a photo id without bytes, and direct messages", async () => {
     const groupId = await createKeyedGroup({ owner, accepted: [member] });
     const base = { p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1 };
-    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
-      ...base, p_profile_ct: toPgBytea(new Uint8Array(28)),
-    }))).resolves.toContain("invalid_argument");
-    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
-      ...base, p_profile_ct: await sealedProfile(groupId, 2), p_photo_id: crypto.randomUUID(),
-    }))).resolves.toContain("invalid_argument");
+    await expect(
+      expectRpcError(
+        ownerClient.rpc("set_group_avatar", {
+          ...base,
+          p_profile_ct: toPgBytea(new Uint8Array(28)),
+        }),
+      ),
+    ).resolves.toContain("invalid_argument");
+    await expect(
+      expectRpcError(
+        ownerClient.rpc("set_group_avatar", {
+          ...base,
+          p_profile_ct: await sealedProfile(groupId, 2),
+          p_photo_id: crypto.randomUUID(),
+        }),
+      ),
+    ).resolves.toContain("invalid_argument");
 
     const dm = await rpcDecoded(ownerClient, "get_or_create_dm", await dmArgs(owner, member.id), decodeMutationAck);
-    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
-      ...base, p_group_id: dm.groupId, p_profile_ct: await sealedProfile(dm.groupId, 2),
-    }))).resolves.toContain("invalid_operation");
-    const dmMetadata = rpcData(await ownerClient.rpc("get_group_ledger_metadata", { p_group_id: dm.groupId, p_chat_version: 1 }));
+    await expect(
+      expectRpcError(
+        ownerClient.rpc("set_group_avatar", {
+          ...base,
+          p_group_id: dm.groupId,
+          p_profile_ct: await sealedProfile(dm.groupId, 2),
+        }),
+      ),
+    ).resolves.toContain("invalid_operation");
+    const dmMetadata = rpcData(
+      await ownerClient.rpc("get_group_ledger_metadata", { p_group_id: dm.groupId, p_chat_version: 1 }),
+    );
     expect(dmMetadata).toHaveProperty("profile", null);
   });
 });

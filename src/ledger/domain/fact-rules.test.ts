@@ -8,7 +8,13 @@ import {
   validateSettlementVoid,
   type FactInvalidReason,
 } from "./fact-rules";
-import type { DecryptedExpenseVersion, DecryptedFact, DecryptedSettlement, DecryptedSettlementVoid, MoneyV1 } from "./facts";
+import type {
+  DecryptedExpenseVersion,
+  DecryptedFact,
+  DecryptedSettlement,
+  DecryptedSettlementVoid,
+  MoneyV1,
+} from "./facts";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
 const EXPENSE_ID = "30000000-0000-0000-0000-000000000001";
@@ -70,17 +76,17 @@ function versionFact(input: Partial<DecryptedExpenseVersion> = {}): DecryptedExp
     participantUserIds:
       input.participantUserIds ??
       (money === null ? [] : money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : []))),
-    guestIds: input.guestIds ?? money?.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort() ?? [],
+    guestIds:
+      input.guestIds ?? money?.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort() ?? [],
     money,
-    moneyJson:
-      input.moneyJson !== undefined ? input.moneyJson : money === null ? null : encodeMoneyV1(money),
+    moneyJson: input.moneyJson !== undefined ? input.moneyJson : money === null ? null : encodeMoneyV1(money),
     signatureValid: input.signatureValid ?? true,
     createdAt: "2026-11-02T10:00:00Z",
   };
 }
 
 function settlementFact(input: Partial<DecryptedSettlement> = {}): DecryptedSettlement {
-  const money = input.money === undefined ? { v: 1, amountCents: 100, allowOverpay: false } as const : input.money;
+  const money = input.money === undefined ? ({ v: 1, amountCents: 100, allowOverpay: false } as const) : input.money;
   return {
     kind: "settlement",
     seq: input.seq ?? 100,
@@ -139,17 +145,18 @@ describe("validateExpenseVersion", () => {
   });
 
   it("requires the envelope participant ids to equal the sorted money user ids", () => {
-    expect(
-      validateExpenseVersion(acceptedPair(), versionFact({ participantUserIds: [ALICE] })),
-    ).toEqual(expectReason("participant_ids_mismatch"));
-    expect(
-      validateExpenseVersion(acceptedPair(), versionFact({ participantUserIds: [BRUNO, ALICE] })),
-    ).toEqual({ ok: true });
+    expect(validateExpenseVersion(acceptedPair(), versionFact({ participantUserIds: [ALICE] }))).toEqual(
+      expectReason("participant_ids_mismatch"),
+    );
+    expect(validateExpenseVersion(acceptedPair(), versionFact({ participantUserIds: [BRUNO, ALICE] }))).toEqual({
+      ok: true,
+    });
   });
 
   it("rejects unsigned guest routing that disagrees with the signed money", () => {
-    expect(validateExpenseVersion(acceptedPair(), versionFact({ guestIds: [uid(99)] })))
-      .toEqual(expectReason("guest_ids_mismatch"));
+    expect(validateExpenseVersion(acceptedPair(), versionFact({ guestIds: [uid(99)] }))).toEqual(
+      expectReason("guest_ids_mismatch"),
+    );
   });
 
   it("requires the author to be accepted and every user participant to be a member at seq", () => {
@@ -186,16 +193,19 @@ describe("validateExpenseVersion", () => {
   });
 
   it("lets only the creator or a participant of the last valid version edit", () => {
-    const state = stateWith(...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }), versionFact({ seq: 10 }));
-    expect(
-      validateExpenseVersion(state, versionFact({ seq: 11, versionNo: 2, authorId: CARLA })),
-    ).toEqual(expectReason("editor_not_allowed"));
-    expect(
-      validateExpenseVersion(state, versionFact({ seq: 11, versionNo: 2, authorId: BRUNO })),
-    ).toEqual({ ok: true });
-    expect(
-      validateExpenseVersion(state, versionFact({ seq: 11, versionNo: 2, authorId: ALICE })),
-    ).toEqual({ ok: true });
+    const state = stateWith(
+      ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }),
+      versionFact({ seq: 10 }),
+    );
+    expect(validateExpenseVersion(state, versionFact({ seq: 11, versionNo: 2, authorId: CARLA }))).toEqual(
+      expectReason("editor_not_allowed"),
+    );
+    expect(validateExpenseVersion(state, versionFact({ seq: 11, versionNo: 2, authorId: BRUNO }))).toEqual({
+      ok: true,
+    });
+    expect(validateExpenseVersion(state, versionFact({ seq: 11, versionNo: 2, authorId: ALICE }))).toEqual({
+      ok: true,
+    });
   });
 
   it("pins assignment room expenses to their version 1 author, room, and itemized type", () => {
@@ -210,13 +220,24 @@ describe("validateExpenseVersion", () => {
     expect(
       validateExpenseVersion(
         state,
-        versionFact({ seq: 11, versionNo: 2, authorId: ALICE, money: { ...roomMoney, assignmentRoomId: ROOM_ID, totalCents: 100 } }),
+        versionFact({
+          seq: 11,
+          versionNo: 2,
+          authorId: ALICE,
+          money: { ...roomMoney, assignmentRoomId: ROOM_ID, totalCents: 100 },
+        }),
       ),
     ).toEqual({ ok: true });
     expect(
       validateExpenseVersion(
         state,
-        versionFact({ seq: 11, versionNo: 2, authorId: ALICE, money: { ...roomMoney, shares: [51, 49] }, moneyJson: encodeMoneyV1({ ...roomMoney, shares: [51, 49], assignmentRoomId: ROOM_ID }) }),
+        versionFact({
+          seq: 11,
+          versionNo: 2,
+          authorId: ALICE,
+          money: { ...roomMoney, shares: [51, 49] },
+          moneyJson: encodeMoneyV1({ ...roomMoney, shares: [51, 49], assignmentRoomId: ROOM_ID }),
+        }),
       ),
     ).toEqual({ ok: true });
   });
@@ -233,7 +254,10 @@ describe("validateExpenseVersion", () => {
     const state = stateWith(...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" }), versionFact({ seq: 10 }));
     const changed = twoUsersMoney([30, 70]);
     expect(
-      validateExpenseVersion(state, versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted", money: changed, moneyJson: encodeMoneyV1(changed) })),
+      validateExpenseVersion(
+        state,
+        versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted", money: changed, moneyJson: encodeMoneyV1(changed) }),
+      ),
     ).toEqual(expectReason("lifecycle_money_mismatch"));
 
     const deleted = stateWith(
@@ -241,24 +265,27 @@ describe("validateExpenseVersion", () => {
       versionFact({ seq: 10 }),
       versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted" }),
     );
+    expect(validateExpenseVersion(deleted, versionFact({ seq: 12, versionNo: 3, lifecycle: "deleted" }))).toEqual(
+      expectReason("expense_deleted"),
+    );
     expect(
-      validateExpenseVersion(deleted, versionFact({ seq: 12, versionNo: 3, lifecycle: "deleted" })),
-    ).toEqual(expectReason("expense_deleted"));
-    expect(
-      validateExpenseVersion(deleted, versionFact({ seq: 12, versionNo: 3, lifecycle: "active", money: changed, moneyJson: encodeMoneyV1(changed) })),
+      validateExpenseVersion(
+        deleted,
+        versionFact({ seq: 12, versionNo: 3, lifecycle: "active", money: changed, moneyJson: encodeMoneyV1(changed) }),
+      ),
     ).toEqual(expectReason("lifecycle_money_mismatch"));
-    expect(
-      validateExpenseVersion(deleted, versionFact({ seq: 12, versionNo: 3, lifecycle: "active" })),
-    ).toEqual({ ok: true });
+    expect(validateExpenseVersion(deleted, versionFact({ seq: 12, versionNo: 3, lifecycle: "active" }))).toEqual({
+      ok: true,
+    });
 
     const reInvitedPair = stateWith(
       ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "invited" }),
       versionFact({ seq: 10 }),
       versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted" }),
     );
-    expect(
-      validateExpenseVersion(reInvitedPair, versionFact({ seq: 12, versionNo: 3, lifecycle: "active" })),
-    ).toEqual(expectReason("restore_participant_not_accepted"));
+    expect(validateExpenseVersion(reInvitedPair, versionFact({ seq: 12, versionNo: 3, lifecycle: "active" }))).toEqual(
+      expectReason("restore_participant_not_accepted"),
+    );
   });
 
   it("freezes the net of departed members across their other expenses", () => {
@@ -267,7 +294,14 @@ describe("validateExpenseVersion", () => {
       ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }),
       versionFact({ seq: 10, expenseId: EXPENSE_ID }),
       versionFact({ seq: 11, expenseId: "30000000-0000-0000-0000-000000000002" }),
-      { kind: "membership", seq: 12, groupId: GROUP_ID, userId: BRUNO, change: "departed", createdAt: "2026-11-02T10:00:00Z" },
+      {
+        kind: "membership",
+        seq: 12,
+        groupId: GROUP_ID,
+        userId: BRUNO,
+        change: "departed",
+        createdAt: "2026-11-02T10:00:00Z",
+      },
     );
     const replacement = base.participants.map((p) =>
       p.kind === "user" && p.userId === BRUNO ? { kind: "user" as const, userId: CARLA } : p,
@@ -289,7 +323,14 @@ describe("validateExpenseVersion", () => {
     const state = stateWith(
       ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }),
       versionFact({ seq: 10 }),
-      { kind: "membership", seq: 11, groupId: GROUP_ID, userId: BRUNO, change: "departed", createdAt: "2026-11-02T10:00:00Z" },
+      {
+        kind: "membership",
+        seq: 11,
+        groupId: GROUP_ID,
+        userId: BRUNO,
+        change: "departed",
+        createdAt: "2026-11-02T10:00:00Z",
+      },
     );
     expect(
       validateExpenseVersion(state, versionFact({ seq: 12, versionNo: 2, money, moneyJson: encodeMoneyV1(money) })),
@@ -321,30 +362,24 @@ describe("validateSettlement", () => {
 
   it("accepts a settlement authored by either party", () => {
     expect(validateSettlement(debtState(), settlementFact())).toEqual({ ok: true });
-    expect(
-      validateSettlement(debtState(), settlementFact({ authorId: BRUNO })),
-    ).toEqual({ ok: true });
+    expect(validateSettlement(debtState(), settlementFact({ authorId: BRUNO }))).toEqual({ ok: true });
   });
 
   it("rejects a bad signature and unknown schemas", () => {
     expect(validateSettlement(debtState(), settlementFact({ signatureValid: false }))).toEqual(
       expectReason("bad_signature"),
     );
-    expect(
-      validateSettlement(debtState(), settlementFact({ money: null, schemaVersion: 2 })),
-    ).toEqual(expectReason("unsupported_schema"));
-    expect(validateSettlement(debtState(), settlementFact({ money: null }))).toEqual(
-      expectReason("money_invalid"),
+    expect(validateSettlement(debtState(), settlementFact({ money: null, schemaVersion: 2 }))).toEqual(
+      expectReason("unsupported_schema"),
     );
+    expect(validateSettlement(debtState(), settlementFact({ money: null }))).toEqual(expectReason("money_invalid"));
   });
 
   it("rejects authors outside the user parties", () => {
-    const state = stateWith(
-      ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }),
+    const state = stateWith(...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }));
+    expect(validateSettlement(state, settlementFact({ authorId: CARLA }))).toEqual(
+      expectReason("settlement_author_not_party"),
     );
-    expect(
-      validateSettlement(state, settlementFact({ authorId: CARLA })),
-    ).toEqual(expectReason("settlement_author_not_party"));
   });
 
   it("requires guest settlements to be signed by the creditor about a known guest", () => {
@@ -371,7 +406,10 @@ describe("validateSettlement", () => {
       validateSettlement(state, settlementFact({ fromKind: "guest", fromId: GUEST, authorId: GUEST, toUserId: ALICE })),
     ).toEqual(expectReason("guest_settlement_author"));
     expect(
-      validateSettlement(state, settlementFact({ fromKind: "guest", fromId: gid(9), authorId: ALICE, toUserId: ALICE })),
+      validateSettlement(
+        state,
+        settlementFact({ fromKind: "guest", fromId: gid(9), authorId: ALICE, toUserId: ALICE }),
+      ),
     ).toEqual(expectReason("settlement_guest_unknown"));
   });
 
@@ -382,18 +420,15 @@ describe("validateSettlement", () => {
         settlementFact({ authorId: BRUNO }),
       ),
     ).toEqual(expectReason("settlement_participant_not_member"));
-    expect(
-      validateSettlement(
-        stateWith(...memberFacts({ [ALICE]: "accepted" })),
-        settlementFact(),
-      ),
-    ).toEqual(expectReason("settlement_participant_not_member"));
+    expect(validateSettlement(stateWith(...memberFacts({ [ALICE]: "accepted" })), settlementFact())).toEqual(
+      expectReason("settlement_participant_not_member"),
+    );
   });
 
   it("caps non-overpay settlements at the open debt on the merged nets", () => {
-    expect(validateSettlement(debtState(), settlementFact({ money: { v: 1, amountCents: 101, allowOverpay: false } }))).toEqual(
-      expectReason("settlement_overpay"),
-    );
+    expect(
+      validateSettlement(debtState(), settlementFact({ money: { v: 1, amountCents: 101, allowOverpay: false } })),
+    ).toEqual(expectReason("settlement_overpay"));
     expect(
       validateSettlement(debtState(), settlementFact({ fromId: ALICE, toUserId: BRUNO, authorId: ALICE })),
     ).toEqual(expectReason("settlement_overpay"));
@@ -402,11 +437,20 @@ describe("validateSettlement", () => {
     ).toEqual({ ok: true });
   });
 
-  it.each([false, true])("rejects a settlement whose mirrored override %s differs from its signed money", (allowOverpay) => {
-    expect(validateSettlement(debtState(), settlementFact({
-      allowOverpay, money: { v: 1, amountCents: 100, allowOverpay: !allowOverpay },
-    }))).toEqual(expectReason("overpay_mirror_mismatch"));
-  });
+  it.each([false, true])(
+    "rejects a settlement whose mirrored override %s differs from its signed money",
+    (allowOverpay) => {
+      expect(
+        validateSettlement(
+          debtState(),
+          settlementFact({
+            allowOverpay,
+            money: { v: 1, amountCents: 100, allowOverpay: !allowOverpay },
+          }),
+        ),
+      ).toEqual(expectReason("overpay_mirror_mismatch"));
+    },
+  );
 
   it("counts a claimed guest's debt toward the claimer", () => {
     const guestMoney: MoneyV1 = {
@@ -424,15 +468,27 @@ describe("validateSettlement", () => {
     const state = stateWith(
       ...memberFacts({ [ALICE]: "accepted", [CARLA]: "accepted" }),
       versionFact({ seq: 10, money: guestMoney, participantUserIds: [ALICE] }),
-      { kind: "guest_claim", seq: 11, groupId: GROUP_ID, guestId: GUEST, userId: CARLA, createdAt: "2026-11-02T10:00:00Z" },
+      {
+        kind: "guest_claim",
+        seq: 11,
+        groupId: GROUP_ID,
+        guestId: GUEST,
+        userId: CARLA,
+        createdAt: "2026-11-02T10:00:00Z",
+      },
     );
-    expect(
-      validateSettlement(state, settlementFact({ fromId: CARLA, toUserId: ALICE, authorId: CARLA })),
-    ).toEqual({ ok: true });
+    expect(validateSettlement(state, settlementFact({ fromId: CARLA, toUserId: ALICE, authorId: CARLA }))).toEqual({
+      ok: true,
+    });
     expect(
       validateSettlement(
         state,
-        settlementFact({ fromId: CARLA, toUserId: ALICE, authorId: CARLA, money: { v: 1, amountCents: 101, allowOverpay: false } }),
+        settlementFact({
+          fromId: CARLA,
+          toUserId: ALICE,
+          authorId: CARLA,
+          money: { v: 1, amountCents: 101, allowOverpay: false },
+        }),
       ),
     ).toEqual(expectReason("settlement_overpay"));
   });
@@ -490,40 +546,51 @@ describe("validateSettlementVoid", () => {
     expect(validateSettlementVoid(voidableState(), voidFact({ seq: 11 }))).toEqual({ ok: true });
     expect(
       validateSettlementVoid(
-        stateWith(...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" }), settlementFact({ seq: 10, money: { v: 1, amountCents: 100, allowOverpay: true } }), {
-          kind: "settlement_void",
-          seq: 11,
-          groupId: GROUP_ID,
-          settlementId: SETTLEMENT_ID,
-          authorId: ALICE,
-          authorGeneration: 1,
-          signatureValid: true,
-          createdAt: "2026-11-02T10:00:00Z",
-        }),
+        stateWith(
+          ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" }),
+          settlementFact({ seq: 10, money: { v: 1, amountCents: 100, allowOverpay: true } }),
+          {
+            kind: "settlement_void",
+            seq: 11,
+            groupId: GROUP_ID,
+            settlementId: SETTLEMENT_ID,
+            authorId: ALICE,
+            authorGeneration: 1,
+            signatureValid: true,
+            createdAt: "2026-11-02T10:00:00Z",
+          },
+        ),
         voidFact({ seq: 12 }),
       ),
     ).toEqual(expectReason("settlement_already_voided"));
   });
 
   it("rejects voids by non-parties and of unknown settlements", () => {
-    expect(
-      validateSettlementVoid(voidableState(), voidFact({ seq: 11, authorId: CARLA })),
-    ).toEqual(expectReason("void_author_not_party"));
+    expect(validateSettlementVoid(voidableState(), voidFact({ seq: 11, authorId: CARLA }))).toEqual(
+      expectReason("void_author_not_party"),
+    );
     expect(
       validateSettlementVoid(voidableState(), voidFact({ seq: 11, settlementId: uid(9), authorId: ALICE })),
     ).toEqual(expectReason("settlement_unknown"));
   });
 
   it("rejects a bad signature", () => {
-    expect(
-      validateSettlementVoid(voidableState(), voidFact({ seq: 11, signatureValid: false })),
-    ).toEqual(expectReason("bad_signature"));
+    expect(validateSettlementVoid(voidableState(), voidFact({ seq: 11, signatureValid: false }))).toEqual(
+      expectReason("bad_signature"),
+    );
   });
 });
 
 describe("applyFact seq discipline", () => {
   it("throws on duplicate or out-of-order seqs", () => {
-    const fact = { kind: "membership", seq: 5, groupId: GROUP_ID, userId: ALICE, change: "accepted", createdAt: "x" } as const;
+    const fact = {
+      kind: "membership",
+      seq: 5,
+      groupId: GROUP_ID,
+      userId: ALICE,
+      change: "accepted",
+      createdAt: "x",
+    } as const;
     const next = foldGroupLedger(GROUP_ID, [fact]);
     expect(() => foldGroupLedger(GROUP_ID, [fact, fact])).toThrow(RangeError);
     expect(() => foldGroupLedger(GROUP_ID, [fact, { ...fact, seq: 4 }])).toThrow(RangeError);

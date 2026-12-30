@@ -25,9 +25,7 @@ export function beginRead(key: string): ReadAttempt {
 export function isCurrentRead(key: string, attempt: ReadAttempt): boolean {
   const current = readGenerations.get(key);
   return (
-    current?.generation === attempt.generation &&
-    current.session === attempt.session &&
-    attempt.session.isCurrent()
+    current?.generation === attempt.generation && current.session === attempt.session && attempt.session.isCurrent()
   );
 }
 
@@ -103,10 +101,12 @@ export function coalescedRead(key: string, run: () => Promise<void>): Promise<vo
   if (scheduled?.session.isCurrent()) return scheduled.read;
 
   const session = currentSession();
-  const followUp: Promise<void> = current.catch(() => undefined).then(() => {
-    if (session.isCurrent()) return runCoalescedRead(key, run);
-    endCoalescedRead(key, followUp);
-  });
+  const followUp: Promise<void> = current
+    .catch(() => undefined)
+    .then(() => {
+      if (session.isCurrent()) return runCoalescedRead(key, run);
+      endCoalescedRead(key, followUp);
+    });
   pendingReads.set(key, { session, read: followUp });
   return followUp;
 }

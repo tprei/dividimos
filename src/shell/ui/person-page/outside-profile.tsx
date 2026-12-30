@@ -22,10 +22,18 @@ export function OutsideProfile({ person, title, from, action, signedIn }: Outsid
   return (
     <InvitePage>
       <InviteScreen
-        face={<InviteFace><UserAvatar {...person} className="size-22 text-3xl" /></InviteFace>}
+        face={
+          <InviteFace>
+            <UserAvatar {...person} className="size-22 text-3xl" />
+          </InviteFace>
+        }
         title={title}
         from={from}
-        actions={<Link href={action.href} className={cn(buttonVariants({ size: "lg" }))}>{action.label}</Link>}
+        actions={
+          <Link href={action.href} className={cn(buttonVariants({ size: "lg" }))}>
+            {action.label}
+          </Link>
+        }
         about={!signedIn}
         onBack={signedIn ? () => router.push("/app") : undefined}
       />

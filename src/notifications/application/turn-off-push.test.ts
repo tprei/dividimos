@@ -71,10 +71,7 @@ describe("detachPushForSignOut", () => {
 
     await detachPushForSignOut();
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/push/unsubscribe",
-      expect.objectContaining({ method: "POST" }),
-    );
+    expect(fetchMock).toHaveBeenCalledWith("/api/push/unsubscribe", expect.objectContaining({ method: "POST" }));
     expect(unsubscribe).toHaveBeenCalled();
     expect(pendingPushDetachCount()).toBe(0);
   });

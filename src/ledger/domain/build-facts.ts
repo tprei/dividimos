@@ -60,9 +60,7 @@ export function buildFactPayloads(
       totalPriceCents: item.totalPriceCents,
       icon: item.icon ?? null,
     })),
-    itemAssignments: input.payload.itemAssignments
-      ? input.payload.itemAssignments.map((row) => ({ ...row }))
-      : null,
+    itemAssignments: input.payload.itemAssignments ? input.payload.itemAssignments.map((row) => ({ ...row })) : null,
     splitMethod: input.payload.splitMethod ?? null,
   };
   const content: ExpenseContent = discountCents === 0 ? { v: 1, ...fields } : { v: 2, ...fields, discountCents };
@@ -121,11 +119,7 @@ export function checkContentAgainstMoney(content: ExpenseContent, money: MoneyV1
   const withItem = new Set<number>();
   const seenPairs = new Set<string>();
   for (const row of content.itemAssignments) {
-    if (
-      !Number.isSafeInteger(row.itemIndex) ||
-      row.itemIndex < 0 ||
-      row.itemIndex >= content.items.length
-    ) {
+    if (!Number.isSafeInteger(row.itemIndex) || row.itemIndex < 0 || row.itemIndex >= content.items.length) {
       return false;
     }
     if (

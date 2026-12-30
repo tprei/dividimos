@@ -12,7 +12,11 @@ type Control = "groups" | "new-bill";
 function Screen({ controls = ["groups", "new-bill"], clear = true }: { controls?: Control[]; clear?: boolean }) {
   return (
     <>
-      {controls.map((control) => <button key={control} type="button" data-tour={control}>{control}</button>)}
+      {controls.map((control) => (
+        <button key={control} type="button" data-tour={control}>
+          {control}
+        </button>
+      ))}
       <OnboardingTour userId="user-1" ready clear={clear} />
     </>
   );
@@ -30,7 +34,9 @@ describe("OnboardingTour", () => {
     expect(hasSeenHoldHint("user-1")).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Próximo" }));
-    expect(await screen.findByRole("dialog", { name: NEW_BILL })).toHaveAccessibleDescription(/Segure para mais opções\.$/);
+    expect(await screen.findByRole("dialog", { name: NEW_BILL })).toHaveAccessibleDescription(
+      /Segure para mais opções\.$/,
+    );
     expect(hasSeenHoldHint("user-1")).toBe(true);
     expect(screen.queryByRole("button", { name: "Pular" })).not.toBeInTheDocument();
 

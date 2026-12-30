@@ -62,7 +62,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group overview reads", () =>
     ]);
     const guestId = crypto.randomUUID();
     const expense = splitExpense(
-      groupId, [alice.id, bob.id, { guestId, displayName: "Convidada" }], [3000, 3000, 3000],
+      groupId,
+      [alice.id, bob.id, { guestId, displayName: "Convidada" }],
+      [3000, 3000, 3000],
     );
     const created = await aliceActor.createExpense(expense);
     const edited = await aliceActor.editExpense({
@@ -109,7 +111,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group overview reads", () =>
     const profile: GroupProfileV1 = { v: 1, name: "Avatar", avatar: { kind: "emoji", emoji: "🍕" } };
     const ct = await sealGroupProfile({ groupId, epoch: 1, revision: 2, key, value: profile });
     const { error } = await authenticateAs(alice).rpc("set_group_avatar", {
-      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: toPgBytea(ct),
+      p_group_id: groupId,
+      p_expected_profile_revision: 1,
+      p_profile_epoch: 1,
+      p_profile_ct: toPgBytea(ct),
     });
     expect(error).toBeNull();
 
@@ -133,10 +138,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group overview reads", () =>
   it("bootstraps each keyed group only for its owner, accepted and invited members", async () => {
     const [alice, bob, dani, outsider] = await createTestUsers(4);
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], invited: [dani], name: "Escopo" });
-    const scoped = await Promise.all([alice, bob, dani, outsider].map(async (user) => {
-      const boot = await readFixtureBootstrap(authenticateAs(user));
-      return boot.groups.map(({ group }) => group.id);
-    }));
+    const scoped = await Promise.all(
+      [alice, bob, dani, outsider].map(async (user) => {
+        const boot = await readFixtureBootstrap(authenticateAs(user));
+        return boot.groups.map(({ group }) => group.id);
+      }),
+    );
     expect(scoped).toEqual([[groupId], [groupId], [groupId], []]);
   });
 });

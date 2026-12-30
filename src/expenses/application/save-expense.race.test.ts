@@ -58,18 +58,40 @@ describe("encrypted mutations under interleaved responses", () => {
       },
     });
 
-    const pending = editExpense(newEditIntent({
-      groupId, expenseId, expectedVersionNo: 1, header: headerFor(20_000), payload: payloadFor(20_000),
-    }));
+    const pending = editExpense(
+      newEditIntent({
+        groupId,
+        expenseId,
+        expectedVersionNo: 1,
+        header: headerFor(20_000),
+        payload: payloadFor(20_000),
+      }),
+    );
     await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.versionNo === 2);
     await expect(
-      editExpense(newEditIntent({ groupId, expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) })),
+      editExpense(
+        newEditIntent({
+          groupId,
+          expenseId,
+          expectedVersionNo: 2,
+          header: headerFor(30_000),
+          payload: payloadFor(30_000),
+        }),
+      ),
     ).rejects.toMatchObject({ code: "stale_version" });
 
     held.resolve();
     await expect(pending).resolves.toMatchObject({ versionNo: 2 });
     await expect(
-      editExpense(newEditIntent({ groupId, expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) })),
+      editExpense(
+        newEditIntent({
+          groupId,
+          expenseId,
+          expectedVersionNo: 2,
+          header: headerFor(30_000),
+          payload: payloadFor(30_000),
+        }),
+      ),
     ).resolves.toMatchObject({ versionNo: 3 });
 
     await awaitProjectionRefreshes();
@@ -88,15 +110,39 @@ describe("encrypted mutations under interleaved responses", () => {
     bindServer(server, { actorId: ME_ID });
 
     await expect(
-      editExpense(newEditIntent({ groupId, expenseId, expectedVersionNo: 1, header: headerFor(20_000), payload: payloadFor(20_000) })),
+      editExpense(
+        newEditIntent({
+          groupId,
+          expenseId,
+          expectedVersionNo: 1,
+          header: headerFor(20_000),
+          payload: payloadFor(20_000),
+        }),
+      ),
     ).resolves.toMatchObject({ versionNo: 2 });
 
     server.rejectIds.add(`edit:${expenseId}:3`);
     await expect(
-      editExpense(newEditIntent({ groupId, expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) })),
+      editExpense(
+        newEditIntent({
+          groupId,
+          expenseId,
+          expectedVersionNo: 2,
+          header: headerFor(30_000),
+          payload: payloadFor(30_000),
+        }),
+      ),
     ).rejects.toMatchObject({ code: "network" });
     await expect(
-      editExpense(newEditIntent({ groupId, expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) })),
+      editExpense(
+        newEditIntent({
+          groupId,
+          expenseId,
+          expectedVersionNo: 2,
+          header: headerFor(30_000),
+          payload: payloadFor(30_000),
+        }),
+      ),
     ).resolves.toMatchObject({ versionNo: 3 });
 
     await awaitProjectionRefreshes();
@@ -114,20 +160,19 @@ describe("encrypted mutations under interleaved responses", () => {
   }) {
     const { groupId, expenseId, totalCents, guests = [] } = input;
     const payload = payloadFor(totalCents);
-    return editExpense(newEditIntent({
-      groupId,
-      expenseId,
-      expectedVersionNo: 1,
-      header: headerFor(totalCents),
-      payload: {
-        ...payload,
-        participants: [
-          ...payload.participants,
-          ...guests.map((guest) => ({ kind: "guest" as const, ...guest })),
-        ],
-        shares: [...payload.shares, ...guests.map(() => 0)],
-      },
-    }));
+    return editExpense(
+      newEditIntent({
+        groupId,
+        expenseId,
+        expectedVersionNo: 1,
+        header: headerFor(totalCents),
+        payload: {
+          ...payload,
+          participants: [...payload.participants, ...guests.map((guest) => ({ kind: "guest" as const, ...guest }))],
+          shares: [...payload.shares, ...guests.map(() => 0)],
+        },
+      }),
+    );
   }
 
   it("stores a correction once when its own answer is lost too", async () => {
@@ -159,11 +204,13 @@ describe("encrypted mutations under interleaved responses", () => {
     const bel = { guestId: uuid(7, 2), displayName: "Bel" };
     const ivo = { guestId: uuid(7, 3), displayName: "Ivo" };
     loseNextAppendAnswer(server);
-    await expect(edit({ groupId, expenseId, totalCents: 23_418, guests: [ze, bel] }))
-      .rejects.toMatchObject({ code: "network" });
+    await expect(edit({ groupId, expenseId, totalCents: 23_418, guests: [ze, bel] })).rejects.toMatchObject({
+      code: "network",
+    });
 
-    await expect(edit({ groupId, expenseId, totalCents: 21_348, guests: [bel, ze, ivo] }))
-      .resolves.toMatchObject({ versionNo: 3 });
+    await expect(edit({ groupId, expenseId, totalCents: 21_348, guests: [bel, ze, ivo] })).resolves.toMatchObject({
+      versionNo: 3,
+    });
 
     const corrected = (await foldServer(server)).expenses.get(expenseId)?.current;
     expect(corrected?.money.participants.slice(2)).toEqual([
@@ -285,7 +332,12 @@ describe("encrypted mutations under interleaved responses", () => {
       },
     });
 
-    const refused = createExpense({ groupId, clientId: draftId, header: headerFor(20_000), payload: payloadFor(20_000) });
+    const refused = createExpense({
+      groupId,
+      clientId: draftId,
+      header: headerFor(20_000),
+      payload: payloadFor(20_000),
+    });
     await vi.waitUntil(() => !holdNext);
     await expect(
       createExpense({ groupId, clientId: peerId, header: headerFor(40_000), payload: payloadFor(40_000) }),
@@ -356,8 +408,12 @@ describe("encrypted mutations under interleaved responses", () => {
     await expect(deleteExpense(intent)).resolves.toMatchObject({ versionNo: 4 });
 
     await awaitProjectionRefreshes();
-    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle))
-      .toEqual(["active", "deleted", "active", "deleted"]);
+    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle)).toEqual([
+      "active",
+      "deleted",
+      "active",
+      "deleted",
+    ]);
     expect(useAppStore.getState().expenses[expenseId]?.status).toBe("deleted");
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
   });
@@ -378,8 +434,13 @@ describe("encrypted mutations under interleaved responses", () => {
     await expect(restoreExpense(intent)).resolves.toMatchObject({ versionNo: 5 });
 
     await awaitProjectionRefreshes();
-    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle))
-      .toEqual(["active", "deleted", "active", "deleted", "active"]);
+    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle)).toEqual([
+      "active",
+      "deleted",
+      "active",
+      "deleted",
+      "active",
+    ]);
     expect(useAppStore.getState().expenses[expenseId]?.status).toBe("active");
     expect(balances).not.toEqual([]);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balances);
@@ -422,7 +483,9 @@ describe("encrypted mutations under interleaved responses", () => {
 
     const pending = deleteExpense(newDeleteIntent({ groupId, expenseId }));
     await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.status === "deleted");
-    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(optimisticLedgerState(await foldServer(server))));
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(
+      balancesOf(optimisticLedgerState(await foldServer(server))),
+    );
 
     held.resolve();
     await expect(pending).resolves.toMatchObject({ versionNo: 2 });

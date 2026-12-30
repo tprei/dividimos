@@ -27,7 +27,10 @@ let redeemed = 0;
 async function answerAs(mine: Generated): Promise<void> {
   const host = await makeKeys();
   const sealed = await sealRoomGuestKeyring({
-    roomId: ROOM, groupId: G1, roomKey: ROOM_KEY, epochs: [{ epoch: 1, key: EPOCH_KEY }],
+    roomId: ROOM,
+    groupId: G1,
+    roomKey: ROOM_KEY,
+    epochs: [{ epoch: 1, key: EPOCH_KEY }],
   });
   const proof = await signedProofRow(host, { groupId: G1, epoch: 1, creatorId: OTHER, raw: EPOCH_KEY });
   respondWith({

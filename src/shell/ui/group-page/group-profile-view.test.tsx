@@ -114,13 +114,15 @@ function snapshot(avatar: GroupAvatar): GroupSnapshot {
     overview: {
       avatar,
       spending: {
-        expenseCount: 1, totalCents: 12000,
+        expenseCount: 1,
+        totalCents: 12000,
         participants: [
           {
             kind: "user",
             participantId: "user-1",
             user: { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
-            paidCents: 0, shareCents: 12000,
+            paidCents: 0,
+            shareCents: 12000,
           },
         ],
       },

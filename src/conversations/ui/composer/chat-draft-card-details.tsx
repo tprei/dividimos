@@ -17,16 +17,14 @@ export function ChatDraftCardDetails({ result }: ChatDraftCardDetailsProps) {
         <span className="font-medium" data-testid="draft-title">
           {result.title || "Sem título"}
         </span>
-        {result.merchantName && (
-          <span className="text-xs text-muted-foreground">
-            — {result.merchantName}
-          </span>
-        )}
+        {result.merchantName && <span className="text-xs text-muted-foreground">— {result.merchantName}</span>}
       </div>
 
       <div className="flex items-center gap-4">
         {hasAmount && (
-          <span data-testid="draft-amount"><Money cents={result.amountCents} size="lg" /></span>
+          <span data-testid="draft-amount">
+            <Money cents={result.amountCents} size="lg" />
+          </span>
         )}
         <span className="text-xs text-muted-foreground" data-testid="draft-split-type">
           {result.splitType === "equal" ? "Divisão igual" : "Divisão personalizada"}
@@ -38,15 +36,8 @@ export function ChatDraftCardDetails({ result }: ChatDraftCardDetailsProps) {
           {result.allocations.length === 2 ? (
             <div className="space-y-0.5">
               {result.allocations.map((allocation) => (
-                <div
-                  key={allocation.participantHandle}
-                  className="flex items-center justify-between"
-                >
-                  <span>
-                    {allocation.participantHandle === "SELF"
-                      ? "Você"
-                      : `@${allocation.participantHandle}`}
-                  </span>
+                <div key={allocation.participantHandle} className="flex items-center justify-between">
+                  <span>{allocation.participantHandle === "SELF" ? "Você" : `@${allocation.participantHandle}`}</span>
                   <Money cents={allocation.shareAmountCents} size="sm" />
                 </div>
               ))}
@@ -62,10 +53,7 @@ export function ChatDraftCardDetails({ result }: ChatDraftCardDetailsProps) {
       {hasItems && (
         <div className="mt-1 space-y-1">
           {result.items.map((item, i) => (
-            <div
-              key={i}
-              className="flex items-center justify-between text-sm"
-            >
+            <div key={i} className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">
                 {item.quantity > 1000 ? `${formatExpenseQuantity(item.quantity as ExpenseQuantity)}x ` : ""}
                 {item.description}
@@ -80,19 +68,14 @@ export function ChatDraftCardDetails({ result }: ChatDraftCardDetailsProps) {
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Users className="h-3.5 w-3.5" />
           <span>
-            {result.participants
-              .map((p) =>
-                p.matchedHandle ? `@${p.matchedHandle}` : p.spokenName,
-              )
-              .join(", ")}
+            {result.participants.map((p) => (p.matchedHandle ? `@${p.matchedHandle}` : p.spokenName)).join(", ")}
           </span>
         </div>
       )}
 
       {result.payerHandle && (
         <div className="text-xs text-muted-foreground" data-testid="draft-payer">
-          Pago por{" "}
-          {result.payerHandle === "SELF" ? "você" : `@${result.payerHandle}`}
+          Pago por {result.payerHandle === "SELF" ? "você" : `@${result.payerHandle}`}
         </div>
       )}
     </div>

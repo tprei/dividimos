@@ -2,11 +2,7 @@
 
 import { useState } from "react";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import {
-  newAdjustment,
-  reviewAdjustments,
-  type ReviewAdjustment,
-} from "@/expenses/domain/receipt-review";
+import { newAdjustment, reviewAdjustments, type ReviewAdjustment } from "@/expenses/domain/receipt-review";
 
 export const ADD_DISCOUNT_ID = "receipt-add-discount";
 export const ADD_FEE_ID = "receipt-add-fee";

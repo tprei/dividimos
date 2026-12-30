@@ -3,10 +3,7 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import {
-  notificationTapHref,
-  takeHeldNotificationDestination,
-} from "@/notifications/domain/notification-destination";
+import { notificationTapHref, takeHeldNotificationDestination } from "@/notifications/domain/notification-destination";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 
 export function useBootstrapErrors() {

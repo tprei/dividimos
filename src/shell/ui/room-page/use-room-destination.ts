@@ -25,7 +25,7 @@ export function useRoomDestination(
 ): RoomDestination {
   const { groupTarget, room } = view;
   const groupId = groupTarget.kind === "existing" ? groupTarget.groupId : null;
-  const snapshot = useAppStore((state) => (groupId === null ? null : state.groups[groupId] ?? null));
+  const snapshot = useAppStore((state) => (groupId === null ? null : (state.groups[groupId] ?? null)));
   const [attempt, setAttempt] = useState(0);
   const [lastRead, setLastRead] = useState<GroupReadResult | null>(null);
 

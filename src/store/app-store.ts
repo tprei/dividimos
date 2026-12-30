@@ -19,12 +19,7 @@ import {
   withMyExpensePage,
 } from "@/expenses/application/expenses-slice";
 import { upsertSummaries } from "@/expenses/domain/expense-list";
-import {
-  type GroupsState,
-  initialGroups,
-  withArchivedAt,
-  withLedgerMetadata,
-} from "@/groups/application/groups-slice";
+import { type GroupsState, initialGroups, withArchivedAt, withLedgerMetadata } from "@/groups/application/groups-slice";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import {
   moneylessSnapshot,
@@ -60,7 +55,13 @@ import {
   withSettlementDetail,
 } from "@/settlements/application/settlements-slice";
 import type { ChargePage, Charge } from "@/settlements/domain/charge";
-import { type CopiedPix, stillWorthAsking, withCopy, withoutCopy, withoutShownCopy } from "@/settlements/domain/copied-pix";
+import {
+  type CopiedPix,
+  stillWorthAsking,
+  withCopy,
+  withoutCopy,
+  withoutShownCopy,
+} from "@/settlements/domain/copied-pix";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 import {
   type ActivityPage,
@@ -95,15 +96,14 @@ interface StartUpState {
   lastBootstrappedAccountId: string | null;
 }
 
-type AppStateData =
-  & StartUpState
-  & PeopleState
-  & GroupsState
-  & ExpensesState
-  & SettlementsState
-  & RoomsState
-  & ConversationsState
-  & ActivityState;
+type AppStateData = StartUpState &
+  PeopleState &
+  GroupsState &
+  ExpensesState &
+  SettlementsState &
+  RoomsState &
+  ConversationsState &
+  ActivityState;
 
 export type AppState = AppStateData & {
   applyLedgerBootstrap(b: OpenedLedgerBootstrap, knownGroupIds?: readonly string[]): void;
@@ -113,10 +113,7 @@ export type AppState = AppStateData & {
   applyLedgerProjection(input: LedgerProjection): GroupSnapshot | undefined;
   applyExpenseHealth(health: Record<string, ExpenseReadHealth>): void;
   applyOpenAssignmentRooms(groupId: string, rooms: OpenRoom[]): void;
-  applyAllOpenAssignmentRooms(
-    rooms: OpenRoom[],
-    appliesToGroup?: (groupId: string) => boolean,
-  ): void;
+  applyAllOpenAssignmentRooms(rooms: OpenRoom[], appliesToGroup?: (groupId: string) => boolean): void;
   applyHostedAssignmentRooms(rooms: RoomSummary[]): void;
   applyAssignmentRoomSummaries(summaries: RoomSummary[]): void;
   setAssignmentRoomAccess(entries: RoomAccessEntry[]): void;
@@ -220,7 +217,9 @@ export const useAppStore = create<AppState>()(
       applyAllOpenAssignmentRooms: (rooms, appliesToGroup = () => true) =>
         set((state) => {
           const viewerId = state.me?.id ?? null;
-          const accepted = Object.keys(state.groups).filter((id) => isAcceptedMember(state.groups[id].members, viewerId));
+          const accepted = Object.keys(state.groups).filter((id) =>
+            isAcceptedMember(state.groups[id].members, viewerId),
+          );
           return withAllOpenRooms(state, rooms, accepted, appliesToGroup);
         }),
       applyHostedAssignmentRooms: (rooms) => set((state) => withHostedRooms(state, rooms)),
@@ -234,18 +233,17 @@ export const useAppStore = create<AppState>()(
       upsertVendorCharge: (charge) => set((state) => withCharge(state, charge)),
       setReceivedTodayCents: (cents) =>
         set((state) => ({ chargeSummary: { ...state.chargeSummary, receivedTodayCents: cents } })),
-      clearVendorHistory: () =>
-        set({ vendorCharges: [], chargeSummary: initialSettlements.chargeSummary }),
+      clearVendorHistory: () => set({ vendorCharges: [], chargeSummary: initialSettlements.chargeSummary }),
       setOwnPix: (ownPix) => set({ ownPix }),
-      noteCopiedPix: (copy) =>
-        set((state) => ({ copiedPix: withCopy(state.copiedPix, copy) })),
+      noteCopiedPix: (copy) => set((state) => ({ copiedPix: withCopy(state.copiedPix, copy) })),
       forgetCopiedPix: (groupId, counterpartyId, billExpenseId) =>
         set((state) => ({ copiedPix: withoutCopy(state.copiedPix, groupId, counterpartyId, billExpenseId) })),
       dismissCopiedPix: (shown) => set((state) => ({ copiedPix: withoutShownCopy(state.copiedPix, shown) })),
 
       applyConversation: (groupId, merge) =>
         set((state) =>
-          withConversation(state, groupId, merge, { id: state.me?.id ?? null, blockedUsers: state.blockedUsers })),
+          withConversation(state, groupId, merge, { id: state.me?.id ?? null, blockedUsers: state.blockedUsers }),
+        ),
       applyUserBlocks: (users) =>
         set((state) => ({ blockedUsers: users, ...conversationsAfterBlocks(state, state.blockedUsers, users) })),
       setConversationReconcile: (groupId, status) => set((state) => withReconcileStatus(state, groupId, status)),
@@ -283,14 +281,16 @@ export const useAppStore = create<AppState>()(
         lastBootstrapAt: state.lastBootstrapAt,
         lastBootstrappedAccountId: state.lastBootstrappedAccountId,
         blockedUsers: state.blockedUsers,
-        copiedPix: state.copiedPix.map(({ groupId, counterpartyId, copiedAt, sealedCents, billExpenseId, countedIds }) => ({
-          groupId,
-          counterpartyId,
-          copiedAt,
-          sealedCents,
-          billExpenseId,
-          countedIds,
-        })),
+        copiedPix: state.copiedPix.map(
+          ({ groupId, counterpartyId, copiedAt, sealedCents, billExpenseId, countedIds }) => ({
+            groupId,
+            counterpartyId,
+            copiedAt,
+            sealedCents,
+            billExpenseId,
+            countedIds,
+          }),
+        ),
       }),
       merge: (persisted, current) => {
         const cached = persisted as Partial<AppStateData> | undefined;
@@ -312,4 +312,3 @@ export const useAppStore = create<AppState>()(
     },
   ),
 );
-

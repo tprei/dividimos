@@ -69,7 +69,9 @@ export function ItemsList({
                       )}
                     </div>
                     <label className="flex h-11 max-w-[7.5rem] shrink-0 items-center justify-end gap-1 rounded-control px-2 focus-within:bg-muted/70 has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/60">
-                      <span aria-hidden="true" className="text-xs text-muted-foreground">R$</span>
+                      <span aria-hidden="true" className="text-xs text-muted-foreground">
+                        R$
+                      </span>
                       <input
                         value={amountText}
                         onChange={(event) => onAmountChange(item.id, event.target.value)}
@@ -93,7 +95,10 @@ export function ItemsList({
                     </Button>
                   </div>
                   {invalid && (
-                    <p id={`item-amount-error-${item.id}`} className="pb-1.5 text-xs font-semibold text-destructive-text">
+                    <p
+                      id={`item-amount-error-${item.id}`}
+                      className="pb-1.5 text-xs font-semibold text-destructive-text"
+                    >
                       Valor incompatível com a quantidade do item.
                     </p>
                   )}

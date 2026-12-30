@@ -33,12 +33,21 @@ describe("a bill added while this phone is still reading the group's ledger", ()
   it("counts it for someone who joined late and is opening an old bill", async () => {
     const server = await seedServer({ groupId: GROUP, expenseId: FIRST_BILL, memberIds: [OTHER_ID, SECOND_ID] });
     await sealPeerExpense({
-      server, expenseId: SECOND_BILL, totalCents: 16_065, authorId: OTHER_ID, peerId: SECOND_ID,
+      server,
+      expenseId: SECOND_BILL,
+      totalCents: 16_065,
+      authorId: OTHER_ID,
+      peerId: SECOND_ID,
     });
     server.lastSeq += 1;
     server.eventSeq += 1;
     server.facts.push({
-      kind: "membership", seq: server.lastSeq, groupId: GROUP, userId: ME_ID, change: "accepted", createdAt: AT,
+      kind: "membership",
+      seq: server.lastSeq,
+      groupId: GROUP,
+      userId: ME_ID,
+      change: "accepted",
+      createdAt: AT,
     });
     await startSession(server);
     expect(useAppStore.getState().groups[GROUP]?.balances).toEqual([
@@ -106,7 +115,12 @@ describe("a bill recorded right after the invite of the newcomer it includes", (
     server.lastSeq += 1;
     server.eventSeq += 1;
     server.facts.push({
-      kind: "membership", seq: server.lastSeq, groupId: GROUP, userId: SECOND_ID, change: "invited", createdAt: AT,
+      kind: "membership",
+      seq: server.lastSeq,
+      groupId: GROUP,
+      userId: SECOND_ID,
+      change: "invited",
+      createdAt: AT,
     });
     handleLedgerBroadcast(GROUP, { group_id: GROUP, ledger_version: 4, event_id: 4 });
     await ledgerAnswered.promise;

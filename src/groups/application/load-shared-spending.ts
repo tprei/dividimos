@@ -21,16 +21,22 @@ async function readSharedSpending(userId: string): Promise<{ spending: SharedSpe
   const states = await Promise.all(acceptedGroupIds(viewerId).map(heldLedger));
   const spending = sumSharedSpending(states.map((state) => sharedSpendingBetween(state, viewerId, userId)));
   const named = new Set(spending.lastBills.map(({ id }) => id));
-  const bills = await Promise.all(states.map(async (state) => {
-    const refs = [...named].flatMap((expenseId) => {
-      const current = state.expenses.get(expenseId)?.current;
-      return current ? [{ expenseId, versionNo: current.versionNo }] : [];
-    });
-    const { groupId, lastSeq } = state;
-    if (refs.length === 0) return { groupId, lastSeq, summaries: [] };
-    const contents = await contentsFor(groupId, refs);
-    return { groupId, lastSeq, summaries: expenseSummariesOf({ state, contents, viewerId }).filter(({ id }) => named.has(id)) };
-  }));
+  const bills = await Promise.all(
+    states.map(async (state) => {
+      const refs = [...named].flatMap((expenseId) => {
+        const current = state.expenses.get(expenseId)?.current;
+        return current ? [{ expenseId, versionNo: current.versionNo }] : [];
+      });
+      const { groupId, lastSeq } = state;
+      if (refs.length === 0) return { groupId, lastSeq, summaries: [] };
+      const contents = await contentsFor(groupId, refs);
+      return {
+        groupId,
+        lastSeq,
+        summaries: expenseSummariesOf({ state, contents, viewerId }).filter(({ id }) => named.has(id)),
+      };
+    }),
+  );
   return { spending, bills };
 }
 

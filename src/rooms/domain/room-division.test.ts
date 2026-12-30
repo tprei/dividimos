@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildAssignmentDivision, buildAssignmentExpense } from "@/rooms/domain/room-division";
 import { allocateAssignmentItemCents } from "./allocate-item-cents";
-import { claimTicksForFraction, claimTicksForQuantity, ROOM_TICKS_PER_MILLIUNIT, ROOM_TICKS_PER_UNIT } from "./claim-ticks";
+import {
+  claimTicksForFraction,
+  claimTicksForQuantity,
+  ROOM_TICKS_PER_MILLIUNIT,
+  ROOM_TICKS_PER_UNIT,
+} from "./claim-ticks";
 import { splitTicksEvenly } from "./claims";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import type { RoomParticipant, RoomSnapshot, RoomView } from "@/rooms/domain/room";
@@ -27,11 +32,7 @@ const USER_REFS: HostView["participantRefs"] = [
   { participantId: BRUNO_ID, ref: { kind: "user", userId: USER_BRUNO } },
 ];
 
-function participant(
-  id: string,
-  ordinal: number,
-  overrides: Partial<RoomParticipant> = {},
-): RoomParticipant {
+function participant(id: string, ordinal: number, overrides: Partial<RoomParticipant> = {}): RoomParticipant {
   return {
     id,
     ordinal,
@@ -88,10 +89,7 @@ function parityRoom(): RoomSnapshot {
   };
 }
 
-function hostView(
-  room: RoomSnapshot,
-  participantRefs: HostView["participantRefs"] = [],
-): HostView {
+function hostView(room: RoomSnapshot, participantRefs: HostView["participantRefs"] = []): HostView {
   return {
     role: "host",
     room,
@@ -126,14 +124,7 @@ describe("claimTicksForQuantity", () => {
   });
 
   it("rejects zero, negative, fractional, and nonfinite quantities", () => {
-    for (const bad of [
-      0,
-      -1,
-      0.5,
-      Number.NaN,
-      Number.POSITIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-    ]) {
+    for (const bad of [0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
       expect(claimTicksForQuantity(bad).ok).toBe(false);
     }
   });
@@ -263,17 +254,20 @@ describe("allocateAssignmentItemCents", () => {
     });
   });
 
-  it.each([[0, [334, 333, 333]], [1_000, [333, 334, 333]], [1_001, [333, 333, 334]]])(
-    "starts the leftover cents where %i cents of lines above stopped",
-    (centsBefore, amounts) => {
-      const result = allocateAssignmentItemCents(1_000, oneThirdClaims, centsBefore);
-      expect(result.ok && result.value.map((row) => row.amountCents)).toEqual(amounts);
-    },
-  );
+  it.each([
+    [0, [334, 333, 333]],
+    [1_000, [333, 334, 333]],
+    [1_001, [333, 333, 334]],
+  ])("starts the leftover cents where %i cents of lines above stopped", (centsBefore, amounts) => {
+    const result = allocateAssignmentItemCents(1_000, oneThirdClaims, centsBefore);
+    expect(result.ok && result.value.map((row) => row.amountCents)).toEqual(amounts);
+  });
 
   it("weighs ticks one apart the same, so the seventh person takes leftover cents too", () => {
-    const claims = splitTicksEvenly(ROOM_TICKS_PER_UNIT, ["a", "b", "c", "d", "e", "f", "g"])
-      .map((share, ordinal) => ({ ...share, ordinal }));
+    const claims = splitTicksEvenly(ROOM_TICKS_PER_UNIT, ["a", "b", "c", "d", "e", "f", "g"]).map((share, ordinal) => ({
+      ...share,
+      ordinal,
+    }));
     const result = allocateAssignmentItemCents(1_000, claims, 6);
     expect(result.ok && result.value.map((row) => row.amountCents)).toEqual([143, 143, 143, 143, 143, 142, 143]);
   });
@@ -282,11 +276,7 @@ describe("allocateAssignmentItemCents", () => {
     const result = allocateAssignmentItemCents(0, oneThirdClaims);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.map((row) => row.participantId)).toEqual([
-        "p-h",
-        "p-1",
-        "p-2",
-      ]);
+      expect(result.value.map((row) => row.participantId)).toEqual(["p-h", "p-1", "p-2"]);
       expect(result.value.map((row) => row.amountCents)).toEqual([0, 0, 0]);
     }
   });
@@ -294,13 +284,8 @@ describe("allocateAssignmentItemCents", () => {
   it("fails explicitly instead of rounding on invalid input", () => {
     expect(allocateAssignmentItemCents(1_000, []).ok).toBe(false);
     expect(allocateAssignmentItemCents(-1, oneThirdClaims).ok).toBe(false);
-    expect(
-      allocateAssignmentItemCents(Number.NaN, oneThirdClaims).ok,
-    ).toBe(false);
-    expect(
-      allocateAssignmentItemCents((MAX_EXPENSE_CENTS as number) + 1, oneThirdClaims)
-        .ok,
-    ).toBe(false);
+    expect(allocateAssignmentItemCents(Number.NaN, oneThirdClaims).ok).toBe(false);
+    expect(allocateAssignmentItemCents((MAX_EXPENSE_CENTS as number) + 1, oneThirdClaims).ok).toBe(false);
     expect(
       allocateAssignmentItemCents(1_000, [
         { participantId: "a", ordinal: 0, ticks: -1 },
@@ -336,9 +321,7 @@ describe("allocateAssignmentItemCents", () => {
 
 describe("buildAssignmentExpense", () => {
   it("materializes the exact fee-parity breakdown for thirds with fees", () => {
-    const payload = buildOk(hostView(parityRoom(), USER_REFS), [
-      { participantIndex: 0, amountCents: 111 },
-    ]);
+    const payload = buildOk(hostView(parityRoom(), USER_REFS), [{ participantIndex: 0, amountCents: 111 }]);
     expect(payload.items).toEqual([
       {
         description: "Porção",
@@ -456,10 +439,7 @@ describe("buildAssignmentExpense", () => {
       ]),
       [{ participantIndex: 2, amountCents: 600 }],
     );
-    expect(payload.items.map((item) => item.description)).toEqual([
-      "Salada",
-      "Porção",
-    ]);
+    expect(payload.items.map((item) => item.description)).toEqual(["Salada", "Porção"]);
     expect(payload.participants).toEqual([
       { kind: "user", userId: USER_DUDA },
       { kind: "user", userId: USER_ANA },
@@ -485,9 +465,7 @@ describe("buildAssignmentExpense", () => {
       { itemId: ITEM_ID, participantId: BRUNO_ID, ticks: 60_000 },
       { itemId: ITEM_ID, participantId: CIRO_ID, ticks: 60_000 },
     ];
-    const payload = buildOk(hostView(room, USER_REFS), [
-      { participantIndex: 1, amountCents: 102 },
-    ]);
+    const payload = buildOk(hostView(room, USER_REFS), [{ participantIndex: 1, amountCents: 102 }]);
     expect(payload.participants).toEqual([
       { kind: "user", userId: USER_ANA },
       { kind: "user", userId: USER_BRUNO },
@@ -523,30 +501,20 @@ describe("buildAssignmentExpense", () => {
 
   it("rejects a guest payer", () => {
     expect(
-      buildAssignmentExpense(hostView(parityRoom(), USER_REFS), [
-        { participantIndex: 2, amountCents: 111 },
-      ]).ok,
+      buildAssignmentExpense(hostView(parityRoom(), USER_REFS), [{ participantIndex: 2, amountCents: 111 }]).ok,
     ).toBe(false);
   });
 
   it("rejects a payer without a registered user ref", () => {
-    expect(
-      buildAssignmentExpense(hostView(parityRoom()), [
-        { participantIndex: 0, amountCents: 111 },
-      ]).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(parityRoom()), [{ participantIndex: 0, amountCents: 111 }]).ok).toBe(false);
   });
 
   it("rejects out-of-range payer indexes and off-total payer sums", () => {
     expect(
-      buildAssignmentExpense(hostView(parityRoom(), USER_REFS), [
-        { participantIndex: 3, amountCents: 111 },
-      ]).ok,
+      buildAssignmentExpense(hostView(parityRoom(), USER_REFS), [{ participantIndex: 3, amountCents: 111 }]).ok,
     ).toBe(false);
     expect(
-      buildAssignmentExpense(hostView(parityRoom(), USER_REFS), [
-        { participantIndex: 0, amountCents: 110 },
-      ]).ok,
+      buildAssignmentExpense(hostView(parityRoom(), USER_REFS), [{ participantIndex: 0, amountCents: 110 }]).ok,
     ).toBe(false);
   });
 
@@ -562,9 +530,7 @@ describe("buildAssignmentExpense", () => {
   it("fails on incomplete capacity instead of rounding", () => {
     const room = parityRoom();
     room.claims = room.claims.slice(0, 2);
-    expect(
-      buildAssignmentExpense(hostView(room, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
 
   it("fails on overclaimed capacity instead of normalizing", () => {
@@ -574,39 +540,28 @@ describe("buildAssignmentExpense", () => {
       { itemId: ITEM_ID, participantId: BRUNO_ID, ticks: 40_000 },
       { itemId: ITEM_ID, participantId: CIRO_ID, ticks: 40_000 },
     ];
-    expect(
-      buildAssignmentExpense(hostView(room, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
 
   it("requires a closed room", () => {
     const openRoom = parityRoom();
     openRoom.status = "open";
-    expect(buildAssignmentExpense(hostView(openRoom, USER_REFS), []).ok).toBe(
-      false,
-    );
+    expect(buildAssignmentExpense(hostView(openRoom, USER_REFS), []).ok).toBe(false);
 
     const finalizedRoom = parityRoom();
     finalizedRoom.status = "finalized";
-    expect(
-      buildAssignmentExpense(hostView(finalizedRoom, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(finalizedRoom, USER_REFS), []).ok).toBe(false);
   });
 
   it("fails when a removed participant's stale claim leaves capacity uncovered", () => {
     const room = parityRoom();
-    room.participants = [
-      ...room.participants,
-      participant(REMOVED_ID, 3, { displayName: "Saiu", removed: true }),
-    ];
+    room.participants = [...room.participants, participant(REMOVED_ID, 3, { displayName: "Saiu", removed: true })];
     room.claims = [
       { itemId: ITEM_ID, participantId: HOST_ID, ticks: 40_000 },
       { itemId: ITEM_ID, participantId: BRUNO_ID, ticks: 40_000 },
       { itemId: ITEM_ID, participantId: REMOVED_ID, ticks: 120_000 },
     ];
-    expect(
-      buildAssignmentExpense(hostView(room, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
 
   it("fails on claims from unknown participants or unknown items", () => {
@@ -619,9 +574,7 @@ describe("buildAssignmentExpense", () => {
         ticks: 1,
       },
     ];
-    expect(
-      buildAssignmentExpense(hostView(unknownClaimant, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(unknownClaimant, USER_REFS), []).ok).toBe(false);
     const unknownItem = parityRoom();
     unknownItem.claims = [
       ...unknownItem.claims,
@@ -631,17 +584,13 @@ describe("buildAssignmentExpense", () => {
         ticks: 1,
       },
     ];
-    expect(
-      buildAssignmentExpense(hostView(unknownItem, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(unknownItem, USER_REFS), []).ok).toBe(false);
   });
 
   it("fails when the host is not an active participant", () => {
     const room = parityRoom();
     room.selfParticipantId = REMOVED_ID;
-    expect(
-      buildAssignmentExpense(hostView(room, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
 
   it("rejects duplicate identities, ordinals, and unsafe ordinals", () => {
@@ -650,35 +599,27 @@ describe("buildAssignmentExpense", () => {
       ...duplicateParticipant.participants[1],
       id: duplicateParticipant.participants[0].id,
     };
-    expect(
-      buildAssignmentExpense(hostView(duplicateParticipant, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(duplicateParticipant, USER_REFS), []).ok).toBe(false);
 
     const duplicateItemOrdinal = parityRoom();
     duplicateItemOrdinal.items.push({
       ...duplicateItemOrdinal.items[0],
       id: ITEM_X_ID,
     });
-    expect(
-      buildAssignmentExpense(hostView(duplicateItemOrdinal, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(duplicateItemOrdinal, USER_REFS), []).ok).toBe(false);
 
     const unsafeOrdinal = parityRoom();
     unsafeOrdinal.participants[0] = {
       ...unsafeOrdinal.participants[0],
       ordinal: Number.MAX_SAFE_INTEGER + 1,
     };
-    expect(
-      buildAssignmentExpense(hostView(unsafeOrdinal, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(unsafeOrdinal, USER_REFS), []).ok).toBe(false);
   });
 
   it("rejects an empty item collection and item counts beyond the bound", () => {
     const empty = parityRoom();
     empty.items = [];
-    expect(buildAssignmentExpense(hostView(empty, USER_REFS), []).ok).toBe(
-      false,
-    );
+    expect(buildAssignmentExpense(hostView(empty, USER_REFS), []).ok).toBe(false);
     const tooMany = parityRoom();
     tooMany.items = Array.from({ length: 101 }, (_, i) => ({
       id: `9f1c3a2e-0000-4000-8000-${String(i).padStart(12, "0")}`,
@@ -690,43 +631,29 @@ describe("buildAssignmentExpense", () => {
       totalPriceCents: 1,
       splitMode: "per_unit",
     }));
-    expect(buildAssignmentExpense(hostView(tooMany, USER_REFS), []).ok).toBe(
-      false,
-    );
+    expect(buildAssignmentExpense(hostView(tooMany, USER_REFS), []).ok).toBe(false);
   });
 
   it("rejects out-of-range fee configuration and item cents", () => {
     const badRate = parityRoom();
     badRate.serviceFeeBasisPoints = 10_001;
-    expect(buildAssignmentExpense(hostView(badRate, USER_REFS), []).ok).toBe(
-      false,
-    );
+    expect(buildAssignmentExpense(hostView(badRate, USER_REFS), []).ok).toBe(false);
     const badFixed = parityRoom();
     badFixed.fixedFeeCents = -1;
-    expect(buildAssignmentExpense(hostView(badFixed, USER_REFS), []).ok).toBe(
-      false,
-    );
+    expect(buildAssignmentExpense(hostView(badFixed, USER_REFS), []).ok).toBe(false);
     const badItemTotal = parityRoom();
-    badItemTotal.items = [
-      { ...badItemTotal.items[0], totalPriceCents: -5 },
-    ];
-    expect(
-      buildAssignmentExpense(hostView(badItemTotal, USER_REFS), []).ok,
-    ).toBe(false);
+    badItemTotal.items = [{ ...badItemTotal.items[0], totalPriceCents: -5 }];
+    expect(buildAssignmentExpense(hostView(badItemTotal, USER_REFS), []).ok).toBe(false);
   });
 
   it("rejects inconsistent line and room totals", () => {
     const badLine = parityRoom();
     badLine.items[0] = { ...badLine.items[0], unitPriceCents: 99 };
-    expect(buildAssignmentExpense(hostView(badLine, USER_REFS), []).ok).toBe(
-      false,
-    );
+    expect(buildAssignmentExpense(hostView(badLine, USER_REFS), []).ok).toBe(false);
 
     const badRoomTotal = parityRoom();
     badRoomTotal.totalCents = 110;
-    expect(
-      buildAssignmentExpense(hostView(badRoomTotal, USER_REFS), []).ok,
-    ).toBe(false);
+    expect(buildAssignmentExpense(hostView(badRoomTotal, USER_REFS), []).ok).toBe(false);
   });
 });
 

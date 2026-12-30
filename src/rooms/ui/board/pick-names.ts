@@ -64,7 +64,11 @@ export function repeatText({ free, units, wholeLine }: RepeatOffer): string {
 }
 
 function ownersText({ faces }: FaceGroup, people: RoomPeople, selfId: string): string {
-  const names = namesInSentence(faces.map((face) => face.participantId), people, selfId);
+  const names = namesInSentence(
+    faces.map((face) => face.participantId),
+    people,
+    selfId,
+  );
   return names.length === 0 ? "sem dono" : `de ${nameList.format(names)}`;
 }
 

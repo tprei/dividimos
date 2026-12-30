@@ -72,16 +72,10 @@ const GroupKeyringStateSchema = z.pipe(
 type MyKeyringState = z.output<typeof MyKeyringStateSchema>;
 type GroupKeyringState = z.output<typeof GroupKeyringStateSchema>;
 
-export function decodeMyKeyringState(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<MyKeyringState, WireIssue> {
+export function decodeMyKeyringState(raw: unknown, path: Path = []): ValidationResult<MyKeyringState, WireIssue> {
   return decodeWire(MyKeyringStateSchema, raw, path);
 }
 
-export function decodeGroupKeyringState(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupKeyringState, WireIssue> {
+export function decodeGroupKeyringState(raw: unknown, path: Path = []): ValidationResult<GroupKeyringState, WireIssue> {
   return decodeWire(GroupKeyringStateSchema, raw, path);
 }

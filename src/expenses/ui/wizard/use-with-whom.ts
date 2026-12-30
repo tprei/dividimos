@@ -1,12 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  addGuestToBill,
-  addPersonToBill,
-  leaveGroup,
-  takeBillToGroup,
-} from "@/expenses/application/bill-company";
+import { addGuestToBill, addPersonToBill, leaveGroup, takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { billPeople } from "@/expenses/domain/bill-people";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
@@ -55,7 +50,11 @@ export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: Wi
   const candidates = billPeople(tiles, guests, billGroup);
   const labels = displayNames(candidates, { style: "short", viewerId: me.id });
   const people: SplitPerson[] = candidates.map(({ id, name, avatarUrl, isGuest }) => ({
-    id, name, avatarUrl, isGuest, label: labels.get(id) ?? name,
+    id,
+    name,
+    avatarUrl,
+    isGuest,
+    label: labels.get(id) ?? name,
   }));
 
   const leave = () => {
@@ -134,10 +133,9 @@ function tilePeople(
   pickedIds: ReadonlySet<string>,
 ): Person[] {
   const knownIds = new Set(known.map((person) => person.id));
-  const first = new Map([...invited, ...picked].filter(({ id }) => !knownIds.has(id)).map((person) => [person.id, person]));
+  const first = new Map(
+    [...invited, ...picked].filter(({ id }) => !knownIds.has(id)).map((person) => [person.id, person]),
+  );
   const room = Math.max(0, TILES_AT_FIRST - first.size);
-  return [
-    ...first.values(),
-    ...known.filter((person, index) => index < room || pickedIds.has(person.id)),
-  ];
+  return [...first.values(), ...known.filter((person, index) => index < room || pickedIds.has(person.id))];
 }

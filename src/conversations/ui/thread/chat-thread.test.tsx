@@ -11,9 +11,7 @@ import type { Person } from "@/people/domain/person";
 process.env.TZ = "UTC";
 
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const meId = "user-1";
@@ -146,7 +144,12 @@ describe("ChatThread", () => {
   });
 
   it("puts one time in the gutter over what happened together, and in a bubble only another minute", () => {
-    const bill = makeEvent({ kind: "expense_created", expenseId: "e-1", expenseTitle: "Jantar", createdAt: "2026-01-01T12:00:00Z" });
+    const bill = makeEvent({
+      kind: "expense_created",
+      expenseId: "e-1",
+      expenseTitle: "Jantar",
+      createdAt: "2026-01-01T12:00:00Z",
+    });
     const first = makeMessage({ id: "m1", createdAt: "2026-01-01T12:00:30Z" });
     const second = makeMessage({ id: "m2", content: "Tudo certo", createdAt: "2026-01-01T12:01:00Z" });
     renderThread({ messages: [first, second], events: [bill] });
@@ -163,14 +166,21 @@ describe("ChatThread", () => {
 
   it("ends a group's last debt with Tudo acertado, unless the payment was undone", () => {
     const paid = makeEvent({
-      kind: "settlement_recorded", settlementId: "s-1", clears: "group",
+      kind: "settlement_recorded",
+      settlementId: "s-1",
+      clears: "group",
       payload: { amountCents: 5000, fromKind: "user", fromId: bob.id, toUserId: "user-3" },
     });
     const { unmount } = renderThread({ events: [paid] });
     expect(screen.getByText("Tudo acertado")).toBeInTheDocument();
     unmount();
 
-    const undone = makeEvent({ id: 2, kind: "settlement_voided", settlementId: "s-1", createdAt: "2026-01-01T10:30:00Z" });
+    const undone = makeEvent({
+      id: 2,
+      kind: "settlement_voided",
+      settlementId: "s-1",
+      createdAt: "2026-01-01T10:30:00Z",
+    });
     renderThread({ events: [paid, undone] });
     expect(screen.queryByText("Tudo acertado")).toBeNull();
     expect(screen.getByText("Desfeito")).toBeInTheDocument();
@@ -180,10 +190,14 @@ describe("ChatThread", () => {
   it("says two people are even in a conversation instead of a card for the group", () => {
     renderThread({
       isDm: true,
-      events: [makeEvent({
-        kind: "settlement_recorded", settlementId: "s-1", clears: "group",
-        payload: { amountCents: 5000, fromKind: "user", fromId: bob.id, toUserId: meId },
-      })],
+      events: [
+        makeEvent({
+          kind: "settlement_recorded",
+          settlementId: "s-1",
+          clears: "group",
+          payload: { amountCents: 5000, fromKind: "user", fromId: bob.id, toUserId: meId },
+        }),
+      ],
     });
     expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();
     expect(screen.queryByText("Tudo acertado")).toBeNull();
@@ -282,9 +296,7 @@ describe("ChatThread room-opened events", () => {
   });
 
   it("follows the stored summary's latest status", () => {
-    useAppStore.getState().applyAssignmentRoomSummaries([
-      { ...summary, revision: 5, status: "cancelled" },
-    ]);
+    useAppStore.getState().applyAssignmentRoomSummaries([{ ...summary, revision: 5, status: "cancelled" }]);
     renderThread({ events: [roomEvent], onOpenRoom: vi.fn() });
 
     expect(screen.getByText("Cancelada")).toBeInTheDocument();

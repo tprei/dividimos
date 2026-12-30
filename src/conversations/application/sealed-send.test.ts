@@ -12,8 +12,13 @@ import { prepareSealedChatSend } from "./sealed-send";
 import { startNewSession } from "@/shared/backend/session";
 
 const mocks = vi.hoisted(() => ({
-  rpc: vi.fn(), sessionUserId: vi.fn(), currentEpochKey: vi.fn(), epochKey: vi.fn(),
-  unlockAccountKeys: vi.fn(), requestGroupKeys: vi.fn(), recoverEpoch: vi.fn(),
+  rpc: vi.fn(),
+  sessionUserId: vi.fn(),
+  currentEpochKey: vi.fn(),
+  epochKey: vi.fn(),
+  unlockAccountKeys: vi.fn(),
+  requestGroupKeys: vi.fn(),
+  recoverEpoch: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({ createBrowserClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/keys/application/unlock-account", () => ({
@@ -32,7 +37,8 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
     try {
       return await write();
     } catch (error) {
-      if (!(error instanceof RequestError) || !["stale_epoch", "epoch_rotation_required"].includes(error.code)) throw error;
+      if (!(error instanceof RequestError) || !["stale_epoch", "epoch_rotation_required"].includes(error.code))
+        throw error;
       await mocks.recoverEpoch(groupId, error.code);
       return write();
     }
@@ -47,16 +53,43 @@ const MESSAGE = "55555555-5555-4555-8555-555555555555";
 const DATE = "2026-01-02T00:00:00.000000Z";
 const TEXT = "Olá! 🥁";
 const ME: Me = {
-  id: SENDER, name: "Alice", handle: "alice", avatarUrl: null, isBot: false, email: "alice@example.com",
-  onboarded: true, notificationPreferences: {},
+  id: SENDER,
+  name: "Alice",
+  handle: "alice",
+  avatarUrl: null,
+  isBot: false,
+  email: "alice@example.com",
+  onboarded: true,
+  notificationPreferences: {},
 };
 const GROUP_SNAPSHOT: GroupSnapshot = {
-  group: { id: GROUP, kind: "group", name: "Viagem", creatorId: SENDER, dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: DATE },
-  dmCounterparty: null, dmState: "normal",
+  group: {
+    id: GROUP,
+    kind: "group",
+    name: "Viagem",
+    creatorId: SENDER,
+    dmUserA: null,
+    dmUserB: null,
+    ledgerVersion: 1,
+    createdAt: DATE,
+  },
+  dmCounterparty: null,
+  dmState: "normal",
   members: [{ groupId: GROUP, userId: SENDER, status: "accepted", invitedBy: null, acceptedAt: DATE, user: ME }],
-  balances: [], guests: [], settlements: [], recentExpenses: [], lastEventId: 0, unreadCount: 0,
-  lastMessage: null, lastActivityAt: null, expenseCount: 0, pairwiseEdges: [], archivedAt: null,
-  financialHistorySharedAt: null, formerGuests: [], formerMembers: [],
+  balances: [],
+  guests: [],
+  settlements: [],
+  recentExpenses: [],
+  lastEventId: 0,
+  unreadCount: 0,
+  lastMessage: null,
+  lastActivityAt: null,
+  expenseCount: 0,
+  pairwiseEdges: [],
+  archivedAt: null,
+  financialHistorySharedAt: null,
+  formerGuests: [],
+  formerMembers: [],
 };
 
 type SendArgs = Record<"p_client_id" | "p_group_id" | "p_ct" | "p_commitment" | "p_signature", string> &
@@ -64,9 +97,18 @@ type SendArgs = Record<"p_client_id" | "p_group_id" | "p_ct" | "p_commitment" | 
 
 function row(args: SendArgs): SealedChatLive {
   return {
-    id: MESSAGE, groupId: args.p_group_id, clientId: args.p_client_id, senderId: SENDER, sender: null, createdAt: DATE,
-    erased: false, epoch: args.p_epoch, senderGeneration: args.p_sender_generation,
-    ct: args.p_ct, commitment: args.p_commitment, signature: args.p_signature,
+    id: MESSAGE,
+    groupId: args.p_group_id,
+    clientId: args.p_client_id,
+    senderId: SENDER,
+    sender: null,
+    createdAt: DATE,
+    erased: false,
+    epoch: args.p_epoch,
+    senderGeneration: args.p_sender_generation,
+    ct: args.p_ct,
+    commitment: args.p_commitment,
+    signature: args.p_signature,
   };
 }
 
@@ -83,12 +125,20 @@ beforeEach(async () => {
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
   const [identity, first, next] = await Promise.all([
-    generateIdentityKeyPair(), importAeadKey(new Uint8Array(32).fill(1)), importAeadKey(new Uint8Array(32).fill(2)),
+    generateIdentityKeyPair(),
+    importAeadKey(new Uint8Array(32).fill(1)),
+    importAeadKey(new Uint8Array(32).fill(2)),
   ]);
   nextKey = next;
   account = {
-    userId: SENDER, generation: 1, identityPublicRaw: identity.publicRaw, signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: first, encryptionPublicRaw: new Uint8Array(32), selfDataKey: first, receiptDigestKey: new Uint8Array(32),
+    userId: SENDER,
+    generation: 1,
+    identityPublicRaw: identity.publicRaw,
+    signingKey: await importSigningKey(identity.privatePkcs8),
+    decryptionKey: first,
+    encryptionPublicRaw: new Uint8Array(32),
+    selfDataKey: first,
+    receiptDigestKey: new Uint8Array(32),
     vendorDataKey: await importAeadKey(new Uint8Array(32).fill(3)),
   };
   useAppStore.setState({ me: ME, groups: { [GROUP]: GROUP_SNAPSHOT } });
@@ -115,7 +165,8 @@ describe("prepareSealedChatSend", () => {
       expect(name).toBe("send_message");
       const candidate = row(args);
       const existing = facts.find((fact) => fact.clientId === args.p_client_id);
-      if (existing) return JSON.stringify(candidate) === JSON.stringify(existing) ? reply(existing) : refuse("invalid_argument");
+      if (existing)
+        return JSON.stringify(candidate) === JSON.stringify(existing) ? reply(existing) : refuse("invalid_argument");
       facts.push(candidate);
       return failure;
     });
@@ -134,21 +185,26 @@ describe("prepareSealedChatSend", () => {
     expect(mocks.recoverEpoch).not.toHaveBeenCalled();
   });
 
-  it.each(["stale_epoch", "epoch_rotation_required"])("reseals the same client id only after a definite %s", async (code) => {
-    mocks.rpc.mockReturnValueOnce(refuse(code));
-    await expect(prepare().send()).resolves.toMatchObject({
-      clientId: CLIENT, content: TEXT, evidence: { scope: { epoch: 2, senderGeneration: 1 } },
-    });
-    expect(mocks.recoverEpoch).toHaveBeenCalledExactlyOnceWith(GROUP, code);
-    expect(mocks.rpc).toHaveBeenCalledTimes(2);
-    const first = mocks.rpc.mock.calls[0][1];
-    const second = mocks.rpc.mock.calls[1][1];
-    expect(first).toMatchObject({ p_client_id: CLIENT, p_epoch: 1 });
-    expect(second).toMatchObject({ p_client_id: CLIENT, p_epoch: 2 });
-    expect(second.p_ct).not.toBe(first.p_ct);
-    expect(second.p_commitment).not.toBe(first.p_commitment);
-    expect(second.p_signature).not.toBe(first.p_signature);
-  });
+  it.each(["stale_epoch", "epoch_rotation_required"])(
+    "reseals the same client id only after a definite %s",
+    async (code) => {
+      mocks.rpc.mockReturnValueOnce(refuse(code));
+      await expect(prepare().send()).resolves.toMatchObject({
+        clientId: CLIENT,
+        content: TEXT,
+        evidence: { scope: { epoch: 2, senderGeneration: 1 } },
+      });
+      expect(mocks.recoverEpoch).toHaveBeenCalledExactlyOnceWith(GROUP, code);
+      expect(mocks.rpc).toHaveBeenCalledTimes(2);
+      const first = mocks.rpc.mock.calls[0][1];
+      const second = mocks.rpc.mock.calls[1][1];
+      expect(first).toMatchObject({ p_client_id: CLIENT, p_epoch: 1 });
+      expect(second).toMatchObject({ p_client_id: CLIENT, p_epoch: 2 });
+      expect(second.p_ct).not.toBe(first.p_ct);
+      expect(second.p_commitment).not.toBe(first.p_commitment);
+      expect(second.p_signature).not.toBe(first.p_signature);
+    },
+  );
 
   it("never resends or reseals at the refused epoch when rotation cannot yet advance", async () => {
     mocks.rpc.mockReturnValueOnce(refuse("epoch_rotation_required"));
@@ -174,7 +230,11 @@ describe("prepareSealedChatSend", () => {
   });
 
   it.each([
-    { groupId: OTHER }, { clientId: OTHER }, { senderId: OTHER }, { epoch: 2 }, { senderGeneration: 2 },
+    { groupId: OTHER },
+    { clientId: OTHER },
+    { senderId: OTHER },
+    { epoch: 2 },
+    { senderGeneration: 2 },
     { commitment: `\\x${"5a".repeat(32)}` },
   ])("refuses a validly shaped but foreign acknowledgement (%j) without losing its tuple", async (foreign) => {
     mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) => reply({ ...row(args), ...foreign }));
@@ -188,9 +248,17 @@ describe("prepareSealedChatSend", () => {
     mocks.rpc.mockReturnValueOnce(refuse("failed to fetch", 0));
     const draft = prepare();
     await expect(draft.send()).rejects.toMatchObject({ code: "network" });
-    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) => reply({
-      ...row(args), erased: true, epoch: null, senderGeneration: null, ct: null, commitment: null, signature: null,
-    }));
+    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) =>
+      reply({
+        ...row(args),
+        erased: true,
+        epoch: null,
+        senderGeneration: null,
+        ct: null,
+        commitment: null,
+        signature: null,
+      }),
+    );
     mocks.epochKey.mockResolvedValue(null);
     await expect(draft.send()).resolves.toMatchObject({ id: MESSAGE, erased: true, content: null, evidence: null });
     expect(mocks.rpc.mock.calls[1]).toEqual(mocks.rpc.mock.calls[0]);
@@ -218,36 +286,39 @@ describe("prepareSealedChatSend", () => {
     expect(mocks.currentEpochKey).not.toHaveBeenCalled();
   });
 
-  it.each(["auth", "account", "group", "membership"])("fences a held ack and every replay after %s changes", async (scope) => {
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    mocks.rpc.mockImplementationOnce(async (_name: string, args: SendArgs) => {
-      entered.resolve();
-      await release.promise;
-      return reply(row(args));
-    });
-    const draft = prepare();
-    const sending = draft.send();
-    await entered.promise;
-    let code: string;
-    if (scope === "auth") {
-      startNewSession();
-      code = "unauthenticated";
-    } else if (scope === "account") {
-      useKeyStore.setState({ account: { ...account, generation: 2 } });
-      useKeyStore.setState({ account });
-      code = "stale_account_key";
-    } else {
-      if (scope === "group") useAppStore.getState().removeGroup(GROUP);
-      else useAppStore.setState({ groups: { [GROUP]: { ...GROUP_SNAPSHOT, members: [] } } });
-      useAppStore.setState({ groups: { [GROUP]: GROUP_SNAPSHOT } });
-      code = "not_a_member";
-    }
-    release.resolve();
-    await expect(sending).rejects.toMatchObject({ code });
-    await expect(draft.send()).rejects.toMatchObject({ code });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
-  });
+  it.each(["auth", "account", "group", "membership"])(
+    "fences a held ack and every replay after %s changes",
+    async (scope) => {
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      mocks.rpc.mockImplementationOnce(async (_name: string, args: SendArgs) => {
+        entered.resolve();
+        await release.promise;
+        return reply(row(args));
+      });
+      const draft = prepare();
+      const sending = draft.send();
+      await entered.promise;
+      let code: string;
+      if (scope === "auth") {
+        startNewSession();
+        code = "unauthenticated";
+      } else if (scope === "account") {
+        useKeyStore.setState({ account: { ...account, generation: 2 } });
+        useKeyStore.setState({ account });
+        code = "stale_account_key";
+      } else {
+        if (scope === "group") useAppStore.getState().removeGroup(GROUP);
+        else useAppStore.setState({ groups: { [GROUP]: { ...GROUP_SNAPSHOT, members: [] } } });
+        useAppStore.setState({ groups: { [GROUP]: GROUP_SNAPSHOT } });
+        code = "not_a_member";
+      }
+      release.resolve();
+      await expect(sending).rejects.toMatchObject({ code });
+      await expect(draft.send()).rejects.toMatchObject({ code });
+      expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("does not replay after a definite server refusal of the signing generation", async () => {
     mocks.rpc.mockReturnValueOnce(refuse("stale_account_key"));

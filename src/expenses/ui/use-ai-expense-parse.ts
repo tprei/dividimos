@@ -25,34 +25,29 @@ export function useAiExpenseParse(): UseAiExpenseParse {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  const parse = useCallback(
-    async (text: string, members?: MemberContext[]) => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
+  const parse = useCallback(async (text: string, members?: MemberContext[]) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-      setIsParsing(true);
-      setError(null);
-      setResult(null);
+    setIsParsing(true);
+    setError(null);
+    setResult(null);
 
-      try {
-        const result = await parseChatExpenseMessage({
-          text,
-          members,
-          signal: controller.signal,
-        });
-        setResult(result);
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError(
-          err instanceof Error ? err.message : "Erro ao processar mensagem",
-        );
-      } finally {
-        setIsParsing(false);
-      }
-    },
-    [],
-  );
+    try {
+      const result = await parseChatExpenseMessage({
+        text,
+        members,
+        signal: controller.signal,
+      });
+      setResult(result);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      setError(err instanceof Error ? err.message : "Erro ao processar mensagem");
+    } finally {
+      setIsParsing(false);
+    }
+  }, []);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();

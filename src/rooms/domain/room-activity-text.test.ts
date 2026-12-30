@@ -3,12 +3,48 @@ import type { RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import { roomActivityText } from "@/rooms/domain/room-activity-text";
 
 const participants: RoomParticipant[] = [
-  { id: "a", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
-  { id: "b", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
-  { id: "c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+  {
+    id: "a",
+    ordinal: 0,
+    displayName: "Ana",
+    avatarUrl: null,
+    isGuest: false,
+    removed: false,
+    erased: false,
+    done: false,
+  },
+  {
+    id: "b",
+    ordinal: 1,
+    displayName: "Bia",
+    avatarUrl: null,
+    isGuest: true,
+    removed: false,
+    erased: false,
+    done: false,
+  },
+  {
+    id: "c",
+    ordinal: 2,
+    displayName: "Caio",
+    avatarUrl: null,
+    isGuest: true,
+    removed: false,
+    erased: false,
+    done: false,
+  },
 ];
 const items: RoomItem[] = [
-  { id: "item-1", ordinal: 0, revision: 2, description: "Batata", quantityMilliunits: 3_000, unitPriceCents: 100, totalPriceCents: 300, splitMode: "per_unit" },
+  {
+    id: "item-1",
+    ordinal: 0,
+    revision: 2,
+    description: "Batata",
+    quantityMilliunits: 3_000,
+    unitPriceCents: 100,
+    totalPriceCents: 300,
+    splitMode: "per_unit",
+  },
 ];
 const stamp = { revision: 2, observedAt: 1 };
 
@@ -23,15 +59,23 @@ function text(activity: Parameters<typeof roomActivityText>[0], viewer = "c") {
 describe("roomActivityText", () => {
   it("distinguishes additions, reductions, undo, and multi-person changes", () => {
     expect(text(claims({ participantId: "a", beforeTicks: 0, afterTicks: 120_000 }))).toBe("Ana pegou Batata, 1 de 3");
-    expect(text(claims({ participantId: "a", beforeTicks: 240_000, afterTicks: 120_000 }))).toBe("Ana mudou Batata, 1 de 3");
+    expect(text(claims({ participantId: "a", beforeTicks: 240_000, afterTicks: 120_000 }))).toBe(
+      "Ana mudou Batata, 1 de 3",
+    );
     expect(text(claims({ participantId: "a", beforeTicks: 120_000, afterTicks: 0 }))).toBe("Ana desfez Batata");
     expect(
-      text(claims({ participantId: "a", beforeTicks: 0, afterTicks: 1 }, { participantId: "b", beforeTicks: 0, afterTicks: 1 })),
+      text(
+        claims(
+          { participantId: "a", beforeTicks: 0, afterTicks: 1 },
+          { participantId: "b", beforeTicks: 0, afterTicks: 1 },
+        ),
+      ),
     ).toBe("2 escolhas mudaram");
   });
 
   it("summarizes one, two, and larger join bursts", () => {
-    const joined = (participantIds: string[]) => text({ ...stamp, kind: "joined", participantIds, burstStartedAt: 1 }, "x");
+    const joined = (participantIds: string[]) =>
+      text({ ...stamp, kind: "joined", participantIds, burstStartedAt: 1 }, "x");
     expect(joined(["a"])).toBe("Ana entrou");
     expect(joined(["a", "b"])).toBe("Ana e Bia entraram");
     expect(joined(["a", "b", "c"])).toBe("Ana, Bia e mais 1 entraram");
@@ -44,8 +88,12 @@ describe("roomActivityText", () => {
   });
 
   it("says Você for the viewer", () => {
-    expect(text(claims({ participantId: "a", beforeTicks: 0, afterTicks: 120_000 }), "a")).toBe("Você pegou Batata, 1 de 3");
-    expect(text({ ...stamp, kind: "joined", participantIds: ["a", "b"], burstStartedAt: 1 }, "a")).toBe("Você e Bia entraram");
+    expect(text(claims({ participantId: "a", beforeTicks: 0, afterTicks: 120_000 }), "a")).toBe(
+      "Você pegou Batata, 1 de 3",
+    );
+    expect(text({ ...stamp, kind: "joined", participantIds: ["a", "b"], burstStartedAt: 1 }, "a")).toBe(
+      "Você e Bia entraram",
+    );
   });
 
   it("announces one join on a shared item, not the shares it rebalanced", () => {

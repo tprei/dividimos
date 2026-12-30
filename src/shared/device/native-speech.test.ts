@@ -83,18 +83,9 @@ describe("startNativeListening", () => {
       await startNativeListening(vi.fn(), vi.fn(), vi.fn());
 
       expect(mockAddListener).toHaveBeenCalledTimes(3);
-      expect(mockAddListener).toHaveBeenCalledWith(
-        "partialResults",
-        expect.any(Function),
-      );
-      expect(mockAddListener).toHaveBeenCalledWith(
-        "listeningState",
-        expect.any(Function),
-      );
-      expect(mockAddListener).toHaveBeenCalledWith(
-        "error",
-        expect.any(Function),
-      );
+      expect(mockAddListener).toHaveBeenCalledWith("partialResults", expect.any(Function));
+      expect(mockAddListener).toHaveBeenCalledWith("listeningState", expect.any(Function));
+      expect(mockAddListener).toHaveBeenCalledWith("error", expect.any(Function));
 
       expect(mockStart).toHaveBeenCalledWith({
         language: "pt-BR",
@@ -107,12 +98,10 @@ describe("startNativeListening", () => {
     it("forwards partialResults with accumulatedText", async () => {
       const onPartial = vi.fn();
       let partialHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "partialResults") partialHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "partialResults") partialHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
 
       const { startNativeListening } = await loadModule();
       await startNativeListening(onPartial, vi.fn(), vi.fn());
@@ -124,12 +113,10 @@ describe("startNativeListening", () => {
     it("falls back to matches[0] when accumulatedText is absent", async () => {
       const onPartial = vi.fn();
       let partialHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "partialResults") partialHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "partialResults") partialHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
 
       const { startNativeListening } = await loadModule();
       await startNativeListening(onPartial, vi.fn(), vi.fn());
@@ -141,12 +128,10 @@ describe("startNativeListening", () => {
     it("does not call onPartial for empty text", async () => {
       const onPartial = vi.fn();
       let partialHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "partialResults") partialHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "partialResults") partialHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
 
       const { startNativeListening } = await loadModule();
       await startNativeListening(onPartial, vi.fn(), vi.fn());
@@ -162,12 +147,10 @@ describe("startNativeListening", () => {
       const onError = vi.fn();
       const onEnd = vi.fn();
       let errorHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "error") errorHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "error") errorHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
 
       const { startNativeListening } = await loadModule();
       await startNativeListening(vi.fn(), onError, onEnd);
@@ -180,31 +163,25 @@ describe("startNativeListening", () => {
     it("uses fallback error message when event.message is empty", async () => {
       const onError = vi.fn();
       let errorHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "error") errorHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "error") errorHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
 
       const { startNativeListening } = await loadModule();
       await startNativeListening(vi.fn(), onError, vi.fn());
 
       errorHandler!({});
-      expect(onError).toHaveBeenCalledWith(
-        expect.stringContaining("Erro"),
-      );
+      expect(onError).toHaveBeenCalledWith(expect.stringContaining("Erro"));
     });
 
     it("calls onEnd when listeningState becomes stopped", async () => {
       const onEnd = vi.fn();
       let stateHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "listeningState") stateHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "listeningState") stateHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
 
       const { startNativeListening } = await loadModule();
       await startNativeListening(vi.fn(), vi.fn(), onEnd);
@@ -216,12 +193,10 @@ describe("startNativeListening", () => {
     it("does not call onEnd for non-stopped states", async () => {
       const onEnd = vi.fn();
       let stateHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "listeningState") stateHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "listeningState") stateHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
 
       const { startNativeListening } = await loadModule();
       await startNativeListening(vi.fn(), vi.fn(), onEnd);
@@ -232,12 +207,10 @@ describe("startNativeListening", () => {
     });
     it("returns a failed outcome when the recognizer ends before start settles", async () => {
       let stateHandler: (event: Record<string, unknown>) => void;
-      mockAddListener.mockImplementation(
-        (event: string, handler: (event: Record<string, unknown>) => void) => {
-          if (event === "listeningState") stateHandler = handler;
-          return Promise.resolve({ remove: vi.fn() });
-        },
-      );
+      mockAddListener.mockImplementation((event: string, handler: (event: Record<string, unknown>) => void) => {
+        if (event === "listeningState") stateHandler = handler;
+        return Promise.resolve({ remove: vi.fn() });
+      });
       mockStart.mockImplementation(async () => {
         stateHandler!({ state: "stopped" });
       });

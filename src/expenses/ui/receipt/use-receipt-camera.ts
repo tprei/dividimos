@@ -13,8 +13,7 @@ import { haptics } from "@/shared/device/haptics";
 type CameraStatus = "starting" | "ready" | "error";
 
 const CAPTURE_ERROR_MESSAGE = "Não foi possível capturar a foto. Tente novamente.";
-const PAUSED_ERROR_MESSAGE =
-  "A câmera foi pausada. Toque em tentar novamente para voltar.";
+const PAUSED_ERROR_MESSAGE = "A câmera foi pausada. Toque em tentar novamente para voltar.";
 
 /**
  * The live rear camera. Every exit (capture, stop, unmount, hidden tab, late
@@ -86,8 +85,7 @@ export function useReceiptCamera(onCapture: (file: File) => void) {
       fail(PAUSED_ERROR_MESSAGE);
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [fail]);
 
   async function capture() {

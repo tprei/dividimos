@@ -49,9 +49,7 @@ export function SplitItemRow({
   const peopleIds = new Set(people.map((person) => person.id));
   const division = divisionForItem(item, splits);
   const assigned = isItemAssigned(item, splits, peopleIds);
-  const consumers = (division?.shares ?? [])
-    .map((share) => share.participantId)
-    .filter((id) => peopleIds.has(id));
+  const consumers = (division?.shares ?? []).map((share) => share.participantId).filter((id) => peopleIds.has(id));
   const custom = assigned && division !== null && division.mode !== "equal";
   const arcs = shareArcs(
     people.map((person) => person.id),

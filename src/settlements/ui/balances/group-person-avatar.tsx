@@ -12,6 +12,13 @@ interface GroupPersonAvatarProps {
 export function GroupPersonAvatar({ person, size = "sm", className }: GroupPersonAvatarProps) {
   if (person.isGuest) return <GuestAvatar id={person.id} name={person.name} size={size} className={className} />;
   return (
-    <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size={size} isBot={person.isBot} className={className} />
+    <UserAvatar
+      id={person.id}
+      name={person.name}
+      avatarUrl={person.avatarUrl}
+      size={size}
+      isBot={person.isBot}
+      className={className}
+    />
   );
 }

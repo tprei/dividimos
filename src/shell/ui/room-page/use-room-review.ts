@@ -23,9 +23,11 @@ const SLOWEST_RETRY_MS = 4_000;
 
 /** The host closed the room and says who paid before the expense is recorded. */
 export function useRoomReview(roomId: string, { accountId, view, setPageError }: RoomEntry) {
-  const [routesRead, setRoutesRead] = useState<
-    { revision: number; list: RoomFinalizationParticipant[] | null; error: string | null } | null
-  >(null);
+  const [routesRead, setRoutesRead] = useState<{
+    revision: number;
+    list: RoomFinalizationParticipant[] | null;
+    error: string | null;
+  } | null>(null);
   const [finalizePending, setFinalizePending] = useState(false);
   const [recordedHere, setRecordedHere] = useState(false);
   const [editingClosed, setEditingClosed] = useState(false);
@@ -75,10 +77,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
   }, [closedRevision, roomId]);
 
   const totalCents = host?.room.totalCents ?? 0;
-  const setPayerFull = useCallback(
-    (userId: string) => setPayers([{ userId, amountCents: totalCents }]),
-    [totalCents],
-  );
+  const setPayerFull = useCallback((userId: string) => setPayers([{ userId, amountCents: totalCents }]), [totalCents]);
   const splitEqually = useCallback(
     (userIds: string[]) => {
       const split = splitPaymentEqually(totalCents, userIds);

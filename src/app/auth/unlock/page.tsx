@@ -15,11 +15,7 @@ function retryPage(destination: string) {
   return <AccountLoadError retryUrl={`/auth/unlock?next=${encodeURIComponent(destination)}`} />;
 }
 
-export default async function UnlockPage({
-  searchParams,
-}: {
-  searchParams: UnlockSearchParams;
-}) {
+export default async function UnlockPage({ searchParams }: { searchParams: UnlockSearchParams }) {
   const { next } = await searchParams;
   const destination = safeRedirect(typeof next === "string" ? next : undefined);
 

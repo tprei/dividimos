@@ -62,10 +62,7 @@ export function inView(iso: string, view: CalendarView): boolean {
 
 // Always six week rows: a month that fits in four must not make the dialog
 // shorter, or the month arrows jump between taps.
-export function buildWeeks(
-  view: CalendarView,
-  isDayDisabled: (iso: string) => boolean,
-): Array<Array<DayCell>> {
+export function buildWeeks(view: CalendarView, isDayDisabled: (iso: string) => boolean): Array<Array<DayCell>> {
   const start = new Date(view.year, view.month, 1 - new Date(view.year, view.month, 1).getDay());
   const weeks: Array<Array<DayCell>> = [];
   for (let week = 0; week < 6; week += 1) {
@@ -85,10 +82,7 @@ export function buildWeeks(
   return weeks;
 }
 
-export function monthHasEnabledDay(
-  view: CalendarView,
-  isDayDisabled: (iso: string) => boolean,
-): boolean {
+export function monthHasEnabledDay(view: CalendarView, isDayDisabled: (iso: string) => boolean): boolean {
   for (let day = 1; day <= daysInMonth(view); day += 1) {
     if (!isDayDisabled(toIsoDate(new Date(view.year, view.month, day)))) return true;
   }

@@ -65,7 +65,8 @@ function versionFact(input: Partial<DecryptedExpenseVersion> & { money: MoneyV1 
     participantUserIds:
       input.participantUserIds ??
       (money === null ? [] : money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : []))),
-    guestIds: input.guestIds ?? money?.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort() ?? [],
+    guestIds:
+      input.guestIds ?? money?.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort() ?? [],
     money,
     moneyJson: input.moneyJson ?? (money === null ? null : encodeMoneyV1(money)),
     signatureValid: input.signatureValid ?? true,
@@ -103,10 +104,7 @@ describe("balancesOf", () => {
       payers: [{ participantIndex: 0, amountCents: 150 }],
       guests: [{ guestId: GUEST, displayName: "Cunhado", shares: [150] }],
     });
-    const unclaimed = foldGroupLedger(GROUP_ID, [
-      membership(1, ALICE, "accepted"),
-      versionFact({ seq: 10, money }),
-    ]);
+    const unclaimed = foldGroupLedger(GROUP_ID, [membership(1, ALICE, "accepted"), versionFact({ seq: 10, money })]);
     expect(balancesOf(unclaimed)).toEqual([
       { kind: "user", participantId: ALICE, netCents: 150 },
       { kind: "guest", participantId: GUEST, netCents: -150 },
@@ -125,7 +123,11 @@ describe("balancesOf", () => {
   });
 
   it("excludes deleted expenses and includes them again after restore", () => {
-    const money = userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] });
+    const money = userMoney({
+      users: [ALICE, BRUNO],
+      shares: [50, 50],
+      payers: [{ participantIndex: 0, amountCents: 100 }],
+    });
     const state = foldGroupLedger(GROUP_ID, [
       membership(1, ALICE, "accepted"),
       membership(2, BRUNO, "accepted"),
@@ -133,17 +135,25 @@ describe("balancesOf", () => {
       versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted", money }),
     ]);
     expect(balancesOf(state)).toEqual([]);
-    expect(balancesOf(foldGroupLedger(GROUP_ID, [
-      membership(1, ALICE, "accepted"),
-      membership(2, BRUNO, "accepted"),
-      versionFact({ seq: 10, money }),
-      versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted", money }),
-      versionFact({ seq: 12, versionNo: 3, lifecycle: "active", money }),
-    ])).length).toBe(2);
+    expect(
+      balancesOf(
+        foldGroupLedger(GROUP_ID, [
+          membership(1, ALICE, "accepted"),
+          membership(2, BRUNO, "accepted"),
+          versionFact({ seq: 10, money }),
+          versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted", money }),
+          versionFact({ seq: 12, versionNo: 3, lifecycle: "active", money }),
+        ]),
+      ).length,
+    ).toBe(2);
   });
 
   it("excludes an expense whose latest version has an unknown schema, then re-includes it after a valid one", () => {
-    const money = userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] });
+    const money = userMoney({
+      users: [ALICE, BRUNO],
+      shares: [50, 50],
+      payers: [{ participantIndex: 0, amountCents: 100 }],
+    });
     const unsupported = foldGroupLedger(GROUP_ID, [
       membership(1, ALICE, "accepted"),
       membership(2, BRUNO, "accepted"),
@@ -169,12 +179,25 @@ describe("balancesOf", () => {
   });
 
   it("shows the last valid version when the latest version is invalid", () => {
-    const money = userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] });
+    const money = userMoney({
+      users: [ALICE, BRUNO],
+      shares: [50, 50],
+      payers: [{ participantIndex: 0, amountCents: 100 }],
+    });
     const state = foldGroupLedger(GROUP_ID, [
       membership(1, ALICE, "accepted"),
       membership(2, BRUNO, "accepted"),
       versionFact({ seq: 10, money }),
-      versionFact({ seq: 11, versionNo: 2, signatureValid: false, money: userMoney({ users: [ALICE, BRUNO], shares: [10, 90], payers: [{ participantIndex: 0, amountCents: 100 }] }) }),
+      versionFact({
+        seq: 11,
+        versionNo: 2,
+        signatureValid: false,
+        money: userMoney({
+          users: [ALICE, BRUNO],
+          shares: [10, 90],
+          payers: [{ participantIndex: 0, amountCents: 100 }],
+        }),
+      }),
     ]);
     expect(balancesOf(state)).toEqual([
       { kind: "user", participantId: ALICE, netCents: 50 },
@@ -193,7 +216,9 @@ describe("userNetCents", () => {
       payers: [{ participantIndex: 0, amountCents: 150 }],
       guests: [{ guestId: GUEST, displayName: "Cunhado", shares: [150] }],
     });
-    const unclaimed = balancesOf(foldGroupLedger(GROUP_ID, [membership(1, ALICE, "accepted"), versionFact({ seq: 10, money })]));
+    const unclaimed = balancesOf(
+      foldGroupLedger(GROUP_ID, [membership(1, ALICE, "accepted"), versionFact({ seq: 10, money })]),
+    );
     expect(userNetCents(unclaimed, ALICE)).toBe(150);
     expect(userNetCents(unclaimed, GUEST)).toBe(0);
 
@@ -218,11 +243,7 @@ describe("settlement folds", () => {
       payers: [{ participantIndex: 0, amountCents: 100 }],
       guests: [{ guestId: GUEST, displayName: "Cunhado", shares: [100] }],
     });
-    return [
-      membership(1, ALICE, "accepted"),
-      membership(2, CARLA, "accepted"),
-      versionFact({ seq: 10, money }),
-    ];
+    return [membership(1, ALICE, "accepted"), membership(2, CARLA, "accepted"), versionFact({ seq: 10, money })];
   }
 
   it("moves an unclaimed guest settlement onto a guest row and voiding reverts it", () => {
@@ -236,19 +257,38 @@ describe("settlement folds", () => {
     const voided = foldGroupLedger(GROUP_ID, [
       ...guestDebtFacts(),
       settlementFact({ seq: 11, fromKind: "guest", fromId: GUEST, toUserId: ALICE, authorId: ALICE }),
-      { kind: "settlement_void", seq: 12, groupId: GROUP_ID, settlementId: SETTLEMENT_ID, authorId: ALICE, authorGeneration: 1, signatureValid: true, createdAt: CREATED_AT },
+      {
+        kind: "settlement_void",
+        seq: 12,
+        groupId: GROUP_ID,
+        settlementId: SETTLEMENT_ID,
+        authorId: ALICE,
+        authorGeneration: 1,
+        signatureValid: true,
+        createdAt: CREATED_AT,
+      },
     ]);
     expect(voided.voidVerdicts.get(12)).toEqual({ ok: true });
     expect(voided.settlements.get(SETTLEMENT_ID)).toMatchObject({
-      voidSeq: 12, voidedAt: CREATED_AT, voidedBy: ALICE,
+      voidSeq: 12,
+      voidedAt: CREATED_AT,
+      voidedBy: ALICE,
     });
     const rejected = applyFact(settled, {
-      kind: "settlement_void", seq: 12, groupId: GROUP_ID, settlementId: SETTLEMENT_ID,
-      authorId: ALICE, authorGeneration: 1, signatureValid: false, createdAt: CREATED_AT,
+      kind: "settlement_void",
+      seq: 12,
+      groupId: GROUP_ID,
+      settlementId: SETTLEMENT_ID,
+      authorId: ALICE,
+      authorGeneration: 1,
+      signatureValid: false,
+      createdAt: CREATED_AT,
     });
     expect(rejected.voidVerdicts.get(12)).toEqual({ ok: false, reason: "bad_signature" });
     expect(rejected.settlements.get(SETTLEMENT_ID)).toMatchObject({
-      voidSeq: null, voidedAt: null, voidedBy: null,
+      voidSeq: null,
+      voidedAt: null,
+      voidedBy: null,
     });
     expect(balancesOf(rejected)).toEqual(balancesOf(settled));
     expect(balancesOf(voided)).toEqual([
@@ -260,7 +300,14 @@ describe("settlement folds", () => {
   it("moves a guest settlement recorded before the claim to the claimer", () => {
     const state = foldGroupLedger(GROUP_ID, [
       ...guestDebtFacts(),
-      settlementFact({ seq: 11, fromKind: "guest", fromId: GUEST, toUserId: ALICE, authorId: ALICE, money: { v: 1, amountCents: 50, allowOverpay: false } }),
+      settlementFact({
+        seq: 11,
+        fromKind: "guest",
+        fromId: GUEST,
+        toUserId: ALICE,
+        authorId: ALICE,
+        money: { v: 1, amountCents: 50, allowOverpay: false },
+      }),
       { kind: "guest_claim", seq: 12, groupId: GROUP_ID, guestId: GUEST, userId: CARLA, createdAt: CREATED_AT },
     ]);
     expect(balancesOf(state)).toEqual([
@@ -273,7 +320,14 @@ describe("settlement folds", () => {
     const state = foldGroupLedger(GROUP_ID, [
       ...guestDebtFacts(),
       { kind: "guest_claim", seq: 11, groupId: GROUP_ID, guestId: GUEST, userId: CARLA, createdAt: CREATED_AT },
-      settlementFact({ seq: 12, fromKind: "guest", fromId: GUEST, toUserId: ALICE, authorId: ALICE, money: { v: 1, amountCents: 50, allowOverpay: false } }),
+      settlementFact({
+        seq: 12,
+        fromKind: "guest",
+        fromId: GUEST,
+        toUserId: ALICE,
+        authorId: ALICE,
+        money: { v: 1, amountCents: 50, allowOverpay: false },
+      }),
     ]);
     expect(state.settlements.get(SETTLEMENT_ID)?.valid).toBe(false);
   });
@@ -361,13 +415,22 @@ describe("spending projections", () => {
 
 describe("fold provenance", () => {
   it("keeps the first version's creation, the head's author and timestamp, and each settlement's time", () => {
-    const money = userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] });
+    const money = userMoney({
+      users: [ALICE, BRUNO],
+      shares: [50, 50],
+      payers: [{ participantIndex: 0, amountCents: 100 }],
+    });
     const state = foldGroupLedger(GROUP_ID, [
       membership(1, ALICE, "accepted"),
       membership(2, BRUNO, "accepted"),
       { ...versionFact({ seq: 10, money }), createdAt: "2026-11-02T10:01:00Z" },
       {
-        ...settlementFact({ seq: 11, fromId: BRUNO, toUserId: ALICE, money: { v: 1, amountCents: 50, allowOverpay: false } }),
+        ...settlementFact({
+          seq: 11,
+          fromId: BRUNO,
+          toUserId: ALICE,
+          money: { v: 1, amountCents: 50, allowOverpay: false },
+        }),
         createdAt: "2026-11-02T10:02:00Z",
       },
       {
@@ -389,9 +452,22 @@ describe("bill links", () => {
     const facts: DecryptedFact[] = [
       membership(1, ALICE, "accepted"),
       membership(2, BRUNO, "accepted"),
-      versionFact({ seq: 10, money: userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] }) }),
+      versionFact({
+        seq: 10,
+        money: userMoney({
+          users: [ALICE, BRUNO],
+          shares: [50, 50],
+          payers: [{ participantIndex: 0, amountCents: 100 }],
+        }),
+      }),
     ];
-    const paid = settlementFact({ seq: 11, fromId: BRUNO, toUserId: ALICE, authorId: BRUNO, money: { v: 1, amountCents: 30, allowOverpay: false } });
+    const paid = settlementFact({
+      seq: 11,
+      fromId: BRUNO,
+      toUserId: ALICE,
+      authorId: BRUNO,
+      money: { v: 1, amountCents: 30, allowOverpay: false },
+    });
 
     const linked = foldGroupLedger(GROUP_ID, [...facts, { ...paid, billExpenseId: EXPENSE_ID }]);
     const plain = foldGroupLedger(GROUP_ID, [...facts, paid]);
@@ -410,8 +486,21 @@ describe("incremental fold", () => {
     const facts: DecryptedFact[] = [
       membership(1, ALICE, "accepted"),
       membership(2, BRUNO, "accepted"),
-      versionFact({ seq: 10, money: userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] }) }),
-      settlementFact({ seq: 11, fromId: BRUNO, toUserId: ALICE, authorId: BRUNO, money: { v: 1, amountCents: 50, allowOverpay: false } }),
+      versionFact({
+        seq: 10,
+        money: userMoney({
+          users: [ALICE, BRUNO],
+          shares: [50, 50],
+          payers: [{ participantIndex: 0, amountCents: 100 }],
+        }),
+      }),
+      settlementFact({
+        seq: 11,
+        fromId: BRUNO,
+        toUserId: ALICE,
+        authorId: BRUNO,
+        money: { v: 1, amountCents: 50, allowOverpay: false },
+      }),
     ];
     let incremental = emptyGroupLedgerState(GROUP_ID);
     for (const fact of facts) {
