@@ -13,6 +13,7 @@ import { loadStaleSettlements } from "@/settlements/application/load-payment";
 import { endLandedMemberPayments } from "@/settlements/application/landed-payments";
 import { endLandedReceipts } from "@/settlements/application/receive-from-guest";
 import { enterGroupRoom } from "@/rooms/application/enter-group-room";
+import { resealHostedRoomKeys } from "@/rooms/application/keep-hosted-room-keys";
 import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-version";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { loadOpenRooms, reopenSealedRooms } from "@/rooms/application/load-rooms";
@@ -34,6 +35,7 @@ enterExpenseRoom.connect((entry) => enterGroupRoom(entry));
 loadSignedInAccount.connect(() => startUp());
 useKeyStore.subscribe((state, previous) => {
   if (state.openedEpochs > previous.openedEpochs) reopenSealedRooms();
+  if (state.account !== previous.account) void resealHostedRoomKeys();
   const newlyClosed = state.lockedGroupIds.some((id) => !previous.lockedGroupIds.includes(id));
   const newlyFlagged = state.rotationRequiredGroupIds.some((id) => !previous.rotationRequiredGroupIds.includes(id));
   if (newlyClosed || newlyFlagged) {
