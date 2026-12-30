@@ -668,6 +668,7 @@ export const features: Feature[] = [
     area: "rooms",
     reach: [{ route: "/room/[roomId]", controls: ["Fechar conta", "Trocar <nome>", "<convidado do grupo>", "Registrar conta"] }],
     proofs: [
+      synthetic("group-room-finalize", "records somebody who comes into the room without an account as the guest the group already has"),
       vitest("src/shell/ui/room-page/room-reviewing.test.tsx", "shows who was recognized by name, and records them as that guest"),
       vitest("src/shell/ui/room-page/room-reviewing.test.tsx", "lets the host say who somebody is, and never turns two people into one guest"),
       vitest("src/rooms/application/finalize-room.integration.test.ts", "records somebody of the room as a guest the group has, and one claim from the room takes all their bills"),
@@ -682,6 +683,7 @@ export const features: Feature[] = [
       { route: "/app/bill/new", controls: ["Nova", "<grupo>", "Divide", "<convidado do grupo>"] },
     ],
     proofs: [
+      synthetic("guest-trip", "a guest goes through a trip as one person, and is on every bill with an account at the end"),
       vitest("src/app/app/bill/new/group-guests.test.tsx", "comes with who was on the last one, as the same guest, who needs no new link"),
       vitest("src/app/app/bill/new/group-guests.test.tsx", "keeps the group's other guests one tap away"),
       synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
@@ -713,6 +715,7 @@ export const features: Feature[] = [
     area: "guests",
     reach: [{ route: "/claim", controls: ["Entrar pra confirmar", "Confirmar minha parte"] }],
     proofs: [
+      synthetic("guest-trip", "a guest goes through a trip as one person, and is on every bill with an account at the end"),
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
       synthetic("guest-claim-keyring", "somebody claims a guest while the host is adding their account and is charged once"),
       vitest("src/app/app/bill/new/claimed-guest-account.test.tsx", "saves the bill with the account of the second of three guests, who shared one dish and its service fee"),
@@ -730,6 +733,7 @@ export const features: Feature[] = [
       { route: "/app/bill/[id]", controls: ["<conta>", "Mais opções", "Excluir conta", "Corrigir e excluir"] },
     ],
     proofs: [
+      synthetic("guest-trip", "a guest goes through a trip as one person, and is on every bill with an account at the end"),
       vitest("src/app/app/bill/new/guest-paid-more.test.tsx", "gives a guest back what a lowered bill no longer asks, and saves it with their payment corrected"),
       vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "returns the difference and corrects the payment before deleting"),
       vitest("src/test/oracle/guest-refund.property.test.ts", "is found exactly when the ledger would refuse the change, which goes through once the payment is corrected"),
