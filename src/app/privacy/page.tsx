@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <PublicPage title="Política de Privacidade" note="Última atualização: 29 de dezembro de 2026">
+    <PublicPage title="Política de Privacidade" note="Última atualização: 30 de dezembro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">1. Dados que coletamos</h2>
@@ -208,6 +208,14 @@ export default function PrivacyPage() {
               galeria, e o Dividimos não grava nada nela. A imagem do cupom enviada para interpretação
               segue para o Gemini.
               Fotos escolhidas para um grupo ficam no armazenamento do Supabase.
+            </li>
+            <li>
+              <strong className="text-foreground">Imagens compartilhadas por outros apps:</strong>{" "}
+              quando você compartilha uma imagem com o Dividimos, ela fica só no seu aparelho até você
+              dizer o que ela é. Se for uma conta, ela segue o mesmo caminho da foto de um cupom. Se for
+              um comprovante, ela não sai do aparelho: serve só para você conferir o valor. O app apaga
+              a imagem quando você termina, fecha a tela ou sai da conta. Se ela ficar esquecida por mais
+              de uma hora, o app apaga quando abrir de novo.
             </li>
             <li>
               <strong className="text-foreground">Contatos:</strong> você escolhe os contatos no

@@ -23,6 +23,14 @@ describe("invite keyring", () => {
     );
   });
 
+  it("seals under the link key it is given", async () => {
+    const given = generateSymmetricKeyBytes();
+    const { linkKey, sealed } = await sealInviteKeyring(GROUP, [epoch(1)], given);
+
+    expect(linkKey).toBe(given);
+    await expect(openInviteKeyring(GROUP, given, sealed)).resolves.toHaveLength(1);
+  });
+
   it("refuses another link key, another group, or a flipped byte", async () => {
     const { linkKey, sealed } = await sealInviteKeyring(GROUP, [epoch(1)]);
     const flipped = sealed.slice();

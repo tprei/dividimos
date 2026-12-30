@@ -3,6 +3,7 @@ import RoomLayout from "@/app/room/layout";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { RoomView } from "@/rooms/domain/room";
 import { RoomGuide } from "@/rooms/ui/guide/room-guide";
+import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomFinished } from "@/shell/ui/room-page/room-finished";
 import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
 import { unitsCrowd, unitsPair, unitsPairGuest, unitsTable } from "../sample/breakfast";
@@ -10,6 +11,7 @@ import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { discountedBill } from "../sample/bills";
 import { completionOf, endedBill, endedRoom } from "../sample/ended-room";
 import { groupsState } from "../sample/groups";
+import { marina } from "../sample/people";
 import { busyRoom, closedRoom, deliveryRoom, newRoom, openSampleRoom, ROOM_ID } from "../sample/rooms";
 import { roomOwed, roomSettled } from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
@@ -64,6 +66,29 @@ export const screens: Screens = {
   empty: roomScreen(newRoom),
   loading: { ...address, shell: "none", render: () => <RoomScreen /> },
   invite: { ...roomScreen(newRoom), search: "invite=1" },
+  "invite-expired": {
+    ...roomScreen(newRoom),
+    search: "invite=1",
+    prepare: () => openSampleRoom(newRoom, null),
+    answers: { set_assignment_room_number: { lifetimeSeconds: 0 } },
+  },
+  "joining-by-number": {
+    ...address,
+    shell: "none",
+    signedOut: true,
+    render: () => (
+      <RoomLayout>
+        <RoomJoin
+          bill={{ title: newRoom.room.title, host: marina.name }}
+          identity={{ status: "guest" }}
+          onRetryIdentity={() => undefined}
+          pending={false}
+          onJoin={() => undefined}
+          onBack={() => undefined}
+        />
+      </RoomLayout>
+    ),
+  },
   "units-pair": roomScreen(unitsPair),
   "units-pair-guest": roomScreen(unitsPairGuest),
   "units-table": roomScreen(unitsTable),

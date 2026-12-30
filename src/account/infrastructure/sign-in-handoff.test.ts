@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearLinkAuthHandoff, stageLinkAuthHandoff, takeLinkAuthHandoff, type LinkAuthHandoff } from "./sign-in-handoff";
 
 const invite = { kind: "invite", token: "I".repeat(32), linkKey: "K".repeat(43) } satisfies LinkAuthHandoff;
+const shortInvite = { kind: "invite", token: "a1B2c3D4", linkKey: "AAECAwQFBgcICQoLDA0ODw" } satisfies LinkAuthHandoff;
 const claim = { kind: "claim", credential: { token: `gst1_${"C".repeat(43)}`, linkKey: null } } satisfies LinkAuthHandoff;
+const shortClaim = { kind: "claim", credential: { token: null, linkKey: shortInvite.linkKey } } satisfies LinkAuthHandoff;
 const maxAge = 30 * 60 * 1000;
 
 beforeEach(() => { vi.stubGlobal("sessionStorage", localStorage); });
@@ -19,6 +21,16 @@ describe("link auth handoff", () => {
     expect(takeLinkAuthHandoff(invite)).toEqual(invite);
     expect(takeLinkAuthHandoff(invite)).toBeNull();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([["invite", shortInvite], ["claim", shortClaim]] as const)("carries a short %s link through sign-in", (_kind, link) => {
+    expect(stageLinkAuthHandoff(link)).toBe(true);
+    expect(takeLinkAuthHandoff(link)).toEqual(link);
+  });
+
+  it("refuses the two halves of different links", () => {
+    expect(stageLinkAuthHandoff({ ...invite, linkKey: shortInvite.linkKey })).toBe(false);
+    expect(stageLinkAuthHandoff({ kind: "claim", credential: { token: null, linkKey: invite.linkKey } })).toBe(false);
   });
 
   it.each([{ kind: "claim" }, { kind: "invite", token: "T".repeat(32) }] as const)(
