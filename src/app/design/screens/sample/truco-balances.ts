@@ -63,3 +63,13 @@ export const roomOwed = trucoWithLeo({ marina: -6_892, caio: 23_578, bia: -4_444
 export const roomSettled = trucoWithLeo({ marina: 0, caio: 16_686, bia: -4_444, rafa: -7_111 }, -5_131);
 export const guestOwesTwo = trucoWithLeo({ marina: 5_000, caio: 3_000, bia: 0, rafa: 0 }, -8_000);
 export const oneOfTwoGuestsOnLastBill = { ...guestOwesTwo, guests: [guestLeo, guestTuca] };
+/** Léo's part of the R$ 150,00 barbecue is R$ 30,00, and he already paid it to Marina. */
+export const leoPaidHisPart: GroupSnapshot = {
+  ...trucoWithLeo({ marina: 9_000, caio: -3_000, bia: -3_000, rafa: -3_000 }, 0),
+  payments: [{
+    id: "leo-paid", expenseId: null, fromId: guestLeo.id, toUserId: "marina", amountCents: 3_000, createdAt: truco.group.createdAt,
+  }],
+  expenseBalances: {
+    "truco-churrasco": trucoWithLeo({ marina: 12_000, caio: -3_000, bia: -3_000, rafa: -3_000 }, -3_000).balances,
+  },
+};

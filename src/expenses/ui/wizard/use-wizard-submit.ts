@@ -117,6 +117,8 @@ export interface WizardSubmitInput {
   router: { replace: (url: string) => void };
   editExpenseId: string | null;
   expectedVersionNo: number | null;
+  /** Settles what an edit leaves to be paid back outside the bill. Tells whether to go on and save it. */
+  beforeEdit?: (bill: { groupId: string; expenseId: string; payload: ExpensePayload }) => Promise<boolean>;
   onStaleVersion: () => void;
   /** Called as soon as the bill exists, before the draft is cleared. */
   onSaved: (bill: SavedBill) => void;
@@ -238,6 +240,7 @@ export function useWizardSubmit({
   router,
   editExpenseId,
   expectedVersionNo,
+  beforeEdit,
   onStaleVersion,
   onSaved,
 }: WizardSubmitInput) {
@@ -282,6 +285,8 @@ export function useWizardSubmit({
             const isStillWanted = () => isBillAsTapped(session, state);
             await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true), isStillWanted);
             if (!isStillWanted()) return false;
+            const goOn = (await beforeEdit?.({ groupId, expenseId: editExpenseId, payload })) ?? true;
+            if (!goOn || !isStillWanted()) return false;
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload }),
               async () => newEditIntent({
@@ -376,7 +381,7 @@ export function useWizardSubmit({
         if (!navigating) setSubmitting(false);
       }
     },
-    [router, editExpenseId, expectedVersionNo, onStaleVersion, onSaved, editSlot],
+    [router, editExpenseId, expectedVersionNo, beforeEdit, onStaleVersion, onSaved, editSlot],
   );
 
   return { submitting, openingRecorded, submit };

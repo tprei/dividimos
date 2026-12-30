@@ -209,12 +209,18 @@ function singleAmountBill(input: {
   daysAgo: number;
   payer: Person;
   people?: readonly Person[];
+  guests?: readonly { id: string; displayName: string }[];
   deletedBy?: Person;
 }): ExpenseDetail {
   const people = input.people ?? [marina, caio, bia, rafa];
-  const participants = people.map((person, index) =>
-    userParticipant(index, person, input.totalCents / people.length, person === input.payer ? input.totalCents : 0),
-  );
+  const guests = input.guests ?? [];
+  const shareCents = input.totalCents / (people.length + guests.length);
+  const participants = [
+    ...people.map((person, index) => userParticipant(index, person, shareCents, person === input.payer ? input.totalCents : 0)),
+    ...guests.map((guest, index): Participant => ({
+      participantIndex: people.length + index, kind: "guest", shareCents, paidCents: 0, user: null, guest: { ...guest, claimLinkGeneration: 0 },
+    })),
+  ];
   return sampleDetail({
     id: input.id,
     daysAgo: input.daysAgo,
@@ -257,6 +263,15 @@ export const pairBill = singleAmountBill({
   daysAgo: 2,
   payer: marina,
   people: [marina, caio],
+});
+
+export const billWithLeo = singleAmountBill({
+  id: "truco-churrasco",
+  title: "Churrasco",
+  totalCents: 15_000,
+  daysAgo: 1,
+  payer: marina,
+  guests: [{ id: "guest-leo", displayName: "Léo Andrade" }],
 });
 
 export const deletedBill = singleAmountBill({

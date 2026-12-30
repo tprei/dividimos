@@ -4,11 +4,11 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
-import { deliveryItems } from "../sample/bills";
+import { billWithLeo, deliveryItems } from "../sample/bills";
 import { groupsState, truco } from "../sample/groups";
 import { bia, caio, marina, rafa } from "../sample/people";
 import { discountedReceipt, leftOverReceipt, missingItemReceipt, receipt } from "../sample/receipts";
-import { oneOfTwoGuestsOnLastBill } from "../sample/truco-balances";
+import { leoPaidHisPart, oneOfTwoGuestsOnLastBill } from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
 import { Tapped } from "../tapped";
 
@@ -74,6 +74,14 @@ const billWithGuests: RenderedScreen = {
 };
 
 const FIND_TAPS = ["Outra pessoa"];
+const SAVE_TAPS = ["Continuar", "Salvar alterações"];
+
+function lowerBillWithLeo(): void {
+  const draft = useDraftStore.getState();
+  draft.setCurrentUser(marina);
+  draft.hydrateFromDetail(billWithLeo, truco.members);
+  draft.updateExpense({ totalAmountInput: 10_000 });
+}
 
 export const screens: Screens = {
   filled: {
@@ -96,6 +104,18 @@ export const screens: Screens = {
     ...billWithGuests,
     render: () => (
       <Tapped buttons={FIND_TAPS}>
+        <NewBillPage />
+      </Tapped>
+    ),
+  },
+  "guest-paid": {
+    path,
+    search: "resume=1",
+    shell: "app",
+    state: { ...groupsState(leoPaidHisPart), expenseDetails: { [billWithLeo.expense.id]: billWithLeo } },
+    prepare: lowerBillWithLeo,
+    render: () => (
+      <Tapped buttons={SAVE_TAPS}>
         <NewBillPage />
       </Tapped>
     ),

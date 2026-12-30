@@ -6,6 +6,7 @@ import { useBackHandler } from "@/shared/device/use-back-handler";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { planGroup, useWizardSubmit, type SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
+import { useGuestCorrection } from "@/settlements/ui/pay/use-guest-correction";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardSelection } from "./use-wizard-selection";
@@ -40,10 +41,12 @@ export function useWizardSubmitClose({
   const { handleStaleVersion } = conflict;
   const { defaultGroupName, asksRoomGroupFirst } = group;
 
+  const { settleGuests, guestCorrectionDialog } = useGuestCorrection();
   const { submitting, openingRecorded, submit } = useWizardSubmit({
     router,
     editExpenseId: activeEditId,
     expectedVersionNo: effectiveBaseVersionNo,
+    beforeEdit: settleGuests,
     onStaleVersion: handleStaleVersion,
     onSaved: useCallback((bill: SavedBill) => dispatch({ type: "saved", bill }), [dispatch]),
   });
@@ -71,5 +74,5 @@ export function useWizardSubmitClose({
   };
   useBackHandler(!scanning && !asksRoomGroupFirst, goBack);
 
-  return { submitting, openingRecorded, save, closeHref, requestClose, openSaved };
+  return { submitting, openingRecorded, save, closeHref, requestClose, openSaved, guestCorrectionDialog };
 }

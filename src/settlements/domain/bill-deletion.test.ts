@@ -112,6 +112,31 @@ describe("a deletion the ledger would refuse", () => {
   });
 });
 
+describe("a guest who paid their part of the bill", () => {
+  const joao = { id: "joao", displayName: "João", expenseId: "teste", billCount: 2 };
+  const guestRow = (netCents: number) => ({ kind: "guest" as const, participantId: "joao", netCents });
+  /** João's parts are R$ 30,00 here and R$ 20,00 on another bill. He paid Bia R$ 50,00 for both. */
+  const paidBoth = (receiverId: string) => group({
+    guests: [joao],
+    balances: [balance("bia", 6000 - (receiverId === "bia" ? 3000 : 0)), balance("marina", -3000), balance("caio", receiverId === "caio" ? -3000 : 0)],
+    expenseBalances: { teste: [balance("bia", 6000), balance("marina", -3000), guestRow(-3000)] },
+    payments: [payment("p1", "joao", receiverId, 5000, null)],
+  });
+
+  it("gets the difference back from whoever received it, and nobody is left owing for it", () => {
+    const deletion = billDeletion(paidBoth("bia"), "teste", "bia");
+    expect(deletion).toMatchObject({
+      block: null,
+      refunds: [{ guestId: "joao", owesCents: 2000, refundCents: 3000, correction: { paymentIds: ["p1"], keptCents: 2000 } }],
+      debtsAfter: [],
+    });
+  });
+
+  it("holds the deletion back while somebody else has the money", () => {
+    expect(blockOf(paidBoth("caio"))).toMatchObject({ kind: "guest", refunds: [{ receiverIds: ["caio"], correction: null }] });
+  });
+});
+
 describe("the debts after the deletion", () => {
   it("leaves nobody owing when no payment was made", () => {
     expect(owedAfter(group({ balances: biaPaid }))).toEqual([]);

@@ -9,10 +9,14 @@ import { useAppStore } from "@/store/app-store";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { useDeleteBill } from "./use-delete-bill";
 
-const mocks = vi.hoisted(() => ({ voidSettlement: vi.fn(), deleteExpense: vi.fn(), loadGroup: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  voidSettlement: vi.fn(), recordSettlement: vi.fn(), deleteExpense: vi.fn(), loadGroup: vi.fn(),
+}));
 
 vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
-vi.mock("@/settlements/application/save-payment", () => ({ voidSettlement: mocks.voidSettlement }));
+vi.mock("@/settlements/application/save-payment", () => ({
+  voidSettlement: mocks.voidSettlement, recordSettlement: mocks.recordSettlement,
+}));
 vi.mock("@/expenses/application/save-expense", () => ({ deleteExpense: mocks.deleteExpense }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
 vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
@@ -213,6 +217,43 @@ describe("useDeleteBill", () => {
     expect(dialog.getByText(reason)).toBeInTheDocument();
     expect(dialog.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "Excluir conta" })).toBeDisabled();
+  });
+
+  describe("with a guest who already paid", () => {
+    const joao = { id: "joao", displayName: "João", expenseId: "teste", billCount: 2 };
+    const joaoRow = (netCents: number) => ({ kind: "guest" as const, participantId: "joao", netCents });
+    const joaoPaid = (toUserId: string): PaymentRecord => ({ ...payment("joao", toUserId, "2026-12-20T10:00:00Z"), expenseId: null, amountCents: 5000 });
+    /** João's part of this bill is R$ 30,00, and he owes R$ 20,00 for another one. */
+    const withJoao = { guests: [joao], expenseBalances: { teste: [balance(me.id, 3000), joaoRow(-3000)] } };
+
+    it("returns the difference and corrects the payment before deleting", async () => {
+      mocks.recordSettlement.mockRejectedValueOnce(new RequestError("network"));
+      publish([joaoPaid(me.id)], { ...withJoao, balances: [joaoRow(0)] });
+      const { user, dialog } = await askToDelete();
+      expect(dialog.getByRole("status")).toHaveTextContent(
+        "Sem essa conta João devia só R$ 20,00, e já te pagou R$ 50,00. Devolva R$ 30,00 e corrija o pagamento.",
+      );
+
+      await user.click(dialog.getByRole("button", { name: "Corrigir e excluir" }));
+      expect(dialog.getByRole("alert")).toHaveTextContent(/Falta registrar o pagamento de R\$\s20,00\./);
+      expect(mocks.deleteExpense).not.toHaveBeenCalled();
+
+      publish([], { ...withJoao, balances: [joaoRow(-5000)] });
+      await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+      await waitFor(() => expect(mocks.deleteExpense).toHaveBeenCalledTimes(1));
+      expect(mocks.voidSettlement).toHaveBeenCalledTimes(1);
+      const [[first], [second]] = mocks.recordSettlement.mock.calls;
+      expect(second).toEqual(first);
+      expect(second).toMatchObject({ from: { kind: "guest", id: "joao" }, toUserId: me.id, amountCents: 2000 });
+    });
+
+    it("waits for whoever has the money", async () => {
+      publish([joaoPaid("bia")], { ...withJoao, balances: [joaoRow(0)] });
+      const { dialog } = await askToDelete();
+
+      expect(dialog.getByText(/^Sem essa conta João devia só R\$\s20,00, e já pagou R\$\s50,00 pra Bia\. Peça pra quem recebeu/)).toBeInTheDocument();
+      expect(dialog.getByRole("button", { name: "Excluir conta" })).toBeDisabled();
+    });
   });
 
   it("stays locked while the group's payments are not known", async () => {

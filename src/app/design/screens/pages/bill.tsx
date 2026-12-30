@@ -2,13 +2,14 @@ import { ExpenseUnavailableView } from "@/expenses/ui/detail/expense-detail-stat
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { BillPage } from "@/shell/ui/bill-page/bill-page";
 import type { AppState } from "@/store/app-store";
-import { deletedBill, discountedBill, itemizedBill, pairBill, singleTotalBill } from "../sample/bills";
+import { billWithLeo, deletedBill, discountedBill, itemizedBill, pairBill, singleTotalBill } from "../sample/bills";
 import { groupsState, truco } from "../sample/groups";
 import {
   collectOne,
   collectSeveral,
   even,
   everyonePaid,
+  leoPaidHisPart,
   paidPart,
   paidSome,
   nothingDue,
@@ -38,9 +39,9 @@ function billScreen(detail: ExpenseDetail, state: Partial<AppState> = {}): Rende
   };
 }
 
-function deletingScreen(state: Partial<AppState>): RenderedScreen {
+function deletingScreen(state: Partial<AppState>, detail: ExpenseDetail = singleTotalBill): RenderedScreen {
   return {
-    ...billScreen(singleTotalBill, state),
+    ...billScreen(detail, state),
     render: () => (
       <Tapped buttons={DELETE_TAPS}>
         <BillPage />
@@ -73,6 +74,7 @@ export const screens: Screens = {
   "delete-paid": deletingScreen(groupsState(twoPaid)),
   "delete-blocked": deletingScreen(groupsState(twoPaidOneLeft)),
   "delete-owing": deletingScreen(groupsState(paidOutsideTheBill)),
+  "delete-guest-paid": deletingScreen(groupsState(leoPaidHisPart), billWithLeo),
   "delete-error": deletingScreen({
     ...groupsState(truco),
     ledgerRead: { truco: { kind: "error", code: "network" } },

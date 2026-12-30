@@ -7,7 +7,9 @@ import type { GroupPerson } from "@/groups/domain/event-names";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { sentenceStart } from "@/people/domain/display-name";
 import type { DebtAfterDeletion, DeletionBlock, RecordedPayment } from "@/settlements/domain/bill-deletion";
+import type { GuestRefund } from "@/settlements/domain/guest-refund";
 import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
+import { refundSentence, type RefundNames } from "@/settlements/ui/pay/guest-refund-copy";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
@@ -18,12 +20,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 
 export type DeleteBillPayment = Omit<RecordedPayment, "expenseId" | "createdAt">;
 
-export interface DeleteBillDialogProps {
+export interface DeleteBillDialogProps extends RefundNames {
   open: boolean;
   title: string;
-  viewerId: string;
-  /** Short name of anyone but the viewer. */
-  nameOf: (personId: string) => string;
   /** The group's money. Until it is `ready` nobody knows which payments count, so the deletion stays locked. */
   read: MoneyRead;
   retrying: boolean;
@@ -31,7 +30,9 @@ export interface DeleteBillDialogProps {
   /** Why nothing in the dialog can lead to the deletion. It replaces the payments, so nobody undoes one for nothing. */
   block: DeletionBlock | null;
   payments: readonly DeleteBillPayment[];
-  /** What whoever the deletion leaves worse off will owe once every payment is undone. */
+  /** Guests who get money back. Their payments are corrected along with the deletion. */
+  refunds: readonly GuestRefund[];
+  /** What whoever the deletion leaves worse off will owe once every payment is undone or corrected. */
   debtsAfter: readonly DebtAfterDeletion[];
   deleting: boolean;
   /** Why the last undo or the deletion failed. */
@@ -56,7 +57,15 @@ function whoCanUndo({ payer, receiver, canUndo }: DeleteBillPayment, labelOf: La
   return canUndo ? null : `${labelOf(payer)} ou ${labelOf(receiver)} pode desfazer`;
 }
 
-function whyBlocked(block: DeletionBlock, labelOf: LabelOf): string {
+function RefundText({ refunds, ...names }: RefundNames & { refunds: readonly GuestRefund[] }) {
+  return (
+    <div className="space-y-1.5">
+      {refunds.map((refund) => <p key={refund.guestId}>{refundSentence(refund, "Sem essa conta", names)}</p>)}
+    </div>
+  );
+}
+
+function whyBlocked(block: Exclude<DeletionBlock, { kind: "guest" }>, labelOf: LabelOf): string {
   if (block.kind === "room") return "Só quem criou a sala pode excluir essa conta.";
   if (block.kind === "outsider") return "Peça pra quem criou essa conta excluir.";
   return `Não dá pra excluir porque ${labelOf(block.person)} saiu do grupo.`;
@@ -165,6 +174,7 @@ export function DeleteBillDialog({
   onRetry,
   block,
   payments,
+  refunds,
   debtsAfter,
   deleting,
   error,
@@ -189,6 +199,9 @@ export function DeleteBillDialog({
     whyLocked = <span role="alert">{error ?? MONEY_READ_LABEL.error}</span>;
   } else if (read === "locked") {
     whyLocked = MONEY_READ_LABEL.locked;
+  } else if (block?.kind === "guest") {
+    const forOthers = block.refunds.filter(({ correction }) => correction === null);
+    whyLocked = <RefundText refunds={forOthers} viewerId={viewerId} nameOf={nameOf} />;
   } else if (block) {
     whyLocked = whyBlocked(block, labelOf);
   }
@@ -229,8 +242,13 @@ export function DeleteBillDialog({
     <ConfirmationDialog
       open={open}
       title={`Excluir “${title}”?`}
-      description={<span role="status">{whatIsLeft(countedPayments)}</span>}
-      confirmLabel="Excluir conta"
+      description={
+        <div role="status" className="space-y-1.5">
+          {(countedPayments > 0 || refunds.length === 0) && <p>{whatIsLeft(countedPayments)}</p>}
+          {refunds.length > 0 && <RefundText refunds={refunds} viewerId={viewerId} nameOf={nameOf} />}
+        </div>
+      }
+      confirmLabel={refunds.length > 0 ? "Corrigir e excluir" : "Excluir conta"}
       confirmDisabled={countedPayments > 0}
       cancelLabel={countedPayments < payments.length ? "Fechar" : undefined}
       pending={deleting}

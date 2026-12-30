@@ -78,7 +78,7 @@ Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é
 
 O link do convidado é um só, e vale pra todas as contas dele no grupo, inclusive as que forem criadas depois. Ele dura 30 dias, contados da última vez que o convite foi aberto no celular que gerou o link, e para de funcionar antes disso se alguém desativar, gerar outro ou sair do grupo.
 
-A única diferença é que ninguém consegue pagar um convidado. Por isso o app recusa a mudança que deixaria um convidado com dinheiro a receber, até o pagamento dele ser corrigido. As regras estão em `src/ledger/domain/fact-rules.ts`.
+A única diferença é que ninguém consegue pagar um convidado. Por isso o app recusa a mudança que deixaria um convidado com dinheiro a receber, até o pagamento dele ser corrigido. Quem recebeu devolve a diferença por fora e corrige o pagamento junto com a mudança. As regras estão em `src/ledger/domain/fact-rules.ts`.
 
 ### Criptografia
 

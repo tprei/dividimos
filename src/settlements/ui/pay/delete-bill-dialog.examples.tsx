@@ -28,7 +28,10 @@ const SHORT_NAMES: Record<string, string> = {
   maria: "Maria A.",
   bernardo: "Bernardo",
   wellington: "Wellington",
+  joao: "João",
 };
+
+const joaoPaid = { guestId: "joao", owesCents: 2000, paidCents: 5000, refundCents: 3000 };
 
 function payment(
   payer: GroupPerson,
@@ -48,7 +51,7 @@ function payment(
 }
 
 interface DialogExampleProps
-  extends Partial<Pick<DeleteBillDialogProps, "title" | "read" | "block" | "deleting" | "error" | "debtsAfter">> {
+  extends Partial<Pick<DeleteBillDialogProps, "title" | "read" | "block" | "refunds" | "deleting" | "error" | "debtsAfter">> {
   viewer: GroupPerson;
   payments?: readonly DeleteBillPayment[];
 }
@@ -59,6 +62,7 @@ function DialogExample({
   title = "Teste",
   read = "ready",
   block = null,
+  refunds = [],
   debtsAfter = [],
   deleting: startsDeleting = false,
   error = null,
@@ -97,6 +101,7 @@ function DialogExample({
         }}
         block={block}
         payments={payments}
+        refunds={refunds}
         debtsAfter={debtsAfter}
         deleting={deleting}
         error={error}
@@ -179,6 +184,29 @@ export const deleteBillDialogExamples: ExampleSet = {
       title: "Older payments that did not record their bill",
       frame: "screen",
       render: () => <DialogExample viewer={marina} debtsAfter={[{ from: bia, to: marina, amountCents: 3000 }]} />,
+    },
+    {
+      id: "guest",
+      title: "A guest already paid you for it and for another bill",
+      frame: "screen",
+      render: () => (
+        <DialogExample
+          viewer={marina}
+          payments={[payment(caio, marina, 3000, marina)]}
+          refunds={[{ ...joaoPaid, receiverIds: ["marina"], correction: { paymentIds: ["pix"], keptCents: 2000 } }]}
+        />
+      ),
+    },
+    {
+      id: "guest-elsewhere",
+      title: "A guest already paid someone else for it",
+      frame: "screen",
+      render: () => (
+        <DialogExample
+          viewer={marina}
+          block={{ kind: "guest", refunds: [{ ...joaoPaid, receiverIds: ["caio"], correction: null }] }}
+        />
+      ),
     },
     {
       id: "simple",

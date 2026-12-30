@@ -711,6 +711,20 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "guests.correct-payment",
+    name: "Devolver a diferença a um convidado que pagou mais do que passou a dever",
+    area: "guests",
+    reach: [
+      { route: "/app/bill/new", controls: ["Mudar <conta>", "Salvar alterações", "Corrigir e salvar"] },
+      { route: "/app/bill/[id]", controls: ["<conta>", "Mais opções", "Excluir conta", "Corrigir e excluir"] },
+    ],
+    proofs: [
+      vitest("src/app/app/bill/new/guest-paid-more.test.tsx", "gives a guest back what a lowered bill no longer asks, and saves it with their payment corrected"),
+      vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "returns the difference and corrects the payment before deleting"),
+      vitest("src/test/oracle/guest-refund.property.test.ts", "is found exactly when the ledger would refuse the change, which goes through once the payment is corrected"),
+    ],
+  },
+  {
     id: "settlements.plan",
     name: "Saldos do grupo e plano de quem paga quem",
     area: "settlements",

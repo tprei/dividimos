@@ -47,6 +47,7 @@ export function WizardDialogs({ wizard }: { wizard: BillWizard }) {
         onDiscard={resume.handleDiscardConfirm}
         onKeep={resume.handleDiscardKeep}
       />
+      {submit.guestCorrectionDialog}
     </>
   );
 }

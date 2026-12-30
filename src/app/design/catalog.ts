@@ -34,6 +34,7 @@ import { emptyStateExamples } from "@/shared/ui/empty-state.examples";
 import { groupAvatarExamples } from "@/groups/ui/profile/group-avatar.examples";
 import { groupPickListExamples } from "@/groups/ui/list/group-pick-list.examples";
 import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
+import { guestCorrectionDialogExamples } from "@/settlements/ui/pay/guest-correction-dialog.examples";
 import { heroChromeButtonExamples } from "@/shared/ui/hero-chrome-button.examples";
 import { identityWatermarkExamples } from "@/shared/ui/identity-watermark.examples";
 import { inviteAnswerExamples } from "@/shared/ui/invite-answer.examples";
@@ -124,6 +125,7 @@ export const CATALOG: readonly ExampleSet[] = [
   groupAvatarExamples,
   groupPickListExamples,
   guestAvatarExamples,
+  guestCorrectionDialogExamples,
   heroChromeButtonExamples,
   identityWatermarkExamples,
   inviteAnswerExamples,

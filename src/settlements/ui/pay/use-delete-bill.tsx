@@ -8,12 +8,13 @@ import { shortNamesIn } from "@/groups/domain/event-names";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/ledger/application/write-intent";
 import { useMe } from "@/people/ui/use-me";
+import { createGuestCorrections } from "@/settlements/application/correct-guest-payment";
 import { billDeletion, type BillDeletion } from "@/settlements/domain/bill-deletion";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { DeleteBillDialog } from "@/settlements/ui/pay/delete-bill-dialog";
+import { correctionErrorMessage } from "@/settlements/ui/pay/guest-refund-copy";
 import { useUndoBillPayments } from "@/settlements/ui/pay/use-undo-bill-payments";
 import { haptics } from "@/shared/device/haptics";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
 export interface BillToDelete {
@@ -34,6 +35,7 @@ export function useDeleteBill(): {
   // The bill leaves the group before the server answers, so the dialog keeps what it showed when the deletion began.
   const [deleting, setDeleting] = useState<BillDeletion | null>(null);
   const [deleteSlot] = useState(() => createWriteSlot<DeleteIntent>());
+  const [corrections] = useState(createGuestCorrections);
   const askedId = useRef<string | null>(null);
   const snapshot = useAppStore((state) => (bill ? state.groups[bill.groupId] : undefined));
   const groupRead = useAppStore((state) => (bill ? selectMoneyRead(state, bill.groupId) : "loading"));
@@ -75,6 +77,7 @@ export function useDeleteBill(): {
     setDeleting(deletion);
     setError(null);
     try {
+      await corrections.run({ groupId: bill.groupId, receiverId: me.id, refunds: deletion?.refunds ?? [] });
       await deleteSlot.run(
         `delete:${bill.id}`,
         () => newDeleteIntent({ groupId: bill.groupId, expenseId: bill.id }),
@@ -84,7 +87,7 @@ export function useDeleteBill(): {
       toast.success("Conta excluída");
       close();
     } catch (cause) {
-      const message = requestErrorMessage(cause);
+      const message = correctionErrorMessage(cause, corrections.missingCents());
       haptics.error();
       setDeleting(null);
       if (askedId.current === bill.id) setError(message);
@@ -112,6 +115,7 @@ export function useDeleteBill(): {
         }}
         block={deletion?.block ?? null}
         payments={payments}
+        refunds={deletion?.refunds ?? []}
         debtsAfter={deletion?.debtsAfter ?? []}
         deleting={deleting !== null}
         error={error ?? refusalAmong(deletion?.payments ?? [])}
