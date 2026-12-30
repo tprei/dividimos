@@ -3,6 +3,7 @@
 import { createContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { closeInstallPrompt } from "@/shared/device/closed-prompts";
 import { isNativePlatform } from "@/shared/device/native-platform";
+import { BRAND } from "@/shared/kernel/brand";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -16,7 +17,8 @@ declare global {
   }
 }
 
-export type InstallBrowser = "ios" | "android" | "ios-in-app" | "android-in-app";
+export type InstallBrowser = "iphone" | "ios" | "android" | "ios-in-app" | "android-in-app";
+export type GuideBrowser = Exclude<InstallBrowser, "iphone">;
 
 const IN_APP_BROWSER =
   /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Telegram|Twitter|LinkedInApp|Snapchat|Pinterest|TikTok|musical_ly|BytedanceWebview|MicroMessenger|Line\/|GSA\/|; wv\)/;
@@ -29,7 +31,8 @@ function isInstalled(): boolean {
 
 function installBrowserFor(userAgent: string): InstallBrowser | null {
   const android = /Android/.test(userAgent);
-  if (!android && !/iPhone|iPad|iPod/.test(userAgent)) return null;
+  const tablet = !android && /iPad|iPod/.test(userAgent);
+  if (!android && !tablet) return /iPhone/.test(userAgent) ? "iphone" : null;
   const inApp = IN_APP_BROWSER.test(userAgent) || (!android && !/Safari\//.test(userAgent));
   if (android) return inApp ? "android-in-app" : "android";
   return inApp ? "ios-in-app" : "ios";
@@ -86,6 +89,10 @@ export function useInstall(): Install {
   const start: Install["start"] = async () => {
     if (prompting.current || isInstalled()) return;
     closeInstallPrompt();
+    if (browser === "iphone") {
+      window.location.assign(BRAND.appStoreUrl);
+      return;
+    }
     const event = browser === "android" ? window.__pwaInstallPrompt : null;
     if (!event) {
       setGuideOpen(true);

@@ -1199,6 +1199,7 @@ export const features: Feature[] = [
     proofs: [
       vitest("src/shell/ui/home/dashboard-content.test.tsx", "keeps install available before a bill and after the one-time hint"),
       vitest("src/shell/ui/frame/install-prompt.test.tsx", "opens install guide when no native prompt available"),
+      vitest("src/shell/ui/frame/install-prompt.test.tsx", "opens the App Store from Safari on an iPhone"),
     ],
   },
   {

@@ -267,7 +267,7 @@ const NEXT_DAY_MS = 24 * 60 * 60 * 1000;
 function MobileDashboard({ start, settled = true, free = true }: { start: () => Promise<void> } & Partial<Pick<InstallMoment, "settled" | "free">>) {
   const visit = useInstallVisit(true);
   return (
-    <InstallContext value={{ browser: "ios", pending: false, start }}>
+    <InstallContext value={{ browser: "iphone", pending: false, start }}>
       <InstallMomentContext value={visit && { visit, settled, free }}><DashboardContent /></InstallMomentContext>
     </InstallContext>
   );

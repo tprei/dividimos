@@ -8,7 +8,7 @@ import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-not
 import type { WebPushPreviewControl } from "@/notifications/ui/use-web-push-preview";
 import { opensAppSettings } from "@/shared/device/app-settings";
 import { closeNotifyPrompt } from "@/shared/device/closed-prompts";
-import { InstallContext } from "@/shared/device/install";
+import { InstallContext, type InstallBrowser } from "@/shared/device/install";
 import { pushFailureMessage } from "@/shared/kernel/push-failure";
 import { Button } from "@/shared/ui/button";
 import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
@@ -28,6 +28,14 @@ function pushDetail({ permission, isLoading, isNative }: UsePushNotificationsRet
       : "Permita notificações nas configurações do navegador.";
   }
   return isLoading ? "Atualizando…" : "Contas novas, pagamentos e mensagens";
+}
+
+function unsupportedDetail(browser: InstallBrowser | null): string {
+  if (browser === "iphone") return "No iPhone, instale o Dividimos pelo Perfil e abra o app pra receber notificações.";
+  if (browser === "ios" || browser === "ios-in-app") {
+    return "No iPad, instale o Dividimos pelo Perfil e abra pela tela de início pra receber notificações.";
+  }
+  return "Este navegador não recebe notificações.";
 }
 
 export function NotificationPushSection({ push, preview }: NotificationPushSectionProps) {
@@ -53,9 +61,7 @@ export function NotificationPushSection({ push, preview }: NotificationPushSecti
       <SectionCard>
         {unsupported ? (
           <p className="flex min-h-14 items-center px-4 py-3 text-sm leading-5 text-muted-foreground">
-            {install?.browser === "ios" || install?.browser === "ios-in-app"
-              ? "No iPhone, instale o Dividimos pelo Perfil e abra pela tela de início pra receber notificações."
-              : "Este navegador não recebe notificações."}
+            {unsupportedDetail(install?.browser ?? null)}
           </p>
         ) : (
           <SettingSwitch

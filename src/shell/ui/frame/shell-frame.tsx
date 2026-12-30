@@ -116,7 +116,7 @@ export function ShellFrame({
         </ScreenHeaderActionsContext.Provider>
       </main>
 
-      {install.browser !== null && (
+      {install.browser !== null && install.browser !== "iphone" && (
         <InstallGuide browser={install.browser} open={install.guideOpen} onOpenChange={install.setGuideOpen} />
       )}
       {readyMeId !== null && (
