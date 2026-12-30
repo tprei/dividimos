@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Google_Sans, Nunito } from "next/font/google";
+import { INSTALL_BOOT_SCRIPT } from "@/shared/device/install-boot-script";
 import { Toaster } from "react-hot-toast";
 import { MotionProvider } from "@/shared/ui/motion-provider";
 import { NativeVersionGate } from "@/shell/ui/frame/native-version-gate";
@@ -97,11 +98,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: CELEBRATION_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: BOOT_SPLASH_START_SCRIPT }} />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.__pwaInstallPrompt=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__pwaInstallPrompt=e});`,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_BOOT_SCRIPT }} />
       </head>
       {/* The body is the single safe-area owner and the only element sized to
           the measured visual viewport, so overlays and the shell agree on
