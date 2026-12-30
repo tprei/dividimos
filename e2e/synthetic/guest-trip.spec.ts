@@ -35,7 +35,7 @@ test("a guest goes through a trip as one person, and is on every bill with an ac
   const peopleOn = async (expenseId: string) => (await seed.getExpense(ana.id, expenseId)).current.payload.participants;
   const guest = (await peopleOn(marketId))[2];
   if (guest.kind !== "guest" || guest.guestId === null) throw new Error("the first bill has no guest");
-  const firstDayLink = await seed.createGuestClaimToken(ana.id, group.id, guest.guestId);
+  const { linkKey: firstDayLink } = await seed.createGuestClaimToken(ana.id, group.id, guest.guestId);
 
   const { page } = await newSession(ana);
   await page.goto(`/app/bill/new?groupId=${group.id}`);
@@ -62,7 +62,7 @@ test("a guest goes through a trip as one person, and is on every bill with an ac
   expect(await nets()).toEqual(new Map([[ana.id, 3000], [bia.id, -3000]]));
 
   const { page: phone } = await newSession(joao);
-  await phone.goto(`/claim#${firstDayLink.token}~${firstDayLink.linkKey}`);
+  await phone.goto(`/claim#${firstDayLink}`);
   await expect(phone.getByText("Te colocaram em 2 contas como Joca.")).toBeVisible({ timeout: 20_000 });
   await expect(phone.getByText("Mercado")).toHaveCount(0);
   await phone.getByRole("button", { name: "Confirmar minha parte" }).click();
