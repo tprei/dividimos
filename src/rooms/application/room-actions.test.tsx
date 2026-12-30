@@ -1104,6 +1104,26 @@ describe("assignment room sync", () => {
     expect(localJoinToken(ROOM_ID)).toMatch(/^armj1_[A-Za-z0-9_-]{43}$/);
   });
 
+  it("forgets the invitation when the room's code was replaced elsewhere twice in a row", async () => {
+    const oldJoinToken = `armj1_${"C".repeat(43)}`;
+    localStorage.setItem(
+      `dividimos.assignment-room.${ROOM_ID}`,
+      JSON.stringify({ joinToken: oldJoinToken }),
+    );
+    const known: unknown[] = [];
+    useRoomStore.getState().install(view(5));
+    mocks.rpc.mockImplementation(async (name, args, decode) => {
+      if (name === "get_assignment_room") return decodeWire(decode, sealedWire(5 + known.length));
+      known.push(args.p_known_revision);
+      throw new RequestError("stale_version");
+    });
+
+    await expect(rotateRoomJoin(ROOM_ID)).rejects.toMatchObject({ code: "stale_version" });
+
+    expect(known).toEqual([5, 6]);
+    expect(localJoinToken(ROOM_ID)).toBeNull();
+  });
+
   it("restores the prior invitation when rotation is rejected", async () => {
     const oldJoinToken = `armj1_${"C".repeat(43)}`;
     localStorage.setItem(
