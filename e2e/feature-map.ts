@@ -299,6 +299,7 @@ export const features: Feature[] = [
       { route: "/join/[token]", controls: ["Entrar no grupo"] },
     ],
     proofs: [
+      synthetic("invite-link-keyring", "a friend gets in with the link the invite screen made, and its secret never leaves their phone"),
       synthetic("invite-link-keyring", "a joiner opens the link's keyring and keeps their own wraps"),
       synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
       synthetic("security-invite-links", "a removed member's invite link stops admitting anyone"),
