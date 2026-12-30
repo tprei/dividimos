@@ -6,7 +6,6 @@ import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeLedgerClaimCapability, decodeRevokedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import { groupSpendingOf } from "@/ledger/domain/ledger-views";
 import { decodeLedgerExpenseContext, decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
-import { todayIsoDate } from "@/shared/kernel/dates";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { readFixtureMetadata } from "@/test/chat-fixture";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
@@ -99,7 +98,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(capability).toMatchObject({ status: "ready", groupId, guestId, versionNo: 1, currentEpoch: 1 });
     if (capability.status !== "ready") throw new Error("missing claim capability");
     expect(await openActorClaimPreview(capability, credential.linkKey)).toEqual({
-      v: 3, ...preview, groupName: "Viagem", billCount: 1, owedCents: 800, countedOn: todayIsoDate(),
+      v: 3, ...preview, groupName: "Viagem", owedCents: 800, countedAtSeq: ledgerVersion,
     });
     await expect(claimant.claimGuest({ ...credential, linkKey: toBase64Url(new Uint8Array(32)) })).rejects.toThrow();
     expect(await expectRpcError(claimant.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 })))
@@ -209,7 +208,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     await owner.createExpense(dinner);
     expect(await claimLinksOn(owner, dinner.expenseId)).toEqual([{ guestId, generation: 1 }]);
 
-    const now = { ...preview, billCount: 2, owedCents: 1600 };
+    const now = { ...preview, owedCents: 1600 };
     const renewed = await renewActorClaim(owner, link, { ...issue, preview: now });
     expect(renewed.token).toBe(link.token);
     expect(Date.parse(renewed.expiresAt) - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
@@ -227,6 +226,40 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
       { kind: "user", participantId: claimant.userId, netCents: -1600 },
     );
     await expect(renewActorClaim(owner, link, issue)).rejects.toMatchObject({ code: "guest_already_claimed" });
+  });
+
+  it("says how many bills a link is for now, and where a bill or payment of the guest's changed last", async () => {
+    const { owner, issue, expense, ledgerVersion } = await guestExpense();
+    const { groupId, guestId } = issue;
+    const { token } = await (await prepareActorClaim(owner, issue)).send();
+    const answer = async () => {
+      const capability = await resolve(anonClient(), token);
+      return capability.status === "ready" ? [capability.billCount, capability.changedAtSeq] : capability.status;
+    };
+    expect(await answer()).toEqual([1, ledgerVersion]);
+    const { payload } = lunchExpense(groupId, [owner.userId]);
+    await owner.createExpense(lunchExpense(groupId, [owner.userId]));
+    expect(await answer()).toEqual([1, ledgerVersion]);
+
+    const dinner = lunchExpenseWithGuest({ groupId, guestId, payerId: owner.userId });
+    const added = await owner.createExpense(dinner);
+    expect(await answer()).toEqual([2, added.ledgerVersion]);
+    const settlementId = crypto.randomUUID();
+    const paid = await owner.recordSettlement({
+      groupId, settlementId, operationId: crypto.randomUUID(), fromKind: "guest", fromId: guestId, toUserId: owner.userId,
+      amountCents: 500, allowOverpay: false,
+    });
+    expect(await answer()).toEqual([2, paid.ledgerVersion]);
+    const undone = await owner.voidSettlement({ groupId, settlementId });
+    expect(await answer()).toEqual([2, undone.ledgerVersion]);
+
+    const without = await owner.editExpense({ ...dinner, payload, expectedVersionNo: 1 });
+    expect(await answer()).toEqual([1, without.ledgerVersion]);
+    const deleted = await owner.deleteExpense(expense);
+    expect(await answer()).toBe("not_found");
+    const restored = await owner.restoreExpense(expense);
+    expect(restored.ledgerVersion).toBeGreaterThan(deleted.ledgerVersion);
+    expect(await answer()).toEqual([1, restored.ledgerVersion]);
   });
 
   it("only lets accepted members who hold a live link renew it", async () => {

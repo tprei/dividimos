@@ -42,7 +42,7 @@ beforeEach(async () => {
     scope: { groupId: G1, guestId: GUEST, versionNo: 1 },
     preview: {
       v: 3, displayName: "Davi", expenseTitle: "Açaí", shareCents: 3057, groupName: "Praia",
-      billCount: 1, owedCents: 3057, countedOn: "2027-01-12",
+      owedCents: 3057, countedAtSeq: 3,
     },
   });
   const proof = await signedProofRow(host, { groupId: G1, epoch: 1, creatorId: OTHER, raw: EPOCH_KEY });
@@ -58,7 +58,7 @@ beforeEach(async () => {
     }),
     resolve_ledger_guest_claim: () => ({
       status: "ready", guestId: GUEST, versionNo: 1, groupId: G1, currentEpoch: 1,
-      sealedKeyring: toPgBytea(keyring.sealed), sealedPreview: toPgBytea(sealedPreview),
+      sealedKeyring: toPgBytea(keyring.sealed), sealedPreview: toPgBytea(sealedPreview), billCount: 1, changedAtSeq: 3,
     }),
     redeem_ledger_guest_claim: () => {
       redeemed += 1;

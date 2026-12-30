@@ -515,6 +515,8 @@ describe("additional wire decoders", () => {
       currentEpoch: 1,
       sealedKeyring: "\\x0a0b",
       sealedPreview: "\\x0c0d",
+      billCount: 1,
+      changedAtSeq: 2,
     };
     expect(decodeLedgerClaimCapability(raw)).toMatchObject({ ok: false, issue: { path: ["versionNo"] } });
   });
