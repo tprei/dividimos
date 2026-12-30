@@ -94,6 +94,9 @@ export interface PendingCreate {
   sent: WizardCreate;
 }
 
+/** What to say when the server already held a bill under the id of the one just sent, maybe with other values. */
+export const ALREADY_SAVED_MESSAGE = "Essa conta já estava salva. Confira os valores.";
+
 export type GroupPick = "create" | "dm";
 
 export interface GroupChoice {

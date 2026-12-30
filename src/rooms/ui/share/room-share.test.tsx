@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { shareKeyedLinkToWhatsApp } from "@/shared/device/share";
@@ -65,6 +65,28 @@ describe("RoomShare", () => {
 
     expect(screen.getByText("Bar do Zé")).toBeInTheDocument();
     expect(screen.getByText(/R\$\s*198,00/)).toBeInTheDocument();
+  });
+
+  it("shows the code and the number together", async () => {
+    render(<RoomShare {...props} number={{ state: { status: "ready", digits: "4827" }, onRenew: vi.fn() }} />);
+
+    expect(await screen.findByRole("img", { name: "QR code do convite" })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Número da sala" })).getByText("4827")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["expired", { status: "expired" as const }, "Esse número venceu", "Novo número"],
+    ["could not be made", { status: "failed" as const, message: "Sem conexão." }, "Sem conexão.", "Tentar de novo"],
+  ])("keeps the code usable when the number %s, and offers another", async (_, state, message, action) => {
+    const user = userEvent.setup();
+    const onRenew = vi.fn();
+    render(<RoomShare {...props} number={{ state, onRenew }} />);
+
+    expect(await screen.findByRole("img", { name: "QR code do convite" })).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Número da sala" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: action }));
+    expect(onRenew).toHaveBeenCalledOnce();
   });
 
   it("sends the keyed room link through the platform router, never in a WhatsApp text URL", async () => {
