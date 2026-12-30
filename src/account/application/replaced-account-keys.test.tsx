@@ -136,6 +136,10 @@ it("lets the third phone ask for the new keys, and then opens its group and the 
   expect(useKeyStore.getState()).toMatchObject({ status: "ready", lockedGroupIds: [] });
   expect((await currentEpochKey(CHACARA)).epoch).toBe(2);
   expect(await readRoomKey(PASTEL_ROOM, "host")).toEqual(new Uint8Array(32).fill(56));
+  await vi.waitFor(() => expect(rpcVoid).toHaveBeenCalledWith(
+    "put_assignment_room_owner_key",
+    expect.objectContaining({ p_room_id: PASTEL_ROOM, p_account_generation: 2 }),
+  ));
 });
 
 it("asks for the new keys as soon as the disconnect is announced, before anyone changes the group key", async () => {
