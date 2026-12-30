@@ -431,6 +431,8 @@ export const features: Feature[] = [
     proofs: [
       synthetic("shared-image", "reads the bill of a screenshot shared by another app"),
       vitest("src/shell/ui/frame/share-target.test.ts", "waits on the device for the page, without reaching the server"),
+      vitest("src/shared/device/native-shared-image.test.tsx", "is read from the app that has it"),
+      vitest("src/shell/infrastructure/native-start.test.tsx", "opens its page, a new one for each image"),
       vitest("src/app/app/share/page.test.tsx", "is asked about before anything is done with it"),
       vitest("src/app/app/bill/new/shared-image.test.tsx", "is only sent to be read after the person allows it"),
       vitest("src/app/app/bill/new/shared-image.test.tsx", "is read right away, without the camera, and the image is dropped when the bill has its items"),

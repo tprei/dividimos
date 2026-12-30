@@ -607,10 +607,12 @@ Tests that the phone's share menu lists Dividimos for an image and that the imag
 
 - **Surfaces & File Paths**:
   - Chrome on Android: `share_target` in `src/app/manifest.ts` and the share target section of `public/sw.js`
+  - Android app: the `SEND` filter in `android/app/src/main/AndroidManifest.xml` and `SharedImagePlugin.java`
   - Page: `src/app/app/share/page.tsx`, `src/shell/ui/shared-image/`
-  - Image kept on the device: `src/shared/device/shared-image.ts`
+  - Image kept on the device: `src/shared/device/shared-image.ts`, and `native-shared-image.ts` for the store apps
 - **Prerequisites**:
-  - Physical Android device with Dividimos installed from Chrome. An install from before this feature shows up in the menu a day or two after the first launch, when Chrome updates it, or right after it is removed and installed again.
+  - Physical Android device with the Dividimos app from the store. Run the steps with the app closed and again with it open.
+  - The same device with Dividimos installed from Chrome. An install from before this feature shows up in the menu a day or two after the first launch, when Chrome updates it, or right after it is removed and installed again.
   - An account that owes someone in a group.
   - A screenshot of an order and a comprovante saved as an image.
 - **Exact Manual Steps**:
@@ -621,12 +623,14 @@ Tests that the phone's share menu lists Dividimos for an image and that the imag
   5. Share two images at once.
   6. Sign out, share an image and sign in again.
   7. Share a link or a text.
+  8. Android app only: share an image, close the app with the back gesture and open it again from the recent apps.
 - **Expected Observable Outcomes**:
   - **"O que você mandou?"** opens with the image that was just shared, never an earlier one.
   - The payment shows in the group and the comprovante is gone when sharing ends.
-  - With two images, the page says only the first one opened.
+  - With two images, Chrome's page says only the first one opened. The Android app is not in the menu.
   - After signing in, the page opens with the image shared before.
   - Dividimos is not in the menu for a link or a text.
+  - From the recent apps, the app opens at the start and not at the image shared before.
 
 ## Feature Map
 
