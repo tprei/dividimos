@@ -108,7 +108,7 @@ export const screens: Screens = {
       </Tapped>
     ),
   },
-  "guests-unread": {
+  "guests-loading": {
     path,
     search: "resume=1",
     shell: "app",
