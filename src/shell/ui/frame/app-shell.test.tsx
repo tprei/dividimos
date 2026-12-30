@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
+import { runInThisContext } from "node:vm";
 import type { LinkProps } from "next/link";
 import type { ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
@@ -17,6 +18,8 @@ import type * as EncryptedLedgerRefreshModule from "@/groups/application/read-gr
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 import { startNewSession, type Session } from "@/shared/backend/session";
 import { announceNavigationStart } from "@/shared/device/navigation-start";
+import { INSTALL_BOOT_SCRIPT } from "@/shared/device/install-boot-script";
+import { InstallMomentContext } from "@/shell/ui/home/use-install-hint";
 
 const mockRouter = {
   push: vi.fn(),
@@ -49,10 +52,19 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("@/shell/ui/frame/route-skeleton", async () => {
+  const { useContext } = await import("react");
+  const { InstallContext } = await import("@/shared/device/install");
   const { useScreenBack } = await import("@/shared/ui/screen-header-actions");
   function RouteSkeleton({ pathname }: { pathname: string }) {
     const goBack = useScreenBack();
-    return <div data-testid="route-skeleton">{pathname}<button onClick={goBack}>Voltar</button></div>;
+    const install = useContext(InstallContext);
+    return (
+      <div data-testid="route-skeleton">
+        {pathname}
+        <button onClick={goBack}>Voltar</button>
+        {install && <button>Instalar</button>}
+      </div>
+    );
   }
   return {
     routeSkeletonFor: (pathname: string) =>
@@ -434,6 +446,79 @@ describe("AppShell header", () => {
     expect(screen.getByRole("button", { name: /Notificações/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Configurações" })).not.toBeInTheDocument();
+  });
+
+  describe("on a phone browser", () => {
+    const desktop = navigator.userAgent;
+    const usePhone = (userAgent: string) => Object.defineProperty(navigator, "userAgent", { value: userAgent, configurable: true });
+
+    beforeEach(() => {
+      window.__pwaInstallPrompt = null;
+      window.__pwaInstalled = false;
+      usePhone("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36");
+    });
+    afterEach(() => {
+      window.__pwaInstalled = false;
+      usePhone(desktop);
+    });
+
+    it("keeps Instalar on a main tab until the app is installed", () => {
+      mockPathname.mockReturnValue("/app/groups");
+      render(<AppShell><ScreenHeader title="Grupos" /></AppShell>);
+      fireEvent.click(screen.getByRole("button", { name: "Instalar" }));
+      expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
+
+      expect(screen.getByRole("button", { name: "Instalar", hidden: true })).toBeInTheDocument();
+      act(() => { window.dispatchEvent(new Event("appinstalled")); });
+      expect(screen.queryByRole("button", { name: "Instalar", hidden: true })).toBeNull();
+    });
+
+    it("offers Instalar while the opened tab is still loading", () => {
+      useAppStore.setState({ hydrated: false, me: null });
+      mockPathname.mockReturnValue("/app/groups");
+      render(<AppShell><div>content</div></AppShell>);
+      expect(screen.getByTestId("route-skeleton")).toHaveTextContent("Instalar");
+    });
+
+    it("leaves no room for the hint while an invitation waits for an answer", () => {
+      const group: GroupSnapshot = {
+        group: { id: "g1", kind: "group", name: "Jantar", creatorId: "user-2", dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
+        dmState: "normal", dmCounterparty: null, balances: [], guests: [], settlements: [], recentExpenses: [],
+        members: [{ groupId: "g1", userId: mockMe.id, status: "invited", invitedBy: "user-2", acceptedAt: null, user: mockMe }],
+        expenseCount: 0, lastEventId: 0, unreadCount: 0, lastMessage: null, lastActivityAt: "2026-01-01T00:00:00Z",
+        pairwiseEdges: [], archivedAt: null, financialHistorySharedAt: null, formerGuests: [], formerMembers: [],
+      };
+      localStorage.setItem("dividimos_hold_hint_seen_user-1", "true");
+      mockPathname.mockReturnValue("/app");
+      const free = <InstallMomentContext.Consumer>{(moment) => <output>{String(moment?.free)}</output>}</InstallMomentContext.Consumer>;
+      render(<AppShell>{free}</AppShell>);
+      expect(screen.getByText("true")).toBeInTheDocument();
+      act(() => { useAppStore.setState({ groups: { g1: group }, groupOrder: ["g1"] }); });
+      expect(screen.getByText("false")).toBeInTheDocument();
+    });
+
+    it("keeps Instalar out after installing, until the browser offers it again", () => {
+      const openPage = () => runInThisContext(INSTALL_BOOT_SCRIPT);
+      openPage();
+      window.dispatchEvent(new Event("appinstalled"));
+      window.__pwaInstalled = undefined;
+      openPage();
+      mockPathname.mockReturnValue("/app/groups");
+      render(<AppShell><ScreenHeader title="Grupos" /></AppShell>);
+      expect(screen.queryByRole("button", { name: "Instalar" })).toBeNull();
+      act(() => { window.dispatchEvent(new Event("beforeinstallprompt")); });
+      expect(screen.getByRole("button", { name: "Instalar" })).toBeInTheDocument();
+      openPage();
+      expect(window.__pwaInstalled).toBe(false);
+    });
+
+    it("leaves Instalar out of a room, even without a back arrow", () => {
+      mockPathname.mockReturnValue("/app/bill/room-1");
+      render(<AppShell><ScreenHeader title="Bar do Zé" /></AppShell>);
+      expect(screen.getByRole("heading", { name: "Bar do Zé" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Instalar" })).toBeNull();
+    });
   });
 
   it("leaves the bell out of screens with a back arrow", () => {

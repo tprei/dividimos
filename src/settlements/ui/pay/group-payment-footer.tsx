@@ -3,7 +3,8 @@ import { Button } from "@/shared/ui/button";
 import { PendingOperationNotice } from "./pending-operation";
 
 interface GroupPaymentFooterProps {
-  guest: boolean;
+  /** The payment being registered shows in the conversation behind the sheet. */
+  inConversation: boolean;
   showPending: boolean;
   isConfirming: boolean;
   amountCents: number;
@@ -16,7 +17,7 @@ interface GroupPaymentFooterProps {
 }
 
 export function GroupPaymentFooter({
-  guest,
+  inConversation,
   showPending,
   isConfirming,
   amountCents,
@@ -30,9 +31,9 @@ export function GroupPaymentFooter({
     <div className="shrink-0 px-4 pt-1 pb-4">
       <PendingOperationNotice
         show={showPending && isConfirming}
-        body={guest
-          ? "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece no grupo. Sair agora não duplica nada."
-          : "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece aqui na conversa. Sair agora não duplica nada."}
+        body={inConversation
+          ? "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece aqui na conversa. Sair agora não duplica nada."
+          : "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece no grupo. Sair agora não duplica nada."}
         onLeave={onLeavePending}
         testId="group-payment-pending"
       />

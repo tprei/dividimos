@@ -1,5 +1,5 @@
 import { BrandMark } from "@/shared/ui/brand-mark";
-import { Logo } from "@/shared/ui/logo";
+import { HomeHeader } from "@/shared/ui/screen-header";
 import { cn } from "@/shared/ui/cn";
 
 interface SkeletonProps {
@@ -101,12 +101,9 @@ function DashboardListSkeleton({ leadingClassName, link = false }: { leadingClas
 export function DashboardSkeleton() {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6 px-4 pb-8 compact:space-y-3">
-      <header className="flex items-center justify-between pt-4 compact:pt-2" aria-hidden="true">
-        <Logo size="sm" />
-        <div className="flex items-center gap-1">
-          {[1, 2, 3].map((action) => <Skeleton key={action} className="size-11 rounded-full" />)}
-        </div>
-      </header>
+      <HomeHeader>
+        {[1, 2, 3].map((action) => <Skeleton key={action} className="size-11 rounded-full" />)}
+      </HomeHeader>
       <div role="status" aria-label="Carregando" className="space-y-3 md:grid md:grid-cols-[minmax(0,1fr)_12rem] md:gap-3 md:space-y-0">
         <div className="gradient-mesh rounded-2xl border bg-card p-5">
           <div className="flex flex-wrap-reverse items-end gap-x-3">

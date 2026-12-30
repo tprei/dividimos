@@ -1,3 +1,4 @@
+import { formatBRL } from "@/shared/kernel/cents";
 import { AmountChoice } from "@/shared/ui/amount-choice";
 import { cn } from "@/shared/ui/cn";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
@@ -8,6 +9,7 @@ import type { GroupPaymentAmount } from "./use-group-payment-amount";
 
 interface GroupPaymentBodyProps {
   guest: boolean;
+  asksWhoPaid: boolean;
   refused: boolean;
   counterparties: GroupPaymentCounterparty[];
   counterparty: GroupPaymentCounterparty | null;
@@ -23,8 +25,18 @@ interface GroupPaymentBodyProps {
   onPickDirection: (payerIsSelf: boolean) => void;
 }
 
+/** With nothing to settle this way, a debt the other way around is the likely mix-up. */
+function nothingOwed(counterparty: GroupPaymentCounterparty | null, otherShortName: string, payerIsSelf: boolean): string {
+  const reverseCents = (payerIsSelf ? counterparty?.owedToMeCents : counterparty?.owedByMeCents) ?? 0;
+  if (reverseCents === 0) return "Vocês estão em dia nesse grupo.";
+  return payerIsSelf
+    ? `Nesse grupo, ${otherShortName} é quem te deve ${formatBRL(reverseCents)}.`
+    : `Nesse grupo, você é quem deve ${formatBRL(reverseCents)} pra ${otherShortName}.`;
+}
+
 export function GroupPaymentBody({
   guest,
+  asksWhoPaid,
   refused,
   counterparties,
   counterparty,
@@ -61,7 +73,7 @@ export function GroupPaymentBody({
         />
       )}
 
-      {counterparty && !guest && (
+      {counterparty && asksWhoPaid && (
         <SegmentedControl
           aria-label="Quem pagou?"
           value={payerIsSelf ? "self" : "other"}
@@ -100,7 +112,7 @@ export function GroupPaymentBody({
       ) : (
         !refused && (
           <p className="py-2 text-center text-sm text-muted-foreground" data-testid="group-payment-settled">
-            Vocês estão em dia nesse grupo.
+            {nothingOwed(counterparty, otherShortName, payerIsSelf)}
           </p>
         )
       )}
