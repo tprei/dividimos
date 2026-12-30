@@ -5,8 +5,10 @@ import { useOpenRoomFromDraft } from "@/rooms/ui/open/use-open-room-from-draft";
 import { voicePeople } from "@/expenses/application/voice-people";
 import { defaultGroupName as defaultGroupNameOf } from "@/people/domain/display-name";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
+import { selectMoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { isAcceptedMember } from "@/groups/domain/membership";
+import { useAppStore } from "@/store/app-store";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 
@@ -41,7 +43,12 @@ export function useWizardGroupContext({
     [groupOrder, groups],
   );
   const billGroupId = store.expense?.groupId;
-  const billGroup = billGroupId ? (groups[billGroupId] ?? null) : null;
+  const knowsGuests = useAppStore((state) => billGroupId !== undefined && selectMoneyRead(state, billGroupId) === "ready");
+  const billGroup = useMemo(() => {
+    const snapshot = billGroupId ? (groups[billGroupId] ?? null) : null;
+    // Who was a guest in an older read may have an account by now, so nobody is offered from it.
+    return snapshot === null || knowsGuests ? snapshot : { ...snapshot, guests: [] };
+  }, [billGroupId, groups, knowsGuests]);
   const entryGroup = modes.entryGroupId ? (groups[modes.entryGroupId] ?? null) : null;
   // A receipt or a recording starts a bill, so a draft from another visit says nothing about its group.
   const startGroup = (ownsDraft ? billGroup : null) ?? entryGroup;

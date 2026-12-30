@@ -24,7 +24,7 @@ export function takeBillToGroup(groupId: string, me: Person): boolean {
   const members = otherAcceptedMembers(snapshot.members, me.id).map((member) => member.user);
   const { guests, replacePeople } = useDraftStore.getState();
   const unread = selectMoneyRead(state, groupId) !== "ready";
-  replacePeople(groupId, [me, ...members], guestsForNextBill(snapshot.guests, guests), unread);
+  replacePeople(groupId, [me, ...members], guestsForNextBill(unread ? [] : snapshot.guests, guests), unread);
   return true;
 }
 
