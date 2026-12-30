@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useId, useState } from "react";
+import type { RoomBillName } from "@/rooms/domain/room-number";
 import { haptics } from "@/shared/device/haptics";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
@@ -20,6 +21,8 @@ export type RoomJoinIdentity =
   | { status: "account"; name: string | null };
 
 interface RoomJoinProps {
+  /** What a typed number led to. A wrong digit can lead to someone else's bill, so it is shown before joining. */
+  bill?: RoomBillName | null;
   identity: RoomJoinIdentity;
   onRetryIdentity: () => void;
   pending: boolean;
@@ -29,6 +32,7 @@ interface RoomJoinProps {
 }
 
 export function RoomJoin({
+  bill = null,
   identity,
   onRetryIdentity,
   pending,
@@ -71,11 +75,11 @@ export function RoomJoin({
     <main className="h-full" aria-busy={pending || undefined}>
       <InviteScreen
         face={<Miniature kind="notinha" className="[--size:9rem] compact:[--size:6rem]" />}
-        title="Te chamaram pra dividir uma conta"
-        from="Cada um marca o que consumiu, no próprio celular."
+        title={bill?.title ?? "Te chamaram pra dividir uma conta"}
+        from={bill ? `${bill.host} te chamou pra dividir essa conta.` : "Cada um marca o que consumiu, no próprio celular."}
         error={identity.status === "error" ? identity.message : errorMessage}
         about={guest}
-        onBack={onBack && !guest ? () => void leave() : undefined}
+        onBack={onBack && (!guest || bill) ? () => void leave() : undefined}
         actions={
           <>
             {identity.status === "loading" && (

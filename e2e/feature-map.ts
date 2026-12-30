@@ -561,13 +561,34 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "rooms.enter",
+    name: "Entrar na sala pela câmera ou por um número de 4 dígitos",
+    area: "rooms",
+    reach: [
+      { route: "/sala", controls: ["Ler o QR code", "<número>", "Apagar número", "Tentar de novo"] },
+      { route: "/auth", controls: ["Entrar em sala"] },
+      { route: "/app", controls: ["Entrar em sala"] },
+      { route: "/room/[roomId]", controls: ["Convidar", "Novo número"] },
+    ],
+    proofs: [
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "opens the room by itself at the fourth digit"),
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "opens the room from its QR code on the same screen"),
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "says when a number is wrong or expired and starts over at the next digit"),
+      vitest("src/rooms/application/room-number.test.ts", "leads whoever types the number to the same link as the QR code, and says whose bill it is"),
+      vitest("src/rooms/application/room-number.test.ts", "makes another number after five minutes"),
+      vitest("src/rooms/ui/join/room-join.test.tsx", "says whose bill a typed number led to, with a way back to type another"),
+      vitest("src/shell/ui/room-page/use-room-number.test.tsx", "stops showing a number when its time is up, and makes another only when asked"),
+      vitest("src/test/database/rooms/assignment-room-number.integration.test.ts", "opens a room for someone without an account, and only the host gives it a number"),
+    ],
+  },
+  {
     id: "rooms.assignment-room",
     name: "Sala para cada um marcar o que consumiu",
     area: "rooms",
     reach: [
       { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Mandar no WhatsApp", "Novo link"] },
       { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "Convidar", "Marcar <item>", "<nome>", "Todos", "Dividir <item> entre <nomes>", "<item>, de <nomes>", "Dividir igual", "Repetir em todos os <n> itens", "Desfazer", "Dividir o resto por <n>", "Já escolhi tudo", "Como funciona", "Tirar da sala", "Novo link", "Fechar conta"] },
-      { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Link ou código", "Colar link"] },
+      { route: "/app/scan-invite", controls: ["Notificações", "Abrir convite", "Link ou código", "Colar link"] },
     ],
     proofs: [
       synthetic("item-assignment-room", "feels like everyone's using the same client"),

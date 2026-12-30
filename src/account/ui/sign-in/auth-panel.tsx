@@ -1,7 +1,6 @@
 "use client";
 
 import { AuthChooseView } from "@/account/ui/sign-in/auth-choose-view";
-import { AuthScanView } from "@/account/ui/sign-in/auth-scan-view";
 import { useAuthPanel } from "@/account/ui/sign-in/use-auth-panel";
 import { createClient } from "@/shared/backend/supabase-browser";
 import { cn } from "@/shared/ui/cn";
@@ -22,8 +21,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
         className,
       )}
     >
-      {auth.mode === "choose" && <AuthChooseView auth={auth} />}
-      {auth.mode === "scan" && <AuthScanView auth={auth} />}
+      <AuthChooseView auth={auth} />
     </div>
   );
 }
