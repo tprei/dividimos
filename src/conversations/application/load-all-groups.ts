@@ -46,7 +46,7 @@ type BootstrapReads = EarlyReads & {
 };
 
 let portfolioRequestsSent = 0;
-const loadsUnderWay = new WeakMap<Session, number>();
+const loadsBySession = new WeakMap<Session, { underWay: number; leftBehind: Set<string> }>();
 let runInFlight: { run: AllGroupsRun; done: Promise<void> } | null = null;
 let lastAnswered: { session: Session; sentAt: number } | null = null;
 
@@ -137,25 +137,32 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
       await readGroupFrom(groupId, group).catch(() => undefined);
     }
   });
-  if (session.isCurrent()) lastAnswered = { session, sentAt };
+  if (!session.isCurrent()) return;
+  lastAnswered = { session, sentAt };
+  for (const { groupId } of known) {
+    if (!moneyCaughtUp(groupId)) loadsBySession.get(session)?.leftBehind.add(groupId);
+  }
 }
 
 async function withoutLeavingGroupsBehind(load: Promise<void>): Promise<void> {
   const session = currentSession();
-  loadsUnderWay.set(session, (loadsUnderWay.get(session) ?? 0) + 1);
+  const loads = loadsBySession.get(session) ?? { underWay: 0, leftBehind: new Set<string>() };
+  loadsBySession.set(session, loads);
+  loads.underWay += 1;
   try {
     await load;
   } finally {
-    const others = (loadsUnderWay.get(session) ?? 1) - 1;
-    loadsUnderWay.set(session, others);
-    if (others === 0 && session.isCurrent()) readGroupsLeftBehind();
+    loads.underWay -= 1;
+    if (loads.underWay === 0 && session.isCurrent()) readGroupsLeftBehind(loads.leftBehind);
   }
 }
 
-function readGroupsLeftBehind(): void {
+function readGroupsLeftBehind(leftBehind: Set<string>): void {
   const { me, ledgerRead } = useAppStore.getState();
   if (me === null) return;
-  for (const groupId of acceptedGroupIds(me.id)) {
+  const groupIds = acceptedGroupIds(me.id).filter((groupId) => leftBehind.has(groupId));
+  leftBehind.clear();
+  for (const groupId of groupIds) {
     const kind = ledgerRead[groupId]?.kind;
     if (kind === "locked" || kind === "error" || moneyCaughtUp(groupId) || readInFlight(groupReadKey(groupId))) continue;
     void readGroup(groupId).catch(() => undefined);

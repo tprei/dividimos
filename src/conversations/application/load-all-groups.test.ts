@@ -299,6 +299,15 @@ describe("loadAllGroups", () => {
     expect(useAppStore.getState().groups[id].archivedAt).toBe(AT);
   });
 
+  it("reads no group on its own when the load itself fails", async () => {
+    rpcMock.mockImplementation(async () => { throw new Error("offline"); });
+
+    await expect(loadAllGroups()).rejects.toThrow("offline");
+
+    expect(GROUPS.filter((id) => readInFlight(groupReadKey(id)))).toEqual([]);
+    expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
+  });
+
   it("drops an answer that arrives after the account changes", async () => {
     const before = useAppStore.getState();
     const batch = holdBatch();
