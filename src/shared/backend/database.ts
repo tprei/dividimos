@@ -1324,6 +1324,9 @@ isOneToOne: false
 "mark_report_notified":
 { Args: { "p_report_id": string }; Returns: undefined
                            },
+"move_assignment_room_share_member":
+{ Args: { "p_from_item_id": string,"p_member_token": string,"p_participant_id": string,"p_room_id": string,"p_to_item_id": string }; Returns: Json
+                           },
 "next_ledger_seq":
 { Args: { "p_group_id": string }; Returns: number
                            },
@@ -1332,6 +1335,9 @@ isOneToOne: false
                            },
 "purge_realtime_message":
 { Args: { "p_message_id": string }; Returns: undefined
+                           },
+"put_assignment_room_owner_key":
+{ Args: { "p_account_generation": number,"p_ct": string,"p_expected_ct": string,"p_room_id": string }; Returns: undefined
                            },
 "put_group_pix":
 { Args: { "p_ct": string,"p_epoch": number,"p_group_id": string,"p_own_ct": string }; Returns: undefined
