@@ -57,3 +57,21 @@ export async function hkdfSha256(input: {
   );
   return new Uint8Array(bits);
 }
+
+/** Stretches a secret short enough to guess, so that trying every one of them costs something. */
+export async function pbkdf2Sha256(input: {
+  secret: Uint8Array;
+  salt: Uint8Array;
+  iterations: number;
+  length: number;
+}): Promise<Uint8Array> {
+  const key = await globalThis.crypto.subtle.importKey("raw", asBufferSource(input.secret), "PBKDF2", false, [
+    "deriveBits",
+  ]);
+  const bits = await globalThis.crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: asBufferSource(input.salt), iterations: input.iterations },
+    key,
+    input.length * 8,
+  );
+  return new Uint8Array(bits);
+}

@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Bell, Plus, X } from "lucide-react";
+import { InstallContext } from "@/shared/device/install";
+import { ScreenHeaderActionsContext } from "@/shared/ui/screen-header-actions";
+import { IconButton } from "@/shared/ui/icon-button";
 import type { ExampleSet } from "@/shared/ui/example";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { Button } from "@/shared/ui/button";
@@ -30,6 +33,18 @@ export const screenHeaderExamples: ExampleSet = {
   useWhen:
     "Use it as the top bar of a screen, with a back button, a title, an optional subtitle and one action on the right, while dialogs keep their own header and sections use SectionHeading.",
   examples: [
+    {
+      id: "mobile-tab",
+      title: "Mobile browser tab",
+      frame: "screen",
+      render: () => (
+        <InstallContext value={{ browser: "android", pending: false, start: async () => undefined }}>
+          <ScreenHeaderActionsContext value={<IconButton aria-label="Notificações"><Bell /></IconButton>}>
+            <ScreenHeader title="Grupos" action={<IconButton aria-label="Novo grupo"><Plus /></IconButton>} />
+          </ScreenHeaderActionsContext>
+        </InstallContext>
+      ),
+    },
     {
       id: "back-and-title",
       title: "Back and title",

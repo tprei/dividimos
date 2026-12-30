@@ -5,6 +5,7 @@ import { rpc } from "@/shared/backend/rpc";
 import { contentsWhileLocked, eventContext, storedEvents } from "@/conversations/application/open-events";
 import { currentViewerId } from "@/ledger/application/ready-ledger";
 import { isAcceptedMember } from "@/groups/domain/membership";
+import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
 import type { ActivityPage } from "@/shell/application/activity-slice";
 import { newestEventId } from "@/shell/domain/unread-activity";
 import { ACTIVITY_READ_KEY, OLDER_ACTIVITY_READ_KEY } from "@/store/read-keys";
@@ -63,8 +64,22 @@ async function readOlderPage(before: number): Promise<void> {
   );
 }
 
-/** Reads the newest page, one read at a time, or the page before an event. */
+/** Reads older pages until one shows something, because a whole page can belong to archived groups. */
+async function readOlderPages(before: number): Promise<void> {
+  const shown = selectVisibleActivityEvents(useAppStore.getState()).length;
+  let cursor = before;
+  for (;;) {
+    await readOlderPage(cursor);
+    const state = useAppStore.getState();
+    const { oldestId, complete } = state.activity;
+    const isDone = complete || oldestId === null || oldestId === cursor;
+    if (isDone || selectVisibleActivityEvents(state).length > shown) return;
+    cursor = oldestId;
+  }
+}
+
+/** Reads the newest page, one read at a time, or what comes before an event. */
 export function loadActivity(before?: number): Promise<void> {
-  if (before !== undefined) return readOlderPage(before);
+  if (before !== undefined) return readOlderPages(before);
   return coalescedRead(ACTIVITY_READ_KEY, readNewestPage);
 }

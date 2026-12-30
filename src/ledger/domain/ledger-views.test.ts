@@ -497,6 +497,25 @@ describe("expenseDetailOf", () => {
     ]);
   });
 
+  it("does not count the account that took its guest's place as a new person", () => {
+    const onTheBill = money([{ u: A }, { u: C }], [800, 200], [[0, 1000]], "itemized");
+    const state = foldGroupLedger(GROUP, [
+      member(A, "accepted"),
+      version(expense1, 1, A, v2Money),
+      member(C, "accepted"),
+      claim(G1, C),
+      version(expense1, 2, A, onTheBill),
+    ]);
+    const versions = new Map([[expense1, new Map([versionRow(expense1, 1, A, "2026-11-02T10:01:00Z", v2Money)])]]);
+    const sameContent = new Map([[expense1, new Map([[1, v2Content], [2, v2Content]])]]);
+
+    const detail = expenseDetailOf({ state, contents: sameContent, expenseId: expense1, meta: meta({ versions }) });
+
+    expect(detail?.current.changeSummary).toEqual({
+      title: null, totalCents: null, participantsAdded: [], participantsRemoved: [], payersChanged: false,
+    });
+  });
+
   it("shows the last valid version and flags the invalid latest one", () => {
     const state = detailState();
     const detail = expenseDetailOf({ state, contents, expenseId: expense1, meta: detailMeta() });

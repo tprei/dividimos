@@ -3,12 +3,12 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import toast from "react-hot-toast";
 import { useShallow } from "zustand/react/shallow";
 import { selectDisplayedArchivedGroupIds } from "@/groups/application/money-read";
 import { IDLE_READ } from "@/shared/kernel/read-state";
-import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { popIn, staggerContainer } from "@/shared/ui/animations";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -21,19 +21,26 @@ import { useAppStore } from "@/store/app-store";
 import { ACTIVITY_READ_KEY } from "@/store/read-keys";
 import { ActivityGroupCard } from "./activity-group-card";
 import { ActivityListSkeleton } from "./activity-list-skeleton";
+import { useOlderActivity } from "./use-older-activity";
+
+function ActivityFailure({ code, onRetry }: { code: RequestErrorCode; onRetry: () => void }) {
+  return (
+    <div className="mx-auto max-w-lg px-4 md:max-w-2xl">
+      <SyncErrorState message={requestErrorMessage(new RequestError(code))} onRetry={onRetry} />
+    </div>
+  );
+}
 
 export function ActivityContent() {
   const hydrated = useAppStore((s) => s.hydrated);
   const items = useAppStore(selectVisibleActivityEvents);
-  const oldestId = useAppStore((s) => s.activity.oldestId);
-  const complete = useAppStore((s) => s.activity.complete);
   const read = useAppStore((s) => s.reads[ACTIVITY_READ_KEY] ?? IDLE_READ);
   const groups = useAppStore(useShallow((s) => s.groups));
   const displayedArchivedGroupIds = useAppStore(selectDisplayedArchivedGroupIds);
   const missedEventId = useAppStore(selectMissedEventId);
   const me = useAppStore((s) => s.me);
 
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const older = useOlderActivity({ showsNothing: items.length === 0 });
   const reducedMotion = useReducedMotion();
   const days = useMemo(() => activityDays(items, new Date()), [items]);
   const ledgerVoidedIds = useMemo(() => Object.values(groups).flatMap((group) => group.voidedSettlementIds ?? []), [groups]);
@@ -71,17 +78,9 @@ export function ActivityContent() {
     useAppStore.getState().markActivityViewed(accountId, newestAt);
   }, [read.status, missedEventId, accountId, newestAt]);
 
-  const handleLoadMore = useCallback(async () => {
-    if (oldestId === null || isLoadingMore) return;
-    setIsLoadingMore(true);
-    try {
-      await loadActivity(oldestId);
-    } catch (err) {
-      toast.error(requestErrorMessage(err));
-    } finally {
-      setIsLoadingMore(false);
-    }
-  }, [oldestId, isLoadingMore]);
+  const handleLoadMore = () => {
+    older.load().catch((err: unknown) => toast.error(requestErrorMessage(err)));
+  };
 
   if (
     !hydrated ||
@@ -91,15 +90,12 @@ export function ActivityContent() {
   }
 
   // A failed first read is not an empty history.
-  if (items.length === 0 && read.status === "error") {
-    return (
-      <div className="mx-auto max-w-lg px-4 md:max-w-2xl">
-        <SyncErrorState
-          message={requestErrorMessage(new RequestError(read.code))}
-          onRetry={load}
-        />
-      </div>
-    );
+  if (items.length === 0 && read.status === "error") return <ActivityFailure code={read.code} onRetry={load} />;
+
+  // Neither are events that all belong to archived groups, with others still to be read below them.
+  if (items.length === 0 && older.hasMore) {
+    if (older.failureCode === null) return <ActivityListSkeleton />;
+    return <ActivityFailure code={older.failureCode} onRetry={older.search} />;
   }
 
   if (items.length === 0) {
@@ -134,13 +130,13 @@ export function ActivityContent() {
         </section>
       ))}
 
-      {oldestId !== null && !complete && (
+      {older.hasMore && (
         <div className="pt-2 text-center">
           <Button
             variant="outline"
             size="sm"
             onClick={handleLoadMore}
-            pending={isLoadingMore}
+            pending={older.isLoading}
             pendingLabel="Carregando…"
             className="w-full"
           >
