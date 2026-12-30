@@ -13,7 +13,7 @@ import { decodeLedgerExpenseContext } from "../src/ledger/infrastructure/ledger-
 import type { AppendNewExpenseInput, AppendSettlementInput } from "../src/ledger/application/write-inputs";
 import { sealCreationProfile } from "../src/groups/application/group-profile";
 import { inviteCode } from "../src/groups/domain/invite-link-key";
-import { credentialsFromInviteSecret, newInviteSecret } from "../src/keys/infrastructure/invite-secret";
+import { credentialsFromGuestSecret, credentialsFromInviteSecret, newInviteSecret } from "../src/keys/infrastructure/invite-secret";
 import {
   inviteLinkArgs,
   openE2eeActor,
@@ -169,13 +169,15 @@ export class EncryptedSeedLedger {
     if (expense.status !== "active" || !participant?.guest || participant.guest.claimedBy !== null) {
       throw new Error("No active guest to claim");
     }
+    const linkKey = newInviteSecret();
     const pending = await prepareActorClaim(actor, {
       groupId, guestId, versionNo: current.versionNo, epoch: currentEpoch,
       preview: {
         displayName: participant.guest.displayName, expenseTitle: current.title, shareCents: participant.shareCents,
       },
-    });
-    return pending.send();
+    }, await credentialsFromGuestSecret(linkKey));
+    const { token } = await pending.send();
+    return { token, linkKey };
   }
 
   async createExpense(actorId: string, input: AppendNewExpenseInput) {
