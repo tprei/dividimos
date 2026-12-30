@@ -7,7 +7,7 @@ import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
 import { bia, caio, marina, rafa } from "./people";
 import { receipt } from "./receipts";
 import { truco } from "./groups";
-import { dateDaysAgo, hoursFromNow, minutesAgo } from "./time";
+import { dateDaysAgo, minutesAgo } from "./time";
 
 type HostView = Extract<RoomView, { role: "host" }>;
 
@@ -87,10 +87,10 @@ export const closedRoom: HostView = {
   groupTarget: { kind: "new", name: "Sexta no bar" },
 };
 
-export function openSampleRoom(view: RoomView): void {
+export function openSampleRoom(view: RoomView, digits: string | null = "4827"): void {
   const joinToken = `armj1_${"A".repeat(43)}`;
-  const words = { text: "pudim tenso", joinToken, expiresAt: hoursFromNow(24) };
-  writeCredentials(view.room.id, { joinToken, roomKey: "A".repeat(43), words });
+  const number = digits === null ? undefined : { digits, joinToken, expiresAt: Date.now() + 5 * 60_000 };
+  writeCredentials(view.room.id, { joinToken, roomKey: "A".repeat(43), number });
   const rooms = useRoomStore.getState();
   rooms.install(view);
   rooms.setConnected(view.room.id, true);

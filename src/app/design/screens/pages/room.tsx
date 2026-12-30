@@ -62,6 +62,12 @@ export const screens: Screens = {
   empty: roomScreen(newRoom),
   loading: { ...address, shell: "none", render: () => <RoomScreen /> },
   invite: { ...roomScreen(newRoom), search: "invite=1" },
+  "invite-expired": {
+    ...roomScreen(newRoom),
+    search: "invite=1",
+    prepare: () => openSampleRoom(newRoom, null),
+    answers: { set_assignment_room_number: { lifetimeSeconds: 0 } },
+  },
   "units-pair": roomScreen(unitsPair),
   "units-pair-guest": roomScreen(unitsPairGuest),
   "units-table": roomScreen(unitsTable),
