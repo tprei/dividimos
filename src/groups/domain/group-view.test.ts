@@ -194,6 +194,17 @@ describe("projectGroup", () => {
       guests: [],
       expenseCount: 2,
       expenseVersions: { [E1]: 1, [E2]: 2 },
+      expenseBalances: {
+        [E1]: [
+          { kind: "user", participantId: A, netCents: 2000 },
+          { kind: "user", participantId: B, netCents: -1000 },
+          { kind: "user", participantId: C, netCents: -1000 },
+        ],
+        [E2]: [
+          { kind: "user", participantId: A, netCents: -1000 },
+          { kind: "user", participantId: B, netCents: 1000 },
+        ],
+      },
       overview: {
         avatar: { kind: "emoji", emoji: "🏖️" },
         spending: {
@@ -323,6 +334,47 @@ describe("projectGroup payments", () => {
     expect(snapshot.settlements).toHaveLength(50);
     expect(snapshot.settlements.map(({ id }) => id)).not.toContain(linked);
     expect(snapshot.payments).toContainEqual({ id: linked, expenseId: E1, fromId: B, toUserId: A, amountCents: 400, createdAt: at(2) });
+  });
+
+  it("keeps apart a payment whose undo is shown before the server recorded it", () => {
+    const facts = [
+      membership(A),
+      membership(B),
+      version({ expenseId: E1, versionNo: 1, authorId: A, money: split(A, [[A, 500], [B, 500]]), minute: 1 }),
+      payment({ id: S1, fromId: B, toUserId: A, amountCents: 300, minute: 2, billExpenseId: E1 }),
+      payment({ id: S2, fromId: B, toUserId: A, amountCents: 200, minute: 3, billExpenseId: E1 }),
+    ];
+    const ledger = ledgerOf(facts);
+    const undone = ledgerOf([...facts, voiding(S1, A, 4)]);
+    const view = { meta: metadata(), contents: new Map(), viewerId: A, moneyConfirmed: true };
+
+    const { snapshot: pending } = projectGroup({ ...view, ledger, shown: undone.state });
+    expect(pending.payments?.map(({ id }) => id)).toEqual([S2]);
+    expect(pending.undoingPayments?.map(({ id }) => id)).toEqual([S1]);
+
+    const { snapshot: recorded } = projectGroup({ ...view, ledger: undone, shown: undone.state });
+    expect(recorded.payments?.map(({ id }) => id)).toEqual([S2]);
+    expect(recorded.undoingPayments).toEqual([]);
+  });
+});
+
+describe("projectGroup edit refusals", () => {
+  it("says which active expenses the viewer cannot change, and why", () => {
+    const room = { ...split(A, [[A, 500], [B, 500]]), assignmentRoomId: uid("50000000", 1) };
+    const ledger = ledgerOf([
+      membership(A),
+      membership(B),
+      membership(C),
+      version({ expenseId: E1, versionNo: 1, authorId: A, money: room, minute: 1 }),
+      version({ expenseId: E2, versionNo: 1, authorId: A, money: split(A, [[A, 500], [B, 500]]), minute: 2 }),
+    ]);
+    const refusalsFor = (viewerId: string) => projectGroup({
+      meta: metadata(), ledger, shown: ledger.state, contents: new Map(), viewerId, moneyConfirmed: true,
+    }).snapshot.editRefusals;
+
+    expect(refusalsFor(A)).toEqual({});
+    expect(refusalsFor(B)).toEqual({ [E1]: "assignment_room_editor" });
+    expect(refusalsFor(C)).toEqual({ [E1]: "editor_not_allowed", [E2]: "editor_not_allowed" });
   });
 });
 

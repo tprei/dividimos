@@ -29,7 +29,7 @@ import {
 import { type CachedGroupLedger } from "@/ledger/domain/fold";
 import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { selectMoneyRead } from "@/groups/application/money-read";
-import { allGroupsRequestMark, catchUpGroup, loadAllGroups, loadVisibleGroups } from "./load-all-groups";
+import { allGroupsRequestMark, catchUpGroup, type EarlyReads, loadAllGroups, loadVisibleGroups, startEarlyReads } from "./load-all-groups";
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
 import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
@@ -667,5 +667,83 @@ describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
     expect(groupReads).toHaveLength(1);
     expect(groupReads[0]).toBeGreaterThan(fallbackRead);
     expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");
+  });
+});
+
+describe("loadVisibleGroups with an answer that left with the bootstrap", () => {
+  const portfolioReads = () => rpcMock.mock.calls.filter(([name]) => name === RPC).length;
+  const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
+  const answered = BATCH.groups.flatMap(({ change }) => (change === null ? [] : [change.metadata]));
+
+  function bootstrapAnswers(early: EarlyReads, sealed: readonly SealedGroupLedgerMetadata[] = answered): Promise<void> {
+    return loadVisibleGroups(null, { ...early, sealed, shown: useAppStore.getState().groups });
+  }
+
+  it("opens every group from it once the keys that left with it are in, without another request", async () => {
+    const keys = Promise.withResolvers<void>();
+    vi.mocked(requestGroupKeys).mockReturnValue(keys.promise);
+    const visible = bootstrapAnswers(startEarlyReads());
+    await vi.waitFor(() => expect(portfolioReads()).toBe(1));
+    expect(loadLedgerFrom).not.toHaveBeenCalled();
+
+    keys.resolve();
+    await visible;
+
+    expect(portfolioReads()).toBe(1);
+    expect(requestGroupKeys).toHaveBeenCalledOnce();
+    expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
+  });
+
+  it.each<[string, { lost?: boolean; sealed?: SealedGroupLedgerMetadata[]; before?: () => void; after?: () => void }]>([
+    ["the answer was lost", { lost: true }],
+    ["the bootstrap shows something it does not", { sealed: answered.map((group) => ({ ...group, unreadCount: 4 })) }],
+    ["a group came in after the request left", {
+      before: () => useAppStore.getState().applyLedgerMetadata([metadata(INVITED)]),
+    }],
+    ["the screen moved on after the bootstrap", {
+      after: () => useAppStore.getState().setGroupArchivedAt(GROUPS[0], AT),
+    }],
+  ])("asks again when %s", async (_why, { lost, sealed, before, after }) => {
+    if (lost) rpcMock.mockRejectedValueOnce(new RequestError("network"));
+    const early = startEarlyReads();
+    await early.ask;
+    before?.();
+    const visible = bootstrapAnswers(early, sealed);
+    after?.();
+    await visible;
+
+    expect(portfolioReads()).toBe(2);
+    expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
+  });
+
+  it("keeps groups the server calls unchanged, unless the bootstrap changed them since", async () => {
+    await loadAllGroups();
+    const unchanged = { groups: BATCH.groups.map((group) => ({ ...group, change: null })) };
+    rpcMock.mockResolvedValueOnce(unchanged);
+    await bootstrapAnswers(startEarlyReads());
+    expect(portfolioReads()).toBe(2);
+
+    rpcMock.mockResolvedValueOnce(unchanged);
+    const early = startEarlyReads();
+    await early.ask;
+    useAppStore.getState().applyLedgerMetadata([{ ...metadata(GROUPS[0]), unreadCount: 4 }]);
+    await bootstrapAnswers(early);
+
+    expect(portfolioReads()).toBe(4);
+  });
+
+  it("sends no second request beside a read already under way", async () => {
+    const batch = holdBatch();
+    const mark = allGroupsRequestMark();
+    const focus = loadAllGroups();
+
+    const early = startEarlyReads();
+    await expect(early.ask).resolves.toBeNull();
+    const visible = loadVisibleGroups(mark, { ...early, sealed: answered, shown: useAppStore.getState().groups });
+    await batch.started;
+    batch.resolve(BATCH);
+    await Promise.all([focus, visible]);
+
+    expect(portfolioReads()).toBe(1);
   });
 });

@@ -249,7 +249,7 @@ function showTheBill() {
     expenseDetails: { [ROOM_ID]: { ...detail, group: { id: GROUP_ID, name: "Praia do Futuro", kind: "group" } } },
     assignmentRoomsByExpenseId: { [ROOM_ID]: { id: ROOM_ID, hostUserId: SEVERINO_ID } },
   });
-  return render(<ExpenseDetail expenseId={ROOM_ID} />);
+  return render(<ExpenseDetail expenseId={ROOM_ID} onDelete={vi.fn()} />);
 }
 
 async function tapVerSala(user: UserEvent) {

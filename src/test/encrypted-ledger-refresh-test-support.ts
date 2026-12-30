@@ -16,7 +16,7 @@ import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey, requestGroupKeys } from "@/keys/application/load-group-keys";
 import { epochKey, knownCurrentEpoch } from "@/keys/application/epoch-keys";
-import { FOLD_VERSION, readCachedContents } from "@/ledger/infrastructure/ledger-cache";
+import { FOLD_VERSION, readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import type * as LedgerCache from "@/ledger/infrastructure/ledger-cache";
 import {
   loadContentVersions,
@@ -51,7 +51,7 @@ vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: vi.fn(),
   knownCurrentEpoch: vi.fn(),
 }));
-vi.mock("@/keys/application/unlock-account", () => ({ sessionUserId: vi.fn(), settleAccountKeys: vi.fn() }));
+vi.mock("@/keys/application/unlock-account", () => ({ sessionUserId: vi.fn(), settleAccountKeys: vi.fn(async () => {}) }));
 vi.mock("@/ledger/application/load-ledger", () => ({
   loadContentVersions: vi.fn(),
   loadExpenseHistory: vi.fn(),
@@ -202,6 +202,13 @@ export async function ledgerRpc(name: unknown, args: unknown): Promise<unknown> 
   if (name === "get_ledger_expense_context") {
     return { groupId: GROUP, assignmentRoom: null, claimLinks: [] } satisfies LedgerExpenseContext;
   }
+  const asked = z.object({ p_known: z.array(z.object({ groupId: WireString })) }).safeParse(args);
+  if (asked.success) {
+    return { groups: asked.data.p_known.map(({ groupId: id }) => ({
+      groupId: id, digest: id.replaceAll("-", ""), currentEpoch: 1,
+      change: { metadata: sealedMetadata(id), ledger: { facts: [], ledgerVersion: 5, hasMore: false }, contents: [] },
+    })) };
+  }
   const parsed = z.object({ p_group_id: WireString }).safeParse(args);
   if (!parsed.success) throw new RequestError("invalid_argument");
   return sealedMetadata(parsed.data.p_group_id);
@@ -219,6 +226,7 @@ export async function resetLedgerRefreshTest(): Promise<void> {
   vi.mocked(requestGroupKeys).mockResolvedValue();
   vi.mocked(openGroupProfileWire).mockResolvedValue({ v: 1, name: "Viagem", avatar: { kind: "initials" } });
   vi.mocked(readCachedContents).mockResolvedValue(new Map());
+  vi.mocked(readCachedLedger).mockResolvedValue(null);
   vi.mocked(loadContentVersions).mockResolvedValue([
     { groupId: GROUP, expenseId: EXPENSE, versionNo: 1, content: content("Almoço") },
   ]);

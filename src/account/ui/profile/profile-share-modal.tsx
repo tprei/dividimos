@@ -33,7 +33,7 @@ export function ProfileShareModal({
           face={<UserAvatar id={id} name={name} avatarUrl={avatarUrl} size="sm" />}
           name={name}
           detail={`@${handle}`}
-          message={`Me adicione no Dividimos! Meu perfil: @${handle}`}
+          message={`Me adiciona no Dividimos, sou @${handle}:`}
           onWhatsApp={({ message, url }) => window.open(buildWhatsAppLink(`${message}\n${url}`), "_blank")}
         />
       </ShareDialogContent>

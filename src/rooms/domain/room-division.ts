@@ -43,12 +43,14 @@ function consumeItems({ items, participants, claimsByItemId }: ClosedRoom): Vali
   const indexById = new Map(participants.map(({ id }, index) => [id, index]));
   const itemAssignments: ExpenseItemAssignmentPayload[] = [];
   const centsByPerson = participants.map(() => 0);
+  let centsBefore = 0;
   for (const [itemIndex, item] of items.entries()) {
     const claims = claimsByItemId.get(item.id) ?? [];
     const issue = itemIssue(item, itemIndex, claims);
     if (issue) return fail(issue);
-    const allocated = allocateAssignmentItemCents(item.totalPriceCents, claims);
+    const allocated = allocateAssignmentItemCents(item.totalPriceCents, claims, centsBefore);
     if (!allocated.ok) return allocated;
+    centsBefore += item.totalPriceCents;
     for (const { participantId, amountCents } of allocated.value) {
       if (amountCents <= 0) continue;
       const participantIndex = indexById.get(participantId);

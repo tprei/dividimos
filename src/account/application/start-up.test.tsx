@@ -16,7 +16,7 @@ import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
 import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import type * as PortfolioSyncModule from "@/conversations/application/load-all-groups";
-import { allGroupsRequestMark, loadVisibleGroups } from "@/conversations/application/load-all-groups";
+import { allGroupsRequestMark, loadVisibleGroups, startEarlyReads } from "@/conversations/application/load-all-groups";
 import { beginRead, trackedRead } from "@/store/read-status";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfileModule from "@/groups/application/group-profile";
@@ -43,6 +43,7 @@ vi.mock("@/conversations/application/load-conversation", async () => ({
 }));
 vi.mock("@/conversations/application/load-all-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof PortfolioSyncModule>()),
+  startEarlyReads: vi.fn(() => ({ keys: Promise.resolve(), ask: Promise.resolve(null) })),
   loadVisibleGroups: vi.fn(async () => {}),
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
@@ -403,7 +404,24 @@ describe("startUp and the ledger", () => {
     );
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
     expect(useAppStore.getState().groups.g1?.group.id).toBe("g1");
-    expect(loadVisibleGroups).toHaveBeenCalledExactlyOnceWith(null);
+    expect(loadVisibleGroups).toHaveBeenCalledExactlyOnceWith(null, expect.objectContaining({
+      sealed: acceptedGroupLedger().groups,
+      shown: useAppStore.getState().groups,
+    }));
+  });
+
+  it("sends the keys and the portfolio with the bootstrap request instead of after its answer", async () => {
+    const answer = Promise.withResolvers<LedgerBootstrap>();
+    rpcMock.mockReturnValueOnce(answer.promise as never);
+
+    const start = startUp();
+    expect(startEarlyReads).toHaveBeenCalledOnce();
+    expect(rpcMock).toHaveBeenCalledOnce();
+    expect(loadVisibleGroups).not.toHaveBeenCalled();
+    answer.resolve(acceptedGroupLedger());
+    await start;
+
+    expect(loadVisibleGroups).toHaveBeenCalledOnce();
   });
 
   it("lets a portfolio read sent after an unchanged bootstrap answer for it, and forces one after a change", async () => {
@@ -411,11 +429,11 @@ describe("startUp and the ledger", () => {
     await startUp();
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
     await startUp();
-    expect(loadVisibleGroups).toHaveBeenLastCalledWith(allGroupsRequestMark());
+    expect(loadVisibleGroups).toHaveBeenLastCalledWith(allGroupsRequestMark(), expect.anything());
 
     rpcMock.mockResolvedValueOnce({ ...bootstrapResponse, groups: [{ ...groupMetadata("g1"), unreadCount: 4 }] } as never);
     await startUp();
-    expect(loadVisibleGroups).toHaveBeenLastCalledWith(null);
+    expect(loadVisibleGroups).toHaveBeenLastCalledWith(null, expect.anything());
   });
 
   it("stores a live last message the viewer cannot open as locked", async () => {
