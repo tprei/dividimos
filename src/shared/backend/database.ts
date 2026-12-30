@@ -1140,6 +1140,9 @@ isOneToOne: false
 "finalize_assignment_room":
 { Args: { "p_bindings": Json,"p_expected_revision": number,"p_group_keyring": Json,"p_guest_keyring": Json,"p_invitee_wraps": Json,"p_ledger": Json,"p_new_group_profile_ct"?: string,"p_new_group_room_key"?: Json,"p_room_id": string }; Returns: Json
                            },
+"find_assignment_room_number":
+{ Args: { "p_lookup": string }; Returns: Json
+                           },
 "flag_group_keyring_rotation":
 { Args: { "p_group_id": string }; Returns: undefined
                            },
@@ -1219,6 +1222,9 @@ isOneToOne: false
 "get_my_pix":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"get_my_pix_copies":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "get_my_profile":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -1296,6 +1302,11 @@ isOneToOne: false
                            },
 "list_open_assignment_rooms":
 { Args: { "p_group_id": string }; Returns: Json
+                           },
+"live_assignment_room_numbers":
+{ Args: { "p_lookup": string }; Returns: {
+              "invite_ct": string,"room_id": string
+            }[]
                            },
 "lock_group":
 { Args: { "p_group_id": string }; Returns: undefined
@@ -1433,6 +1444,9 @@ isOneToOne: false
                            },
 "set_assignment_room_item_split_mode":
 { Args: { "p_expected_item_revision": number,"p_item_id": string,"p_room_id": string,"p_split_mode": string }; Returns: Json
+                           },
+"set_assignment_room_number":
+{ Args: { "p_invite_ct": string,"p_lookup": string,"p_room_id": string }; Returns: Json
                            },
 "set_assignment_room_participant_done":
 { Args: { "p_done": boolean,"p_member_token": string,"p_room_id": string }; Returns: Json

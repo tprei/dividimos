@@ -5,6 +5,7 @@ import { useAiConsentGate } from "@/expenses/ui/consent/use-ai-consent-gate";
 import { scanFailure, scanReceipt, type ScanFailure } from "@/expenses/application/scan-receipt";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
+import type { PhotoOnDevice } from "@/shared/device/use-shared-image";
 import type { TypeStepProps } from "./type-step";
 
 export interface ScanAttempt {
@@ -20,6 +21,8 @@ type TypeStepScanInput = Pick<
   | "opensScanner"
   | "onScannerOpened"
   | "onScannerLeft"
+  | "sharedImage"
+  | "onSharedImageLeft"
   | "onScanningChange"
   | "onTypeItems"
   | "onReviewSubmit"
@@ -36,6 +39,8 @@ export function useTypeStepScan({
   opensScanner = false,
   onScannerOpened,
   onScannerLeft,
+  sharedImage,
+  onSharedImageLeft,
   onScanningChange,
   onTypeItems,
   onReviewSubmit,
@@ -50,6 +55,7 @@ export function useTypeStepScan({
   const [reading, setReading] = useState(false);
   const [failure, setFailure] = useState<ScanFailure | null>(null);
   const [scanResult, setScanResult] = useState<ScannedReceipt | null>(null);
+  const [startingPhoto, setStartingPhoto] = useState<PhotoOnDevice>();
 
   const attemptRef = useRef<ScanAttempt | null>(null);
   const accountRef = useRef(accountId);
@@ -86,13 +92,7 @@ export function useTypeStepScan({
   }, [invalidateAttempt]);
 
   // Unmount cleanup aborts any in-flight attempt without touching React state.
-  useEffect(() => {
-    return () => {
-      const attempt = attemptRef.current;
-      attemptRef.current = null;
-      attempt?.controller.abort();
-    };
-  }, []);
+  useEffect(() => invalidateAttempt, [invalidateAttempt]);
   // Account changes invalidate synchronously during render so an old
   // continuation cannot win the interval before effects run.
   useLayoutEffect(() => {
@@ -102,15 +102,8 @@ export function useTypeStepScan({
     setShowVoiceInput(false);
     setVoiceError(null);
     setShowScanner(false);
+    setStartingPhoto(undefined);
   }, [accountChanged, resetScanState, setVoiceResult, setShowVoiceInput, setVoiceError]);
-
-  const openedRef = useRef(false);
-  useEffect(() => {
-    if (openedRef.current || !opensScanner || accountId === null) return;
-    openedRef.current = true;
-    onScannerOpened?.();
-    requestConsent(() => setShowScanner(true));
-  }, [opensScanner, onScannerOpened, accountId, requestConsent]);
 
   const openScanner = useCallback(() => {
     requestConsent(() => setShowScanner(true));
@@ -154,15 +147,31 @@ export function useTypeStepScan({
     }
   }, [isCurrentAttempt]);
 
+  const openedRef = useRef(false);
+  useEffect(() => {
+    if (openedRef.current || !opensScanner || accountId === null) return;
+    openedRef.current = true;
+    onScannerOpened?.();
+    requestConsent(() => {
+      setShowScanner(true);
+      if (sharedImage === undefined) return;
+      setStartingPhoto(sharedImage);
+      void handleScanProcess(sharedImage.file);
+    });
+  }, [opensScanner, onScannerOpened, accountId, requestConsent, sharedImage, handleScanProcess]);
+
   const closeScanner = useCallback(() => {
     resetScanState();
     setShowScanner(false);
+    setStartingPhoto(undefined);
   }, [resetScanState]);
 
+  // The form is not what comes before a shared image, so it never shows on the way back to it.
   const leaveScanner = useCallback(() => {
+    if (startingPhoto !== undefined) return onSharedImageLeft?.();
     closeScanner();
     onScannerLeft?.();
-  }, [closeScanner, onScannerLeft]);
+  }, [startingPhoto, onSharedImageLeft, closeScanner, onScannerLeft]);
 
   const typeItems = useCallback(() => {
     closeScanner();
@@ -170,12 +179,14 @@ export function useTypeStepScan({
   }, [closeScanner, onTypeItems]);
 
   const handleScanCancel = useCallback(() => {
+    if (startingPhoto !== undefined) return onSharedImageLeft?.();
     setScanResult(null);
     onScannerLeft?.();
-  }, [onScannerLeft]);
+  }, [startingPhoto, onSharedImageLeft, onScannerLeft]);
 
   return {
     showScanner,
+    startingPhoto,
     reading,
     failure,
     scanResult,

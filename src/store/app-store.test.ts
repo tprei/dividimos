@@ -1488,7 +1488,8 @@ describe("app-store persistence", () => {
   const storedGroup = {
     ...groups.g1,
     group: { ...groups.g1.group, name: "Grupo" },
-    balances: [], guests: [], settlements: [], payments: [], expenseVersions: {}, recentExpenses: [], pairwiseEdges: [],
+    balances: [], guests: [], settlements: [], payments: [], undoingPayments: [], expenseVersions: {}, expenseBalances: {}, editRefusals: {},
+    recentExpenses: [], pairwiseEdges: [],
     expenseCount: 0, overview: { avatar: { kind: "initials" }, spending: null },
     lastMessage: null,
   };

@@ -56,7 +56,6 @@ export const metadata: Metadata = {
     type: "website",
     locale: "pt_BR",
     siteName: "Dividimos",
-    description: DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",

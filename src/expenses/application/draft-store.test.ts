@@ -156,6 +156,24 @@ describe("assignItemsEqually", () => {
     expect(amounts.reduce((a, b) => a + b, 0)).toBe(100);
   });
 
+  it("keeps people who share every item level, whatever order the items were assigned in", () => {
+    const s = setup();
+    s.createExpense("Bar", "itemized");
+    s.addParticipant(userBob);
+    s.addParticipant(userCarlos);
+    for (const cents of [1_000, 1_000, 700, 1_000, 2_500, 1_000]) {
+      s.addItem({ description: "Rodada", quantity: 1000, unitPriceCents: cents, totalPriceCents: cents });
+    }
+    const people = ["user-alice", "user-bob", "user-carlos"];
+    const itemIds = useDraftStore.getState().items.map((item) => item.id);
+    s.assignItemsEqually(itemIds.slice(3), people);
+    s.assignItemsEqually(itemIds.slice(0, 3), people);
+    const { splits } = useDraftStore.getState();
+    const spent = people.map((id) =>
+      splits.filter(({ userId }) => userId === id).reduce((sum, split) => sum + split.computedAmountCents, 0));
+    expect(spent).toEqual([2_400, 2_400, 2_400]);
+  });
+
   it("is a no-op when userIds is empty", () => {
     const s = setupItemizedExpense();
     const itemId = useDraftStore.getState().items[0].id;

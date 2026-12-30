@@ -1,5 +1,5 @@
 import { percentagesOfParts } from "@/expenses/domain/edit-bill-split";
-import { equalItemSplits } from "@/expenses/domain/edit-items";
+import { centsAbove, equalItemSplits } from "@/expenses/domain/edit-items";
 import {
   DEFAULT_GROUP_CHOICE,
   newDraftId,
@@ -105,7 +105,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
         }];
       });
     } else if (personIds.length > 0) {
-      splits = items.flatMap((item) => equalItemSplits(item, personIds));
+      splits = items.flatMap((item) => equalItemSplits(item, personIds, centsAbove(items, item.id)));
     }
   }
 
