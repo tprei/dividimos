@@ -284,7 +284,7 @@ describe("GroupInviteModal", () => {
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeDisabled();
 
-    pending.resolve({ ...keyedLink, token: `Zz9yY8xX${"b".repeat(24)}` });
+    pending.resolve({ ...keyedLink, token: `Zz9yY8xX${"b".repeat(28)}` });
     await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/join/Zz9yY8xX#${LINK_KEY}`));
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
   });

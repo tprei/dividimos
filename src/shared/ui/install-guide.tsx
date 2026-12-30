@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, EllipsisVertical, MonitorDown, Share, SquarePlus, type LucideIcon } from "lucide-react";
+import { Ellipsis, EllipsisVertical, ExternalLink, MonitorDown, Share, SquarePlus, ToggleRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { InstallBrowser } from "@/shared/device/install";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -15,43 +15,86 @@ export interface InstallGuideProps {
 interface Step {
   id: string;
   text: ReactNode;
-  symbol: LucideIcon;
+  detail?: ReactNode;
+  symbol?: LucideIcon;
 }
 
-const SHARE: Step = { id: "share", text: <>Toque em <b>Compartilhar</b></>, symbol: Share };
-const ADD: Step = { id: "add", text: <>Toque em <b>Adicionar à Tela de Início</b></>, symbol: SquarePlus };
+interface Guide {
+  title: string;
+  steps: readonly Step[];
+}
 
-const STEPS: Record<InstallBrowser, readonly Step[]> = {
-  "safari-with-menu": [{ id: "more", text: "Toque nos três pontos do Safari", symbol: Ellipsis }, SHARE, ADD],
-  safari: [SHARE, ADD],
-  android: [
-    { id: "menu", text: "Abra o menu do navegador", symbol: EllipsisVertical },
-    { id: "install", text: <>Toque em <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b></>, symbol: MonitorDown },
-  ],
+const OPEN_HERE_AGAIN: Step = { id: "install", text: <>Por lá, toque em <b>Instalar</b></> };
+
+const GUIDES: Record<InstallBrowser, Guide> = {
+  ios: {
+    title: "Instalar no iPhone",
+    steps: [
+      {
+        id: "share",
+        text: <>Toque em <b>Compartilhar</b></>,
+        detail: (
+          <>
+            Se não aparecer, toque antes em{" "}
+            <Ellipsis aria-hidden="true" className="inline size-5 text-foreground" />
+            <span className="sr-only">três pontos</span>
+          </>
+        ),
+        symbol: Share,
+      },
+      { id: "add-to-home", text: <>Escolha <b>Adicionar à Tela de Início</b></>, detail: "Fica mais abaixo na lista", symbol: SquarePlus },
+      { id: "web-app", text: <>Ative <b>Abrir como App da Web</b></>, detail: "Só se aparecer desativado", symbol: ToggleRight },
+      { id: "add", text: <>Toque em <b>Adicionar</b></> },
+    ],
+  },
+  android: {
+    title: "Instalar no Android",
+    steps: [
+      { id: "menu", text: "Abra o menu do navegador", symbol: EllipsisVertical },
+      { id: "choose", text: <>Escolha <b>Instalar e criar atalho</b></>, detail: "Ou Adicionar à tela inicial", symbol: MonitorDown },
+      { id: "install", text: <>Toque em <b>Instalar</b></> },
+    ],
+  },
+  "ios-in-app": {
+    title: "Abra no Safari",
+    steps: [
+      { id: "menu", text: "Abra o menu deste app", symbol: Ellipsis },
+      { id: "browser", text: <>Escolha <b>Abrir no navegador</b></>, detail: "Ou Abrir no Safari", symbol: ExternalLink },
+      OPEN_HERE_AGAIN,
+    ],
+  },
+  "android-in-app": {
+    title: "Abra no Chrome",
+    steps: [
+      { id: "menu", text: "Abra o menu deste app", symbol: EllipsisVertical },
+      { id: "browser", text: <>Escolha <b>Abrir no navegador</b></>, detail: "Ou Abrir no Chrome", symbol: ExternalLink },
+      OPEN_HERE_AGAIN,
+    ],
+  },
 };
 
 export function InstallGuide({ browser, open, onOpenChange }: InstallGuideProps) {
+  const { title, steps } = GUIDES[browser];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Pôr na tela de início</DialogTitle>
+      <DialogContent className="sm:max-w-sm [&>[data-slot=dialog-close]]:top-4.5">
+        <DialogHeader className="@container min-h-12 flex-row items-center gap-3">
+          <span aria-hidden="true" className="shrink-0 @max-[9rem]:hidden"><Logo size="lg" showText={false} /></span>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="flex items-center gap-3 rounded-panel bg-muted p-3">
-          <span aria-hidden="true" className="shrink-0"><Logo size="lg" showText={false} /></span>
-          <p className="min-w-0 text-sm leading-5">
-            {browser === "android" ? "Abre direto, em tela cheia." : "Abre direto, em tela cheia, e avisa quando te pagarem."}
-          </p>
-        </div>
-        <ol className="divide-y divide-border">
-          {STEPS[browser].map(({ id, text, symbol: Symbol }, index) => (
-            <li key={id} className="flex min-h-16 items-center gap-3 py-2">
-              <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary-text tabular-nums">
+        <ol className="@container">
+          {steps.map(({ id, text, detail, symbol: Symbol }, index) => (
+            <li key={id} className="flex min-h-14 items-center gap-3 py-2 @max-[11rem]:gap-[8px] @max-[11rem]:[&>span[aria-hidden]]:size-[26px]">
+              <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center self-start rounded-full bg-primary/15 text-sm font-bold text-primary-text tabular-nums">
                 {index + 1}
               </span>
-              <span className="min-w-0 flex-1 text-base leading-5 [&_b]:font-semibold">{text}</span>
-              <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-panel bg-muted text-foreground">
-                <Symbol className="size-6" />
+              <span className="min-w-0 flex-1 self-start pt-1 text-base leading-5 @max-[11rem]:pt-0 [&_b]:font-semibold">
+                <span className="block">{text}</span>
+                {detail !== undefined && <span className="mt-1 block text-sm leading-5 text-muted-foreground">{detail}</span>}
+              </span>
+              <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center self-start">
+                {Symbol && <Symbol className="size-6" />}
               </span>
             </li>
           ))}

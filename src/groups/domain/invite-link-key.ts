@@ -18,7 +18,7 @@ const INVITE_SECRET_RE = /^[A-Za-z0-9_-]{21}[AQgw]$/;
 
 const INVITE_CODE_LENGTH = 8;
 
-/** What the path of an invite link may carry: a short link's code, or the whole 24-byte token. */
+/** What the path of an invite link may carry: a short link's code, or a whole 24-byte token the server made. */
 export const INVITE_TOKEN_RE = /^(?:[A-Za-z0-9_-]{8}|[A-Za-z0-9_-]{32})$/;
 
 export function isInviteSecret(linkKey: string): boolean {

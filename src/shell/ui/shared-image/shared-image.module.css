@@ -1,0 +1,4 @@
+/* A torn edge, cut the same way as the receipt on the landing page. A mask only needs an opaque colour. */
+.tornBottom {
+  mask: conic-gradient(from -58deg at bottom, transparent, var(--foreground) 1deg 115deg, transparent 116deg) 50% 0 / 18px 100%;
+}
