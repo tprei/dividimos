@@ -10,7 +10,7 @@ type ConversationComposerProps = { me: Me; groupId: string; counterparty: Person
 
 /** The message field, and the forms that add an expense from it. */
 export function ConversationComposer({ me, groupId, counterparty, quick }: ConversationComposerProps) {
-  const { pendingDraft, confirmDraft, editDraft } = useQuickDraft({ me, groupId, counterparty });
+  const { pendingDraft, startDraft, confirmDraft, editDraft } = useQuickDraft({ me, groupId, counterparty });
 
   const send = useCallback(
     async (content: string, clientId: string): Promise<SendOutcome> => {
@@ -35,6 +35,7 @@ export function ConversationComposer({ me, groupId, counterparty, quick }: Conve
           { handle: counterparty.handle, name: counterparty.name },
         ]}
         onSend={send}
+        onStartDraft={startDraft}
         onConfirmDraft={confirmDraft}
         onEditDraft={editDraft}
         pendingDraft={pendingDraft}

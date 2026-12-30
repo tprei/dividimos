@@ -52,10 +52,10 @@ function payableNow(
   { capCents, maxCents }: { capCents: number; maxCents: number },
   bill: BillScope | undefined,
   ownCents: number,
-  resumedCents: number | undefined,
+  startedCents: number | undefined,
 ): number {
   if (bill !== undefined) return Math.min(capCents, bill.cents) + ownCents;
-  return resumedCents === undefined ? maxCents : Math.max(maxCents, Math.min(capCents, resumedCents));
+  return startedCents === undefined ? maxCents : Math.max(maxCents, Math.min(capCents, startedCents));
 }
 
 function OpenPixQrModal({
@@ -76,15 +76,17 @@ function OpenPixQrModal({
   if (!collecting) preloadCelebration("moeda");
   const { confirm, confirmation } = useConfirmation();
   const debt = usePixAmount({ mode, counterpartyId, groupId });
-  const { sending, registeredCents, sentIds, register, finish } = usePixPayment({
+  const { sending, registeredCents, sentIds, unansweredCents, register, finish } = usePixPayment({
     mode, counterpartyId, groupId, billId: bill?.expenseId, onMarkPaid, onClose, onSettlementComplete,
   });
   const ownCents = bill?.counted.reduce((sum, { id, cents }) => (sentIds.includes(id) ? sum + cents : sum), 0) ?? 0;
-  const payableCents = payableNow(debt, bill, ownCents, resume?.cents);
+  // A payment sent before without an answer starts as it was sent, and only then one whose code was copied.
+  const startedCents = unansweredCents ?? resume?.cents;
+  const payableCents = payableNow(debt, bill, ownCents, startedCents);
   const moneyUnread = useAppStore((state) => bill !== undefined && selectMoneyRead(state, groupId) !== "ready");
   const blocked = held || moneyUnread;
 
-  const [requestedCents, setRequestedCents] = useState(resume?.cents ?? payableCents);
+  const [requestedCents, setRequestedCents] = useState(startedCents ?? payableCents);
   const [amountValid, setAmountValid] = useState(true);
   const [openedBillCents] = useState(bill?.copiedCents ?? bill?.cents);
   const [view, setView] = useState<"amount" | "qr">(collecting ? "qr" : "amount");
@@ -106,7 +108,7 @@ function OpenPixQrModal({
   const nothingPending = idle && !blocked && !billChanged && debt.capCents + ownCents === 0;
   const finished = registered || nothingPending || billChanged;
   const copied = copy === "copied" || copy === "just-copied";
-  const hasDraft = !finished && !copied && cents !== maxCents;
+  const hasDraft = !finished && !copied && cents !== maxCents && cents !== unansweredCents;
   const failure = pix.status === "loading" || pix.status === "ready" ? null : pix;
   const showsQr = view === "qr" && failure === null;
   const busy = sending !== null;
