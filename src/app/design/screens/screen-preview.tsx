@@ -10,6 +10,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useAppViewport } from "@/shared/device/use-app-viewport";
+import { useTextScale } from "@/shared/device/use-text-scale";
 import { isNavBarHidden } from "@/shell/domain/shell-routes";
 import { NotificationsBell } from "@/shell/ui/frame/notifications-bell";
 import { ShellFrame } from "@/shell/ui/frame/shell-frame";
@@ -61,6 +62,7 @@ function Address({ screen, children }: { screen: Screen; children: ReactNode }) 
 
 function PreviewShell({ opening, children }: { opening: boolean; children?: ReactNode }) {
   const { keyboardOpen } = useAppViewport();
+  useTextScale();
   const { screen, mainRef, rememberScroll } = useShownScreen();
   const inbox = useNotificationsInbox({ knownGood: !opening });
   const pull = usePullToRefresh({

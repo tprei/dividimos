@@ -424,6 +424,18 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "expenses.shared-image",
+    name: "Dividir a conta de uma imagem compartilhada por outro app",
+    area: "expenses",
+    reach: [{ route: "/app/share", controls: ["Uma conta", "Ver a imagem inteira", "Fechar"] }],
+    proofs: [
+      vitest("src/app/app/share/page.test.tsx", "is asked about before anything is done with it"),
+      vitest("src/app/app/bill/new/shared-image.test.tsx", "is only sent to be read after the person allows it"),
+      vitest("src/app/app/bill/new/shared-image.test.tsx", "is read right away, without the camera, and the image is dropped when the bill has its items"),
+      vitest("src/shared/device/compress-image.test.tsx", "keeps the short side readable in $image"),
+    ],
+  },
+  {
     id: "expenses.receipt-fees-discounts",
     name: "Corrigir taxas, descontos e a diferença para o total da nota",
     area: "expenses",
@@ -1135,11 +1147,12 @@ export const features: Feature[] = [
     area: "notifications",
     reach: [
       { route: "/app", controls: ["Início", "Instalar"] },
-      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Instalar"] },
-      { route: "/app/settings", controls: ["Perfil", "Notificações", "Pôr na tela de início"] },
+      { route: "/app/groups", controls: ["Grupos", "Instalar"] },
+      { route: "/app/conversations", controls: ["Conversas", "Instalar"] },
+      { route: "/app/profile", controls: ["Perfil", "Instalar no celular"] },
     ],
     proofs: [
-      vitest("src/shell/ui/home/prompt-row.test.tsx", "offers the install guide on an iPhone, where the browser has no notifications"),
+      vitest("src/shell/ui/home/dashboard-content.test.tsx", "keeps install available before a bill and after the one-time hint"),
       vitest("src/shell/ui/frame/install-prompt.test.tsx", "opens install guide when no native prompt available"),
     ],
   },

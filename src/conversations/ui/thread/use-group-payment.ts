@@ -23,9 +23,11 @@ import { useLandedPayment } from "@/settlements/ui/pay/use-landed-payment";
 interface GroupPaymentOptions {
   groupId: string;
   me: Me | null;
+  /** For a screen that says it itself, in place of the message at the top. */
+  onRegistered?: (payment: GroupPaymentResult) => void;
 }
 
-export function useGroupPayment({ groupId, me }: GroupPaymentOptions) {
+export function useGroupPayment({ groupId, me, onRegistered }: GroupPaymentOptions) {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<GroupPaymentStatus>("idle");
   const [paymentError, setPaymentError] = useState<string | undefined>(undefined);
@@ -65,14 +67,15 @@ export function useGroupPayment({ groupId, me }: GroupPaymentOptions) {
         setPaymentOpen(false);
         setPaymentStatus("idle");
         haptics.success();
-        toast.success("Pagamento registrado");
+        if (onRegistered) onRegistered(result);
+        else toast.success("Pagamento registrado");
       } catch (error) {
         if (endsAttempt(error)) forgetAttemptId("group-payment", paymentScope, operationId);
         setPaymentStatus("error");
         setPaymentError(requestErrorMessage(error));
       }
     },
-    [groupId, me, paymentScope, setPaymentStatus, setPaymentError, setPaymentOpen],
+    [groupId, me, paymentScope, onRegistered, setPaymentStatus, setPaymentError, setPaymentOpen],
   );
   return {
     paymentOpen,
