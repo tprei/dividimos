@@ -1,21 +1,18 @@
 "use client";
 
-import { Bell, Smartphone } from "lucide-react";
+import { Bell } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
 import { NotifyPanel } from "@/notifications/ui/notify-panel";
 import { isPushUnasked, usePushNotifications } from "@/notifications/ui/use-push-notifications";
 import {
   acceptNotifyPrompt,
-  closeInstallPrompt,
   closeNotifyPrompt,
   decodeClosedPrompts,
   readClosedPromptsText,
   watchClosedPrompts,
 } from "@/shared/device/closed-prompts";
-import { useInstall } from "@/shared/device/install";
-import { InstallGuide } from "@/shared/ui/install-guide";
-import { nextPrompt } from "@/shell/domain/prompts";
+import { notificationQuiet } from "@/shell/domain/prompts";
 import { NudgeRow } from "@/shell/ui/home/nudge-row";
 import { useAppStore } from "@/store/app-store";
 
@@ -26,7 +23,6 @@ export interface PromptRowProps {
 
 export function PromptRow({ debtorName, className }: PromptRowProps) {
   const push = usePushNotifications();
-  const install = useInstall();
   const accountId = useAppStore((s) => s.me?.id ?? null);
   const closedText = useSyncExternalStore(watchClosedPrompts, readClosedPromptsText, () => null);
   const [openedAt] = useState(() => Date.now());
@@ -36,8 +32,7 @@ export function PromptRow({ debtorName, className }: PromptRowProps) {
     || (push.permission === "granted" && !push.isInitializing)
   );
   const mayBeSubscribed = push.isSubscribed || push.isInitializing || push.error !== null;
-  const kind = accountId === null ? null : nextPrompt(
-    { notify: askable, install: install.browser !== null && !asking },
+  const show = accountId !== null && askable && !notificationQuiet(
     decodeClosedPrompts(closedText, accountId, mayBeSubscribed),
     openedAt,
   );
@@ -49,31 +44,18 @@ export function PromptRow({ debtorName, className }: PromptRowProps) {
     setAsking(false);
     dismiss();
   };
-  const installFromRow = async () => {
-    if (await install.start() === "refused") closeInstallPrompt();
-  };
 
   return (
     <>
-      {kind !== null && (
+      {show && (
         <div className={className}>
-          {kind === "notify" ? (
-            <NudgeRow
-              icon={<Bell />}
-              title={debtorName ? `Saiba na hora quando ${debtorName} pagar` : "Saiba na hora quando entrar conta nova"}
-              action="Me avise"
-              onAction={() => setAsking(true)}
-              onDismiss={dismiss}
-            />
-          ) : (
-            <NudgeRow
-              icon={<Smartphone />}
-              title="Abra o Dividimos direto da tela inicial"
-              action="Instalar"
-              onAction={() => void installFromRow()}
-              onDismiss={closeInstallPrompt}
-            />
-          )}
+          <NudgeRow
+            icon={<Bell />}
+            title={debtorName ? `Saiba na hora quando ${debtorName} pagar` : "Saiba na hora quando entrar conta nova"}
+            action="Me avise"
+            onAction={() => setAsking(true)}
+            onDismiss={dismiss}
+          />
         </div>
       )}
       <NotifyPanel
@@ -87,9 +69,6 @@ export function PromptRow({ debtorName, className }: PromptRowProps) {
         onDecline={decline}
         onClose={push.permission === "denied" ? decline : () => setAsking(false)}
       />
-      {install.browser !== null && (
-        <InstallGuide browser={install.browser} open={install.guideOpen} onOpenChange={install.setGuideOpen} />
-      )}
     </>
   );
 }

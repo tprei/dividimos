@@ -290,6 +290,30 @@ describe("ExpenseDetail", () => {
       screen.getByText("Carol Souza mudou o nome de “Almoço” para “Jantar”"),
     ).toBeInTheDocument();
   });
+
+  it("names a guest who was taken off the bill in its history", () => {
+    seedStore("active");
+    const detail = makeDetail("active");
+    const [created, edited] = detail.versions;
+    const withoutBruno = {
+      ...edited,
+      payload: { ...edited.payload, participants: [{ kind: "user" as const, userId: "user-1" }], shares: [12000] },
+      changeSummary: {
+        title: null, totalCents: null, participantsAdded: [], participantsRemoved: ["guest-1"], payersChanged: false,
+      },
+    };
+    useAppStore.setState({
+      expenseDetails: {
+        e1: {
+          ...detail, current: withoutBruno, versions: [created, withoutBruno], participants: detail.participants.slice(0, 1),
+        },
+      },
+    });
+    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+
+    expect(screen.getByText("Carol Souza removeu Bruno")).toBeInTheDocument();
+  });
+
   it("leads with what the viewer lent and lists every share", () => {
     seedStore("active");
     render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);

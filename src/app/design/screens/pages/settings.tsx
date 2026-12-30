@@ -1,6 +1,7 @@
 import SettingsPage from "@/app/app/settings/page";
 import { allowSampleAi, newAccount, protectedAccount, unlockSampleAccount } from "../sample/account";
 import { groupsState } from "../sample/groups";
+import { openOnPhone } from "../sample/phones";
 import type { RenderedScreen, Screens } from "../screen";
 
 const path = "/app/settings";
@@ -28,5 +29,12 @@ export const screens: Screens = {
     render: () => <SettingsPage />,
   },
   loading: { path, shell: "opening" },
+  iphone: {
+    ...filled,
+    prepare: () => {
+      filled.prepare?.();
+      openOnPhone("iphone");
+    },
+  },
   delete: { ...filled, search: "excluir=1" },
 };
