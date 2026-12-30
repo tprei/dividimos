@@ -59,7 +59,7 @@ describe("ConversationShareModal", () => {
     await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
     expect(open).toHaveBeenCalledExactlyOnceWith(
-      "https://wa.me/?text=Me%20adicione%20no%20Dividimos!%20Meu%20perfil%3A%20%40larasouza%0Ahttp%3A%2F%2Flocalhost%3A3000%2Fu%2Flarasouza",
+      "https://wa.me/?text=Me%20adiciona%20no%20Dividimos%2C%20sou%20%40larasouza%3A%0Ahttp%3A%2F%2Flocalhost%3A3000%2Fu%2Flarasouza",
       "_blank",
     );
   });

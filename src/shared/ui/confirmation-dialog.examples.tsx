@@ -76,6 +76,19 @@ export const confirmationDialogExamples: ExampleSet = {
       ),
     },
     {
+      id: "locked",
+      title: "Locked until something else is done",
+      frame: "screen",
+      render: () => (
+        <OpenExample
+          title="Excluir Moqueca no Banana da Terra?"
+          description="Falta desfazer 1 pagamento pra excluir."
+          confirmLabel="Excluir"
+          confirmDisabled
+        />
+      ),
+    },
+    {
       id: "running",
       title: "Running after the answer",
       frame: "screen",

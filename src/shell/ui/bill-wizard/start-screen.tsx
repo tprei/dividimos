@@ -8,7 +8,10 @@ import { NewExpenseStepSkeleton } from "@/expenses/ui/wizard/new-expense-skeleto
 import { ReplaceDraftDialog } from "@/expenses/ui/wizard/replace-draft-dialog";
 import { StartBill } from "@/expenses/ui/wizard/start-bill";
 import { RoomCompany } from "@/rooms/ui/open/room-company";
+import { forgetSharedImage } from "@/shared/device/shared-image";
+import { useSharedImage } from "@/shared/device/use-shared-image";
 import { todayIsoDate } from "@/shared/kernel/dates";
+import { useLeaveScreen } from "@/shared/ui/screen-header-actions";
 import type { Me } from "@/people/domain/person";
 import type { BillWizard } from "./use-bill-wizard";
 import { useRoomCompany } from "./use-room-company";
@@ -50,10 +53,18 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
   useEffect(() => {
     if (asksRoomGroupFirst) void loadTypeStep();
   }, [asksRoomGroupFirst]);
+  const shared = useSharedImage(modes.readsSharedImage);
+  const sharedImage = shared.status === "open" ? shared : undefined;
+  const backToSharedImage = useLeaveScreen("/app");
 
   function leaveScanner() {
     room.leaveReceipt();
     dispatch({ type: "scan-left" });
+  }
+
+  /** The bill has what it needs from the image, so the device does not keep it. */
+  function doneWithSharedImage() {
+    if (sharedImage !== undefined) void forgetSharedImage();
   }
 
   const question = company && (
@@ -62,6 +73,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
     </div>
   );
   if (asksRoomGroupFirst) return question;
+  if (shared.status === "opening") return <NewExpenseStepSkeleton />;
 
   return (
     <>
@@ -83,11 +95,19 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
           voiceInGroup={startGroup !== null}
           occurredOn={flow.ownsDraft ? what.answer.occurredOn : todayIsoDate()}
           reviewClearSignal={flow.reviewClearSignal}
-          opensScanner={(modes.scansOnEntry || modes.startsRoom) && !flow.scanOpened}
+          opensScanner={(modes.scansOnEntry || modes.startsRoom || sharedImage !== undefined) && !flow.scanOpened}
           onScannerOpened={() => dispatch({ type: "scan-opened" })}
           onScannerLeft={leaveScanner}
-          onReviewSubmit={scan.handleReviewSubmit}
-          onScanShare={shareReceipt}
+          sharedImage={sharedImage}
+          onSharedImageLeft={backToSharedImage}
+          onReviewSubmit={(result, occurredOn) => {
+            doneWithSharedImage();
+            scan.handleReviewSubmit(result, occurredOn);
+          }}
+          onScanShare={(result, occurredOn) => {
+            doneWithSharedImage();
+            shareReceipt(result, occurredOn);
+          }}
           scanShareLabel={shareLabel}
           scanSharePending={room.pending}
           scanShareError={room.error}

@@ -30,8 +30,9 @@ export function centsText(cents: number): string {
   return `${Math.floor(cents / 100)},${(cents % 100).toString().padStart(2, "0")}`;
 }
 
-export function equalDivision(participantIds: readonly string[], cents: number): ItemDivisionValue | null {
-  const shares = allocateEvenly(cents, participantIds.length);
+/** `centsBefore`, the sum of the lines above, says who takes the leftover cents: see `splitEvenly`. */
+export function equalDivision(participantIds: readonly string[], cents: number, centsBefore = 0): ItemDivisionValue | null {
+  const shares = allocateEvenly(cents, participantIds.length, centsBefore);
   if (!shares.ok) return null;
   return {
     mode: "equal",
@@ -97,7 +98,7 @@ export function isItemAssigned(
   return assignedDivisionForItem(item, splits, peopleIds) !== null;
 }
 
-export function recomputeDivisionShares(value: ItemDivisionValue, cents: number): ItemDivisionValue {
+export function recomputeDivisionShares(value: ItemDivisionValue, cents: number, centsBefore = 0): ItemDivisionValue {
   const participantIds = value.shares.map((share) => share.participantId);
   if (participantIds.length === 0 || value.mode === "fixed") return value;
   if (value.mode === "percentage") {
@@ -114,7 +115,7 @@ export function recomputeDivisionShares(value: ItemDivisionValue, cents: number)
       };
     }
   }
-  const equal = allocateEvenly(cents, participantIds.length);
+  const equal = allocateEvenly(cents, participantIds.length, centsBefore);
   if (!equal.ok) return value;
   return {
     mode: value.mode,

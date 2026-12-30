@@ -65,6 +65,8 @@ async function answer(name: string, args: Record<string, unknown>) {
     case "remove_assignment_room_participant":
     case "rotate_assignment_room_join":
       return replaceToken(args);
+    case "set_assignment_room_number":
+      return { data: { lifetimeSeconds: 300 }, error: null, status: 200 };
     default:
       throw new Error(`unexpected rpc ${name}`);
   }

@@ -36,15 +36,22 @@ const GROUP_PAGE_SIZE = 30;
 const PERSONAL_PAGE_SIZE = 50;
 
 async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseContext; health: ExpenseReadHealth }> {
-  const locator = await rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
-  const [meta, state, opened] = await Promise.all([
-    readSealedGroupMetadata(locator.groupId)
+  const readIn = (groupId: string) => Promise.all([
+    readSealedGroupMetadata(groupId)
       .then(openChatMetadata)
-      .then((chat) => openGroupMetadata(locator.groupId, chat))
+      .then((chat) => openGroupMetadata(groupId, chat))
       .then(({ meta }) => meta),
-    completeLedger(locator.groupId),
+    completeLedger(groupId),
     loadExpenseHistory(expenseId),
   ]);
+  const located = rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
+  // A listed bill is read beside its locator instead of after it. The locator still decides, because a save the
+  // server refused leaves the bill listed for a moment in a group that does not have it.
+  const listedIn = useAppStore.getState().expenses[expenseId]?.groupId;
+  const early = listedIn === undefined ? null : readIn(listedIn);
+  void early?.catch(() => undefined);
+  const locator = await located;
+  const [meta, state, opened] = await (listedIn === locator.groupId && early !== null ? early : readIn(locator.groupId));
   const folded = new Set(state.expenses.get(expenseId)?.versions.flatMap(({ valid, seq, versionNo }) =>
     valid ? [`${seq}:${versionNo}`] : []));
   const unattested = (candidate: ExpenseHistory): string[] => {
@@ -206,7 +213,7 @@ export async function loadMoreExpenses(groupId: string): Promise<void> {
     attempt,
     async () => {
       const viewerId = await currentViewerId();
-      const state = await completeLedger(groupId);
+      const state = await heldLedger(groupId);
       const rows = expenseSummariesOf({ state, contents: new Map(), viewerId });
       const states = new Map([[groupId, state]]);
       return expensePage({ rows, total: rows.length, states, viewerId, cursor, size: GROUP_PAGE_SIZE });
@@ -231,17 +238,15 @@ function involves(input: { state: GroupLedgerState; row: ExpenseSummary; viewerI
   return money !== undefined && partOf(state, money, viewerId) !== null;
 }
 
-type LedgerSource = (groupId: string) => Promise<GroupLedgerState>;
-
 function listsBillsOf(groupId: string): boolean {
   const { expenses, myExpenses } = useAppStore.getState();
   return myExpenses.ids.some((id) => expenses[id]?.groupId === groupId);
 }
 
 /** Null for a group whose keys have not reached this device. One with bills on screen fails the read instead, so they stay. */
-async function openedLedger(groupId: string, ledgerOf: LedgerSource): Promise<GroupLedgerState | null> {
+async function openedLedger(groupId: string): Promise<GroupLedgerState | null> {
   try {
-    return await ledgerOf(groupId);
+    return await heldLedger(groupId);
   } catch (error) {
     if (!(error instanceof RequestError) || error.code !== "group_locked" || listsBillsOf(groupId)) throw error;
     return null;
@@ -249,15 +254,16 @@ async function openedLedger(groupId: string, ledgerOf: LedgerSource): Promise<Gr
 }
 
 /**
- * Rows the viewer created or takes part in, active or deleted, across every accepted group that opened.
+ * Rows the viewer created or takes part in, active or deleted, across every accepted group that opened, from the
+ * folds the group screens show, so listing them does not ask the server for every group.
  * While one has not opened the total is unknown, and with no rows to list the read fails as locked.
  */
-async function readMyRows(ledgerOf: LedgerSource) {
+async function readMyRows() {
   const viewerId = await currentViewerId();
   const groupIds = acceptedGroupIds(viewerId);
   const states = new Map<string, GroupLedgerState>();
   await Promise.all(groupIds.map(async (groupId) => {
-    const state = await openedLedger(groupId, ledgerOf);
+    const state = await openedLedger(groupId);
     if (state !== null) states.set(groupId, state);
   }));
   const rows = [...states.values()]
@@ -285,13 +291,13 @@ function asShown(page: ExpensePage, states: ReadonlyMap<string, GroupLedgerState
 }
 
 /** Reads down to the last bill the list shows, so a reload does not take loaded pages away. */
-async function readNewestMyExpenses(ledgerOf: LedgerSource): Promise<void> {
+async function readNewestMyExpenses(): Promise<void> {
   const attempt = beginRead(MY_EXPENSES_READ_KEY);
   await trackedRead(
     MY_EXPENSES_READ_KEY,
     attempt,
     async () => {
-      const mine = await readMyRows(ledgerOf);
+      const mine = await readMyRows();
       const shown = new Set(useAppStore.getState().myExpenses.ids);
       const reach = mine.rows.findLastIndex(({ id }) => shown.has(id)) + 1;
       return expensePage({ ...mine, cursor: undefined, size: Math.max(PERSONAL_PAGE_SIZE, reach) });
@@ -311,7 +317,7 @@ async function readOlderMyExpenses(cursor: PageCursor): Promise<void> {
     OLDER_MY_EXPENSES_READ_KEY,
     attempt,
     async () => {
-      const { lockedGroupIds, ...mine } = await readMyRows(completeLedger);
+      const { lockedGroupIds, ...mine } = await readMyRows();
       const read = await expensePage({ ...mine, cursor, size: PERSONAL_PAGE_SIZE });
       return { ...read, lockedGroupIds };
     },
@@ -329,12 +335,7 @@ async function readOlderMyExpenses(cursor: PageCursor): Promise<void> {
 /** Reads the viewer's newest bills, one read at a time, or the page after the cursor the list ends at. */
 export function loadMyExpenses(cursor?: PageCursor): Promise<void> {
   if (cursor !== undefined) return readOlderMyExpenses(cursor);
-  return coalescedRead(MY_EXPENSES_READ_KEY, () => readNewestMyExpenses(completeLedger));
-}
-
-/** Renews the list from the folds the group reads left on this device, so one new bill does not ask the server for every group. */
-export function refreshMyExpenses(): Promise<void> {
-  return coalescedRead(MY_EXPENSES_READ_KEY, () => readNewestMyExpenses(heldLedger));
+  return coalescedRead(MY_EXPENSES_READ_KEY, readNewestMyExpenses);
 }
 
 export function evictDeniedExpense(expenseId: string, error: unknown): void {

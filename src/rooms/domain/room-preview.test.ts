@@ -2,7 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { previewRoomDivision } from "@/rooms/domain/room-bill";
-import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
+import { ROOM_TICKS_PER_MILLIUNIT, ROOM_TICKS_PER_UNIT } from "./claim-ticks";
+import { splitTicksEvenly } from "./claims";
 import {
   explainParticipantTotal,
   projectRoomMoney,
@@ -504,6 +505,52 @@ describe("projectRoomMoney", () => {
       expect(proj.byParticipant["p-host"].lineCount).toBe(1);
       expect(proj.byParticipant["p-guest"].lineCount).toBe(0);
     });
+  });
+});
+
+describe("leftover cents of a whole bill", () => {
+  /** One line per price, each split evenly among the people it names. */
+  function sharedRoom(people: number, prices: readonly number[], sharers: (line: number) => readonly number[]): RoomSnapshot {
+    const participants = Array.from({ length: people }, (_, index) => makeParticipant(`p-${index}`, index));
+    return canonicalRoom({
+      participants,
+      items: prices.map((cents, line) => ({
+        id: `i-${line}`, ordinal: line, revision: 1, description: `Item ${line}`, quantityMilliunits: 1_000,
+        unitPriceCents: cents, totalPriceCents: cents, splitMode: "shared",
+      })),
+      claims: prices.flatMap((_, line) =>
+        splitTicksEvenly(ROOM_TICKS_PER_UNIT, sharers(line).map((index) => `p-${index}`))
+          .map((share) => ({ ...share, itemId: `i-${line}` }))),
+      serviceFeeBasisPoints: 0, fixedFeeCents: 0, totalCents: prices.reduce((sum, cents) => sum + cents, 0),
+    });
+  }
+
+  function itemsCents(room: RoomSnapshot): number[] {
+    const money = projectRoomMoney(room);
+    if (!money.ok) throw new Error(money.issue.code);
+    return room.participants.map(({ id }) => money.value.byParticipant[id].itemsCents);
+  }
+
+  const prices = fc.array(fc.integer({ min: 1, max: 20_000 }), { minLength: 1, maxLength: 25 });
+  const people = fc.integer({ min: 2, max: 13 });
+
+  it("keeps people who shared every line within a cent of each other", () => {
+    fc.assert(fc.property(people, prices, (count, cents) => {
+      const everyone = Array.from({ length: count }, (_, index) => index);
+      const spent = itemsCents(sharedRoom(count, cents, () => everyone));
+      expect(Math.max(...spent) - Math.min(...spent)).toBeLessThanOrEqual(1);
+    }), propertyConfig(100));
+  });
+
+  it("moves nobody's amount when someone joins a line they are not on", () => {
+    fc.assert(fc.property(people, prices, fc.nat(), (count, cents, seed) => {
+      const line = seed % cents.length;
+      const before = (at: number) => [at % count];
+      const joined = (at: number) => (at === line ? [at % count, (at + 1) % count] : before(at));
+      const [old, now] = [before, joined].map((sharers) => itemsCents(sharedRoom(count, cents, sharers)));
+      const outside = old.flatMap((_, index) => (joined(line).includes(index) ? [] : [index]));
+      expect(outside.map((index) => now[index])).toEqual(outside.map((index) => old[index]));
+    }), propertyConfig(100));
   });
 });
 

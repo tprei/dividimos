@@ -22,9 +22,9 @@ function divisionSeed(value: ItemDivisionValue | null): SplitDraftSeed {
 }
 
 /** Null when nobody is in. A typed zero means the person is out. */
-function divisionOf(draft: SplitDraft, centsById: Record<string, number>, itemCents: number): ItemDivisionValue | null {
+function divisionOf(draft: SplitDraft, centsById: Record<string, number>, itemCents: number, centsBefore: number): ItemDivisionValue | null {
   if (draft.included.length === 0) return null;
-  if (draft.mode === "equal") return equalDivision(draft.included, itemCents);
+  if (draft.mode === "equal") return equalDivision(draft.included, itemCents, centsBefore);
   const authored = draft.mode === "percentage" ? draft.percent.shares : draft.fixed.shares;
   return {
     mode: draft.mode,
@@ -41,6 +41,8 @@ function divisionOf(draft: SplitDraft, centsById: Record<string, number>, itemCe
 export interface ItemDivisionEditorProps {
   itemName: string;
   itemCents: number;
+  /** What the lines above this item add up to, which decides who takes its leftover cents. */
+  centsBefore?: number;
   people: readonly SplitPerson[];
   value: ItemDivisionValue | null;
   /** Every change is handed over at once. Null means nobody has the item anymore. */
@@ -48,16 +50,17 @@ export interface ItemDivisionEditorProps {
 }
 
 /** Who shares one item and how, with the same controls as the rest of the bill. */
-export function ItemDivisionEditor({ itemName, itemCents, people, value, onChange }: ItemDivisionEditorProps) {
+export function ItemDivisionEditor({ itemName, itemCents, centsBefore = 0, people, value, onChange }: ItemDivisionEditorProps) {
   const peopleIds = useMemo(() => people.map((person) => person.id), [people]);
   const split = useSplitDraft({
     peopleIds,
     totalCents: itemCents,
+    centsBefore,
     includeNewcomers: false,
     seed: () => divisionSeed(value),
   });
   const { draft, centsById } = split;
-  const division = useMemo(() => divisionOf(draft, centsById, itemCents), [draft, centsById, itemCents]);
+  const division = useMemo(() => divisionOf(draft, centsById, itemCents, centsBefore), [draft, centsById, itemCents, centsBefore]);
   const handedOver = useRef(division);
   useEffect(() => {
     if (JSON.stringify(handedOver.current) === JSON.stringify(division)) return;

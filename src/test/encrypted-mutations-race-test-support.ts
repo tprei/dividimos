@@ -49,6 +49,7 @@ vi.mock("@/keys/application/load-group-keys", () => ({
 }));
 vi.mock("@/keys/application/epoch-keys", () => ({
   epochKey: vi.fn(),
+  pushPreviewEpochKey: vi.fn(() => null),
 }));
 
 vi.mock("@/keys/application/rotate-group-key", () => ({

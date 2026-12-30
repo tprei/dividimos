@@ -2,6 +2,7 @@
 
 import { Equal, UserPlus } from "lucide-react";
 import { useState } from "react";
+import { centsAbove } from "@/expenses/domain/edit-items";
 import type { DraftItem, DraftItemSplit } from "@/expenses/domain/expense-draft";
 import { equalDivision, type ItemDivisionValue } from "@/expenses/domain/item-division";
 import { isItemIcon } from "@/expenses/domain/item-icons";
@@ -49,7 +50,7 @@ export function SplitSection({
 
   function divideAllEqually(): void {
     for (const item of items) {
-      const division = equalDivision(people.map((person) => person.id), item.totalPriceCents);
+      const division = equalDivision(people.map((person) => person.id), item.totalPriceCents, centsAbove(items, item.id));
       if (division) onSaveDivision(item.id, division);
     }
   }
@@ -86,6 +87,7 @@ export function SplitSection({
           <SplitItemRow
             key={item.id}
             item={item}
+            centsBefore={centsAbove(items, item.id)}
             people={people}
             splits={splits}
             expanded={expandedId === item.id}
