@@ -3,8 +3,8 @@ import { hkdfSha256, randomBytes } from "./hash";
 import { INVITE_LINK_KEY_INFO, INVITE_LINK_TOKEN_INFO } from "./labels";
 
 const SECRET_BYTES = 16;
-// 36 characters. The server's own tokens have 32, so it can tell a token the app made from one of those.
-const TOKEN_BYTES = 27;
+// 40 characters. The server's own tokens have 32 or, in the first links, 36, so it can tell the app's from those.
+const TOKEN_BYTES = 30;
 const KEY_BYTES = 32;
 
 /** A short invite link's secret, the 22 characters after its `#`. */

@@ -629,6 +629,17 @@ describe("mutations", () => {
       expect(adoptInviteKeyring).toHaveBeenCalledWith(expect.objectContaining({ groupId: "g1", linkKey: key }));
     });
 
+    it("refuses a link whose secret belongs to another group's code, before asking the server anything", async () => {
+      useAppStore.setState({ hydrated: true });
+      const { token: otherToken } = await credentialsFromInviteSecret("_____________________w");
+      vi.mocked(rpc).mockImplementation(async (name: string) => name === "join_via_link"
+        ? { groupId: "g2", ledgerVersion: 1, eventId: 5 }
+        : { valid: true, groupId: "g2", currentEpoch: 1, sealedKeyring: "\\x0a0b", profilePreview: { epoch: 1, revision: 1, ct: "\\x00" } });
+
+      await expect(joinByLink(otherToken.slice(0, 8), { linkKey: "AAECAwQFBgcICQoLDA0ODw" })).rejects.toMatchObject({ code: "invalid_link" });
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
     it("keeps a join whose link keyring cannot be opened, and skips adoption for a current member", async () => {
       useAppStore.setState({ hydrated: true });
       const linkKey = toBase64Url(new Uint8Array(32).fill(4));

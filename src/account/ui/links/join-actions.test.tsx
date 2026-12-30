@@ -248,6 +248,16 @@ describe("JoinActions", () => {
     expect(window.location.href).toBe(`${window.location.origin}/join/${code}`);
   });
 
+  it("does not open or join a link whose secret belongs to another group's code", async () => {
+    const otherCode = "jb3htvH6";
+    window.history.replaceState(null, "", `/join/${otherCode}#AAECAwQFBgcICQoLDA0ODw`);
+    render(<JoinActions {...defaultProps} token={otherCode} />);
+
+    expect(await screen.findByRole("heading", { name: "Não deu pra abrir o convite" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
+    expect(openInviteCapsule).not.toHaveBeenCalled();
+  });
+
   it("uses the staged key only on a marked return", async () => {
     session.mockResolvedValue(null);
     const user = userEvent.setup();
