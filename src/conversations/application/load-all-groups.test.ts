@@ -326,6 +326,60 @@ describe("loadAllGroups", () => {
       expect(shown().group.name).toBe("Viagem");
       expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
     });
+
+    describe("by a message from someone else", () => {
+      const [earlier, answeredAt, later] = [1, 2, 3].map((minute) => `2026-11-02T10:0${minute}:00.000Z`);
+
+      async function receive(createdAt: string, body: { erased: true; content: null } | { erased: false; content: string }) {
+        const [group, ...rest] = BATCH.groups;
+        if (group.change === null) throw new Error("expected changed fixture");
+        const change = {
+          ...group.change,
+          metadata: {
+            ...group.change.metadata,
+            unreadCount: 2,
+            lastMessage: {
+              id: groupId(7), clientId: groupId(8), groupId: id, senderId: PEER, sender: null,
+              createdAt: answeredAt, erased: false, epoch: 1, senderGeneration: 1, ct: "\\x0102",
+              commitment: "\\x" + "00".repeat(32), signature: "\\x" + "00".repeat(64),
+            },
+          },
+        } satisfies NonNullable<AllGroupsEntry["change"]>;
+        const batch = holdBatch();
+        const sync = loadAllGroups();
+        await batch.started;
+        useAppStore.getState().patch((state) => mergeChatBroadcast(state, id, {
+          id: groupId(7), clientId: groupId(8), groupId: id, senderId: PEER, sender: null, createdAt, ...body,
+        }));
+        batch.resolve({ groups: [{ ...group, change }, ...rest] });
+        await sync;
+        return { lastMessage: shown().lastMessage, unreadCount: shown().unreadCount };
+      }
+
+      it("shows the answer's message and count when the one that arrived is older", async () => {
+        await expect(receive(earlier, { erased: false, content: "Saí" })).resolves.toMatchObject({
+          lastMessage: { createdAt: answeredAt }, unreadCount: 2,
+        });
+      });
+
+      it("keeps the message and count that arrived when they are newer than the answer's", async () => {
+        await expect(receive(later, { erased: false, content: "Cheguei" })).resolves.toMatchObject({
+          lastMessage: { createdAt: later, content: "Cheguei" }, unreadCount: 1,
+        });
+      });
+
+      it("keeps the answer's message deleted when its deletion arrived first", async () => {
+        await expect(receive(answeredAt, { erased: true, content: null })).resolves.toMatchObject({
+          lastMessage: { createdAt: answeredAt, erased: true }, unreadCount: 2,
+        });
+      });
+
+      it("keeps the answer's message open when its opened copy arrived first", async () => {
+        await expect(receive(answeredAt, { erased: false, content: "Cheguei" })).resolves.toMatchObject({
+          lastMessage: { createdAt: answeredAt, content: "Cheguei" }, unreadCount: 2,
+        });
+      });
+    });
   });
 
   it("drops an answer that arrives after the account changes", async () => {

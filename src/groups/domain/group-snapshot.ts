@@ -163,8 +163,9 @@ export function sameGroupMetadata(left: GroupSnapshot | undefined, right: GroupS
 }
 
 /**
- * The metadata to publish when an answer arrives for a group that was `asked` about. A message or an archive patched in
- * since then stays. Metadata replaced since then stays whole, and `null` means it already belongs to a later ledger.
+ * The metadata to publish when an answer arrives for a group that was `asked` about. An archive patched in since then
+ * stays, and so does a message newer than the answer's. Metadata replaced since then stays whole, and `null` means it
+ * already belongs to a later ledger.
  */
 export function metadataFromAnswer(
   answered: OpenedGroupMetadata,
@@ -174,11 +175,13 @@ export function metadataFromAnswer(
   if (sameGroupMetadata(shown, asked)) return answered;
   if (shown === undefined || answered.group.ledgerVersion < shown.group.ledgerVersion) return null;
   if (shown.group !== asked.group) return metadataOfSnapshot(shown);
+  const newerMessage = shown.lastMessage !== null && !sameMetadataValue(shown.lastMessage, asked.lastMessage)
+    && (answered.lastMessage === null || shown.lastMessage.createdAt > answered.lastMessage.createdAt);
   return {
     ...answered,
     archivedAt: shown.archivedAt === asked.archivedAt ? answered.archivedAt : shown.archivedAt,
-    unreadCount: shown.unreadCount === asked.unreadCount ? answered.unreadCount : shown.unreadCount,
-    lastMessage: sameMetadataValue(shown.lastMessage, asked.lastMessage) ? answered.lastMessage : shown.lastMessage,
+    unreadCount: newerMessage && shown.unreadCount !== asked.unreadCount ? shown.unreadCount : answered.unreadCount,
+    lastMessage: newerMessage ? shown.lastMessage : answered.lastMessage,
   };
 }
 
