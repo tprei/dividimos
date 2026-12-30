@@ -76,7 +76,7 @@ describe("selectGuestReceiptCents", () => {
 
   it("offers nothing once the guest has left the expense", () => {
     const left = snapshot("g1", {
-      formerGuests: [{ id: "guest-1", displayName: "Lucas", expenseId: "exp-1" }],
+      formerGuests: [{ id: "guest-1", displayName: "Lucas" }],
       balances: withEdge.balances,
     });
     useAppStore.setState({ groups: { g1: left }, ledgerRead: readyReads("g1") });

@@ -164,14 +164,15 @@ describe("open ledger details", () => {
       versions: [guestExpense], contents: new Map([[1, initialContent]]), contentHashes: new Map(), chainValid: true,
     });
     await loadExpense(GUEST_EXPENSE);
-    expect(useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1]?.guest?.claimedBy).toBeNull();
+    const secondPerson = () => useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1];
+    expect(secondPerson()).toMatchObject({ kind: "guest", user: null, guest: { id: GUEST } });
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [guestExpense, claim]));
 
     await readGroup(GROUP);
 
-    await vi.waitFor(() => expect(
-      useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1]?.guest?.claimedBy,
-    ).toBe(PEER), { interval: 5 });
+    await vi.waitFor(() => expect(secondPerson()).toMatchObject({ kind: "user", user: { id: PEER }, guest: null }), {
+      interval: 5,
+    });
   });
 
 it("keeps one history read when the fold and the history agree", async () => {

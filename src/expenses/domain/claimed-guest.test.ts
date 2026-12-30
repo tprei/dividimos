@@ -1,32 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { emptyDraft, type DraftSplit } from "@/expenses/domain/expense-draft";
 import { me, namedMember } from "@/test/store-fixtures";
-import { guestCountedTwice, handOverGuestPlace } from "./claimed-guest";
+import { handOverGuestPlace } from "./claimed-guest";
 
 const rute = namedMember("user-rute", "accepted", "Rute Sales").user;
 const miguinho = { id: "guest-miguinho", name: "Miguinho", remoteId: "guest-miguinho" };
-
-describe("a guest counted twice", () => {
-  const bill = { userIds: [me.id, rute.id], guestIds: ["guest-zuleica", miguinho.id] };
-
-  it("is the one claimed by somebody whose account was added in this edit", () => {
-    expect(guestCountedTwice(bill, [me.id], new Map([[miguinho.id, rute.id]]))).toBe(miguinho.id);
-  });
-
-  it("is nobody while the guest has no account or belongs to somebody outside the bill", () => {
-    expect(guestCountedTwice(bill, [me.id], new Map())).toBeUndefined();
-    expect(guestCountedTwice(bill, [me.id], new Map([[miguinho.id, "user-davi"]]))).toBeUndefined();
-  });
-
-  it("is not the second guest of somebody whose account took the place of the first", () => {
-    const claims = new Map([["guest-rutinha", rute.id], [miguinho.id, rute.id]]);
-    expect(guestCountedTwice(bill, [me.id], claims)).toBeUndefined();
-  });
-
-  it("is not a part the recorded bill already had beside the account", () => {
-    expect(guestCountedTwice(bill, [me.id, rute.id], new Map([[miguinho.id, rute.id]]))).toBeUndefined();
-  });
-});
 
 describe("handing over a guest's place", () => {
   it("counts them once when the parts are even, whatever the control shows", () => {

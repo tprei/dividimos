@@ -135,16 +135,11 @@ it("saves the bill with the account of the second of three guests, who shared on
   const nets = { Eu: 12_639, Amigo: -7_546, Nando: -2_547, Zuleica: -2_546 };
   expect(await netsByName(server)).toEqual(nets);
 
-  await edit(putTheirAccountOnTheBill);
+  await edit(rename);
 
   expect(server.expenses.get(BILL)?.versions.at(-1)).toMatchObject({
     versionNo: 2, participantUserIds: [ME_ID, OTHER_ID].sort(),
   });
-  expect(await netsByName(server)).toEqual(nets);
-
-  await edit(rename);
-
-  expect(server.expenses.get(BILL)?.versions).toHaveLength(3);
   expect(useAppStore.getState().expenses[BILL].title).toBe("Moqueca da praia");
   expect(await netsByName(server)).toEqual(nets);
 });
@@ -258,7 +253,7 @@ it("charges somebody once for a dish that was divided before they claimed the gu
   expect(await netsByName(server)).toEqual({ Eu: 8_653, Amigo: -8_653 });
 });
 
-it("keeps charging the delivery to someone without an item when the second guest's account goes on the bill", async () => {
+it("keeps charging the delivery to someone without an item once the second guest is listed by account", async () => {
   const server = await recordAndClaim("Miguinho", moqueca(8_446, { serviceFeeBasisPoints: 0, fixedFeeCents: 1_001 }), {
     items: [
       { description: "Moqueca", quantityMilliunits: 1000, unitPriceCents: 4_830, totalPriceCents: 4_830 },
@@ -275,7 +270,7 @@ it("keeps charging the delivery to someone without an item when the second guest
   const nets = { Eu: 13_112, Amigo: -7_948, Nando: -5_164 };
   expect(await netsByName(server)).toEqual(nets);
 
-  await edit(putTheirAccountOnTheBill);
+  await edit(rename);
 
   expect(server.expenses.get(BILL)?.versions).toHaveLength(2);
   expect(await netsByName(server)).toEqual(nets);

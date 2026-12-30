@@ -11,7 +11,6 @@ import { usePayerSplit } from "@/expenses/ui/division/use-payer-split";
 import { useBillPeople } from "@/expenses/ui/wizard/use-bill-people";
 import { useConsumptionSplit } from "@/expenses/ui/wizard/use-consumption-split";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
-import type { GroupSnapshot } from "@/groups/domain/group";
 import { todayIsoDate } from "@/shared/kernel/dates";
 import { parseDiscountCents } from "@/shared/kernel/discount";
 
@@ -54,17 +53,13 @@ function useBillDraft() {
  * The bill as it is being filled in: the draft, how it is divided, who paid and what still
  * keeps it from being saved. It stays mounted across the screens, so going back loses nothing.
  */
-export function useBillForm({ meId, billGroup, outsideReason }: {
-  meId: string;
-  billGroup: GroupSnapshot | null;
-  outsideReason: string | null;
-}) {
+export function useBillForm({ meId, outsideReason }: { meId: string; outsideReason: string | null }) {
   const store = useBillDraft();
   const itemized = store.expense?.expenseType === "itemized";
   const amountValid = !hasUnreadTotal(store.expense);
   const totalCents = store.getGrandTotal();
   const title = store.expense?.title ?? "";
-  const people = useBillPeople(meId, store.participants, store.guests, billGroup);
+  const people = useBillPeople(meId, store.participants, store.guests);
   const itemInputs = useItemizedInputs(store);
   const consumption = useConsumptionSplit(people.peopleIds, totalCents, !itemized);
   const payers = usePayerSplit({
@@ -77,7 +72,7 @@ export function useBillForm({ meId, billGroup, outsideReason }: {
 
   const shareOf = (id: string) => (itemized ? store.getParticipantTotal(id) : (consumption.centsById[id] ?? 0));
   const paidBy = (id: string) => payers.centsById[id] ?? 0;
-  const mineCents = people.mineIds.reduce((sum, id) => sum + shareOf(id), 0);
+  const mineCents = shareOf(meId);
   const eating = peopleWithItems(store.splits);
   const involvedIds = people.peopleIds.filter((id) => eating.has(id) || shareOf(id) > 0 || paidBy(id) > 0);
   const unassignedCount = itemized ? unassignedItemCount(store.items, store.splits, new Set(people.peopleIds)) : 0;

@@ -120,7 +120,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
     if (claim.linkKey === null) throw new Error("The claim link has no keyring");
     await (await peers.open(eva.id)).claimGuest({ token: claim.token, linkKey: claim.linkKey });
     const claimed = await seed.getExpense(eva.id, withGuest.id);
-    expect(claimed.participants.find(({ guest }) => guest?.id === guestId)?.guest?.claimedBy).toBe(eva.id);
+    expect(claimed.participants.map(({ user, guest }) => [user?.id, guest])).toEqual([[ana.id, null], [eva.id, null]]);
   });
 
   it("records and voids a DM payment through the payer and payee actors", async () => {

@@ -936,7 +936,7 @@ describe("DashboardContent", () => {
           { kind: "guest", participantId: "guest-1", netCents: -4000 },
           { kind: "user", participantId: me.id, netCents: 4000 },
         ],
-        formerGuests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
+        formerGuests: [{ id: "guest-1", displayName: "Bruno Convidado" }],
       }),
     ]);
     render(<DashboardContent />);

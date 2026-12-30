@@ -23,13 +23,13 @@ it("names someone who changed the bill, settled up and left without being in it"
   expect(result.current.nameOf("stranger")).toBe("Alguém");
 });
 
-it("knows a claimed guest by the account that claimed them, in the items too", () => {
+it("names an account by its profile, and a guest by the name on the bill", () => {
   const detail = makeExpenseDetail({
     current: {
       payload: {
         items: [],
         participants: [
-          { kind: "guest", guestId: "guest-1", displayName: "Tobi" },
+          { kind: "user", userId: tobias.id },
           { kind: "guest", guestId: "guest-2", displayName: "Lia" },
         ],
         shares: [500, 500],
@@ -38,13 +38,10 @@ it("knows a claimed guest by the account that claimed them, in the items too", (
       },
     },
     participants: [
-      {
-        participantIndex: 0, kind: "guest", shareCents: 500, paidCents: 0, user: tobias,
-        guest: { id: "guest-1", displayName: "Tobi", claimedBy: tobias.id, claimLinkGeneration: 1 },
-      },
+      { participantIndex: 0, kind: "user", shareCents: 500, paidCents: 0, user: tobias, guest: null },
       {
         participantIndex: 1, kind: "guest", shareCents: 500, paidCents: 0, user: null,
-        guest: { id: "guest-2", displayName: "Lia", claimedBy: null, claimLinkGeneration: 0 },
+        guest: { id: "guest-2", displayName: "Lia", claimLinkGeneration: 0 },
       },
     ],
   });

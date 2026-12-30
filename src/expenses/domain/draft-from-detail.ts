@@ -47,14 +47,10 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
         participant.user ?? memberOf(members, userId)?.user ?? null;
       participants.push(profile ?? { id: userId, handle: "", name: "Alguém", avatarUrl: null, isBot: false });
       localIdByIndex.set(participant.participantIndex, profile?.id ?? userId);
-    } else {
-      const guestId =
-        participant.guest?.id ?? (ref?.kind === "guest" ? ref.guestId : null);
-      const displayName =
-        participant.guest?.displayName ?? (ref?.kind === "guest" ? ref.displayName : "Convidado");
-      if (!guestId) continue;
-      guests.push({ id: guestId, name: displayName, remoteId: guestId });
-      localIdByIndex.set(participant.participantIndex, guestId);
+    } else if (participant.guest !== null) {
+      const { id, displayName } = participant.guest;
+      guests.push({ id, name: displayName, remoteId: id });
+      localIdByIndex.set(participant.participantIndex, id);
     }
   }
 

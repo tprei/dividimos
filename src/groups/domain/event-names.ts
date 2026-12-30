@@ -1,6 +1,6 @@
 import { departedMembersOf, otherAcceptedMembers } from "@/groups/domain/membership";
 import { displayNames } from "@/people/domain/display-name";
-import type { GroupGuest } from "@/ledger/domain/spending";
+import type { FormerGuest, GroupGuest } from "@/ledger/domain/spending";
 import type { GroupSnapshot } from "@/groups/domain/group";
 
 /**
@@ -33,7 +33,7 @@ export function lockedGroupName(snapshot: GroupSnapshot, meId: string | undefine
   return `Grupo com ${new Intl.ListFormat("pt-BR").format(shown)}`;
 }
 
-export function guestOf(group: GroupSnapshot, guestId: string): GroupGuest | undefined {
+export function guestOf(group: GroupSnapshot, guestId: string): GroupGuest | FormerGuest | undefined {
   return group.guests.find((guest) => guest.id === guestId) ?? group.formerGuests.find((guest) => guest.id === guestId);
 }
 

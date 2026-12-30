@@ -477,7 +477,7 @@ describe("fold golden log", () => {
     expect(actual).toEqual(VOID_VERDICTS);
   });
 
-  it("pins membership, departure, guest ownership, and claims", () => {
+  it("pins membership, departure, and claims", () => {
     expect(Object.fromEntries(run.state.members)).toEqual({
       [ALICE]: "accepted",
       [BRUNO]: "accepted",
@@ -485,7 +485,6 @@ describe("fold golden log", () => {
       [DANI]: "departed",
     });
     expect([...run.state.departedUserIds]).toEqual([DANI]);
-    expect(Object.fromEntries(run.state.guestOwners)).toEqual({ [GIL]: EXP1, [GUS]: EXP2 });
     expect(Object.fromEntries(run.state.guestClaims)).toEqual({ [GIL]: CARLA, [GUS]: CARLA });
   });
 

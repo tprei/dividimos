@@ -644,7 +644,7 @@ describe("ActivityContent", () => {
         "group-1": groupNormal,
         "group-dm": {
           ...groupDm,
-          formerGuests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-guest" }],
+          formerGuests: [{ id: "guest-ana", displayName: "Ana Convidada" }],
           settlements: [settlement],
         },
       },

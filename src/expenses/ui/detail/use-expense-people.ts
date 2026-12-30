@@ -52,10 +52,9 @@ export function useExpensePeople({
   const userIdAt = useCallback(
     (participantIndex: number): string | undefined => {
       const ref = payloadParticipants?.[participantIndex];
-      if (ref?.kind === "user") return ref.userId;
-      return detail?.participants.find((person) => person.participantIndex === participantIndex)?.user?.id;
+      return ref?.kind === "user" ? ref.userId : undefined;
     },
-    [payloadParticipants, detail],
+    [payloadParticipants],
   );
 
   const participantName = useCallback(
@@ -82,9 +81,8 @@ export function useExpensePeople({
   );
 
   const participantIsGuest = useCallback(
-    (participantIndex: number): boolean =>
-      payloadParticipants?.[participantIndex]?.kind === "guest" && userIdAt(participantIndex) === undefined,
-    [payloadParticipants, userIdAt],
+    (participantIndex: number): boolean => payloadParticipants?.[participantIndex]?.kind === "guest",
+    [payloadParticipants],
   );
 
   return {

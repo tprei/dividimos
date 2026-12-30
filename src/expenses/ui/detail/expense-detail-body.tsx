@@ -1,5 +1,5 @@
 import type { PayerAttribution } from "@/expenses/domain/expense-attribution";
-import type { ExpenseDetail, RoomExpenseMetadata } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, Participant, RoomExpenseMetadata } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { SwipeTabs } from "@/shared/ui/swipe-tabs";
 import { ExpenseHistory } from "./expense-history";
@@ -32,7 +32,7 @@ export function ExpenseDetailBody({
   assignmentRoom: RoomExpenseMetadata | undefined;
   activeRoomSection: string;
   onRoomSectionChange: (value: string) => void;
-  onInvite: (participantIndex: number) => void;
+  onInvite: (guest: Participant) => void;
   people: ExpensePeople;
 }) {
   const { current } = detail;
@@ -43,9 +43,7 @@ export function ExpenseDetailBody({
       invitedUserIds={people.invitedUserIds}
       showHeading={!assignmentRoom}
       historical={isDeleted}
-      onInviteGuest={isDeleted ? undefined : (participant) => {
-        onInvite(participant.participantIndex);
-      }}
+      onInviteGuest={isDeleted ? undefined : onInvite}
     />
   );
   const items = current.expenseType === "itemized" &&

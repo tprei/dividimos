@@ -5,7 +5,7 @@ import type { PixVaultV1 } from "../src/settlements/domain/pix-key";
 import { decodeMutationAck } from "../src/ledger/infrastructure/mutation-ack-wire";
 import { decodeInviteLink } from "../src/groups/infrastructure/invite-wire";
 import { decodeSealedChatRow, type SealedChatRow } from "../src/groups/infrastructure/message-wire";
-import { expenseDetailOf, type LedgerVersionRow } from "../src/ledger/domain/ledger-views";
+import { expenseDetailOf, guestsOf, type LedgerVersionRow } from "../src/ledger/domain/ledger-views";
 import { decodeGroupKeyringState } from "../src/keys/infrastructure/keyring-wire";
 import type { ExpenseAppendAck, SettlementAppendAck } from "../src/ledger/infrastructure/append-wire";
 import { ledgerProfiles } from "../src/groups/domain/group-view";
@@ -158,17 +158,15 @@ export class EncryptedSeedLedger {
       actor.client.rpc("get_group_keyring_state", { p_group_id: groupId })
         .then((result) => actorRpcValue(result, decodeGroupKeyringState)),
     ]);
-    const expenseId = state.guestOwners.get(guestId);
-    if (expenseId === undefined || currentEpoch === null) throw new Error("No verified guest claim scope");
-    const { expense, current, participants } = await this.getExpense(creatorId, expenseId);
+    const guest = guestsOf(state).find(({ id }) => id === guestId);
+    if (guest === undefined || currentEpoch === null) throw new Error("No verified guest claim scope");
+    const { current, participants } = await this.getExpense(creatorId, guest.expenseId);
     const participant = participants.find((row) => row.guest?.id === guestId);
-    if (expense.status !== "active" || !participant?.guest || participant.guest.claimedBy !== null) {
-      throw new Error("No active guest to claim");
-    }
+    if (participant === undefined) throw new Error("No active guest to claim");
     const pending = await prepareActorClaim(actor, {
       groupId, guestId, versionNo: current.versionNo, epoch: currentEpoch,
       preview: {
-        displayName: participant.guest.displayName, expenseTitle: current.title, shareCents: participant.shareCents,
+        displayName: guest.displayName, expenseTitle: current.title, shareCents: participant.shareCents,
       },
     });
     return pending.send();

@@ -101,7 +101,7 @@ const botecoParticipants: Participant[] = [
     shareCents: 5131,
     paidCents: 0,
     user: null,
-    guest: { id: "guest-leo", displayName: "Léo Andrade", claimedBy: null, claimLinkGeneration: 0 },
+    guest: { id: "guest-leo", displayName: "Léo Andrade", claimLinkGeneration: 0 },
   },
 ];
 

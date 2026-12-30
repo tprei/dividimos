@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { claimerOf } from "@/groups/domain/membership";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
@@ -9,10 +10,11 @@ import { fullDate } from "@/shared/kernel/dates";
 import { Dialog } from "@/shared/ui/dialog";
 import { Money } from "@/shared/ui/money";
 import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState } from "@/shared/ui/share-panel";
+import { useAppStore } from "@/store/app-store";
 import { useClaimLink, type ClaimLink } from "./use-claim-link";
 
-function missingNote(guest: GuestParticipant, unconfirmed: boolean): string {
-  if (guest.claimedBy !== null) return `${guest.displayName} já entrou na conta.`;
+function missingNote(guest: GuestParticipant, { claimed, unconfirmed }: ClaimLink): string {
+  if (claimed) return `${guest.displayName} já entrou na conta.`;
   if (unconfirmed) return "Não deu para confirmar se o link ainda vale.";
   if (guest.claimLinkGeneration > 0) {
     return "O link atual ficou no aparelho onde foi gerado. Se gerar outro, ele para de funcionar.";
@@ -26,10 +28,10 @@ function linkState(link: ClaimLink, guest: GuestParticipant): ShareLinkState {
   }
   return {
     status: "missing",
-    note: missingNote(guest, link.unconfirmed),
+    note: missingNote(guest, link),
     creating: link.working === "issue",
     disabled: link.working !== null,
-    onCreate: link.canReplace ? () => void link.issue() : undefined,
+    onCreate: link.claimed ? undefined : () => void link.issue(),
   };
 }
 
@@ -61,10 +63,11 @@ export function GuestInviteDialog({
   issueOnOpen = false,
 }: GuestInviteDialogProps) {
   const shareKeyed = useKeyedWhatsAppShare(open);
-  const link = useClaimLink({ open, guest, groupId, expenseId, billVersionNo });
+  const claimed = useAppStore((state) => claimerOf(state.groups[groupId] ?? null, guest.id) !== undefined);
+  const link = useClaimLink({ open, guest, claimed, groupId, expenseId, billVersionNo });
   const issued = useRef(false);
   const { issue } = link;
-  const neverIssued = guest.claimedBy === null && guest.claimLinkGeneration === 0;
+  const neverIssued = !claimed && guest.claimLinkGeneration === 0;
   useEffect(() => {
     if (!open || !issueOnOpen || !neverIssued || issued.current) return;
     issued.current = true;
@@ -83,7 +86,7 @@ export function GuestInviteDialog({
           message={`Sua parte em "${expenseTitle}" deu ${formatBRL(shareCents)}. Confirma aqui:`}
           onWhatsApp={(share) => void shareKeyed({ ...share, phone })}
           footer={
-            (link.claimUrl !== null || link.unconfirmed) && link.canReplace && (
+            (link.claimUrl !== null || link.unconfirmed) && !claimed && (
               <ShareLinkControls
                 onReplace={link.unconfirmed ? undefined : () => void link.issue()}
                 replacing={link.working === "issue"}

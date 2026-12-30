@@ -94,10 +94,10 @@ export interface ExpenseSummary {
   participantCount: number;
 }
 
+/** Someone with no account on the bill. Whoever claims a guest is listed as a user from then on. */
 export interface GuestParticipant {
   id: string;
   displayName: string;
-  claimedBy: string | null;
   claimLinkGeneration: number;
 }
 

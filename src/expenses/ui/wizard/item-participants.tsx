@@ -3,7 +3,7 @@
 import { billPeople } from "@/expenses/domain/bill-people";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { claimerOf, memberOf } from "@/groups/domain/membership";
+import { memberOf } from "@/groups/domain/membership";
 import { displayNames } from "@/people/domain/display-name";
 import { PersonTile, PersonTileGrid } from "@/people/ui/person-tile";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -17,15 +17,13 @@ export interface ItemParticipantsProps {
 export function ItemParticipants({ form, meId, group }: ItemParticipantsProps) {
   const { store, shareOf } = form;
   const inBill = new Set([...store.participants, ...store.guests].map((person) => person.id));
-  const claimerIds = new Set(store.guests.map((guest) => claimerOf(group, guest.id)?.id));
   const candidates = billPeople(
     [
-      ...group.members.map((member) => member.user).filter(({ id }) => inBill.has(id) || !claimerIds.has(id)),
+      ...group.members.map((member) => member.user),
       ...store.participants.filter((person) => memberOf(group.members, person.id) === undefined),
     ],
     store.guests,
-    group,
-  ).filter((person) => person.accountId !== meId);
+  ).filter((person) => person.id !== meId);
   const labels = displayNames(candidates, { style: "short", viewerId: meId });
   const tiles = candidates.map((person) => ({
     ...person,

@@ -41,7 +41,7 @@ function matchesBill(entry: HeldClaimLink, billVersionNo: number, generation: nu
 export interface ClaimLink {
   claimUrl: string | null;
   expiresAt: string | null;
-  canReplace: boolean;
+  claimed: boolean;
   unconfirmed: boolean;
   working: "issue" | "revoke" | null;
   issue: () => Promise<void>;
@@ -51,12 +51,14 @@ export interface ClaimLink {
 interface UseClaimLinkOptions {
   open: boolean;
   guest: GuestParticipant;
+  /** Somebody already entered as this guest, so there is no link to send. */
+  claimed: boolean;
   groupId: string;
   expenseId: string;
   billVersionNo: number;
 }
 
-export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }: UseClaimLinkOptions): ClaimLink {
+export function useClaimLink({ open, guest, claimed, groupId, expenseId, billVersionNo }: UseClaimLinkOptions): ClaimLink {
   const [entry, setEntry] = useState<HeldClaimLink | null>(null);
   const keyStatus = useKeyStore((s) => s.status);
   const meId = useAppStore((s) => s.me?.id ?? null);
@@ -163,7 +165,7 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
 
   useEffect(() => {
     if (!open) return;
-    if (guest.claimedBy) {
+    if (claimed) {
       if (ownerId !== null) clearClaimToken(guest.id);
       settle(null);
       return;
@@ -178,14 +180,13 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
     setEntry(saved);
     setUnconfirmed(saved?.unconfirmed === true);
     if (saved?.unconfirmed) confirm(ownerId);
-  }, [open, guest.id, guest.claimedBy, ownerId, settle, confirm]);
+  }, [open, guest.id, claimed, ownerId, settle, confirm]);
 
   const usable = !unconfirmed && entry !== null && isCurrentSeal(entry.sealedAt, epochs)
     && matchesBill(entry, billVersionNo, guest.claimLinkGeneration);
   const credential = usable && entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
   const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
   const claimUrl = credential ? buildClaimUrl(credential) : null;
-  const canReplace = guest.claimedBy === null;
 
-  return { claimUrl, expiresAt, canReplace, unconfirmed, working, issue, revoke };
+  return { claimUrl, expiresAt, claimed, unconfirmed, working, issue, revoke };
 }

@@ -20,6 +20,7 @@ import {
 import { loadExpense } from "@/expenses/application/load-expenses";
 import type { ExpenseDetail, GuestParticipant } from "@/ledger/domain/expense-record";
 import type * as Qr from "@/shared/ui/qr-shape";
+import { namedMember, snapshot } from "@/test/store-fixtures";
 
 async function disableLink(user: UserEvent) {
   await user.click(screen.getByRole("button", { name: "Desativar link" }));
@@ -82,7 +83,6 @@ const ME: Me = {
 const guest: GuestParticipant = {
   id: "guest-1",
   displayName: "Bruno",
-  claimedBy: null,
   claimLinkGeneration: 1,
 };
 
@@ -126,7 +126,7 @@ function stubClipboard(writeText: () => Promise<void>) {
 
 beforeEach(() => {
   window.localStorage.clear();
-  useAppStore.setState({ me: ME });
+  useAppStore.setState({ me: ME, groups: {} });
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
   vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
@@ -293,7 +293,11 @@ describe("GuestInviteDialog", () => {
 
   it("says the guest is in, with no link to send, once the guest has been claimed", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
-    renderDialog({ claimedBy: "user-9" });
+    const rute = namedMember("user-9", "accepted", "Rute Sales");
+    useAppStore.setState({
+      groups: { g1: snapshot("g1", { members: [rute], formerGuests: [{ id: guest.id, displayName: "Bruno", claimedBy: rute.userId }] }) },
+    });
+    renderDialog();
 
     expect(screen.getByText("Bruno já entrou na conta.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Novo link" })).not.toBeInTheDocument();

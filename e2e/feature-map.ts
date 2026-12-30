@@ -691,6 +691,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
       synthetic("guest-claim-keyring", "somebody claims a guest while the host is adding their account and is charged once"),
+      vitest("src/app/app/bill/new/claimed-guest-account.test.tsx", "saves the bill with the account of the second of three guests, who shared one dish and its service fee"),
       vitest("src/account/ui/links/claim-page-client.test.tsx", "stages only on explicit sign-in and claims once on the marked return"),
       vitest("src/account/ui/links/claim-page-client.test.tsx", "explains an incomplete link and offers neither sign-in nor claim"),
     ],

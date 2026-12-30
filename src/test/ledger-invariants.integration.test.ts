@@ -64,7 +64,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger invariants", () => {
     expect(state.expenses.get(expense.expenseId)?.versions[1]).toMatchObject({
       seq: ack.ledgerVersion, valid: false, reason: "guest_ids_mismatch",
     });
-    expect(state.guestOwners.has(guestId)).toBe(false);
+    expect(state.guestLabels.has(guestId)).toBe(false);
   });
 
   it("rejects a malformed tuple and an outsider without appending a fact", async () => {

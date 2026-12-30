@@ -79,7 +79,6 @@ export type GroupLedgerState = {
   expenses: Map<string, ExpenseFoldEntry>;
   settlements: Map<string, SettlementFoldEntry>;
   voidVerdicts: Map<number, FactValidation>;
-  guestOwners: Map<string, string>;
   guestClaims: Map<string, string>;
   guestLabels: Map<string, string>;
   rawNets: Map<string, number>;
@@ -94,7 +93,6 @@ export function emptyGroupLedgerState(groupId: string): GroupLedgerState {
     expenses: new Map(),
     settlements: new Map(),
     voidVerdicts: new Map(),
-    guestOwners: new Map(),
     guestClaims: new Map(),
     guestLabels: new Map(),
     rawNets: new Map(),
@@ -158,11 +156,7 @@ function applyExpenseVersion(state: GroupLedgerState, fact: DecryptedExpenseVers
   state.expenses.set(fact.expenseId, next);
   if (verdict.ok && fact.money !== null) {
     for (const participant of fact.money.participants) {
-      if (participant.kind !== "guest") continue;
-      if (!state.guestOwners.has(participant.guestId)) {
-        state.guestOwners.set(participant.guestId, fact.expenseId);
-      }
-      state.guestLabels.set(participant.guestId, participant.displayName);
+      if (participant.kind === "guest") state.guestLabels.set(participant.guestId, participant.displayName);
     }
   }
   replaceContribution(
@@ -226,7 +220,6 @@ function cloneState(state: GroupLedgerState, lastSeq: number): GroupLedgerState 
     expenses: new Map(state.expenses),
     settlements: new Map(state.settlements),
     voidVerdicts: new Map(state.voidVerdicts),
-    guestOwners: new Map(state.guestOwners),
     guestClaims: new Map(state.guestClaims),
     guestLabels: new Map(state.guestLabels),
     rawNets: new Map(state.rawNets),

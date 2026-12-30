@@ -359,7 +359,6 @@ function stateJson(state: GroupLedgerState): Record<string, unknown> {
     expenses: Object.fromEntries(state.expenses),
     settlements: Object.fromEntries(state.settlements),
     voidVerdicts: Object.fromEntries(state.voidVerdicts),
-    guestOwners: Object.fromEntries(state.guestOwners),
     guestClaims: Object.fromEntries(state.guestClaims),
     guestLabels: Object.fromEntries(state.guestLabels),
     rawNets: Object.fromEntries(state.rawNets),

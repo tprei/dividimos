@@ -8,7 +8,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { makeExpenseDetail, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
-import { me } from "@/test/store-fixtures";
+import { me, namedMember, snapshot } from "@/test/store-fixtures";
 import { SavedBillScreen } from "./saved-bill-screen";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -31,7 +31,7 @@ const DETAIL = makeExpenseDetail({
   expense: { id: "exp-1", groupId: "group-1" },
   participants: [
     makeUserParticipant(0, 9300, 18600),
-    makeGuestParticipant(1, 9300, { id: "guest-mari", displayName: "Mari", claimedBy: null, claimLinkGeneration: 0 }),
+    makeGuestParticipant(1, 9300, { id: "guest-mari", displayName: "Mari", claimLinkGeneration: 0 }),
   ],
 });
 
@@ -79,6 +79,31 @@ describe("SavedBillScreen", () => {
     expect(await screen.findByRole("dialog", { name: "Convidar Mari" })).toBeInTheDocument();
     await waitFor(() => expect(createGuestClaimToken).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole("button", { name: "Mandar no WhatsApp" })).toBeEnabled();
+  });
+
+  it("says the guest is in when they enter while their link is on screen", async () => {
+    vi.mocked(loadExpense).mockResolvedValue(undefined);
+    useAppStore.setState({ expenseDetails: { "exp-1": DETAIL } });
+    const { user } = renderSaved();
+    await user.click(sendButton());
+    await screen.findByRole("button", { name: "Mandar no WhatsApp" });
+
+    const mariana = namedMember("user-mari", "accepted", "Mariana Lopes");
+    act(() => {
+      useAppStore.setState({
+        groups: { "group-1": snapshot("group-1", {
+          members: [mariana], formerGuests: [{ id: "guest-mari", displayName: "Mari", claimedBy: mariana.userId }],
+        }) },
+        expenseDetails: { "exp-1": {
+          ...DETAIL, participants: [DETAIL.participants[0], makeUserParticipant(1, 9300, 0, { ...mariana.user, avatarUrl: null })],
+        } },
+      });
+    });
+
+    expect(screen.getByRole("dialog", { name: "Convidar Mari" })).toHaveTextContent("Mari já entrou na conta.");
+    expect(screen.queryByRole("button", { name: "Mandar no WhatsApp" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(sendButton()).not.toHaveAttribute("aria-busy", "true");
   });
 
   it("offers another try when the saved bill cannot be read", async () => {

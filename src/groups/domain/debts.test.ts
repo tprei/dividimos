@@ -241,7 +241,7 @@ describe("debtRowsForGroup", () => {
         { groupId: "g6", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
       ],
       balances: [balance("user", me.id, -4143), balance("guest", "guest-ana", 4143)],
-      formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga", expenseId: "exp-1" }],
+      formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga" }],
     });
 
     expect(debtRowsForGroup(group, me.id)).toEqual([

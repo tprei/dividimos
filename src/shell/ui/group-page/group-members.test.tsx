@@ -34,7 +34,7 @@ const detail = {
   expense: { currentVersionNo: 1 },
   current: { title: "Jantar" },
   participants: snapshot.guests.map(({ id, displayName }) => ({
-    kind: "guest", shareCents: 500, guest: { id, displayName, claimedBy: null, claimLinkGeneration: 1 },
+    kind: "guest", shareCents: 500, guest: { id, displayName, claimLinkGeneration: 1 },
   })),
 } as unknown as ExpenseDetail;
 

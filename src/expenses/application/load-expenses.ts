@@ -120,7 +120,7 @@ export function loadStaleExpenses({ groupId, state, previousHealth }: PublishedG
       || entry.current?.versionNo !== detail.expense.currentVersionNo
       || entry.current?.lifecycle !== detail.expense.status
       || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
-      || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
+      || detail.participants.some(({ guest }) => guest !== null && state.guestClaims.has(guest.id))
     ) {
       void loadExpense(id).catch(() => undefined);
     }

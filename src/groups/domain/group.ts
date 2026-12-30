@@ -1,5 +1,5 @@
 import type { GroupProfileV1, GroupProfileWire } from "./group-profile";
-import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
+import type { FormerGuest, GroupGuest, GroupSpending } from "@/ledger/domain/spending";
 import type { PaymentRecord, Settlement } from "@/ledger/domain/settlement-record";
 import type { ExpenseSummary, GroupKind } from "@/ledger/domain/expense-record";
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
@@ -62,7 +62,7 @@ export interface GroupSnapshot {
   financialHistorySharedAt: string | null;
   formerMembers: Person[];
   departedMembers?: Person[];
-  formerGuests: GroupGuest[];
+  formerGuests: FormerGuest[];
   overview?: GroupOverviewData;
 }
 

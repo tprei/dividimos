@@ -15,12 +15,7 @@ export function shareBasisPoints(part: number, whole: number): number {
 export type OwnPart = Pick<Participant, "shareCents" | "paidCents">;
 
 export function ownPart(participants: readonly Participant[], userId: string | undefined): OwnPart | undefined {
-  const own = participants.filter(({ user }) => user !== null && user.id === userId);
-  if (own.length === 0) return undefined;
-  return {
-    shareCents: own.reduce((sum, { shareCents }) => sum + shareCents, 0),
-    paidCents: own.reduce((sum, { paidCents }) => sum + paidCents, 0),
-  };
+  return participants.find(({ user }) => user !== null && user.id === userId);
 }
 
 export interface ItemConsumer {

@@ -26,7 +26,7 @@ function guest(id: string, paidCents: number, shareCents: number): Participant {
     paidCents,
     shareCents,
     user: null,
-    guest: { id, displayName: "Lucas", claimedBy: null, claimLinkGeneration: 1 },
+    guest: { id, displayName: "Lucas", claimLinkGeneration: 1 },
   };
 }
 

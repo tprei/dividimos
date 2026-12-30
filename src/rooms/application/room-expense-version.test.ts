@@ -176,7 +176,7 @@ it("records an edited room bill whose host paid the delivery fee and marked no i
   expect(bill).toMatchObject({ totalCents: 5_431, fixedFeeCents: 999, shares: [0, 2_074, 3_357] });
 });
 
-it("keeps the room place of someone who claimed a guest when the host puts their account on the bill", async () => {
+it("keeps the room place of someone who claimed a guest, and lets them be who paid", async () => {
   const { detail, state, roomKey, editedLedger } = await recordMarketRoom({
     rice: 2_541, soap: 715, delivery: 1_118, claimer: DANTE,
   });
@@ -184,8 +184,6 @@ it("keeps the room place of someone who claimed a guest when the host puts their
 
   const draft = useDraftStore.getState();
   draft.hydrateFromDetail(detail, MEMBERS);
-  const [guest] = useDraftStore.getState().guests;
-  draft.replaceGuest(guest.id, FLATMATES[1][1]);
   expect(draft.setPayerFull(DANTE)).toBeNull();
   const built = buildExpensePayload(withoutBystanders(useDraftStore.getState()), "2026-03-09");
   if (!built.ok) throw new Error(`the edit does not add up: ${built.issue.code}`);

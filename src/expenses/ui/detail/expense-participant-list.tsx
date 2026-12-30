@@ -14,7 +14,7 @@ interface ExpenseParticipantListProps {
   participants: Participant[];
   meId: string | null;
   invitedUserIds: ReadonlySet<string>;
-  onInviteGuest?: (participant: Participant, anchor: HTMLButtonElement) => void;
+  onInviteGuest?: (guest: Participant) => void;
   showHeading?: boolean;
   historical?: boolean;
 }
@@ -42,7 +42,7 @@ export function ExpenseParticipantList({
         {participants.map((participant) => {
           const name = participant.user?.name ?? participant.guest?.displayName ?? "Alguém";
           const label = names.get(participant.user?.id ?? participant.guest?.id ?? String(participant.participantIndex)) ?? name;
-          const unclaimedGuest = participant.user === null ? participant.guest : null;
+          const { guest } = participant;
           const balanceCents = participant.paidCents - participant.shareCents;
           const invited = participant.user !== null && invitedUserIds.has(participant.user.id);
           return (
@@ -50,8 +50,8 @@ export function ExpenseParticipantList({
               key={participant.participantIndex}
               className="flex items-center gap-3 px-3 py-2.5"
             >
-              {unclaimedGuest ? (
-                <GuestAvatar id={unclaimedGuest.id} name={name} size="sm" />
+              {guest ? (
+                <GuestAvatar id={guest.id} name={name} size="sm" />
               ) : (
                 <UserAvatar
                   id={participant.user?.id ?? name}
@@ -68,7 +68,7 @@ export function ExpenseParticipantList({
                       {label}
                     </span>
                     {invited && <Chip tone="warning">Convite pendente</Chip>}
-                    {unclaimedGuest && <Chip tone="guest">Convidado</Chip>}
+                    {guest && <Chip tone="guest">Convidado</Chip>}
                   </span>
                   <Money
                     cents={participant.shareCents}
@@ -88,11 +88,11 @@ export function ExpenseParticipantList({
                       <Money cents={Math.abs(balanceCents)} tone={balanceCents > 0 ? "positive" : "negative"} className="text-xs" />
                     </p>
                   )}
-                  {participant.guest?.claimedBy === null && onInviteGuest && (
+                  {guest && onInviteGuest && (
                     <InviteButton
                       aria-label={`Convidar ${name}`}
                       className="mt-1 text-foreground"
-                      onClick={(event) => onInviteGuest(participant, event.currentTarget)}
+                      onClick={() => onInviteGuest(participant)}
                     />
                   )}
                 </div>

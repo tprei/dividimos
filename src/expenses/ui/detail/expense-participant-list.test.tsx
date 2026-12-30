@@ -46,7 +46,6 @@ describe("ExpenseParticipantList reconciliation", () => {
       guest: {
         id: "guest-1",
         displayName: "Bruno",
-        claimedBy: "user-1",
         claimLinkGeneration: 0,
       },
     };

@@ -119,7 +119,7 @@ function expenseDetail(): ExpenseDetail {
         shareCents: 302,
         paidCents: 0,
         user: null,
-        guest: { id: "guest-1", displayName: "Lucas", claimedBy: null, claimLinkGeneration: 1 },
+        guest: { id: "guest-1", displayName: "Lucas", claimLinkGeneration: 1 },
       },
     ],
     group: { id: "g1", name: "Thiago e lucas", kind: "group" },
@@ -209,7 +209,6 @@ describe("CounterpartyDialog", () => {
     expect(inviteProps.current?.guest).toEqual({
       id: "guest-1",
       displayName: "Lucas",
-      claimedBy: null,
       claimLinkGeneration: 1,
     });
     expect(inviteProps.current?.shareCents).toBe(302);
