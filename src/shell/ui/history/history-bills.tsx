@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import type { selectMyExpenseRows } from "@/expenses/application/expense-rows";
+import type { MyExpenseRow } from "@/expenses/application/expense-rows";
 import { SwipeableExpenseCard } from "@/expenses/ui/list/swipeable-expense-card";
 import { staggerContainer, staggerItem } from "@/shared/ui/animations";
 import { Button } from "@/shared/ui/button";
@@ -25,11 +25,11 @@ function HistoryPart({ id }: { id: string }) {
 }
 
 type HistoryBillsProps = {
-  bills: ReturnType<typeof selectMyExpenseRows>;
+  bills: MyExpenseRow[];
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
-  onDelete: (bill: { id: string; title: string }) => void;
+  onDelete: (bill: MyExpenseRow) => void;
 };
 
 export function HistoryBills({ bills, hasMore, loadingMore, onLoadMore, onDelete }: HistoryBillsProps) {

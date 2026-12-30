@@ -1219,6 +1219,9 @@ isOneToOne: false
 "get_my_pix":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"get_my_pix_copies":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "get_my_profile":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },

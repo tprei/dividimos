@@ -86,6 +86,16 @@ export function balancesOf(state: GroupLedgerState): BalanceRow[] {
     .sort(compareParticipantRows);
 }
 
+/** What each active expense adds to the balances, by expense id. */
+export function expenseBalancesOf(state: GroupLedgerState): Record<string, BalanceRow[]> {
+  const rows: Record<string, BalanceRow[]> = {};
+  for (const [expenseId, entry] of state.expenses) {
+    const current = activeCurrentOf(entry);
+    if (current !== null) rows[expenseId] = attributedBalances(state, current.money);
+  }
+  return rows;
+}
+
 /** The minimized transfer set a client derives from the balances. */
 export function transfersOf(state: GroupLedgerState): Transfer[] {
   return transfersFromBalances(balancesOf(state));
