@@ -5,7 +5,7 @@ import type {
   DecryptedSettlementVoid,
   MoneyV1,
 } from "./facts";
-import type { GroupLedgerState, SettlementFoldEntry } from "./fold";
+import type { ExpenseFoldEntry, GroupLedgerState, SettlementFoldEntry } from "./fold";
 import { contributingRowsOf, expenseRows, foldKey } from "./nets";
 
 export type FactInvalidReason =
@@ -47,6 +47,8 @@ export type FactInvalidReason =
   | "claim_guest_claimed"
   | "claim_user_not_accepted"
   | "claim_user_already_participant";
+
+export type EditRefusal = Extract<FactInvalidReason, "editor_not_allowed" | "assignment_room_editor">;
 
 export type FactValidation = { ok: true } | { ok: false; reason: FactInvalidReason };
 
@@ -119,6 +121,13 @@ function movesFormerMemberNet(
   return false;
 }
 
+/** Why this person cannot edit, delete or restore the expense. Null when they can. */
+export function editRefusalOf(entry: ExpenseFoldEntry, userId: string): EditRefusal | null {
+  if (entry.creatorId === userId) return null;
+  if (entry.current?.participantUserIds.includes(userId) !== true) return "editor_not_allowed";
+  return entry.v1AssignmentRoomId === null ? null : "assignment_room_editor";
+}
+
 export function validateExpenseVersion(
   state: GroupLedgerState,
   fact: DecryptedExpenseVersion,
@@ -160,12 +169,10 @@ export function validateExpenseVersion(
 
   const current = entry?.current ?? null;
   if (entry !== undefined && current !== null) {
-    const isCreator = entry.creatorId === fact.authorId;
-    if (!isCreator && !current.participantUserIds.includes(fact.authorId)) {
-      return invalid("editor_not_allowed");
-    }
+    const refusal = editRefusalOf(entry, fact.authorId);
+    if (refusal === "editor_not_allowed") return invalid(refusal);
     if (money.assignmentRoomId !== entry.v1AssignmentRoomId) return invalid("assignment_room_changed");
-    if (entry.v1AssignmentRoomId !== null && !isCreator) return invalid("assignment_room_editor");
+    if (refusal !== null) return invalid(refusal);
 
     if (current.lifecycle === "deleted") {
       if (fact.lifecycle === "deleted") return invalid("expense_deleted");

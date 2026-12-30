@@ -51,6 +51,15 @@ export async function heldLedger(groupId: string): Promise<GroupLedgerState> {
   return held.state;
 }
 
+/** A group's fold once it holds the facts up to `seq`, blocked or not; the server is asked only when this device's does not. */
+export async function ledgerThrough(groupId: string, seq: number): Promise<GroupLedgerState> {
+  const session = currentSession();
+  const held = await readCachedLedger(groupId);
+  session.assertCurrent();
+  if (held !== null && held.lastSeq >= seq) return held.state;
+  return (await loadLedger(groupId)).state;
+}
+
 /** The complete fold a financial action may build on, in a group this device can write to. */
 export async function requireReadyLedger(groupId: string): Promise<GroupLedgerState> {
   const state = await completeLedger(groupId);

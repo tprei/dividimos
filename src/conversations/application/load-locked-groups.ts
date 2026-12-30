@@ -1,42 +1,30 @@
-import { lockedChat } from "@/groups/domain/message";
 import { catchUpChat } from "@/conversations/application/catch-up-chat";
-import { drainGroups, readGroup } from "@/groups/application/read-group";
+import { loadMissingMoney, lockedReadsOf } from "@/conversations/application/load-all-groups";
+import { readGroup } from "@/groups/application/read-group";
 import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { useAppStore } from "@/store/app-store";
+import { groupReadKey } from "@/store/read-keys";
+import { readInFlight } from "@/store/read-status";
 import { currentSession } from "@/shared/backend/session";
 
-async function drainLedgerReads(
-  filter: (groupId: string) => boolean,
-  refresh: (groupId: string) => Promise<unknown>,
-): Promise<void> {
+/** Reads what the keys that arrived can open: one request for every group's money, and each chat that shows locked messages. */
+export async function loadLockedGroups(): Promise<void> {
   const session = currentSession();
   await requestGroupKeys();
   const viewerId = useAppStore.getState().me?.id;
   if (viewerId === undefined || !session.isCurrent()) return;
-  await drainGroups(acceptedGroupIds(viewerId).filter(filter), async (groupId) => {
-    if (!session.isCurrent()) return;
+  const groupIds = acceptedGroupIds(viewerId);
+  for (const groupId of groupIds) {
+    if (lockedReadsOf(groupId).conversation) catchUpChat(groupId);
+  }
+  const locked = groupIds.filter((groupId) => lockedReadsOf(groupId).projection);
+  if (locked.length === 0) return;
+  // A group's own read under way may have left before the keys, and the read of every group leaves it alone.
+  const reading = locked.filter((groupId) => readInFlight(groupReadKey(groupId)));
+  await Promise.all([
+    loadMissingMoney(),
     // Each failure is already published as that group's read status.
-    await refresh(groupId).catch(() => undefined);
-  });
-}
-
-export function lockedReadsOf(groupId: string): { projection: boolean; conversation: boolean } {
-  const { ledgerRead, groups, conversations } = useAppStore.getState();
-  const read = ledgerRead[groupId];
-  return {
-    projection: read?.kind !== "ready" || read.pending === true || lockedChat(groups[groupId]?.lastMessage),
-    conversation: conversations[groupId]?.messages.some(lockedChat) ?? false,
-  };
-}
-
-export function loadLockedGroups(): Promise<void> {
-  return drainLedgerReads((groupId) => {
-    const locked = lockedReadsOf(groupId);
-    return locked.projection || locked.conversation;
-  }, async (groupId) => {
-    const locked = lockedReadsOf(groupId);
-    if (locked.conversation) catchUpChat(groupId);
-    if (locked.projection) await readGroup(groupId);
-  });
+    ...reading.map((groupId) => readGroup(groupId).catch(() => undefined)),
+  ]);
 }

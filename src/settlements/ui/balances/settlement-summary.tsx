@@ -1,8 +1,8 @@
 import { fullDate } from "@/shared/kernel/dates";
 import { ArrowRight } from "lucide-react";
-import { personIn, type GroupPerson } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
+import { personOf } from "@/settlements/domain/settlement-people";
 import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
 import { cn } from "@/shared/ui/cn";
 import { Money } from "@/shared/ui/money";
@@ -11,12 +11,6 @@ const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string
   confirmed: { label: "Confirmado", className: "bg-success/15 text-success-text" },
   voided: { label: "Desfeito", className: "bg-muted text-muted-foreground" },
 };
-
-const UNKNOWN_NAME = "Participante";
-
-function personOf(group: GroupSnapshot | undefined, id: string): GroupPerson {
-  return personIn(group, id) ?? { id, name: UNKNOWN_NAME, avatarUrl: null, isBot: false, isGuest: false };
-}
 
 type SettlementSummaryProps = { settlement: Settlement; group: GroupSnapshot | undefined };
 

@@ -442,7 +442,9 @@ describe("requireReadyLedger", () => {
 });
 
 describe("loadLockedGroups", () => {
-  it("checks acceptance and readiness after keys settle", async () => {
+  const readsOf = (ids: string[]) => ids.map((id) => useAppStore.getState().ledgerRead[id]);
+
+  it("checks acceptance and readiness after keys settle, then reads every group with one request", async () => {
     const [ready, locked, failed, loading, unseen, invited] = [1, 2, 3, 4, 5, 6].map(groupId);
     useAppStore.getState().applyLedgerMetadata([
       ...[ready, locked, failed, loading, unseen].map((id) => metadata(id)),
@@ -467,8 +469,23 @@ describe("loadLockedGroups", () => {
     keys.resolve();
     await refresh;
 
-    expect(vi.mocked(loadLedger).mock.calls.map(([id]) => id).sort()).toEqual([locked, failed, loading, unseen].sort());
-    expect(rpc).toHaveBeenCalledTimes(4);
+    expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual(["get_ledger_portfolio_since"]);
+    expect(new Set(readsOf([locked, failed, loading, unseen]).map((read) => read?.kind))).toEqual(new Set(["ready"]));
+    expect(readsOf([invited])).toEqual([undefined]);
+  });
+
+  it("repeats a group's own read that left before the keys arrived", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    const beforeTheKeys = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(loadLedger).mockReturnValueOnce(beforeTheKeys.promise);
+    const ownRead = readGroup(GROUP);
+
+    const refresh = loadLockedGroups();
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledWith("get_ledger_portfolio_since", expect.anything(), expect.any(Function)));
+    beforeTheKeys.resolve(ledgerOf(GROUP, 3));
+    await Promise.all([ownRead, refresh]);
+
+    expect(readsOf([GROUP])).toEqual([{ kind: "ready", lastSeq: 3 }]);
   });
 
   it("does not read groups after the auth generation changes while keys sync", async () => {
@@ -530,6 +547,6 @@ describe("loadLockedGroups", () => {
 
     await loadLockedGroups();
 
-    expect(vi.mocked(loadLedger).mock.calls.map(([id]) => id)).toEqual([pending]);
+    expect(readsOf([pending, confirmed])).toEqual([{ kind: "ready", lastSeq: 3 }, { kind: "ready", lastSeq: 3 }]);
   });
 });

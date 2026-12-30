@@ -7,7 +7,7 @@
  * never become fractional; an uneven remainder goes to the earliest people
  * in order, one unit each (largest remainder with equal weights).
  */
-import { allocateByWeights } from "@/shared/kernel/allocation";
+import { allocateByWeights, splitEvenly } from "@/shared/kernel/allocation";
 
 export interface SplitBalance {
   readonly total: number;
@@ -17,12 +17,11 @@ export interface SplitBalance {
   readonly setByUser: readonly string[];
 }
 
-function spreadEvenly(amount: number, ids: readonly string[], into: Record<string, number>): void {
+function spreadEvenly(amount: number, ids: readonly string[], into: Record<string, number>, centsBefore = 0): void {
   if (ids.length === 0) return;
-  const base = Math.floor(amount / ids.length);
-  const extra = amount - base * ids.length;
+  const parts = splitEvenly(amount, ids.length, centsBefore);
   ids.forEach((id, index) => {
-    into[id] = base + (index < extra ? 1 : 0);
+    into[id] = parts[index];
   });
 }
 
@@ -77,17 +76,18 @@ function settle(
   return { total, ids, shares, setByUser };
 }
 
-/** Everyone gets the same share; nobody counts as set by the user. */
-export function evenSplitBalance(total: number, ids: readonly string[]): SplitBalance {
+/** Everyone gets the same share; nobody counts as set by the user. `centsBefore` is the one of `splitEvenly`. */
+export function evenSplitBalance(total: number, ids: readonly string[], centsBefore = 0): SplitBalance {
   const shares: Record<string, number> = {};
-  spreadEvenly(total, ids, shares);
+  spreadEvenly(total, ids, shares, centsBefore);
   return { total, ids, shares, setByUser: [] };
 }
 
 /**
  * Reopens saved shares. An even split reopens as untouched so the first edit
  * spreads freely; any other exact split reopens as set by the user in the
- * given order. Shares that do not add up to the total reopen even.
+ * given order. Shares that do not add up to the total reopen even. A split is
+ * even when no two shares are more than one unit apart, whoever has the extra.
  */
 export function splitBalanceFromShares(
   total: number,
@@ -101,11 +101,11 @@ export function splitBalanceFromShares(
     sum += share;
   }
   if (sum !== total) return evenSplitBalance(total, ids);
-  const even = evenSplitBalance(total, ids);
-  if (ids.every((id) => even.shares[id] === saved[id])) return even;
   const shares: Record<string, number> = {};
   for (const id of ids) shares[id] = saved[id];
-  return { total, ids, shares, setByUser: [...ids] };
+  const parts = Object.values(shares);
+  const even = parts.length === 0 || Math.max(...parts) - Math.min(...parts) <= 1;
+  return { total, ids, shares, setByUser: even ? [] : [...ids] };
 }
 
 /**

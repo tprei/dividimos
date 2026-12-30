@@ -14,6 +14,7 @@ import { firstNameOf } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { selectGroupListSections } from "@/groups/application/group-lists";
+import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { loadSharedSpending } from "@/groups/application/load-shared-spending";
 import { selectKnownUser, sharedGroupsWith } from "@/groups/application/known-people";
 import {
@@ -68,6 +69,10 @@ export function PersonProfile({
     if (!known) return;
     void loadSharedSpending(userId).catch(() => {});
   }, [known, userId, sharedLedgers]);
+  useEffect(() => {
+    // One request for every group; the read above follows the ledgers it moves.
+    if (known) void loadAllGroups().catch(() => undefined);
+  }, [known, userId]);
 
   const meId = me?.id ?? null;
   const balance = useMemo(() => personDebtRows(debtRows, userId), [debtRows, userId]);
