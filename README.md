@@ -32,6 +32,7 @@ https://www.dividimos.ai
 ## Features
 
 - Leitura da nota por foto, com itens, preços, taxas e descontos
+- Menu de compartilhar do celular: um print do pedido vira uma conta e um comprovante de Pix vira um pagamento (no iPhone, só no app nativo)
 - Registro de contas por voz ou texto, por exemplo "Uber com João, 25 reais"
 - Salas de até 50 pessoas, onde cada um entra pelo link e marca o que consumiu (não precisa ter conta no app)
 - Divisão de um mesmo item entre várias pessoas, sem perder centavos no arredondamento
@@ -146,6 +147,7 @@ Os caminhos são relativos a `src/`.
 | Prompts e parsing do Gemini | `expenses/server/` |
 | Taxas e descontos lidos da nota | `expenses/domain/receipt-charges.ts` |
 | Diferença entre a nota e os itens lidos | `expenses/domain/receipt-review.ts` |
+| Imagem compartilhada por outro app | `shell/ui/shared-image/` e `shared/device/shared-image.ts` |
 | Quem paga quem | `ledger/domain/transfers.ts` |
 | Validação dos facts | `ledger/domain/fact-rules.ts` |
 | Permissões do grupo | `groups/domain/group-policy.ts` |

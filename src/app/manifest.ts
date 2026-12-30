@@ -32,6 +32,13 @@ export default function manifest(): MetadataRoute.Manifest {
         form_factor: "narrow",
       },
     ],
+    // Puts the installed app among the ones an image can be shared with. public/sw.js answers the post.
+    share_target: {
+      action: "/app/share/receive",
+      method: "post",
+      enctype: "multipart/form-data",
+      params: { files: [{ name: "image", accept: ["image/*"] }] },
+    },
     shortcuts: [
       {
         name: "Dividir conta",
