@@ -303,7 +303,7 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(refusal).toEqual(UNAVAILABLE);
   });
 
-  it("refuses a repeated guest request after the bill changed, because its link stopped opening too", async () => {
+  it("refuses a repeated guest request after the bill changed, although its link still opens", async () => {
     const [ana] = await createTestUsers(1);
     const { groupId, guestId, args } = await guestOf(ana);
     const request = { ...args, p_token: newGuestToken() };
@@ -315,7 +315,7 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const { header, payload } = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
     await actor.editExpense({ groupId, expenseId: bill.id, header: { ...header, title: "Jantar" }, payload, expectedVersionNo: 1 });
 
-    expect(await opens(ana, issued.token)).toEqual({ status: "not_found" });
+    expect(await opens(ana, issued.token)).toMatchObject({ status: "ready", guestId });
     expect(await claimRefusal(ana, request)).toEqual({ ...UNAVAILABLE, message: "stale_version" });
   });
 

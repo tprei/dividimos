@@ -201,10 +201,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("epoch_rotation_required");
   });
 
-  it("keeps a link through an edit and a restored bill, and refuses it while no active bill lists the guest", async () => {
+  it.each([
+    { maker: "server", token: undefined },
+    { maker: "app", token: `gst2_${toBase64Url(randomBytes(32))}` },
+  ])("keeps a link made by the $maker through an edit and a restored bill, and refuses it while no active bill lists the guest", async (made) => {
     const { owner, claimant, issue, expense } = await guestExpense();
     const prep = await prepareActorClaim(owner, issue);
-    const { token } = await prep.send();
+    const { token, expiresAt } = await prep.send(made.token);
+    expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
     await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Jantar" } });
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("stale_version");
     expect(await resolve(anonClient(), token)).toMatchObject({ status: "ready", versionNo: 1 });

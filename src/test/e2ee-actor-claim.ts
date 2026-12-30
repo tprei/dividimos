@@ -46,8 +46,9 @@ export async function prepareActorClaim(actor: E2eeActor, input: IssueInput) {
   };
   return {
     args,
-    async send() {
-      return { ...actorRpcValue(await actor.client.rpc("issue_ledger_guest_claim", args), decodeIssuedLedgerClaim), linkKey };
+    /** The server makes the link's token, unless the app brings its own. */
+    async send(p_token?: string) {
+      return { ...actorRpcValue(await actor.client.rpc("issue_ledger_guest_claim", { ...args, p_token }), decodeIssuedLedgerClaim), linkKey };
     },
   };
 }
