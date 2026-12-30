@@ -72,7 +72,7 @@ export default function PrivacyPage() {
             <li>
               <strong className="text-foreground">Proteção contra abuso:</strong> usamos o
               identificador da sua conta e contadores de requisições para limitar o uso das APIs. Quem
-              digita as palavras de uma sala pode não ter conta, então contamos as tentativas erradas
+              digita o número de uma sala pode não ter conta, então contamos as tentativas erradas
               pelo endereço IP.
             </li>
           </ul>
@@ -260,9 +260,9 @@ export default function PrivacyPage() {
             Para abrir a conta finalizada pelo link da sala, o aparelho usa uma credencial de
             acesso e um segredo, ambos no trecho do link depois do #. Sozinho, o link completo
             permite abrir só o conteúdo criptografado daquela conta, não o histórico do grupo. Uma sala
-            aberta também pode ser encontrada por duas palavras. O servidor guarda o link dela
-            criptografado com essas palavras e apaga essa cópia quando a sala fecha. Como há poucas
-            combinações possíveis, ela protege menos do que o link. Antes de
+            aberta também pode ser encontrada por um número de 4 dígitos, que vale por poucos
+            minutos. O servidor guarda o link dela criptografado com esse número e apaga essa cópia
+            quando a sala fecha. Como há só dez mil números, ela protege menos do que o link. Antes de
             finalizar, a sala usa um rascunho separado: o serviço pode ler os nomes, itens, preços
             e escolhas de divisão desse rascunho.
           </p>
