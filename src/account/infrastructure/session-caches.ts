@@ -1,3 +1,5 @@
+import { forgetSharedImage } from "@/shared/device/shared-image";
+
 /**
  * Service worker caches that must not outlive the session (see `public/sw.js`).
  * Avatar photos (`dividimos-avatars-*`) go so a shared device does not keep the
@@ -8,7 +10,9 @@
  */
 const SESSION_CACHE_PREFIXES = ["dividimos-avatars-", "dividimos-shell-"];
 
+/** An image another app shared goes with them, because it may be a comprovante. */
 export function clearSessionCaches(): void {
+  void forgetSharedImage();
   if (!("caches" in window)) return;
   window.caches
     .keys()
