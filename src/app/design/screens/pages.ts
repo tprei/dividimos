@@ -269,8 +269,9 @@ export const PAGES: readonly PageScreens[] = [
     states: { filled: "Back from signing in", empty: "A link without its code", loading: "Reading the invite" },
     more: {
       "signed-out": "Someone signed out",
-      several: "On 14 bills, opened days later",
+      several: "On 14 bills",
       settled: "On 14 bills, nothing left to pay",
+      changed: "On 14 bills, some changed after the link was made",
       taken: "Someone already used it",
     },
     load: () => import("./pages/claim"),

@@ -27,7 +27,6 @@ import { loadContentVersions } from "@/ledger/application/load-ledger";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
 import { startNewSession } from "@/shared/backend/session";
-import { todayIsoDate } from "@/shared/kernel/dates";
 import { claimFragment } from "@/groups/domain/claim-link";
 
 const { rpcMock, unlockedAccount } = vi.hoisted(() => ({
@@ -72,7 +71,7 @@ const GUEST = "30000000-0000-4000-8000-000000000002";
 const TOKEN = `gst1_${"a".repeat(43)}`;
 const PREVIEW: GuestClaimPreview = {
   v: 3, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Festa",
-  billCount: 2, owedCents: 1_100, countedOn: "2027-01-12",
+  owedCents: 1_100, countedAtSeq: 6,
 };
 const SCOPE = { groupId: GROUP, guestId: GUEST, versionNo: 1 };
 const SEALED_KEYRING = toPgBytea(new Uint8Array([9, 9, 9]));
@@ -81,7 +80,7 @@ const ACK = { groupId: GROUP, ledgerVersion: 4, eventId: 7 };
 const linkKey = generateSymmetricKeyBytes();
 const fragment = `${TOKEN}~${toBase64Url(linkKey)}`;
 
-async function readyCapability(key: Uint8Array = linkKey) {
+async function readyCapability({ key = linkKey, changedAtSeq = 6 }: { key?: Uint8Array; changedAtSeq?: number } = {}) {
   return {
     status: "ready" as const,
     guestId: GUEST,
@@ -90,6 +89,8 @@ async function readyCapability(key: Uint8Array = linkKey) {
     currentEpoch: 1,
     sealedKeyring: SEALED_KEYRING,
     sealedPreview: toPgBytea(await sealGuestClaimPreview({ linkKey: key, scope: SCOPE, preview: PREVIEW })),
+    billCount: 2,
+    changedAtSeq,
   };
 }
 
@@ -125,7 +126,7 @@ describe("previewGuestClaim", () => {
   });
 
   it("treats a fragment key that cannot open the preview as an invalid link", async () => {
-    rpcMock.mockResolvedValueOnce(await readyCapability(generateSymmetricKeyBytes()));
+    rpcMock.mockResolvedValueOnce(await readyCapability({ key: generateSymmetricKeyBytes() }));
 
     await expect(previewGuestClaim(fragment)).resolves.toEqual({ kind: "invalid_link" });
   });
@@ -137,17 +138,22 @@ describe("previewGuestClaim", () => {
       kind: "ready",
       guestId: GUEST,
       displayName: "Convidada",
-      expenseTitle: "Almoço",
-      shareCents: 800,
       groupName: "Festa",
       billCount: 2,
-      owedCents: 1_100,
-      countedOn: "2027-01-12",
+      numbers: { expenseTitle: "Almoço", shareCents: 800, owedCents: 1_100 },
       groupId: GROUP,
       currentEpoch: 1,
       sealedKeyring: SEALED_KEYRING,
     });
     expect(rpcMock.mock.calls[0][1]).toEqual({ p_token: TOKEN, p_preview_version: 2 });
+  });
+
+  it("leaves out the sealed numbers once something of the guest's changed after them", async () => {
+    rpcMock.mockResolvedValueOnce(await readyCapability({ changedAtSeq: 7 }));
+
+    await expect(previewGuestClaim(fragment)).resolves.toMatchObject({
+      kind: "ready", displayName: "Convidada", groupName: "Festa", billCount: 2, numbers: null,
+    });
   });
 });
 
@@ -247,7 +253,7 @@ describe("createGuestClaimToken", () => {
         sealed: fromPgBytea(String(rpcMock.mock.calls[0][1].p_sealed_preview)),
       })).resolves.toEqual({
         v: 3, displayName: "Bia", expenseTitle: content.title, shareCents: 800, groupName: "Festa",
-        billCount: 1, owedCents: 800, countedOn: todayIsoDate(),
+        owedCents: 800, countedAtSeq: 4,
       });
     } finally {
       unstage();
@@ -279,10 +285,10 @@ describe("createGuestClaimToken", () => {
     expect(JSON.stringify(args)).not.toContain(link.linkKey);
     rpcMock.mockResolvedValueOnce({
       status: "ready", guestId: GUEST, versionNo: link.versionNo, groupId: GROUP, currentEpoch: 1,
-      sealedKeyring: SEALED_KEYRING, sealedPreview: args.p_sealed_preview,
+      sealedKeyring: SEALED_KEYRING, sealedPreview: args.p_sealed_preview, billCount: 2, changedAtSeq: 6,
     });
     await expect(previewGuestClaim(claimFragment(link))).resolves.toMatchObject({
-      kind: "ready", displayName: "Bia", billCount: 2, owedCents: 700, countedOn: todayIsoDate(), expenseTitle: "Barco",
+      kind: "ready", displayName: "Bia", billCount: 2, numbers: { expenseTitle: "Barco", owedCents: 700 },
     });
   });
 
@@ -376,7 +382,7 @@ describe("claimGuest", () => {
   });
 
   it("never redeems a claim whose fragment key cannot open the preview", async () => {
-    rpcMock.mockResolvedValueOnce(await readyCapability(generateSymmetricKeyBytes()));
+    rpcMock.mockResolvedValueOnce(await readyCapability({ key: generateSymmetricKeyBytes() }));
 
     await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).rejects.toBeInstanceOf(Error);
     expect(rpcMock.mock.calls.filter(([name]) => name === "redeem_ledger_guest_claim")).toHaveLength(0);

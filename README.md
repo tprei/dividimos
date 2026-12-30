@@ -76,7 +76,7 @@ O saldo de cada pessoa é o que ela pagou menos a parte dela. Para definir quem 
 
 Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
 
-O link do convidado é um só, e vale pra todas as contas dele no grupo, inclusive as que forem criadas depois. Ele dura 30 dias, contados da última vez que o convite foi aberto no celular que gerou o link, e para de funcionar antes disso se alguém desativar, gerar outro ou sair do grupo.
+O link do convidado é um só, e vale pra todas as contas dele no grupo, inclusive as que forem criadas depois. Ele dura 30 dias, contados da última vez que o convite foi aberto no celular que gerou o link, e para de funcionar antes disso se alguém desativar, gerar outro ou sair do grupo. O servidor não lê valores, então eles vão cifrados no link. Quem abre vê quanto falta acertar se nada mudou desde que o convite foi aberto pela última vez. Se mudou, a página diz em quantas contas a pessoa está e deixa os valores pro grupo.
 
 A única diferença é que ninguém consegue pagar um convidado. Por isso o app recusa a mudança que deixaria um convidado com dinheiro a receber, até o pagamento dele ser corrigido. As regras estão em `src/ledger/domain/fact-rules.ts`.
 

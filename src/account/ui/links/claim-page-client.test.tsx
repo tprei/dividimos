@@ -5,7 +5,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { claimGuest, previewGuestClaim } from "@/groups/application/claim-guest";
 import { ClaimPageClient } from "./claim-page-client";
 import { startNewSession } from "@/shared/backend/session";
-import { todayIsoDate } from "@/shared/kernel/dates";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn() }) }));
@@ -15,8 +14,8 @@ vi.mock("@/groups/application/claim-guest", () => ({ claimGuest: vi.fn(), previe
 const credential = { token: `gst1_${"C".repeat(43)}`, linkKey: "K".repeat(43) };
 const link = `/claim#${credential.token}~${credential.linkKey}`;
 const preview = {
-  kind: "ready", guestId: "guest", displayName: "Dani", expenseTitle: "Almoço", groupName: "Praia",
-  shareCents: 500, billCount: 1, owedCents: 500, countedOn: todayIsoDate(), groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x01",
+  kind: "ready", guestId: "guest", displayName: "Dani", groupName: "Praia", billCount: 1,
+  numbers: { expenseTitle: "Almoço", shareCents: 500, owedCents: 500 }, groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x01",
 } as const;
 const ack = { groupId: "g1", expenseId: "bill", eventId: 7, ledgerVersion: 2 };
 
@@ -43,7 +42,7 @@ it.each([
 });
 
 it("speaks for the group once the guest is on several bills, and takes them there", async () => {
-  vi.mocked(previewGuestClaim).mockResolvedValue({ ...preview, billCount: 14, owedCents: 32_000 });
+  vi.mocked(previewGuestClaim).mockResolvedValue({ ...preview, billCount: 14, numbers: { ...preview.numbers, owedCents: 32_000 } });
   const user = userEvent.setup();
   render(<ClaimPageClient />);
 
@@ -58,15 +57,29 @@ it("speaks for the group once the guest is on several bills, and takes them ther
   expect(mocks.replace).toHaveBeenCalledWith("/app/groups/g1");
 });
 
-it.each([
-  { owedCents: 32_000, shown: /Falta acertar\s*R\$\s320,00\s*Valor de 12 de janeiro de 2026/ },
-  { owedCents: 0, shown: /Tudo acertado até 12 de janeiro de 2026/ },
-])("says from when the numbers are if the link is opened another day ($owedCents)", async ({ owedCents, shown }) => {
-  vi.mocked(previewGuestClaim).mockResolvedValue({ ...preview, billCount: 3, owedCents, countedOn: "2026-01-12" });
-  const { container } = render(<ClaimPageClient />);
+it("says there is nothing left to pay", async () => {
+  vi.mocked(previewGuestClaim).mockResolvedValue({ ...preview, billCount: 3, numbers: { ...preview.numbers, owedCents: 0 } });
+  render(<ClaimPageClient />);
 
-  await screen.findByRole("heading", { name: "Praia" });
-  expect(container).toHaveTextContent(shown);
+  expect(await screen.findByText("Tudo acertado")).toBeVisible();
+  expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+});
+
+it.each([
+  { billCount: 3, bills: "em 3 contas", taken: "todas as contas passam", landing: "/app/groups/g1" },
+  { billCount: 1, bills: "em uma conta", taken: "ela passa", landing: "/app/bill/bill" },
+])("shows no amount or bill once something changed after the link was made ($bills)", async ({ billCount, bills, taken, landing }) => {
+  vi.mocked(previewGuestClaim).mockResolvedValue({ ...preview, billCount, numbers: null });
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+
+  expect(await screen.findByRole("heading", { name: "Praia" })).toBeVisible();
+  expect(screen.getByText("Dani").closest("p")).toHaveTextContent(`Te colocaram ${bills} como Dani.`);
+  expect(screen.getByText(`Ao confirmar, ${taken} pro seu nome, e você vê quanto falta acertar.`)).toBeVisible();
+  expect(screen.queryByText(/R\$|Almoço|Tudo acertado/)).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
+  expect(mocks.replace).toHaveBeenCalledWith(landing);
 });
 
 it("tries the link again after the connection failed", async () => {

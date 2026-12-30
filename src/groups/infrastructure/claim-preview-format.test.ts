@@ -7,7 +7,7 @@ import { CryptoError } from "@/shared/kernel/crypto-error";
 const SCOPE = { groupId: "33333333-3333-4333-8333-333333333333", guestId: "55555555-5555-4555-8555-555555555555", versionNo: 2 };
 const PREVIEW: GuestClaimPreview = {
   v: 3, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia",
-  billCount: 14, owedCents: 32_000, countedOn: "2027-01-12",
+  owedCents: 32_000, countedAtSeq: 41,
 };
 
 describe("guest claim preview", () => {
@@ -49,9 +49,9 @@ describe("guest claim preview", () => {
   it("accepts only the canonical keys in order", async () => {
     const raw = generateSymmetricKeyBytes();
     const key = await importAeadKey(raw);
-    const { v, displayName, countedOn, ...numbers } = PREVIEW;
+    const { v, displayName, countedAtSeq, ...numbers } = PREVIEW;
     const variants = [
-      JSON.stringify({ displayName, v, ...numbers, countedOn }),
+      JSON.stringify({ displayName, v, ...numbers, countedAtSeq }),
       JSON.stringify({ v, displayName, ...numbers }),
       JSON.stringify({ ...PREVIEW, extra: null }),
       JSON.stringify(Object.values(PREVIEW)),
@@ -100,9 +100,8 @@ describe("guest claim preview", () => {
       { ...PREVIEW, shareCents: 800.5 },
       { ...PREVIEW, groupName: "   " },
       { ...PREVIEW, groupName: "🍕".repeat(81) },
-      { ...PREVIEW, billCount: 0 },
       { ...PREVIEW, owedCents: -1 },
-      { ...PREVIEW, countedOn: "12 de janeiro" },
+      { ...PREVIEW, countedAtSeq: 0 },
     ];
     for (const preview of bad) {
       expect(() => encodeGuestClaimPreview(preview)).toThrow(CryptoError);
@@ -113,7 +112,7 @@ describe("guest claim preview", () => {
     const bytes = encodeGuestClaimPreview(PREVIEW);
 
     expect(fromUtf8(bytes)).toBe(
-      '{"v":3,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia","billCount":14,"owedCents":32000,"countedOn":"2027-01-12"}',
+      '{"v":3,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia","owedCents":32000,"countedAtSeq":41}',
     );
     expect(encodeGuestClaimPreview(JSON.parse(fromUtf8(bytes)))).toEqual(bytes);
   });

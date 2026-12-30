@@ -3,17 +3,14 @@ import { openGuestClaimPreview, sealGuestClaimPreview, type GuestClaimPreview } 
 import { decodeIssuedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import type { Database } from "@/shared/backend/database";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
-import { todayIsoDate } from "@/shared/kernel/dates";
 import type { E2eeActor } from "./e2ee-actor";
 import { actorRpcValue, openActorGroupMetadata } from "./e2ee-actor-rpc";
 
 export type ReadyActorClaim = Extract<LedgerClaimCapability, { status: "ready" }>;
 
-type OneBill = "displayName" | "expenseTitle" | "shareCents";
-type AllBills = "billCount" | "owedCents" | "countedOn";
-
 /** What the guest reads. Left at one unpaid bill unless the test is about several. */
-export type ClaimPreviewInput = Pick<GuestClaimPreview, OneBill> & Partial<Pick<GuestClaimPreview, AllBills>>;
+export type ClaimPreviewInput = Pick<GuestClaimPreview, "displayName" | "expenseTitle" | "shareCents">
+  & Partial<Pick<GuestClaimPreview, "owedCents">>;
 
 type IssueInput = {
   groupId: string;
@@ -26,12 +23,12 @@ type IssueInput = {
 type IssueArgs = Database["public"]["Functions"]["issue_ledger_guest_claim"]["Args"];
 
 async function sealActorPreview(actor: E2eeActor, linkKey: string, input: Omit<IssueInput, "epoch">) {
-  const { group } = await openActorGroupMetadata(actor, input.groupId);
+  const [{ group }, { lastSeq }] = await Promise.all([openActorGroupMetadata(actor, input.groupId), actor.sync(input.groupId)]);
   return sealGuestClaimPreview({
     linkKey: fromBase64Url(linkKey),
     scope: { groupId: input.groupId, guestId: input.guestId, versionNo: input.versionNo },
     preview: {
-      v: 3, billCount: 1, owedCents: input.preview.shareCents, countedOn: todayIsoDate(), ...input.preview, groupName: group.name,
+      v: 3, owedCents: input.preview.shareCents, ...input.preview, groupName: group.name, countedAtSeq: lastSeq,
     },
   });
 }
