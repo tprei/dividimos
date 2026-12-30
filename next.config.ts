@@ -54,6 +54,13 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  async redirects() {
+    return [
+      // public/sw.js answers this post on the device. It only gets this far when the browser has no worker for the
+      // app, and redirects run before any of our code, so the shared image is never read here.
+      { source: "/app/share/receive", destination: "/app/share?lost=1", statusCode: 303 },
+    ];
+  },
   async headers() {
     const securityHeaders = [
       {
