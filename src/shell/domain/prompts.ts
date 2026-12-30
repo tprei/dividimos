@@ -1,18 +1,11 @@
-import type { ClosedPrompts, PromptKind } from "@/shared/kernel/prompt-kind";
+import type { ClosedPrompts } from "@/shared/kernel/prompt-kind";
 
-const KINDS: readonly PromptKind[] = ["notify", "install"];
 const QUIET_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function nextPrompt(
-  available: Record<PromptKind, boolean>,
-  closed: ClosedPrompts,
-  now: number,
-): PromptKind | null {
-  const quiet = KINDS.some((kind) => {
-    const closedAt = closed[kind];
-    return closedAt !== undefined && now - closedAt < QUIET_MS;
-  });
-  if (quiet) return null;
-  const [first] = KINDS.filter((kind) => available[kind]).sort((a, b) => (closed[a] ?? 0) - (closed[b] ?? 0));
-  return first ?? null;
+export function notificationQuiet({ notify }: ClosedPrompts, now: number): boolean {
+  return notify !== undefined && now - notify < QUIET_MS;
+}
+
+export function installHintDue(closed: ClosedPrompts, returning: boolean, hasSharedExpense: boolean): boolean {
+  return closed.install === undefined && (returning || hasSharedExpense);
 }

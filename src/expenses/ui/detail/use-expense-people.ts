@@ -7,7 +7,8 @@ import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 
 export interface ExpensePeople {
   invitedUserIds: Set<string>;
-  nameOf: (userId: string) => string;
+  /** The name of an account, or of a guest who is or was on the bill. */
+  nameOf: (personId: string) => string;
   avatarUrlOf: (userId: string) => string | null;
   participantName: (participantIndex: number) => string;
   participantId: (index: number) => string;
@@ -42,7 +43,22 @@ export function useExpensePeople({
     [snapshot, detail],
   );
 
-  const nameOf = useCallback((userId: string): string => personOf(userId)?.name ?? "Alguém", [personOf]);
+  /** Every guest the bill ever had, by the last name they had there. */
+  const guestNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const { payload } of detail?.versions ?? []) {
+      for (const participant of payload.participants) {
+        if (participant.kind !== "guest" || participant.guestId === null) continue;
+        if (!names.has(participant.guestId)) names.set(participant.guestId, participant.displayName);
+      }
+    }
+    return names;
+  }, [detail]);
+
+  const nameOf = useCallback(
+    (personId: string): string => personOf(personId)?.name ?? guestNames.get(personId) ?? "Alguém",
+    [personOf, guestNames],
+  );
 
   const avatarUrlOf = useCallback(
     (userId: string): string | null => personOf(userId)?.avatarUrl ?? null,

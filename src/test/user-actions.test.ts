@@ -87,6 +87,9 @@ vi.mock("@/keys/application/unlock-account", () => ({
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   loadGroupKeys: vi.fn(async () => {}),
+  currentEpochKey: vi.fn(async () => {
+    throw new RequestError("group_locked");
+  }),
 }));
 vi.mock("@/keys/application/share-group-key", () => ({
   inviteeWraps: vi.fn(),

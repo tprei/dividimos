@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   GroupRegisterPaymentSheet,
+  type GroupPaymentProof,
   type GroupPaymentResult,
 } from "@/settlements/ui/pay/group-register-payment-sheet";
 import { haptics } from "@/shared/device/haptics";
@@ -16,6 +17,9 @@ interface GuestSettlementSheetProps {
   creditorId: string;
   guest: { id: string; name: string };
   onClose: () => void;
+  proof?: GroupPaymentProof;
+  /** For a screen that stays to say it, in place of the message at the top. */
+  onRegistered?: () => void;
 }
 
 type GuestRefusal = "guest_claimed" | "guest_not_receivable";
@@ -45,8 +49,11 @@ function liveRefusalOf(
   return receivableCents === 0 ? "guest_not_receivable" : null;
 }
 
-export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: GuestSettlementSheetProps) {
+export function GuestSettlementSheet({
+  groupId, creditorId, guest, onClose, proof, onRegistered,
+}: GuestSettlementSheetProps) {
   const inFlight = useRef(false);
+  const [registeredCents, setRegisteredCents] = useState<number>();
   const [submission, setSubmission] = useState<
     | { status: "idle" | "confirming" }
     | { status: "error"; message: string; refused: boolean }
@@ -69,12 +76,22 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
   const errorMessage = serverRefusal ?? liveMessage ?? submissionError;
   const status = submission.status === "confirming" || errorMessage === undefined ? submission.status : "error";
 
-  const closeWhenLanded = useEffectEvent((landed: LandedReceipt) => {
+  function finish(cents: number) {
+    if (onRegistered === undefined) {
+      onClose();
+      return;
+    }
+    setSubmission({ status: "idle" });
+    setRegisteredCents(cents);
+    onRegistered();
+  }
+
+  const finishWhenLanded = useEffectEvent((landed: LandedReceipt) => {
     if (landed.groupId !== groupId || landed.guestId !== guest.id || landed.creditorId !== creditorId) return;
     inFlight.current = true;
-    onClose();
+    finish(landed.amountCents);
   });
-  useEffect(() => onReceiptLanded((landed) => closeWhenLanded(landed)), []);
+  useEffect(() => onReceiptLanded((landed) => finishWhenLanded(landed)), []);
 
   async function handleConfirm({ amountCents, allowOverpay }: GroupPaymentResult) {
     if (inFlight.current || unread || refused) return;
@@ -89,8 +106,8 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
         allowOverpay,
       });
       haptics.success();
-      toast.success("Pagamento registrado");
-      onClose();
+      if (onRegistered === undefined) toast.success("Pagamento registrado");
+      finish(amountCents);
     } catch (error) {
       const refusal = refusalCode(error);
       setSubmission({
@@ -112,6 +129,8 @@ export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: Gu
       onConfirm={handleConfirm}
       onDismiss={onClose}
       onLeavePending={onClose}
+      proof={proof}
+      registeredCents={registeredCents}
     />
   );
 }

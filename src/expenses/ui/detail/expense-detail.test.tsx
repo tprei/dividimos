@@ -53,9 +53,7 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/groups/application/claim-guest", () => ({
-  createGuestClaimToken: vi.fn().mockResolvedValue({ token: "gst1_token", linkKey: null, expiresAt: "2099-01-01T00:00:00.000Z" }),
-}));
+vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn() }));
 
 const me: Me = {
   id: "user-1",
@@ -269,9 +267,13 @@ function seedStore(
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  useKeyStore.setState({ status: "ready" });
+  useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
   vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
+  vi.mocked(createGuestClaimToken).mockResolvedValue({
+    token: "gst1_token", linkKey: "K".repeat(43), expiresAt: "2099-01-01T00:00:00.000Z",
+    sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 2,
+  });
   window.localStorage.clear();
 });
 
@@ -287,6 +289,30 @@ describe("ExpenseDetail", () => {
       screen.getByText("Carol Souza mudou o nome de “Almoço” para “Jantar”"),
     ).toBeInTheDocument();
   });
+
+  it("names a guest who was taken off the bill in its history", () => {
+    seedStore("active");
+    const detail = makeDetail("active");
+    const [created, edited] = detail.versions;
+    const withoutBruno = {
+      ...edited,
+      payload: { ...edited.payload, participants: [{ kind: "user" as const, userId: "user-1" }], shares: [12000] },
+      changeSummary: {
+        title: null, totalCents: null, participantsAdded: [], participantsRemoved: ["guest-1"], payersChanged: false,
+      },
+    };
+    useAppStore.setState({
+      expenseDetails: {
+        e1: {
+          ...detail, current: withoutBruno, versions: [created, withoutBruno], participants: detail.participants.slice(0, 1),
+        },
+      },
+    });
+    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+
+    expect(screen.getByText("Carol Souza removeu Bruno")).toBeInTheDocument();
+  });
+
   it("leads with what the viewer lent and lists every share", () => {
     seedStore("active");
     render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
@@ -380,6 +406,7 @@ describe("ExpenseDetail", () => {
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");
     });
+    expect(await within(dialog).findByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
   it("leads with the viewer's share when someone else paid", () => {

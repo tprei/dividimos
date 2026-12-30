@@ -508,30 +508,6 @@ describe("expenseDetailOf", () => {
     });
   });
 
-  it("does not tell a claim as somebody leaving and somebody entering in the next edit", () => {
-    const byAccount = money([{ u: A }, { u: C }], [800, 200], [[0, 1000]], "itemized");
-    const state = foldGroupLedger(GROUP, [
-      member(A, "accepted"),
-      member(C, "accepted"),
-      version(expense1, 1, A, v2Money),
-      claim(G1, C),
-      version(expense1, 2, C, byAccount),
-    ]);
-    const detail = expenseDetailOf({
-      state,
-      contents: new Map([[expense1, new Map([[1, v2Content], [2, { ...v2Content, title: "Rodízio" }]])]]),
-      expenseId: expense1,
-      meta: meta({
-        profiles: profiles(1, 3),
-        versions: new Map([[expense1, new Map([versionRow(expense1, 1, A, "2026-11-02T10:01:00Z", v2Money)])]]),
-      }),
-    });
-    expect(detail?.current.changeSummary).toEqual({
-      title: ["Churrasco com amigos", "Rodízio"], totalCents: null,
-      participantsAdded: [], participantsRemoved: [], payersChanged: false,
-    });
-  });
-
   it("shows somebody once on a deleted bill that lists their account and the guest they claimed later", () => {
     const [trip, dinner] = [expense(2), expense(1)];
     const both = money([{ u: A }, { u: C }, { g: G1 }], [400, 100, 500], [[0, 1000]], "itemized");
@@ -568,6 +544,25 @@ describe("expenseDetailOf", () => {
     });
     const summaries = expenseSummariesOf({ state, contents: contentsOfDinner, viewerId: A });
     expect(summaries.find(({ id }) => id === dinner)?.participantCount).toBe(2);
+  });
+
+  it("does not count the account that took its guest's place as a new person", () => {
+    const onTheBill = money([{ u: A }, { u: C }], [800, 200], [[0, 1000]], "itemized");
+    const state = foldGroupLedger(GROUP, [
+      member(A, "accepted"),
+      version(expense1, 1, A, v2Money),
+      member(C, "accepted"),
+      claim(G1, C),
+      version(expense1, 2, A, onTheBill),
+    ]);
+    const versions = new Map([[expense1, new Map([versionRow(expense1, 1, A, "2026-11-02T10:01:00Z", v2Money)])]]);
+    const sameContent = new Map([[expense1, new Map([[1, v2Content], [2, v2Content]])]]);
+
+    const detail = expenseDetailOf({ state, contents: sameContent, expenseId: expense1, meta: meta({ versions }) });
+
+    expect(detail?.current.changeSummary).toEqual({
+      title: null, totalCents: null, participantsAdded: [], participantsRemoved: [], payersChanged: false,
+    });
   });
 
   it("shows the last valid version and flags the invalid latest one", () => {
