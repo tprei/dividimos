@@ -5,6 +5,7 @@ import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeIssuedLedgerClaim, decodeLedgerClaimCapability, decodeRevokedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import { randomBytes } from "@/keys/infrastructure/hash";
+import { credentialsFromGuestSecret, newInviteSecret } from "@/keys/infrastructure/invite-secret";
 import { groupSpendingOf } from "@/ledger/domain/ledger-views";
 import { decodeLedgerExpenseContext, decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -201,13 +202,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("epoch_rotation_required");
   });
 
-  it.each([
-    { maker: "server", token: undefined },
-    { maker: "app", token: `gst2_${toBase64Url(randomBytes(32))}` },
-  ])("keeps a link made by the $maker through an edit and a restored bill, and refuses it while no active bill lists the guest", async (made) => {
+  it.each(["server", "app"])("keeps a link the %s made through an edit and a restored bill, and refuses it while no active bill lists the guest", async (maker) => {
     const { owner, claimant, issue, expense } = await guestExpense();
-    const prep = await prepareActorClaim(owner, issue);
-    const { token, expiresAt } = await prep.send(made.token);
+    const short = maker === "app" ? await credentialsFromGuestSecret(newInviteSecret()) : undefined;
+    const prep = await prepareActorClaim(owner, issue, short);
+    const { token, expiresAt } = await prep.send();
     expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
     await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Jantar" } });
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("stale_version");
