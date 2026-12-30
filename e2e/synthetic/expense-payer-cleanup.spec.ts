@@ -147,7 +147,7 @@ test.describe("Expense payer cleanup (browser)", () => {
     await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(guestName);
     await page.getByRole("button", { name: `Adicionar ${guestName} como convidado`, exact: true }).click();
     await page.getByRole("button", { name: "Continuar com Guest Cleanup Group, mais Temporary" }).click();
-    await expect(company).toContainText("mais Temporary");
+    await expect(company).toContainText("3 pessoas, com Temporary");
 
     // Same visit: the guest is added and removed in one pass.
     await company.click();

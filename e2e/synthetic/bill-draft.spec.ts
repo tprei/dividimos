@@ -46,6 +46,8 @@ test.describe("Bill draft", () => {
       shares: [3000, 3000, 3000],
       payers: [{ participantIndex: 0, amountCents: 9000 }],
     });
+    // Zeca is not on the group's last bill, so only the edit left open could bring him to the new one.
+    await seed.createExpense(group.id, alice.id, [alice.id, bob.id], { title: "Bola nova", totalCents: 8000 });
     await loginAs(alice, { navigate: false });
 
     await page.goto(`/app/bill/${recorded.id}`);
