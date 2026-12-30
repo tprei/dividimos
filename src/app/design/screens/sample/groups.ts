@@ -1,4 +1,5 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
+import type { BalanceRow } from "@/ledger/domain/balances";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 import type { AppState } from "@/store/app-store";
@@ -36,6 +37,11 @@ export function sampleBill(groupId: string, people: readonly Person[], bill: Sam
 export function sampleGroup(id: string, name: string, people: readonly Person[], bill: SampleBill): GroupSnapshot {
   const shareCents = bill.totalCents / people.length;
   const joinedAt = timeDaysAgo(GROUP_AGE_DAYS, 12);
+  const balances: BalanceRow[] = people.map((user) => ({
+    kind: "user",
+    participantId: user.id,
+    netCents: (user.id === bill.payer.id ? bill.totalCents : 0) - shareCents,
+  }));
   return {
     group: {
       id,
@@ -57,13 +63,11 @@ export function sampleGroup(id: string, name: string, people: readonly Person[],
       acceptedAt: joinedAt,
       user,
     })),
-    balances: people.map((user) => ({
-      kind: "user",
-      participantId: user.id,
-      netCents: (user.id === bill.payer.id ? bill.totalCents : 0) - shareCents,
-    })),
+    balances,
     guests: [],
     settlements: [],
+    payments: [],
+    expenseBalances: { [`${id}-bill`]: balances },
     recentExpenses: [sampleBill(id, people, bill)],
     expenseCount: 1,
     lastEventId: 0,

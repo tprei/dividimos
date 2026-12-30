@@ -40,6 +40,7 @@ export function selectExpenseList(state: AppState, groupId: string) {
  */
 export interface MyExpenseRow {
   id: string;
+  groupId: string;
   title: string;
   merchantName: string | null;
   occurredOn: string;
@@ -102,6 +103,7 @@ export function selectMyExpenseRows(state: AppState): MyExpenseRow[] {
               snapshot,
               row: {
                 id: summary.id,
+                groupId: summary.groupId,
                 title: summary.title,
                 merchantName: summary.merchantName,
                 occurredOn: summary.occurredOn,
