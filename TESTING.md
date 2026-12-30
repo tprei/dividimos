@@ -230,6 +230,8 @@ test.describe("when the payment response is lost", () => {
 
 The explored context makes `window.open` return `null`, as a popup blocker does, and clicks on `target="_blank"` links are excluded, so Bombadil never opens or closes an external window.
 
+Bombadil accepts JS dialogs, such as the unsaved-changes warning, by itself. The empty `dialog` listener in `run.spec.ts` stops Playwright from dismissing the same dialog. Without it, the run fails with `No dialog is showing` and Bombadil reports `page target was destroyed` when the browser closes.
+
 Run it against a running app:
 
 ```bash

@@ -4,8 +4,6 @@ on:
   schedule:
     - cron: "0 7 * * 1"
   workflow_dispatch:
-  push:
-    branches: [dividimos/bombadil-trial]
 
 env:
   NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321

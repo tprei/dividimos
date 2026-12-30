@@ -71,6 +71,8 @@ test("Bombadil explores the seeded app", async () => {
       serviceWorkers: "block",
     });
     await context.addInitScript(blockPopups);
+    // Bombadil accepts JS dialogs itself. Without a listener Playwright dismisses them too, and the one that comes second throws.
+    context.on("dialog", () => undefined);
     const page = await context.newPage();
     await loginInContext(context, page, me, {
       connection: { baseUrl: APP_URL, supabaseUrl },
