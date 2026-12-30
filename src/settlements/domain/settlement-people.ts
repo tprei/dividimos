@@ -1,3 +1,4 @@
+import { personIn, type GroupPerson } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Transfer } from "@/ledger/domain/balances";
 
@@ -47,6 +48,12 @@ export function settlementPeople(
     ...guests.map((person) => guest(person, PRESENT)),
     ...formerGuests.map((person) => guest(person, DEPARTED)),
   ];
+}
+
+const UNKNOWN_NAME = "Participante";
+
+export function personOf(group: GroupSnapshot | undefined, id: string): GroupPerson {
+  return personIn(group, id) ?? { id, name: UNKNOWN_NAME, avatarUrl: null, isBot: false, isGuest: false };
 }
 
 /** Why someone who left still has a balance here. */

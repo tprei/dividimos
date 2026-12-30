@@ -1,7 +1,14 @@
+import type { Metadata } from "next";
 import { JoinActions } from "@/account/ui/links/join-actions";
 import { parseInvitePreview } from "@/account/ui/links/invite-preview";
 import { createClient } from "@/shared/backend/supabase-server";
 import { InvitePage } from "@/shared/ui/invite-page";
+
+// Chats show this under the link. The group's name can't be here: only the fragment opens it.
+export const metadata: Metadata = {
+  title: { absolute: "Te convidaram pra um grupo" },
+  description: "Racha a conta e cada um paga sua parte no Pix.",
+};
 
 export default async function JoinPage({
   params,

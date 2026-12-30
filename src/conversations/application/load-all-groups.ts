@@ -1,6 +1,7 @@
 import { useAppStore } from "@/store/app-store";
 import { groupReadKey } from "@/store/read-keys";
-import { sameGroupMetadata } from "@/groups/domain/group-snapshot";
+import { sameGroupMetadata, sameMetadataValue } from "@/groups/domain/group-snapshot";
+import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import { rpc } from "@/shared/backend/rpc";
 import {
   drainGroups,
@@ -11,19 +12,22 @@ import {
   readGroupFrom,
   type PrefetchedGroupRead,
 } from "@/groups/application/read-group";
-import { lockedReadsOf } from "@/conversations/application/load-locked-groups";
 import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { knownCurrentEpoch } from "@/keys/application/epoch-keys";
+import { settleAccountKeys } from "@/keys/application/unlock-account";
 import { ledgerCursor, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { factAuthor, type AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
 import {
   decodeAllGroups,
+  type AllGroups,
   type AllGroupsEntry,
   type KnownGroup,
 } from "@/conversations/infrastructure/all-groups-wire";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { isAcceptedMember } from "@/groups/domain/membership";
+import { lockedChat } from "@/groups/domain/message";
 import { coalescedRead, currentReadAttempt, readAttemptsNow, readInFlight } from "@/store/read-status";
 import { currentSession, type Session } from "@/shared/backend/session";
 
@@ -31,6 +35,15 @@ const PORTFOLIO_FACT_LIMIT = 100;
 const PORTFOLIO_READ_KEY = "ledgerPortfolio";
 
 type AllGroupsRun = { session: Session; sentAt: number | null };
+type AllGroupsAsk = { sentAt: number; known: KnownGroup[]; answer: Promise<AllGroups> };
+
+/** The reads that leave together with a bootstrap request instead of after its answer. */
+export type EarlyReads = { keys: Promise<void>; ask: Promise<AllGroupsAsk | null> };
+/** Those reads, with the groups as the bootstrap answered them and as the store showed them right after. */
+type BootstrapReads = EarlyReads & {
+  sealed: readonly SealedGroupLedgerMetadata[];
+  shown: Readonly<Record<string, GroupSnapshot>>;
+};
 
 let portfolioRequestsSent = 0;
 let runInFlight: { run: AllGroupsRun; done: Promise<void> } | null = null;
@@ -57,7 +70,7 @@ export function allGroupsAuthors(groups: readonly AllGroupsEntry[]): AuthorKeyRe
   return authors;
 }
 
-async function readAllGroups(run: AllGroupsRun): Promise<void> {
+async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Promise<void> {
   const session = currentSession();
   const { me, groups: groupsAtStart } = useAppStore.getState();
   const viewerId = me?.id;
@@ -65,20 +78,11 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
   const groupIds = acceptedGroupIds(viewerId);
   if (groupIds.length === 0) return;
   const perGroupAtStart = readAttemptsNow();
-  const known = await Promise.all(groupIds.map(async (groupId): Promise<KnownGroup> => ({
-    groupId,
-    afterSeq: ledgerCursor(await readCachedLedger(groupId)),
-    digest: readyMetadataDigest(groupId),
-  })));
-  if (!session.isCurrent()) return;
-  const sentAt = ++portfolioRequestsSent;
+  const ask = early ?? await askAllGroups(session, groupIds);
+  if (ask === null) return;
+  const { known, sentAt } = ask;
   run.sentAt = sentAt;
-  const answer = await rpc("get_ledger_portfolio_since", {
-    p_known: known,
-    p_fact_limit: PORTFOLIO_FACT_LIMIT,
-    p_chat_version: 1,
-    p_fact_version: 2,
-  }, decodeAllGroups);
+  const answer = await ask.answer;
   if (!session.isCurrent()) return;
   if (answer.firstIssue !== undefined) {
     console.warn("[ledger-portfolio] ignored malformed group entries", answer.firstIssue);
@@ -135,14 +139,31 @@ async function readAllGroups(run: AllGroupsRun): Promise<void> {
   if (session.isCurrent()) lastAnswered = { session, sentAt };
 }
 
+async function askAllGroups(session: Session, groupIds: readonly string[]): Promise<AllGroupsAsk | null> {
+  const known = await Promise.all(groupIds.map(async (groupId): Promise<KnownGroup> => ({
+    groupId,
+    afterSeq: ledgerCursor(await readCachedLedger(groupId)),
+    digest: readyMetadataDigest(groupId),
+  })));
+  if (!session.isCurrent()) return null;
+  const sentAt = ++portfolioRequestsSent;
+  const answer = rpc("get_ledger_portfolio_since", {
+    p_known: known,
+    p_fact_limit: PORTFOLIO_FACT_LIMIT,
+    p_chat_version: 1,
+    p_fact_version: 2,
+  }, decodeAllGroups);
+  return { sentAt, known, answer };
+}
+
 /** How many portfolio requests have left so far; a request that leaves later counts above it. */
 export function allGroupsRequestMark(): number {
   return portfolioRequestsSent;
 }
 
-function runAllGroups(): Promise<void> {
+function runAllGroups(early: AllGroupsAsk | null): Promise<void> {
   const run: AllGroupsRun = { session: currentSession(), sentAt: null };
-  const done = readAllGroups(run).finally(() => {
+  const done = readAllGroups(run, early).finally(() => {
     if (runInFlight?.run === run) runInFlight = null;
   });
   runInFlight = { run, done };
@@ -150,7 +171,7 @@ function runAllGroups(): Promise<void> {
 }
 
 export function loadAllGroups(): Promise<void> {
-  return coalescedRead(PORTFOLIO_READ_KEY, runAllGroups);
+  return coalescedRead(PORTFOLIO_READ_KEY, () => runAllGroups(null));
 }
 
 export async function catchUpGroup(groupId: string): Promise<void> {
@@ -179,8 +200,53 @@ function portfolioReadAfter(mark: number): Promise<void> {
   return loadAllGroups();
 }
 
-async function readVisibleGroups(session: Session, unchangedSince: number | null): Promise<void> {
-  await requestGroupKeys();
+/** Call as a bootstrap request leaves. Groups are left out while another read of them is under way. */
+export function startEarlyReads(): EarlyReads {
+  const session = currentSession();
+  const viewerId = useAppStore.getState().me?.id;
+  const groupIds = viewerId === undefined || readInFlight(PORTFOLIO_READ_KEY) ? [] : acceptedGroupIds(viewerId);
+  const ask = groupIds.length === 0 ? Promise.resolve(null) : askAllGroups(session, groupIds).catch(() => null);
+  // Nothing waits for the answer until the bootstrap is in, and one that failed is asked for again then.
+  void ask.then((sent) => sent?.answer).catch(() => undefined);
+  return { keys: settleAccountKeys().catch(() => undefined).then(requestGroupKeys), ask };
+}
+
+/**
+ * Whether an early answer shows every accepted group exactly as the bootstrap did. Both left at the same time, so
+ * nothing tells which one is newer about a group that changed between them.
+ */
+function agreesWithBootstrap(
+  { known }: AllGroupsAsk,
+  { groups: entries }: AllGroups,
+  { sealed, shown }: Pick<BootstrapReads, "sealed" | "shown">,
+): boolean {
+  const { me, groups } = useAppStore.getState();
+  const digests = new Map(known.map(({ groupId, digest }) => [groupId, digest]));
+  const answered = new Map(entries.map((entry) => [entry.groupId, entry]));
+  const bootstrapped = new Map(sealed.map((metadata) => [metadata.group.id, metadata]));
+  return me !== null && acceptedGroupIds(me.id).every((groupId) => {
+    const entry = answered.get(groupId);
+    const digest = digests.get(groupId);
+    if (entry === undefined || digest === undefined || !sameGroupMetadata(groups[groupId], shown[groupId])) return false;
+    return entry.change === null
+      ? readyMetadataDigest(groupId) === digest
+      : sameMetadataValue(entry.change.metadata, bootstrapped.get(groupId));
+  });
+}
+
+async function usedEarlyAnswer(session: Session, early: BootstrapReads): Promise<boolean> {
+  const ask = await early.ask;
+  const answer = await ask?.answer.catch(() => null);
+  if (!session.isCurrent() || !ask || !answer || !agreesWithBootstrap(ask, answer, early)) return false;
+  // Outside the coalesced reads: whoever asks for every group from here on gets a request that leaves after they ask.
+  await runAllGroups(ask);
+  return true;
+}
+
+async function readVisibleGroups(session: Session, unchangedSince: number | null, early: BootstrapReads | null): Promise<void> {
+  await (early?.keys ?? requestGroupKeys());
+  if (!session.isCurrent()) return;
+  if (early !== null && await usedEarlyAnswer(session, early)) return;
   if (!session.isCurrent()) return;
   if (unchangedSince === null) {
     await loadAllGroups();
@@ -199,6 +265,15 @@ async function readVisibleGroups(session: Session, unchangedSince: number | null
   if (acceptedGroupIds(viewerId).some((groupId) => lockedReadsOf(groupId).projection)) await loadAllGroups();
 }
 
+export function lockedReadsOf(groupId: string): { projection: boolean; conversation: boolean } {
+  const { ledgerRead, groups, conversations } = useAppStore.getState();
+  const read = ledgerRead[groupId];
+  return {
+    projection: read?.kind !== "ready" || read.pending === true || lockedChat(groups[groupId]?.lastMessage),
+    conversation: conversations[groupId]?.messages.some(lockedChat) ?? false,
+  };
+}
+
 function publishMissedMoney(error: unknown): void {
   const viewerId = useAppStore.getState().me?.id;
   if (viewerId === undefined) return;
@@ -209,16 +284,27 @@ function publishMissedMoney(error: unknown): void {
   }
 }
 
+/** Reads every group. A failure shows on each one whose money it left behind. */
+export async function loadMissingMoney(): Promise<void> {
+  const session = currentSession();
+  try {
+    await loadAllGroups();
+  } catch (error) {
+    if (session.isCurrent()) publishMissedMoney(error);
+  }
+}
+
 /**
  * Keys first, then the portfolio. `unchangedSince` is the portfolio request mark taken as a bootstrap request left,
  * passed only when applying that bootstrap changed no group's metadata: a portfolio read sent after it saw the same
  * server state or newer, so it answers here too. `null` always reads. A failed read shows on each group whose money it
- * left behind, so a balance the bootstrap already outdated never passes for confirmed.
+ * left behind, so a balance the bootstrap already outdated never passes for confirmed. An `early` answer replaces the
+ * portfolio read while it agrees with the bootstrap on every group.
  */
-export async function loadVisibleGroups(unchangedSince: number | null): Promise<void> {
+export async function loadVisibleGroups(unchangedSince: number | null, early: BootstrapReads | null = null): Promise<void> {
   const session = currentSession();
   try {
-    await readVisibleGroups(session, unchangedSince);
+    await readVisibleGroups(session, unchangedSince, early);
   } catch (error) {
     if (session.isCurrent()) publishMissedMoney(error);
   }

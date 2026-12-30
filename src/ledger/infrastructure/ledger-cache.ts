@@ -306,8 +306,9 @@ export function readCachedContents(expenseIds: readonly string[]): Promise<Map<s
     const database = await connect();
     const store = database.transaction(CONTENTS_STORE, "readonly").objectStore(CONTENTS_STORE);
     const contents = new Map<string, Map<number, ExpenseContent>>();
-    for (const expenseId of expenseIds) {
-      const rows = await readRequest<unknown[]>(store.getAll(contentsRange(expenseId)));
+    const rowsByExpense = await Promise.all(expenseIds.map(async (expenseId) =>
+      [expenseId, await readRequest<unknown[]>(store.getAll(contentsRange(expenseId)))] as const));
+    for (const [expenseId, rows] of rowsByExpense) {
       const byVersion = new Map<number, ExpenseContent>();
       for (const row of rows) {
         const parsed = parseContentRow(row);

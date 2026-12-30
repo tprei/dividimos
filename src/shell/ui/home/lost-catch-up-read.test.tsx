@@ -302,10 +302,10 @@ describe("Início when the signal drops and the channels are slow to open again"
 
     await signalDropsAndReturnsSlow();
     server.loses = ALL_GROUPS;
-    await waitFor(() => expect(server.lost).toBe(2), SOON);
+    await waitFor(() => expect(server.lost).toBe(3), SOON);
     await act(() => vi.advanceTimersByTimeAsync(5_000));
 
-    expect(server.lost).toBe(2);
+    expect(server.lost).toBe(3);
     expect(balance()).toHaveTextContent(/R\$\s60,52/);
   });
 });

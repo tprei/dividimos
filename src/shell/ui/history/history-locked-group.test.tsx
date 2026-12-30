@@ -148,6 +148,7 @@ type Args = {
   p_group_id: string; p_after_seq: number; p_user_ids: string[];
   p_identity_public_key: string; p_encryption_public_key: string;
   p_versions: { expenseId: string; versionNo: number }[];
+  p_known: { groupId: string; afterSeq: number }[];
 };
 
 async function answer(name: string, args: Args): Promise<unknown> {
@@ -164,6 +165,11 @@ async function answer(name: string, args: Args): Promise<unknown> {
       };
     case "get_group_keyring_state":
       return { ...EMPTY_GROUP_STATE, epochs: await proofsOf([args.p_group_id]) };
+    case "get_ledger_portfolio_since":
+      return { groups: await Promise.all(args.p_known.map(async ({ groupId, afterSeq }) => ({
+        groupId, digest: "0".repeat(32), currentEpoch: 1, metadata: metadataOf(groupId), contents: [],
+        ledger: await answer("get_ledger_since", { ...args, p_group_id: groupId, p_after_seq: afterSeq }),
+      }))) };
     case "get_group_ledger_metadata":
       return metadataOf(args.p_group_id);
     case "get_ledger_since": {
