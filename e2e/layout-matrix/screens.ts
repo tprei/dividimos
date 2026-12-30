@@ -14,6 +14,7 @@ export async function runScreens(page: Page, world: ShapeWorld, visit: Visit): P
 function screensFor(page: Page, world: ShapeWorld): Screen[] {
   const screens = topLevelScreens(page, world.viewer);
   if (world.group !== null) screens.push(...groupScreens(page, world.group));
+  if (world.group !== null && world.expense !== null) screens.push(planScreen(page, world.group));
   if (world.expense !== null) screens.push(expenseScreen(page, world.expense));
   if (world.counterparty !== null && world.dm) screens.push(dmScreen(page, world.counterparty));
   if (world.counterparty !== null && world.expense !== null) {
@@ -57,6 +58,18 @@ function groupScreens(page: Page, group: SeededGroup): Screen[] {
       page.getByRole("link", { name: "Ver grupo" }).first(),
     ),
   ];
+}
+
+/** The debts graph, which stays closed until someone opens it. */
+function planScreen(page: Page, group: SeededGroup): Screen {
+  return {
+    id: "/app/groups/:id?tab=saldos#plano",
+    ready: page.getByRole("region", { name: "Plano sugerido" }),
+    open: async () => {
+      await page.goto(`/app/groups/${group.id}?tab=saldos`);
+      await page.getByText("Como os pagamentos se simplificam").click();
+    },
+  };
 }
 
 function expenseScreen(page: Page, expense: SeededExpense): Screen {

@@ -90,6 +90,8 @@ export function scanLayoutInPage(): RawLayoutHit[] {
   const overlapAreaPx2 = 16;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  // iOS zooms when a finger taps small text. Where nothing can touch the screen, the app uses a smaller size.
+  const touchable = window.matchMedia("(any-pointer: coarse)").matches;
   const hits: RawLayoutHit[] = [];
 
   const scroller = document.scrollingElement;
@@ -117,10 +119,18 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     return rect.width <= 2 && rect.height <= 2;
   };
 
+  // What a closed <details> hides still has a box.
+  const folded = (el: Element): boolean => {
+    for (let details = el.closest("details"); details; details = details.parentElement?.closest("details") ?? null) {
+      if (!details.open && el.closest("summary")?.parentElement !== details) return true;
+    }
+    return false;
+  };
+
   const visible = (el: Element): boolean => {
     const style = getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
-    if (visuallyHidden(el)) return false;
+    if (visuallyHidden(el) || folded(el)) return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 || rect.height > 0;
   };
@@ -160,7 +170,42 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
   };
 
-  const boxes: { element: string; rect: Rect; shown: Rect }[] = [];
+  interface Box {
+    el: Element;
+    element: string;
+    rect: Rect;
+    shown: Rect;
+  }
+
+  const pinned = (el: Element): boolean => ["fixed", "sticky"].includes(getComputedStyle(el).position);
+  const pinnedWithin = (el: Element, ancestor: Element): boolean => {
+    for (let node: Element | null = el; node && node !== ancestor; node = node.parentElement) {
+      if (pinned(node)) return true;
+    }
+    return false;
+  };
+
+  // A list may pass under a bar as long as scrolling can bring each row out from under it.
+  const scrollsClear = (row: Box, bar: Box): boolean => {
+    let ahead = 0;
+    let behind = 0;
+    for (let node = row.el; node.parentElement && !pinned(node); node = node.parentElement) {
+      const parent = node.parentElement;
+      if (parent.contains(bar.el) && !pinnedWithin(bar.el, parent)) break;
+      if (parent !== document.scrollingElement && !["auto", "scroll"].includes(getComputedStyle(parent).overflowY)) continue;
+      ahead += parent.scrollHeight - parent.clientHeight - parent.scrollTop;
+      behind += parent.scrollTop;
+    }
+    const up = row.rect.y + row.rect.height - bar.shown.y;
+    const down = bar.shown.y + bar.shown.height - row.rect.y;
+    return up <= ahead + overflowSlackPx || down <= behind + overflowSlackPx;
+  };
+
+  // An open dialog or popover covers the page on purpose.
+  const surfaceOf = (el: Element): Element | null => el.closest("[role='dialog'], [role='alertdialog']");
+  const coversByDesign = (a: Box, b: Box): boolean => surfaceOf(a.el) !== surfaceOf(b.el) || scrollsClear(a, b) || scrollsClear(b, a);
+
+  const boxes: Box[] = [];
   const simpleHits: { index: number; el: Element }[] = [];
   const nonTextInputTypes = new Set(["range", "checkbox", "radio", "color", "file", "button", "submit", "reset", "image"]);
   const interactiveSelector = "button, a, input, select, textarea, [role='button'], [role='link'], [role='tab'], [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='textbox'], [role='option'], [role='menuitem']";
@@ -181,7 +226,7 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     const tag = el.tagName;
     const textEntry = tag === "TEXTAREA" || (tag === "INPUT" && !nonTextInputTypes.has((el as HTMLInputElement).type));
     const editable = textEntry || (el as HTMLElement).isContentEditable || el.getAttribute("role") === "textbox";
-    if (editable && smallFont(parseFloat(getComputedStyle(el).fontSize))) {
+    if (touchable && editable && smallFont(parseFloat(getComputedStyle(el).fontSize))) {
       simpleHits.push({ index: hits.length, el });
       hits.push({ rule: "editable-font", element: name, detail: `fonte ${getComputedStyle(el).fontSize}, mínimo ${editableFontPx}px para não dar zoom no iOS` });
     }
@@ -209,7 +254,7 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     }
 
     const shown = shownPart(target, box);
-    if (shown.width > 0 && shown.height > 0) boxes.push({ element: name, rect: box, shown });
+    if (shown.width > 0 && shown.height > 0) boxes.push({ el: target, element: name, rect: box, shown });
   }
 
   // Two identical names on one screen are different controls; disambiguate by the nearest labeled landmark.
@@ -236,7 +281,7 @@ export function scanLayoutInPage(): RawLayoutHit[] {
       const aContainsB = a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + b.width && a.y + a.height >= b.y + b.height;
       const bContainsA = b.x <= a.x && b.y <= a.y && b.x + b.width >= a.x + a.width && b.y + b.height >= a.y + a.height;
       if (aContainsB || bContainsA) continue;
-      if (overlaps(boxes[i].shown, boxes[j].shown)) {
+      if (overlaps(boxes[i].shown, boxes[j].shown) && !coversByDesign(boxes[i], boxes[j])) {
         hits.push({ rule: "overlapping", element: `${boxes[i].element} × ${boxes[j].element}`, detail: `áreas se sobrepõem em ${Math.round(a.x)},${Math.round(a.y)} e ${Math.round(b.x)},${Math.round(b.y)}` });
         overlapHits += 1;
         break;
