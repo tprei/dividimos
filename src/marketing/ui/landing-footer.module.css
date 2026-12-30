@@ -53,3 +53,13 @@
   width: 17px;
   height: 17px;
 }
+
+.credit {
+  flex-basis: 100%;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}

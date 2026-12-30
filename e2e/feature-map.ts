@@ -63,12 +63,13 @@ export const features: Feature[] = [
     id: "landing.home",
     name: "Página inicial pública",
     area: "landing",
-    reach: [{ route: "/", controls: ["Bora rachar", "Entrar", "Ver quem comeu o quê", "Já escolhi tudo", "Ver de novo", "Mudar pro modo escuro"] }],
+    reach: [{ route: "/", controls: ["Bora rachar", "Entrar", "Ver quem comeu o quê", "Já escolhi tudo", "Ver de novo", "Mudar pro modo escuro", "Baixar na App Store"] }],
     proofs: [
       vitest("src/marketing/ui/landing-demos.test.tsx", "charges the visitor for exactly what they marked"),
       vitest("src/marketing/ui/landing-demos.test.tsx", "stops playing by itself once the visitor touches the phone"),
       vitest("src/marketing/ui/landing-demos.test.tsx", "changes the key when someone leaves the group"),
       vitest("src/marketing/ui/lights.test.ts", "flips the theme synchronously under reduced motion"),
+      vitest("src/marketing/ui/closing-section.test.tsx", "links to the iPhone app on the App Store"),
     ],
   },
   {

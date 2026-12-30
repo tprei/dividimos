@@ -23,6 +23,9 @@ export function LandingFooter() {
         </a>
       </nav>
       <p>{BRAND.copyright}</p>
+      <p className={styles.credit}>
+        Apple e o logotipo da Apple são marcas comerciais da Apple Inc. App Store é uma marca de serviço da Apple Inc.
+      </p>
     </footer>
   );
 }
