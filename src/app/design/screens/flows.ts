@@ -20,4 +20,9 @@ export const FLOWS: readonly Flow[] = [
     title: "Split a receipt in a room",
     screens: ["home/filled", "new-bill/receipt", "new-bill/with-whom", "room/invite", "room/filled", "room/review"],
   },
+  {
+    slug: "bill-from-shared-image",
+    title: "Split an order shared by another app",
+    screens: ["share/order", "new-bill/shared-reading", "new-bill/receipt-discount", "new-bill/with-whom"],
+  },
 ];

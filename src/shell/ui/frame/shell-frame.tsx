@@ -13,7 +13,7 @@ import { PullToRefreshIndicator } from "@/shared/ui/pull-to-refresh-indicator";
 import { ScreenBackContext, ScreenHeaderActionsContext, ScreenRefreshContext } from "@/shared/ui/screen-header-actions";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { DeviceApprovalInbox } from "@/shell/ui/activity/device-approval-inbox";
-import { isWizardRoute, offersInstall } from "@/shell/domain/shell-routes";
+import { offersInstall, takesWholeScreen } from "@/shell/domain/shell-routes";
 import { NavBar } from "./nav-bar";
 import { routeSkeletonFor } from "./route-skeleton";
 import { SavedDataBanner, type SavedDataBannerProps } from "./saved-data-banner";
@@ -87,7 +87,7 @@ export function ShellFrame({
         {...pull.pullHandlers}
       >
         <SavedDataBanner status={bootstrapStatus} onRetry={onRetry} />
-        <ScreenHeaderActionsContext.Provider value={isWizardRoute(screen.path) ? null : headerAction}>
+        <ScreenHeaderActionsContext.Provider value={takesWholeScreen(screen.path) ? null : headerAction}>
           <ScreenRefreshContext.Provider value={pull.screenRefresh}>
             <motion.div
               animate={{ y: pull.contentOffset }}
