@@ -13,12 +13,13 @@ import type { Me } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import { FOLD_VERSION, readCachedContents } from "@/ledger/infrastructure/ledger-cache";
+import { FOLD_VERSION, readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import type * as LedgerCache from "@/ledger/infrastructure/ledger-cache";
 import { loadMoreExpenses, loadMyExpenses, loadExpense } from "@/expenses/application/load-expenses";
 import { loadContentVersions, loadExpenseHistory, loadLedger } from "@/ledger/application/load-ledger";
 import { loadSettlement } from "@/settlements/application/load-payment";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
+import { expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import { loadSharedSpending } from "./load-shared-spending";
 import { invalidateReadAttempts } from "@/store/read-status";
 import { openGroupProfileWire } from "./group-profile";
@@ -39,6 +40,7 @@ vi.mock("@/ledger/application/load-ledger", () => ({
 vi.mock("@/ledger/infrastructure/ledger-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerCache>()),
   readCachedContents: vi.fn(),
+  readCachedLedger: vi.fn(),
   deleteCachedLedger: vi.fn(),
 }));
 vi.mock("./group-profile", async (importOriginal) => ({
@@ -142,6 +144,7 @@ beforeEach(async () => {
   vi.mocked(openGroupProfileWire).mockResolvedValue({ v: 1, name: "Viagem", avatar: { kind: "initials" } });
   vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: await importAeadKey(new Uint8Array(32)) });
   vi.mocked(readCachedContents).mockResolvedValue(new Map());
+  vi.mocked(readCachedLedger).mockResolvedValue(null);
   vi.mocked(loadContentVersions).mockImplementation(async (groupId, refs) =>
     refs.map(({ expenseId: id, versionNo }) => ({ groupId, expenseId: id, versionNo, content: content(`Conta ${id.slice(-2)}`) })));
   wire = {};
@@ -192,6 +195,23 @@ describe("loadExpense", () => {
     ]);
     expect(useAppStore.getState().expenseHealth[E1]).toMatchObject({ chainValid: false, lastRecordedVersionNo: 2 });
     expect(useAppStore.getState().expenses[E1]).toMatchObject({ title: "Almoço e café", versionNo: 2 });
+  });
+
+  it("reads a listed bill's group and history beside its locator instead of after it", async () => {
+    const [row] = expenseSummariesOf({ state: edited().state, contents: new Map(), viewerId: ME });
+    useAppStore.setState({ expenses: { [E1]: row } });
+    const locator = Promise.withResolvers<never>();
+    vi.mocked(rpc).mockReturnValueOnce(locator.promise);
+    vi.mocked(loadLedger).mockResolvedValue(edited());
+    vi.mocked(loadExpenseHistory).mockResolvedValue({ versions: [], contents: new Map(), contentHashes: new Map(), chainValid: true });
+
+    const read = loadExpense(E1);
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(G1));
+    expect(loadExpenseHistory).toHaveBeenCalledWith(E1);
+    expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual(["get_ledger_expense_context", "get_group_ledger_metadata"]);
+    locator.reject(new RequestError("expense_not_found"));
+
+    await expect(read).rejects.toMatchObject({ code: "expense_not_found" });
   });
 
   it("refuses a malformed locator and a locked group without publishing", async () => {
@@ -361,5 +381,22 @@ describe("shared spending and bill pages", () => {
     ledgers[G1] = { ...ledgers[G1], blockedAtSeq: 4 };
     await expect(loadMyExpenses()).rejects.toMatchObject({ code: "group_locked" });
     expect(useAppStore.getState().myExpenses.ids).toEqual([expenseId(2), expenseId(1)]);
+  });
+
+  it("lists bills and spending from the folds the groups show, asking only for one still without a finished read", async () => {
+    accepted([G1, G2]);
+    const ledgers = Object.fromEntries([G1, G2].map((id, index) => [id, ledgerOf(id, [
+      ...members(id), version({ groupId: id, expenseId: expenseId(index + 1), versionNo: 1, money: pair, minute: index + 1 }),
+    ])]));
+    vi.mocked(readCachedLedger).mockImplementation(async (id) => ledgers[id]);
+    vi.mocked(loadLedger).mockImplementation(async (id) => ledgers[id]);
+    useAppStore.setState({ ledgerRead: { [G1]: { kind: "ready", lastSeq: ledgers[G1].lastSeq }, [G2]: { kind: "stale", lastSeq: 1 } } });
+
+    await loadMyExpenses();
+    await loadSharedSpending(PEER);
+
+    expect(vi.mocked(loadLedger).mock.calls).toEqual([[G2], [G2]]);
+    expect(useAppStore.getState().myExpenses).toMatchObject({ ids: [expenseId(2), expenseId(1)], total: 2 });
+    expect(useAppStore.getState().sharedSpending[PEER]).toMatchObject({ expenseCount: 2, totalCents: 2000 });
   });
 });
