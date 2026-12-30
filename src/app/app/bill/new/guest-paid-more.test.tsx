@@ -115,6 +115,7 @@ it("leaves the bill and the payment as they were when the answer is no", async (
   await user.click(dialog.getByRole("button", { name: "Cancelar" }));
 
   await waitFor(() => expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeEnabled());
+  expect(toast.error).not.toHaveBeenCalled();
   expect(mocks.router.replace).not.toHaveBeenCalled();
   expect(await paymentsIn(server)).toEqual([[5_000, false]]);
   expect(server.expenses.get(BILL)?.versions).toHaveLength(1);
