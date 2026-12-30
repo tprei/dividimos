@@ -42,7 +42,7 @@ export const qrCardExamples: ExampleSet = {
       title: "Invite to a group with a long name",
       render: () => (
         <QrCard
-          value="https://www.dividimos.ai/join/paraty"
+          value="https://www.dividimos.ai/join/pR4tyK9f#AAECAwQFBgcICQoLDA0ODw"
           label="QR code do convite"
           face={<Face initials="VT" />}
           title="Viagem pra Paraty com a família toda"

@@ -32,11 +32,12 @@ export async function inviteeWraps(input: { groupId: string; inviteeId: string }
 }
 
 /**
- * Seals every epoch of a group under a fresh link key, synced first so the
- * link never carries an epoch the group has moved past.
+ * Seals every epoch of a group under a link key, a fresh one unless given,
+ * synced first so the link never carries an epoch the group has moved past.
  */
 export async function inviteLinkKeyring(
   groupId: string,
+  linkKey?: Uint8Array,
 ): Promise<{ linkKey: Uint8Array; sealed: Uint8Array; epoch: number }> {
   const session = currentSession();
   await unlockedAccount();
@@ -46,7 +47,7 @@ export async function inviteLinkKeyring(
   if (currentEpoch === undefined) throw new RequestError("keyring_required");
   const epochs = await storedEpochsForUse(groupId, epochsThrough(currentEpoch));
   session.assertCurrent();
-  return { ...(await sealInviteKeyring(groupId, epochs)), epoch: currentEpoch };
+  return { ...(await sealInviteKeyring(groupId, epochs, linkKey)), epoch: currentEpoch };
 }
 
 /**

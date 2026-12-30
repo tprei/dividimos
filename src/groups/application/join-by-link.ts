@@ -11,8 +11,9 @@ import { loadGroup } from "./load-group";
 import { rpc } from "@/shared/backend/rpc";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { openInviteKeyring } from "@/keys/infrastructure/invite-keyring";
-import { fromBase64Url, fromPgBytea } from "@/shared/kernel/bytes";
+import { fromPgBytea } from "@/shared/kernel/bytes";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import { inviteLinkCredentials } from "@/groups/infrastructure/invite-credentials";
 import { decodeInvitePreview } from "@/groups/infrastructure/invite-wire";
 import { currentSession } from "@/shared/backend/session";
 
@@ -25,16 +26,17 @@ export type SealedLinkKeyring = Pick<InvitePreview, "groupId" | "currentEpoch" |
  * otherwise it is read before joining, because a join can use up the link.
  */
 export async function joinByLink(
-  token: string,
+  pathToken: string,
   { linkKey, preview, isCurrent }: { linkKey: string; preview?: SealedLinkKeyring; isCurrent?: () => boolean },
 ): Promise<MutationAck> {
   const session = currentSession();
   assertLinkGeneration(session, isCurrent);
+  const { token, key } = await inviteLinkCredentials(pathToken, linkKey);
   await ensureSessionAccountKeys();
   assertLinkGeneration(session, isCurrent);
   const keyring = preview ?? (await rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview));
   assertLinkGeneration(session, isCurrent);
-  if (keyring.valid) await assertLinkOpens(linkKey, keyring);
+  if (keyring.valid) await assertLinkOpens(key, keyring);
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);
   assertLinkGeneration(session, isCurrent);
   // /join renders outside the app shell, so the persisted store may not be
@@ -42,7 +44,7 @@ export async function joinByLink(
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
   assertLinkGeneration(session, isCurrent);
   if (ack.eventId !== null) {
-    await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
+    await adoptLinkKeyring({ groupId: ack.groupId, key, keyring, isCurrent });
     assertLinkGeneration(session, isCurrent);
     await loadGroupKeys().catch((error: unknown) => {
       logSyncFailure("[join] the new group's keyring could not be synced:", error);
@@ -55,13 +57,12 @@ export async function joinByLink(
   return ack;
 }
 
-async function assertLinkOpens(linkKey: string, keyring: SealedLinkKeyring): Promise<void> {
+async function assertLinkOpens(key: Uint8Array, keyring: SealedLinkKeyring): Promise<void> {
   const { groupId, currentEpoch, sealedKeyring, profilePreview } = keyring;
   if (groupId === null || currentEpoch === null || sealedKeyring === null || profilePreview === null) {
     throw new RequestError("invalid_payload");
   }
   try {
-    const key = fromBase64Url(linkKey);
     const epochs = await openInviteKeyring(groupId, key, fromPgBytea(sealedKeyring));
     if (epochs.length !== currentEpoch || epochs.some(({ epoch }, index) => epoch !== index + 1)) {
       throw new RequestError("stale_epoch");
@@ -73,15 +74,15 @@ async function assertLinkOpens(linkKey: string, keyring: SealedLinkKeyring): Pro
   }
 }
 
-async function adoptLinkKeyring({ groupId, linkKey, keyring, isCurrent }: {
-  groupId: string; linkKey: string; keyring: SealedLinkKeyring; isCurrent?: () => boolean;
+async function adoptLinkKeyring({ groupId, key, keyring, isCurrent }: {
+  groupId: string; key: Uint8Array; keyring: SealedLinkKeyring; isCurrent?: () => boolean;
 }): Promise<void> {
   if (keyring.groupId !== groupId || keyring.currentEpoch === null || keyring.sealedKeyring === null) return;
   try {
     await adoptInviteKeyring({
       groupId,
       currentEpoch: keyring.currentEpoch,
-      linkKey: fromBase64Url(linkKey),
+      linkKey: key,
       sealed: fromPgBytea(keyring.sealedKeyring),
       ...(isCurrent ? { isCurrent } : {}),
     });
