@@ -72,36 +72,49 @@ fi
 
 codesign --verify --deep --strict "$APP" || fail "codesign verification failed."
 
-ENTITLEMENTS="$WORK/entitlements.plist"
-codesign -d --entitlements - --xml "$APP" > "$ENTITLEMENTS" 2>/dev/null \
-  || fail "could not read the signed entitlements."
-[ "$(plist_value "$ENTITLEMENTS" application-identifier)" = "$APP_ID_PREFIX.ai.dividimos.app" ] \
-  || fail "application-identifier is '$(plist_value "$ENTITLEMENTS" application-identifier)', expected $APP_ID_PREFIX.ai.dividimos.app; the AASA file serves APPLE_APP_ID_PREFIX."
+# The app and its share extension are each signed on their own, with their own
+# profile.
+check_signature() {
+  local bundle="$1" id="$2"
+  local entitlements="$WORK/$id.entitlements.plist" profile="$WORK/$id.profile.plist"
+  local expiry expires_at
+
+  codesign -d --entitlements - --xml "$bundle" > "$entitlements" 2>/dev/null \
+    || fail "could not read the signed entitlements of $id."
+  [ "$(plist_value "$entitlements" application-identifier)" = "$APP_ID_PREFIX.$id" ] \
+    || fail "application-identifier is '$(plist_value "$entitlements" application-identifier)', expected $APP_ID_PREFIX.$id; the AASA file serves APPLE_APP_ID_PREFIX."
+  [ "$(plist_value "$entitlements" get-task-allow)" != "true" ] \
+    || fail "get-task-allow is true in $id; this is a development signature."
+  [ "$(plist_entry "$entitlements" com.apple.security.application-groups:0)" = "group.ai.dividimos.app" ] \
+    || fail "$id is not in group.ai.dividimos.app; a shared image would never reach the app."
+
+  if ! security cms -D -i "$bundle/embedded.mobileprovision" > "$profile" 2>/dev/null; then
+    fail "embedded.mobileprovision is missing from $id or unreadable."
+    return 0
+  fi
+  if plutil -extract ProvisionedDevices xml1 -o - "$profile" >/dev/null 2>&1 \
+    || plutil -extract ProvisionsAllDevices xml1 -o - "$profile" >/dev/null 2>&1; then
+    fail "the profile in $id lists devices or provisions all of them; it is not an App Store profile."
+  fi
+  [ "$(plist_value "$profile" TeamIdentifier.0)" = "$TEAM_ID" ] \
+    || fail "the profile in $id belongs to team '$(plist_value "$profile" TeamIdentifier.0)', expected $TEAM_ID."
+  expiry="$(plist_value "$profile" ExpirationDate)"
+  expires_at="$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$expiry" +%s 2>/dev/null || true)"
+  if [ -z "$expires_at" ] || [ "$expires_at" -le "$(date -u +%s)" ]; then
+    fail "the profile in $id is expired or has an unreadable expiry ($expiry)."
+  fi
+}
+
+check_signature "$APP" ai.dividimos.app
+check_signature "$APP/PlugIns/ShareExtension.appex" ai.dividimos.app.share
+
+ENTITLEMENTS="$WORK/ai.dividimos.app.entitlements.plist"
 [ "$(plist_value "$ENTITLEMENTS" aps-environment)" = "production" ] \
   || fail "aps-environment is '$(plist_value "$ENTITLEMENTS" aps-environment)', expected production."
-[ "$(plist_value "$ENTITLEMENTS" get-task-allow)" != "true" ] \
-  || fail "get-task-allow is true; this is a development signature."
 [ "$(plist_entry "$ENTITLEMENTS" com.apple.developer.applesignin:0)" = "Default" ] \
   || fail "Sign in with Apple entitlement is missing."
 [ "$(plist_entry "$ENTITLEMENTS" com.apple.developer.associated-domains:0)" = "applinks:www.dividimos.ai" ] \
   || fail "associated domains entitlement is not applinks:www.dividimos.ai."
-
-PROFILE="$WORK/embedded.plist"
-if security cms -D -i "$APP/embedded.mobileprovision" > "$PROFILE" 2>/dev/null; then
-  if plutil -extract ProvisionedDevices xml1 -o - "$PROFILE" >/dev/null 2>&1 \
-    || plutil -extract ProvisionsAllDevices xml1 -o - "$PROFILE" >/dev/null 2>&1; then
-    fail "the embedded profile lists devices or provisions all of them; it is not an App Store profile."
-  fi
-  [ "$(plist_value "$PROFILE" TeamIdentifier.0)" = "$TEAM_ID" ] \
-    || fail "the embedded profile belongs to team '$(plist_value "$PROFILE" TeamIdentifier.0)', expected $TEAM_ID."
-  expiry="$(plist_value "$PROFILE" ExpirationDate)"
-  expires_at="$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$expiry" +%s 2>/dev/null || true)"
-  if [ -z "$expires_at" ] || [ "$expires_at" -le "$(date -u +%s)" ]; then
-    fail "the embedded profile is expired or has an unreadable expiry ($expiry)."
-  fi
-else
-  fail "embedded.mobileprovision is missing or unreadable."
-fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures release problem(s) in $IPA." >&2

@@ -599,6 +599,42 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
   - Notification arrives reliably over the air on physical hardware while app is backgrounded.
   - Notification tap deep-links to the referenced resource.
 
+---
+
+### Scenario 7: Image Shared from Another App
+
+Tests that the phone's share menu lists Dividimos for an image and that the image arrives. `e2e/synthetic/shared-image.spec.ts` covers everything after the menu; only a real phone shows the menu.
+
+- **Surfaces & File Paths**:
+  - Chrome on Android: `share_target` in `src/app/manifest.ts` and the share target section of `public/sw.js`
+  - Android app: the `SEND` filter in `android/app/src/main/AndroidManifest.xml` and `SharedImagePlugin.java`
+  - iPhone app: `ios/App/ShareExtension/` and `ios/App/App/SharedImagePlugin.swift`
+  - Page: `src/app/app/share/page.tsx`, `src/shell/ui/shared-image/`
+  - Image kept on the device: `src/shared/device/shared-image.ts`, and `native-shared-image.ts` for the store apps
+- **Prerequisites**:
+  - Physical Android device and iPhone with the Dividimos app from the store (TestFlight for the iPhone). Run the steps with the app closed and again with it open.
+  - The same Android device with Dividimos installed from Chrome. An install from before this feature shows up in the menu a day or two after the first launch, when Chrome updates it, or right after it is removed and installed again.
+  - An account that owes someone in a group.
+  - A screenshot of an order and a comprovante saved as an image.
+- **Exact Manual Steps**:
+  1. Open the order screenshot in the gallery, share it and pick **Dividimos**.
+  2. Tap **"Uma conta"** and verify the reading starts without opening the camera.
+  3. In a bank app, share a comprovante as an image and pick **Dividimos**.
+  4. Tap **"Eu mandei um Pix para…"**, pick the person, compare the amount with the comprovante on screen and register it.
+  5. Share two images at once.
+  6. Sign out, share an image and sign in again.
+  7. Share a link or a text.
+  8. Android app only: share an image, close the app with the back gesture and open it again from the recent apps.
+  9. iPhone only: take a screenshot, tap its preview and share it from there, without saving it first.
+- **Expected Observable Outcomes**:
+  - **"O que você mandou?"** opens with the image that was just shared, never an earlier one.
+  - The payment shows in the group and the comprovante is gone when sharing ends.
+  - With two images, Chrome's page says only the first one opened. The store apps are not in the menu.
+  - After signing in, the page opens with the image shared before.
+  - Dividimos is not in the menu for a link or a text.
+  - From the recent apps, the app opens at the start and not at the image shared before.
+  - On the iPhone, the app opens by itself. If the menu says **"Imagem pronta"** instead, opening the app by hand shows the image.
+
 ## Feature Map
 
 `e2e/feature-map.ts` lists what users can do in Dividimos, how they get there, and which tests prove it works. Agents verifying or exploring the app read it instead of guessing routes and labels.

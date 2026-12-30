@@ -73,6 +73,13 @@ async function reopen(client: SupabaseClient<Database>, room: ActorRoom, { membe
   expect(error).toBeNull();
 }
 
+/** The phone's sign-in ends on the server, and the phone keeps what it had saved. */
+async function endSession({ deviceId }: Phone): Promise<void> {
+  const { rowCount } = await withPg((db) => db.query(
+    "delete from auth.sessions s using public.account_devices d where d.id = $1 and s.id = d.session_id", [deviceId]));
+  expect(rowCount).toBe(1);
+}
+
 /** Turns the access into one from before the server knew which phone holds it. */
 async function forgetPhone({ memberToken }: ActorRoomSlot): Promise<void> {
   const { rowCount } = await withPg((db) => db.query(
@@ -218,6 +225,19 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
     ]);
   });
 
+  it("cannot take over another phone's access, which would then end with the next disconnect", async () => {
+    const { user, first, second } = await personOnTwoPhones();
+    const third = await registered(await signInSecondSession(user), "Tablet");
+    const room = await openRoom();
+    const here = await room.join(first.client);
+    await disconnect(user, second, first);
+
+    await reopen(second.client, room, here);
+    await disconnect(user, third, first);
+
+    expect(await read(first.client, room, here)).toBe("open");
+  });
+
   it("still counts the person as having entered, so recording the bill puts them in the group", async () => {
     const { user, first, second } = await personOnTwoPhones();
     const room = await openRoom();
@@ -235,6 +255,62 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
     const { rows } = await withPg((db) => db.query<{ status: string }>(
       "select status::text from public.group_members where group_id = $1 and user_id = $2", [ack.groupId, user.id]));
     expect(rows).toEqual([{ status: "accepted" }]);
+  });
+
+  describe("when the person had signed in again on it, which keeps the room open there", () => {
+    it("closes on a phone that opened the room since", async () => {
+      const { user, first, second } = await personOnTwoPhones();
+      const room = await openRoom();
+      const here = await room.join(first.client);
+      const there = await room.join(second.client);
+      const again = await registered(await signInSecondSession(user), "Celular novo");
+      await reopen(again.client, room, there);
+
+      await disconnect(user, again, first);
+
+      expect(await read(anonymousVisitor(), room, there)).toBe("invalid_token");
+      expect(await read(first.client, room, here)).toBe("open");
+    });
+
+    it("closes on a phone that opens the room while it is being disconnected", async () => {
+      const { user, first, second } = await personOnTwoPhones();
+      const room = await openRoom();
+      const there = await room.join(second.client);
+      const again = await registered(await signInSecondSession(user), "Celular novo");
+      const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
+
+      // Holding the seat stops the phone after it has read which sign-in the access belongs to.
+      const { result, contention } = await forceLockContentionRace(databaseUrl, {
+        lockSql: "select id from public.assignment_room_participants where room_id = $1 and id = $2 for update",
+        lockParams: [room.roomId, there.participantId],
+        queryContains: ["refresh_assignment_room_member", "revoke_device"],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
+      }, () => dispatchInOrder({
+        databaseUrl,
+        queryContains: "refresh_assignment_room_member",
+        first: () => reopen(again.client, room, there),
+        second: () => disconnect(user, again, first),
+      }));
+
+      expect(result).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
+      expect(await read(anonymousVisitor(), room, there)).toBe("invalid_token");
+      expect(contention.observed).toBe(true);
+    });
+
+    it("closes on a phone that had not opened the room since", async () => {
+      const { user, first, second } = await personOnTwoPhones();
+      const room = await openRoom();
+      const here = await room.join(first.client);
+      const there = await room.join(second.client);
+      await endSession(second);
+      const again = await registered(await signInSecondSession(user), "Celular novo");
+
+      await disconnect(user, again, first);
+
+      expect(await read(anonymousVisitor(), room, there)).toBe("invalid_token");
+      expect(await read(first.client, room, here)).toBe("open");
+    });
   });
 
   describe("with access from before the server knew which phone holds it", () => {

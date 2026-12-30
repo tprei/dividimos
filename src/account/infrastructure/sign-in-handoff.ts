@@ -16,7 +16,10 @@ const LinkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("invite"), token: WireString, linkKey: WireString }),
   z.object({
     kind: z.literal("claim"),
-    credential: z.object({ token: WireString, linkKey: z.nullable(WireString) }),
+    credential: z.union([
+      z.object({ token: WireString, linkKey: z.nullable(WireString) }),
+      z.object({ token: z.null(), linkKey: WireString }),
+    ]),
   }),
 ]);
 
@@ -34,7 +37,7 @@ function parseLink(value: unknown): LinkAuthHandoff | null {
     return null;
   }
   const c = link.credential;
-  const fragment = claimFragment({ token: c.token, linkKey: c.linkKey });
+  const fragment = claimFragment(c);
   const credential = /\s/.test(fragment) ? null : parseClaimFragment(fragment);
   if (credential?.token === c.token && credential.linkKey === c.linkKey) return { kind: "claim", credential };
   return null;

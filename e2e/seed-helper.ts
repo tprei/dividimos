@@ -353,9 +353,9 @@ export class SeedHelper {
   }
 
   /**
-   * Mints an invite link the way the invite modal does: a keyringed group's
-   * link seals every epoch key under a fresh link key that only the returned
-   * fragment carries.
+   * Mints an invite link the way the invite modal does and returns its two
+   * halves: `token` is the code in the path, `linkKey` the secret after the
+   * `#`, which seals every epoch key.
    */
   async createInviteLink(
     creatorId: string,
@@ -364,12 +364,12 @@ export class SeedHelper {
     return this.encrypted.createInviteLink(creatorId, groupId);
   }
 
-  /** Mints a guest claim link the way the guest invite dialog does. */
+  /** Mints a guest claim link the way the guest invite dialog does: `linkKey` is the secret, all that `/claim#` carries. */
   async createGuestClaimToken(
     creatorId: string,
     groupId: string,
     guestId: string,
-  ): Promise<{ token: string; linkKey: string | null }> {
+  ): Promise<{ token: string; linkKey: string }> {
     return this.encrypted.createGuestClaimToken(creatorId, groupId, guestId);
   }
 

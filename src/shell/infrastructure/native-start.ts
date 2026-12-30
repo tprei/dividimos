@@ -1,5 +1,6 @@
 import { App } from "@capacitor/app";
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { onImageShared } from "@/shared/device/native-shared-image";
 import { configureStatusBar } from "@/shared/device/status-bar";
 import { readThemePreference, resolveTheme } from "@/shared/device/theme";
 import { isSingleUseTarget, resolveDeepLinkTarget } from "@/shell/domain/deep-link";
@@ -84,6 +85,11 @@ export async function initCapacitor(
       void fingerprintTarget(target).then(writeConsumed);
     }
     replace(target);
+  });
+
+  // The time tells one image from the next, so a second one takes the place of the one on screen.
+  onImageShared((sharedAt) => {
+    replace(sharedAt === undefined ? "/app/share?lost=1" : `/app/share?at=${sharedAt}`);
   });
 
   // Cold start: the app was launched from a deep link while closed. A

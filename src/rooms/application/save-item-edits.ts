@@ -239,7 +239,7 @@ async function work(worker: Worker): Promise<void> {
   let outages = 0;
   let conflicts = 0;
   for (;;) {
-    while (worker.dueAt > Date.now()) await nap(worker, worker.dueAt - Date.now());
+    while (worker.dueAt > performance.now()) await nap(worker, worker.dueAt - performance.now());
     if (awaitsMove(worker)) await until(() => !awaitsMove(worker));
     const pending = readPending(worker);
     if (!pending) return retire(worker);
@@ -348,7 +348,7 @@ export function editRoomItem({ roomId, itemId, edit }: { roomId: string; itemId:
   const existing = workers.get(key);
   const worker = existing ?? { key, roomId, itemId, dueAt: 0, wake: null };
   if (edit.kind === "split") {
-    worker.dueAt = Date.now() + SPLIT_REST_MS;
+    worker.dueAt = performance.now() + SPLIT_REST_MS;
   } else {
     worker.dueAt = 0;
     worker.wake?.();

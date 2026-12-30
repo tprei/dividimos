@@ -2,13 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockIsNative = vi.fn(() => true);
 const setSwipeBack = vi.hoisted(() => vi.fn(async (options: { enabled: boolean }) => void options));
+const phone = vi.hoisted(() => ({ shareImage: (image: { sharedAt?: number }) => void image }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: () => mockIsNative(),
     getPlatform: () => "ios",
     isPluginAvailable: () => true,
   },
-  registerPlugin: () => ({ setEnabled: setSwipeBack }),
+  registerPlugin: () => ({
+    setEnabled: setSwipeBack,
+    addListener: async (_event: "imageShared", listener: typeof phone.shareImage) => {
+      phone.shareImage = listener;
+    },
+  }),
 }));
 
 vi.mock("@capacitor/splash-screen", () => ({
@@ -153,6 +159,20 @@ describe("cold-start deep links", () => {
 
     await initCapacitor(replace);
     expect(replace).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an image shared by another app", () => {
+  it("opens its page, a new one for each image", async () => {
+    mockGetLaunchUrl.mockResolvedValue(null);
+    const replace = vi.fn();
+    await initCapacitor(replace);
+
+    phone.shareImage({ sharedAt: 1 });
+    phone.shareImage({ sharedAt: 2 });
+    phone.shareImage({});
+
+    expect(replace.mock.calls).toEqual([["/app/share?at=1"], ["/app/share?at=2"], ["/app/share?lost=1"]]);
   });
 });
 

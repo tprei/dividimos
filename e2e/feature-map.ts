@@ -299,6 +299,7 @@ export const features: Feature[] = [
       { route: "/join/[token]", controls: ["Entrar no grupo"] },
     ],
     proofs: [
+      synthetic("invite-link-keyring", "a friend gets in with the link the invite screen made, and its secret never leaves their phone"),
       synthetic("invite-link-keyring", "a joiner opens the link's keyring and keeps their own wraps"),
       synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
       synthetic("security-invite-links", "a removed member's invite link stops admitting anyone"),
@@ -429,10 +430,15 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [{ route: "/app/share", controls: ["Uma conta", "Ver a imagem inteira", "Fechar"] }],
     proofs: [
+      synthetic("shared-image", "reads the bill of a screenshot shared by another app"),
+      vitest("src/shell/ui/frame/share-target.test.ts", "waits on the device for the page, without reaching the server"),
+      vitest("src/shared/device/native-shared-image.test.tsx", "is read from the app that has it"),
+      vitest("src/shell/infrastructure/native-start.test.tsx", "opens its page, a new one for each image"),
       vitest("src/app/app/share/page.test.tsx", "is asked about before anything is done with it"),
       vitest("src/app/app/bill/new/shared-image.test.tsx", "is only sent to be read after the person allows it"),
       vitest("src/app/app/bill/new/shared-image.test.tsx", "is read right away, without the camera, and the image is dropped when the bill has its items"),
       vitest("src/shared/device/compress-image.test.tsx", "keeps the short side readable in $image"),
+      acceptance("Scenario 7: Image Shared from Another App"),
     ],
   },
   {
@@ -555,13 +561,34 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "rooms.enter",
+    name: "Entrar na sala pela câmera ou por um número de 4 dígitos",
+    area: "rooms",
+    reach: [
+      { route: "/sala", controls: ["Ler o QR code", "<número>", "Apagar número", "Tentar de novo"] },
+      { route: "/auth", controls: ["Entrar em sala"] },
+      { route: "/app", controls: ["Entrar em sala"] },
+      { route: "/room/[roomId]", controls: ["Convidar", "Novo número"] },
+    ],
+    proofs: [
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "opens the room by itself at the fourth digit"),
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "opens the room from its QR code on the same screen"),
+      vitest("src/shell/ui/enter-room/enter-room-page.test.tsx", "says when a number is wrong or expired and starts over at the next digit"),
+      vitest("src/rooms/application/room-number.test.ts", "leads whoever types the number to the same link as the QR code, and says whose bill it is"),
+      vitest("src/rooms/application/room-number.test.ts", "makes another number after five minutes"),
+      vitest("src/rooms/ui/join/room-join.test.tsx", "says whose bill a typed number led to, with a way back to type another"),
+      vitest("src/shell/ui/room-page/use-room-number.test.tsx", "stops showing a number when its time is up, and makes another only when asked"),
+      vitest("src/test/database/rooms/assignment-room-number.integration.test.ts", "opens a room for someone without an account, and only the host gives it a number"),
+    ],
+  },
+  {
     id: "rooms.assignment-room",
     name: "Sala para cada um marcar o que consumiu",
     area: "rooms",
     reach: [
       { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Mandar no WhatsApp", "Novo link"] },
       { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "Convidar", "Marcar <item>", "<nome>", "Todos", "Dividir <item> entre <nomes>", "<item>, de <nomes>", "Dividir igual", "Repetir em todos os <n> itens", "Desfazer", "Dividir o resto por <n>", "Já escolhi tudo", "Como funciona", "Tirar da sala", "Novo link", "Fechar conta"] },
-      { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Link ou código", "Colar link"] },
+      { route: "/app/scan-invite", controls: ["Notificações", "Abrir convite", "Link ou código", "Colar link"] },
     ],
     proofs: [
       synthetic("item-assignment-room", "feels like everyone's using the same client"),
@@ -751,14 +778,16 @@ export const features: Feature[] = [
     area: "settlements",
     reach: [
       { route: "/app/share", controls: ["Eu mandei um Pix para…", "<pessoa>", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
-      { route: "/app/share", controls: ["Eu recebi um Pix de…", "<pessoa>", "Registrar <valor>"] },
+      { route: "/app/share", controls: ["Eu recebi um Pix de…", "Outra pessoa", "<pessoa>", "Registrar pagamento mesmo assim"] },
       { route: "/app/share", controls: ["Eu mandei um Pix para…", "Não, eu recebi"] },
     ],
     proofs: [
+      synthetic("shared-image", "registers the Pix of a comprovante shared by the bank's app"),
       vitest("src/app/app/share/page.test.tsx", "registers a Pix I sent, says so and leaves the device"),
       vitest("src/app/app/share/page.test.tsx", "registers a Pix I got, from someone in the group or from a guest"),
       vitest("src/app/app/share/page.test.tsx", "goes to the other side in one tap, and back to the question from there"),
       vitest("src/settlements/domain/pix-people.test.ts", "puts first who I just copied a Pix from, once, and only for a Pix I sent"),
+      acceptance("Scenario 7: Image Shared from Another App"),
     ],
   },
   {
