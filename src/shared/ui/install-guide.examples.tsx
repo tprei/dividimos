@@ -11,22 +11,28 @@ export const installGuideExamples: ExampleSet = {
   useWhen: "Use it to show how to put the app on the phone's home screen when the browser cannot install it by itself.",
   examples: [
     {
-      id: "safari-with-menu",
-      title: "Safari from iOS 26 on",
+      id: "ios",
+      title: "iPhone",
       frame: "screen",
-      render: () => <InstallGuide browser="safari-with-menu" open onOpenChange={noop} />,
-    },
-    {
-      id: "safari",
-      title: "Older Safari",
-      frame: "screen",
-      render: () => <InstallGuide browser="safari" open onOpenChange={noop} />,
+      render: () => <InstallGuide browser="ios" open onOpenChange={noop} />,
     },
     {
       id: "android",
       title: "Android browser",
       frame: "screen",
       render: () => <InstallGuide browser="android" open onOpenChange={noop} />,
+    },
+    {
+      id: "ios-in-app",
+      title: "Inside another app on iPhone",
+      frame: "screen",
+      render: () => <InstallGuide browser="ios-in-app" open onOpenChange={noop} />,
+    },
+    {
+      id: "android-in-app",
+      title: "Inside another app on Android",
+      frame: "screen",
+      render: () => <InstallGuide browser="android-in-app" open onOpenChange={noop} />,
     },
   ],
 };
