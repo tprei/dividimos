@@ -12,6 +12,7 @@ import { disconnectDeviceKeepingPixAndRooms } from "@/account/application/discon
 import { removeLocalAccountKeys } from "@/account/application/sign-in-listener";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { settleAccountKeys } from "@/keys/application/unlock-account";
 
 type Inventory = { key: string; value: AccountSecurity };
 type Action = { kind: "add" } | { kind: "remove" | "disconnect"; id: string } | { kind: "removeLocalKeys" };
@@ -20,6 +21,8 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
   const passkeySupported = useClientOnly(supportsPasskeyBackup);
   const generation = useKeyStore((state) =>
     state.status === "ready" && state.account?.userId === user.id ? state.account.generation : null);
+  const keysUnknown = useKeyStore((state) => state.status === "unknown");
+  const [keysChecked, setKeysChecked] = useState(false);
   const [reads, setReads] = useState(0);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -28,6 +31,19 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
   const localKeysRemovalStarted = useRef(false);
   const disconnecting = action?.kind === "disconnect";
   const loadKey = generation === null || disconnecting ? null : `${generation}:${reads}`;
+
+  // Saved data opens the screen before the keys. The section holds its place until that check is over.
+  useEffect(() => {
+    if (!keysUnknown) return;
+    let current = true;
+    const finish = () => {
+      if (current) setKeysChecked(true);
+    };
+    settleAccountKeys().then(finish, finish);
+    return () => {
+      current = false;
+    };
+  }, [keysUnknown]);
 
   useEffect(() => {
     if (loadKey === null) return;
@@ -47,7 +63,8 @@ export function AccountSecuritySection({ user }: { user: { id: string; handle: s
     };
   }, [loadKey]);
 
-  if (generation === null && !disconnecting) return null;
+  const openingKeys = keysUnknown && !keysChecked;
+  if (generation === null && !disconnecting && !openingKeys) return null;
   const shown = disconnecting || inventory?.key === loadKey ? inventory?.value : null;
 
   function run(next: Action, work: () => Promise<string | null>) {

@@ -19,7 +19,9 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   removeLocal: vi.fn<(expectedUserId: string) => Promise<void>>(),
   refreshPix: vi.fn<() => Promise<void>>(),
+  settleKeys: vi.fn<() => Promise<void>>(),
 }));
+vi.mock("@/keys/application/unlock-account", () => ({ settleAccountKeys: () => mocks.settleKeys() }));
 vi.mock("@/settlements/application/keep-pix-shared", () => ({ refreshOwnPix: () => mocks.refreshPix() }));
 vi.mock("@/rooms/application/keep-hosted-room-keys", () => ({
   keepHostedRoomKeys: () => Promise.resolve(),
@@ -59,6 +61,7 @@ beforeEach(() => {
   mocks.load.mockResolvedValue({ backups: [BACKUP], devices: [THIS_PHONE, OTHER_PHONE] });
   mocks.removeLocal.mockResolvedValue(undefined);
   mocks.refreshPix.mockResolvedValue(undefined);
+  mocks.settleKeys.mockResolvedValue(undefined);
   useKeyStore.getState().reset();
   useKeyStore.setState({ status: "ready", userId: ME.id, account });
 });
@@ -69,6 +72,28 @@ describe("AccountSecuritySection", () => {
     const { container } = render(<AccountSecuritySection user={ME} />);
     expect(container).toBeEmptyDOMElement();
     expect(mocks.load).not.toHaveBeenCalled();
+  });
+
+  it("holds its place while the keys are still being opened", async () => {
+    mocks.settleKeys.mockReturnValue(new Promise(() => {}));
+    useKeyStore.setState({ status: "unknown", account: null });
+    render(<AccountSecuritySection user={ME} />);
+    expect(screen.getByRole("status", { name: "Carregando segurança" })).toBeInTheDocument();
+    expect(mocks.load).not.toHaveBeenCalled();
+
+    act(() => useKeyStore.setState({ status: "ready", account }));
+    expect(screen.getByRole("status", { name: "Carregando segurança" })).toBeInTheDocument();
+    expect(await screen.findByText("Este aparelho")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["ends", () => Promise.resolve()],
+    ["fails", () => Promise.reject(new RequestError("unauthenticated"))],
+  ])("leaves once a check of the keys %s without opening them", async (_how, check) => {
+    mocks.settleKeys.mockImplementation(check);
+    useKeyStore.setState({ status: "unknown", account: null });
+    const { container } = render(<AccountSecuritySection user={ME} />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("reads the inventory again after a failed load", async () => {
