@@ -98,7 +98,7 @@ test.describe("Guest claim links carry the group keyring", () => {
     await expect(page.getByText("Açaí com convidado").first()).toBeVisible({ timeout: 30000 });
   });
 
-  test("the host puts a claimer's account on the bill and saves it", async ({ newSession, seed }) => {
+  test("the host edits the bill of a claimed guest, who is on it by account", async ({ newSession, seed }) => {
     test.setTimeout(120_000);
     const noemi = await seed.createUser({ name: "Noemi Anfitriã" });
     const rute = await seed.createUser({ name: "Rute Sales" });
@@ -129,8 +129,9 @@ test.describe("Guest claim links carry the group keyring", () => {
     await page.getByRole("button", { name: /^Divide/ }).click({ timeout: 20_000 });
     const people = page.getByRole("list", { name: "Quem participou" });
     await expect(people.getByRole("button", { name: "Rute", exact: true })).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("button", { name: "Outra pessoa" }).click();
-    await page.getByRole("button", { name: "Adicionar Rute Sales" }).click();
+    await expect(people.getByRole("button", { name: /^Rut/ })).toHaveCount(1);
+    await page.getByRole("button", { name: /^Mudar Moqueca com convidados,/ }).click();
+    await page.getByRole("textbox", { name: "Nome da conta" }).fill("Moqueca de domingo");
     await page.getByRole("button", { name: "Salvar alterações" }).click();
 
     await expect(page).toHaveURL(new RegExp(`/app/bill/${expense.id}$`), { timeout: 20_000 });
