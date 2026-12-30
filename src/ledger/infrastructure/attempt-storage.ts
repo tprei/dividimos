@@ -6,7 +6,12 @@ import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-err
 
 export type AttemptKind = "group-payment" | "dm-charge" | "dm-split" | "dm-draft";
 
-type Attempt = { input: string; id: string };
+type Attempt = {
+  input: string;
+  id: string;
+  /** A retry was refused, but the first request sent under this id can still arrive. */
+  isLate?: boolean;
+};
 
 type HeldAttempt = Attempt & { landed: boolean };
 
@@ -14,7 +19,7 @@ const KINDS: readonly AttemptKind[] = ["group-payment", "dm-charge", "dm-split",
 
 const STORAGE_PREFIX = "dividimos-attempt-v1:";
 
-const StoredAttemptSchema = z.object({ input: WireString, id: WireId });
+const StoredAttemptSchema = z.object({ input: WireString, id: WireId, isLate: z.optional(z.boolean()) });
 
 const held = new Map<string, HeldAttempt>();
 
@@ -68,6 +73,12 @@ function removeStored(key: string): void {
   });
 }
 
+function store(key: string, { input, id, isLate }: Attempt): void {
+  withStorage<void>(undefined, (storage) => {
+    storage.setItem(key, JSON.stringify({ input, id, isLate }));
+  });
+}
+
 /**
  * The same input gets the same id until the write is acknowledged or the ledger ends it. This page's copy wins over
  * storage, which another tab or a full disk can empty; storage is what survives a reload.
@@ -82,9 +93,7 @@ export function attemptIdFor(kind: AttemptKind, scope: string, input: string): s
     return stored.id;
   }
   const attempt: Attempt = { input, id: crypto.randomUUID() };
-  withStorage<void>(undefined, (storage) => {
-    storage.setItem(key, JSON.stringify(attempt));
-  });
+  store(key, attempt);
   held.set(key, { ...attempt, landed: false });
   return attempt.id;
 }
@@ -101,6 +110,25 @@ export function beginAttempt(kind: AttemptKind, scope: string): void {
   const stored = readStored(key);
   if (stored === null) held.delete(key);
   else held.set(key, { ...stored, landed: false });
+}
+
+/**
+ * Call when a retry is refused and its first request may still arrive. What is sent next goes out under the same id,
+ * whatever it is, so the server can never store both.
+ */
+export function keepLateAttemptId(kind: AttemptKind, scope: string, id: string): void {
+  const key = storageKey(kind, scope);
+  const mine = held.get(key);
+  if (mine?.id !== id) return;
+  const late = { ...mine, isLate: true };
+  store(key, late);
+  held.set(key, late);
+}
+
+export function lateAttemptId(kind: AttemptKind, scope: string): string | null {
+  const key = storageKey(kind, scope);
+  const attempt = held.get(key) ?? readStored(key);
+  return attempt?.isLate ? attempt.id : null;
 }
 
 export function forgetAttemptId(kind: AttemptKind, scope: string, id: string): boolean {
