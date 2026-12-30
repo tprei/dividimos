@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { InstallPrompt } from "./install-prompt";
 
+const native = vi.hoisted(() => ({ isNativePlatform: vi.fn(() => false) }));
+vi.mock("@/shared/device/native-platform", () => native);
+
 type InstallPromptEvent = NonNullable<Window["__pwaInstallPrompt"]>;
 
 function makeInstallPromptEvent(
@@ -56,6 +59,8 @@ describe("InstallPrompt", () => {
     vi.clearAllMocks();
     setStandaloneMode(false);
     window.__pwaInstallPrompt = null;
+    window.__pwaInstalled = false;
+    native.isNativePlatform.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -98,21 +103,41 @@ describe("InstallPrompt", () => {
     });
 
     it.each([
-      ["iOS 26", IOS_26_SAFARI_UA, [
-        "1Toque nos três pontos do Safari",
-        "2Toque em Compartilhar",
-        "3Toque em Adicionar à Tela de Início",
+      ["iOS Safari", IOS_26_SAFARI_UA, "Instalar no iPhone", [
+        "1Toque em CompartilharSe não aparecer, toque antes em três pontos",
+        "2Escolha Adicionar à Tela de InícioFica mais abaixo na lista",
+        "3Ative Abrir como App da WebSó se aparecer desativado",
+        "4Toque em Adicionar",
       ]],
-      ["older iOS", IOS_SAFARI_UA, [
-        "1Toque em Compartilhar",
-        "2Toque em Adicionar à Tela de Início",
+      ["Android Chrome", ANDROID_UA, "Instalar no Android", [
+        "1Abra o menu do navegador",
+        "2Escolha Instalar e criar atalhoOu Adicionar à tela inicial",
+        "3Toque em Instalar",
       ]],
-    ])("lists Safari's taps in order on %s", (_, userAgent, steps) => {
+    ])("lists the taps in order on %s", (_, userAgent, title, steps) => {
       setUserAgent(userAgent);
       render(<InstallPrompt />);
       fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
 
+      expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
       expect(screen.getAllByRole("listitem").map((step) => step.textContent)).toEqual(steps);
+    });
+  });
+
+  describe("in-app browsers", () => {
+    const IOS_WEBVIEW = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+
+    it.each([
+      ["Instagram on iPhone", `${IOS_WEBVIEW} Instagram 350.0.0.0`, "Abra no Safari"],
+      ["an unnamed iOS web view", IOS_WEBVIEW, "Abra no Safari"],
+      ["Facebook on Android", `${ANDROID_UA} [FB_IAB/FB4A;FBAV/480.0.0.0;]`, "Abra no Chrome"],
+      ["an unnamed Android web view", "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36", "Abra no Chrome"],
+    ])("sends %s to the real browser", (_, userAgent, title) => {
+      setUserAgent(userAgent);
+      render(<InstallPrompt />);
+      fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
+
+      expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
     });
   });
 
@@ -171,6 +196,67 @@ describe("InstallPrompt", () => {
 
       expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument();
     });
+
+    it("stays hidden after a remount once the app was installed", () => {
+      setUserAgent(ANDROID_UA);
+      const first = render(<InstallPrompt />);
+      act(() => {
+        window.dispatchEvent(new Event("appinstalled"));
+      });
+      first.unmount();
+
+      const { container } = render(<InstallPrompt />);
+
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it("renders nothing inside the native app", () => {
+      setUserAgent(ANDROID_UA);
+      native.isNativePlatform.mockReturnValue(true);
+
+      const { container } = render(<InstallPrompt />);
+
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it("opens no dialog until the person taps, even with a saved offer", () => {
+      setUserAgent(ANDROID_UA);
+      const mockPrompt = vi.fn().mockResolvedValue(undefined);
+      window.__pwaInstallPrompt = makeInstallPromptEvent(mockPrompt, Promise.resolve({ outcome: "accepted" as const }));
+
+      render(<InstallPrompt />);
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(mockPrompt).not.toHaveBeenCalled();
+    });
+
+    it("waits on the browser's window, then takes a new offer after it is dismissed", async () => {
+      setUserAgent(ANDROID_UA);
+      const { promise: choice, resolve: answer } = Promise.withResolvers<{ outcome: "dismissed" }>();
+      const firstPrompt = vi.fn().mockResolvedValue(undefined);
+      window.__pwaInstallPrompt = makeInstallPromptEvent(firstPrompt, choice);
+      render(<InstallPrompt />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
+      });
+      const waiting = screen.getByRole("button", { name: "Instalando…" });
+      fireEvent.click(waiting);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      await act(async () => {
+        answer({ outcome: "dismissed" });
+      });
+      const secondPrompt = vi.fn().mockResolvedValue(undefined);
+      window.__pwaInstallPrompt = makeInstallPromptEvent(secondPrompt, Promise.resolve({ outcome: "accepted" as const }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
+      });
+
+      expect(firstPrompt).toHaveBeenCalledOnce();
+      expect(secondPrompt).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("button", { name: "Instalar no celular" })).not.toBeInTheDocument();
+    });
   });
 
   describe("install button behavior", () => {
@@ -213,7 +299,7 @@ describe("InstallPrompt", () => {
       });
 
       expect(mockPrompt).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeInTheDocument();
     });
 
     it("survives a browser that refuses the prompt", async () => {
@@ -235,7 +321,7 @@ describe("InstallPrompt", () => {
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Instalar no celular", hidden: true }));
       });
-      expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeInTheDocument();
     });
 
     it("opens install guide when no native prompt available", async () => {
@@ -247,7 +333,7 @@ describe("InstallPrompt", () => {
       });
 
       expect(screen.getByRole("button", { name: "Instalar no celular", hidden: true })).toBeInTheDocument();
-      expect(screen.getByRole("dialog", { name: "Pôr na tela de início" })).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeInTheDocument();
     });
   });
 

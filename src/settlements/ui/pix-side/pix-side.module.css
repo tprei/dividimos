@@ -1,0 +1,33 @@
+/* A light tone of the colours the app gives to money: green when it came in, red when it went out. */
+.collect {
+  --side: var(--success);
+  --side-ink: var(--success-text);
+  --side-tint: 10%;
+  --side-line: 30%;
+}
+
+.pay {
+  /* This light, the pink of the amounts turns lilac. A bit of the app's amber keeps it a soft red. */
+  --side: color-mix(in oklab, var(--destructive) 65%, var(--primary));
+  --side-ink: var(--destructive-text);
+  --side-tint: 9%;
+  --side-line: 26%;
+}
+
+:global(.dark) .pay {
+  --side-ink: color-mix(in oklab, var(--destructive-text) 80%, var(--foreground));
+  --side-tint: 15%;
+  --side-line: 34%;
+}
+
+.tint {
+  background-color: color-mix(in srgb, var(--side) var(--side-tint), var(--card));
+}
+
+.line {
+  border-color: color-mix(in srgb, var(--side) var(--side-line), var(--card));
+}
+
+.ink {
+  color: var(--side-ink);
+}
