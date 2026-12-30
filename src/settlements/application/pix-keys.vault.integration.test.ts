@@ -407,6 +407,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
       expect((await client.rpc("get_my_pix")).error).toBeNull();
     }
     expect(await rawRpcError(client, "get_my_pix", {})).toBe("pix_rate_limited");
+    expect(await rawRpcError(client, "get_my_pix_copies", {})).toBe("pix_rate_limited");
   });
 
   it("completes keyed onboarding with the own ciphertext and never clears a saved key on skip", async () => {
