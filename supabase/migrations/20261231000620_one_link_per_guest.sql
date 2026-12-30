@@ -164,6 +164,67 @@ ALTER FUNCTION public.renew_ledger_guest_claim(uuid, text, bytea) OWNER TO postg
 REVOKE ALL ON FUNCTION public.renew_ledger_guest_claim(uuid, text, bytea) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.renew_ledger_guest_claim(uuid, text, bytea) TO authenticated;
 
+-- Whoever opens a link reads how many bills it is for now. The sealed numbers cannot be read here, so the answer also
+-- says where in the ledger a bill or payment of the guest's changed last, and the page leaves out numbers older than that.
+CREATE OR REPLACE FUNCTION public.resolve_ledger_guest_claim(p_token text, p_preview_version smallint) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_token guest_credentials.ledger_claim_tokens%ROWTYPE;
+  v_group_id uuid;
+  v_claimed_by uuid;
+BEGIN
+  IF p_preview_version IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
+  END IF;
+  IF v_actor IS NOT NULL THEN v_actor := public.current_user_id(); END IF;
+  v_token := guest_credentials.lock_ledger_claim_token(p_token);
+  IF v_token.guest_id IS NULL THEN RETURN jsonb_build_object('status', 'not_found'); END IF;
+  SELECT g.group_id, g.claimed_by INTO v_group_id, v_claimed_by
+  FROM public.ledger_guests g WHERE g.id = v_token.guest_id;
+  IF v_claimed_by IS NOT NULL THEN
+    IF v_token.revoked_at IS NOT NULL OR v_token.expires_at <= clock_timestamp() THEN
+      RETURN jsonb_build_object('status', 'not_found');
+    END IF;
+    IF v_claimed_by IS DISTINCT FROM v_actor THEN
+      RETURN jsonb_build_object('status', 'already_claimed');
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.group_members gm
+      WHERE gm.group_id = v_group_id AND gm.user_id = v_actor AND gm.status = 'accepted'
+    ) THEN
+      RETURN jsonb_build_object('status', 'not_found');
+    END IF;
+  END IF;
+  IF v_token.sealed_keyring IS NULL OR v_token.preview_schema IS DISTINCT FROM 2 THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+  RETURN jsonb_build_object(
+    'status', 'ready', 'guestId', v_token.guest_id, 'versionNo', v_token.expense_version_no,
+    'groupId', v_group_id, 'currentEpoch', v_token.keyring_epoch,
+    'sealedKeyring', v_token.sealed_keyring, 'sealedPreview', v_token.sealed_preview,
+    'billCount', (SELECT count(*) FROM guest_credentials.ledger_guest_bills(v_token.guest_id)),
+    'changedAtSeq', GREATEST(
+      -- Any version of a bill that listed the guest once, because taking them off it changes what they owe too.
+      (SELECT max(changed.seq) FROM public.ledger_expense_versions changed
+       WHERE changed.group_id = v_group_id AND EXISTS (
+         SELECT 1 FROM public.ledger_expense_versions v
+         WHERE v.expense_id = changed.expense_id AND v_token.guest_id = ANY (v.guest_ids)
+       )),
+      (SELECT max(GREATEST(s.seq, s.void_seq)) FROM public.ledger_settlements s
+       WHERE s.group_id = v_group_id AND s.from_kind = 'guest' AND s.from_id = v_token.guest_id)
+    )
+  );
+END;
+$$;
+
+ALTER FUNCTION public.resolve_ledger_guest_claim(text, smallint) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.resolve_ledger_guest_claim(text, smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_ledger_guest_claim(text, smallint) TO anon;
+GRANT EXECUTE ON FUNCTION public.resolve_ledger_guest_claim(text, smallint) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.get_ledger_expense_context(p_expense_id uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''

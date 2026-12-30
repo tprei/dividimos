@@ -11,7 +11,6 @@ import {
 import { claimFragment } from "@/groups/domain/claim-link";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { haptics } from "@/shared/device/haptics";
-import { fullDate, todayIsoDate } from "@/shared/kernel/dates";
 import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { Button } from "@/shared/ui/button";
 import { InviteExit, InviteFace, InviteScreen, InviteScreenSkeleton } from "@/shared/ui/invite-screen";
@@ -31,28 +30,28 @@ interface ClaimAction {
 }
 
 /** The guest's only bill, or the group once they are on several, because the link is for all of them. */
-function inviteOf(preview: ReadyPreview) {
-  const name = <bdi>{preview.displayName}</bdi>;
-  if (preview.billCount > 1) {
+function inviteOf({ displayName, groupName, billCount, numbers }: ReadyPreview) {
+  const name = <bdi>{displayName}</bdi>;
+  if (billCount > 1 || numbers === null) {
     return {
-      title: preview.groupName,
-      from: <>Te colocaram em {preview.billCount} contas como {name}.</>,
-      body: <OwedInGroup owedCents={preview.owedCents} countedOn={preview.countedOn} />,
+      title: groupName,
+      from: <>Te colocaram em {billCount > 1 ? `${billCount} contas` : "uma conta"} como {name}.</>,
+      body: <OwedInGroup several={billCount > 1} owedCents={numbers?.owedCents ?? null} />,
     };
   }
   return {
-    title: preview.expenseTitle,
+    title: numbers.expenseTitle,
     from: (
       <>
         Te colocaram nessa conta como {name}
-        {preview.groupName && <>, no grupo <bdi>{preview.groupName}</bdi></>}.
+        {groupName && <>, no grupo <bdi>{groupName}</bdi></>}.
       </>
     ),
     body: (
       <>
         <dl className="text-center">
           <dt className="text-sm text-muted-foreground">Sua parte</dt>
-          <dd><Money cents={preview.shareCents} size="hero" className="max-[360px]:text-3xl" /></dd>
+          <dd><Money cents={numbers.shareCents} size="hero" className="max-[360px]:text-3xl" /></dd>
         </dl>
         <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">Ao confirmar, ela entra nos seus saldos.</p>
       </>
@@ -60,21 +59,20 @@ function inviteOf(preview: ReadyPreview) {
   };
 }
 
-function OwedInGroup({ owedCents, countedOn }: Pick<ReadyPreview, "owedCents" | "countedOn">) {
-  const day = countedOn === todayIsoDate() ? null : fullDate(countedOn);
+/** `owedCents` is null while the link does not know it, so the page says where to find it instead. */
+function OwedInGroup({ several, owedCents }: { several: boolean; owedCents: number | null }) {
   return (
     <>
-      {owedCents > 0 ? (
+      {owedCents === 0 && <p className="text-center text-base font-semibold">Tudo acertado</p>}
+      {owedCents !== null && owedCents > 0 && (
         <dl className="text-center">
           <dt className="text-sm text-muted-foreground">Falta acertar</dt>
           <dd><Money cents={owedCents} size="hero" tone="negative" className="max-[360px]:text-3xl" /></dd>
-          {day && <dd className="text-sm text-muted-foreground">Valor de {day}</dd>}
         </dl>
-      ) : (
-        <p className="text-center text-base font-semibold">Tudo acertado{day && ` até ${day}`}</p>
       )}
       <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">
-        Ao confirmar, todas as contas passam pro seu nome.
+        Ao confirmar, {several ? "todas as contas passam" : "ela passa"} pro seu nome
+        {owedCents === null && ", e você vê quanto falta acertar"}.
       </p>
     </>
   );
