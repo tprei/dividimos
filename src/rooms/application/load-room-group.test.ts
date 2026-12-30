@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/app-store";
 import { loadRoomGroup } from "./load-room-group";
 
 const { calls } = vi.hoisted(() => ({ calls: [] as string[] }));
+vi.mock("@/keys/application/unlock-account", () => ({ ensureSessionAccountKeys: async () => { calls.push("account"); } }));
 vi.mock("@/keys/application/load-group-keys", () => ({ loadGroupKeys: async () => { calls.push("keys"); } }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: async (groupId: string) => { calls.push(groupId); } }));
 
@@ -16,7 +17,7 @@ it("reads the keys first, because a group read without them shows no guests", as
 
   await loadRoomGroup("g1");
 
-  expect(calls).toEqual(["keys", "g1"]);
+  expect(calls).toEqual(["account", "keys", "g1"]);
 });
 
 it.each([{ kind: "locked", blockedAtSeq: null }, { kind: "error", code: "network" }] as const)(
