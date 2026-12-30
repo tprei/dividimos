@@ -7,6 +7,7 @@ import { joinByLink } from "@/groups/application/join-by-link";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { openInviteCapsule } from "@/groups/application/group-profile";
 import type { InviteProfileV1 } from "@/groups/domain/group-profile";
+import { credentialsFromInviteSecret } from "@/keys/infrastructure/invite-secret";
 import { startNewSession } from "@/shared/backend/session";
 
 const pushMock = vi.fn();
@@ -231,6 +232,30 @@ describe("JoinActions", () => {
     await user.click(await screen.findByText("Entrar no grupo"));
 
     expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
+  });
+
+  it("opens a short link with the key its secret makes, and hands the secret to the join", async () => {
+    const [code, secret] = ["iaqcX6vy", "AAECAwQFBgcICQoLDA0ODw"];
+    window.history.replaceState(null, "", `/join/${code}#${secret}`);
+    const user = userEvent.setup();
+    render(<JoinActions {...defaultProps} token={code} />);
+
+    await user.click(await screen.findByText("Entrar no grupo"));
+
+    const { key } = await credentialsFromInviteSecret(secret);
+    expect(openInviteCapsule).toHaveBeenCalledWith({ groupId: "group-1", linkKey: key, wire: PREVIEW.profilePreview });
+    expect(joinMock).toHaveBeenCalledWith(code, { linkKey: secret, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(window.location.href).toBe(`${window.location.origin}/join/${code}`);
+  });
+
+  it("does not open or join a link whose secret belongs to another group's code", async () => {
+    const otherCode = "jb3htvH6";
+    window.history.replaceState(null, "", `/join/${otherCode}#AAECAwQFBgcICQoLDA0ODw`);
+    render(<JoinActions {...defaultProps} token={otherCode} />);
+
+    expect(await screen.findByRole("heading", { name: "Não deu pra abrir o convite" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
+    expect(openInviteCapsule).not.toHaveBeenCalled();
   });
 
   it("uses the staged key only on a marked return", async () => {
