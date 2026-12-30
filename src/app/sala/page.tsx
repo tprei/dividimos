@@ -4,7 +4,7 @@ import { evaluateServerFinancialGate } from "@/shared/backend/maintenance-gate";
 import { EnterRoomPage } from "@/shell/ui/enter-room/enter-room-page";
 
 export const metadata: Metadata = {
-  title: "Entrar em sala | Dividimos",
+  title: "Entrar em sala",
   description: "Leia o QR code ou digite os 4 números e marque o que você consumiu.",
 };
 
