@@ -80,7 +80,7 @@ export function GuestInviteDialog({
           face={<GuestAvatar id={guest.id} name={guest.displayName} size="sm" />}
           name={guest.displayName}
           detail={<>Parte de <Money cents={shareCents} size="sm" /></>}
-          message={`Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`}
+          message={`Sua parte em "${expenseTitle}" deu ${formatBRL(shareCents)}. Confirma aqui:`}
           onWhatsApp={(share) => void shareKeyed({ ...share, phone })}
           footer={
             (link.claimUrl !== null || link.unconfirmed) && link.canReplace && (

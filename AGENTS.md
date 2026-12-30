@@ -175,7 +175,7 @@ The remote Supabase instance has meaningful network latency (~1-5s per round tri
 
 **Debounce API calls triggered by user input.** Any `useEffect` that fires an API call based on a value the user types must debounce it (500ms). Use a `useRef` timer + an `AbortController` to cancel in-flight requests when a new one starts. See `useHandleLookup` for the established pattern.
 
-**Read shared data from the store, once.** The only code that issues reads is the `application` folder of each context (`src/account/application/start-up.ts` on sign-in, `loadAllGroups` on conversation-list open and focus, `loadGroup` after a mutation or ledger broadcast, and the API routes' own service-role access). Components never fetch the same table independently — if data is missing from the store, extend the context's loader, not the component.
+**Read shared data from the store, once.** The only code that issues reads is the `application` folder of each context (`src/account/application/start-up.ts` on sign-in, `loadAllGroups` when the conversation list, the bills list or a profile opens and on conversation-list focus, `loadGroup` after a mutation or ledger broadcast, and the API routes' own service-role access). Components never fetch the same table independently — if data is missing from the store, extend the context's loader, not the component.
 
 **Consolidate refreshes at the sync boundary.** When several parts of a screen need fresh data, trigger one `loadGroup` and let the store notify subscribers — do not scatter `useEffect` fetches across components.
 

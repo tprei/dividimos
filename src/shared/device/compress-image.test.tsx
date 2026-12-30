@@ -105,6 +105,23 @@ describe("compressImage", () => {
     expect(h).toBe(300);
   });
 
+  it.each([
+    { image: "a long screenshot", from: [1080, 4800], to: [768, 3413] },
+    { image: "a screenshot of a whole menu", from: [1080, 20_000], to: [442, 8192] },
+    { image: "a wide screenshot", from: [4800, 1080], to: [3413, 768] },
+    { image: "a photo", from: [3000, 4000], to: [768, 1024] },
+    { image: "a square photo", from: [3000, 3000], to: [1024, 1024] },
+    { image: "a small screenshot", from: [600, 2400], to: [600, 2400] },
+  ])("keeps the short side readable in $image", async ({ from, to }) => {
+    mockBitmap = makeBitmap(from[0], from[1]);
+    vi.mocked(createImageBitmap).mockResolvedValue(mockBitmap);
+
+    await compressImage(makeFile(), { readableSide: 768 });
+
+    const [, , , w, h] = (mockCtx.drawImage as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect([w, h]).toEqual(to);
+  });
+
   it("respects custom maxSize and quality", async () => {
     await compressImage(makeFile(), { maxSize: 512, quality: 0.5 });
 

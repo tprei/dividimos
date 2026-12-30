@@ -630,6 +630,13 @@ describe("money that must not move", () => {
       percents: ["30", "23,34", "23,33", "23,33"],
       rescaled: [30_000, 23_340, 23_330, 23_330],
     },
+    {
+      typed: "typed with cents of a percent on a small bill",
+      totalCents: 80,
+      shares: [41, 39],
+      percents: ["51,25", "48,75"],
+      rescaled: [51_250, 48_750],
+    },
   ])("divides a new total by the percentages $typed", async ({ totalCents, shares, percents, rescaled }) => {
     const people = [alice, bob, carla, namedMember("user-4", "accepted", "Dora Nunes")].slice(0, shares.length);
     setGroup(people);

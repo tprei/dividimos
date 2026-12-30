@@ -35,7 +35,7 @@ export function GroupInviteModal({
   const { link, expiresAt, unconfirmed, deactivating, deactivate, regenerate } = useInviteLink({ open, groupId });
   const replacing = link.status === "ready" && link.replacing === true;
   const url = link.status === "ready" && !replacing && !deactivating ? link.url : null;
-  const message = `Entre no grupo "${groupName}" no Dividimos!`;
+  const message = `Entra no grupo "${groupName}" pra gente rachar as contas:`;
   const invites = useInviteContacts({ open, url, message, send: shareKeyed });
 
   if (!open) return null;

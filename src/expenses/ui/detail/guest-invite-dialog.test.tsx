@@ -485,7 +485,7 @@ describe("GuestInviteDialog", () => {
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledTimes(1);
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
-      message: `Participe da conta "Jantar" no Dividimos! Sua parte: ${formatBRL(6000)}`,
+      message: `Sua parte em "Jantar" deu ${formatBRL(6000)}. Confirma aqui:`,
       url: `http://localhost:3000/claim#gst1_cachedtoken~${LINK_KEY}`,
     });
     pending.resolve("copied");

@@ -56,6 +56,10 @@ beforeEach(() => {
 
 describe("GroupMembers guest invite", () => {
   it("does not replace a guest's link before the person asks", async () => {
+    vi.mocked(createGuestClaimToken).mockResolvedValue({
+      token: "gst1_new", linkKey: "K".repeat(43), expiresAt: "2099-01-01T00:00:00.000Z",
+      sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1,
+    });
     const user = userEvent.setup();
     render(<GroupMembers snapshot={snapshot} meId={me.id} onDepart={vi.fn()} onShowBalances={vi.fn()} />);
 
@@ -65,6 +69,7 @@ describe("GroupMembers guest invite", () => {
     expect(createGuestClaimToken).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
     expect(createGuestClaimToken).toHaveBeenCalledExactlyOnceWith({ guestId: "guest-gil", groupId: "g1", onSend: expect.any(Function) });
+    expect(await screen.findByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
   it("holds the guest's menu while the bill is read", async () => {
