@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "format": "prettier --write \"src/**/*.{ts,tsx}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\"",
     "lint": "node scripts/check-css-slop.mjs && eslint --max-warnings 0",
     "lint:swift": "xcrun swift-format lint --strict --recursive ios/App/App ios/App/ShareExtension",
     "icons": "node scripts/generate-icons.mjs",
