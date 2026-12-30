@@ -1,6 +1,8 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
+import type { PaymentRecord } from "@/ledger/domain/settlement-record";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import { truco } from "./groups";
+import { bia } from "./people";
 
 type Nets = Record<"marina" | "caio" | "bia" | "rafa", number>;
 
@@ -19,13 +21,24 @@ export const even = trucoWith({ marina: 0, caio: 8_400, bia: -4_200, rafa: -4_20
 export const nothingDue = trucoWith({ marina: 1_000, caio: -1_000, bia: 0, rafa: 0 });
 export const collectOne = trucoWith({ marina: 4_200, caio: -4_200, bia: 0, rafa: 0 });
 
-function payment(expenseId: string, fromId: string, toUserId: string, amountCents: number): GroupSnapshot["payments"] {
-  return [{ id: `${expenseId}-payment`, expenseId, fromId, toUserId, amountCents, createdAt: truco.group.createdAt }];
+function payment(expenseId: string, fromId: string, toUserId: string, amountCents: number): PaymentRecord[] {
+  return [{ id: `${expenseId}-${fromId}`, expenseId, fromId, toUserId, amountCents, createdAt: truco.group.createdAt }];
 }
 
 export const paidPart = { ...payMore, payments: payment("truco-bill", "marina", "caio", 4_200) };
 export const paidSome = { ...payMore, payments: payment("truco-bill", "marina", "caio", 3_000) };
 export const everyonePaid = { ...nothingDue, payments: payment("truco-cinema", "caio", "marina", 4_200) };
+export const twoPaid = {
+  ...trucoWith({ marina: 0, caio: 4_200, bia: 0, rafa: -4_200 }),
+  payments: [...payment("truco-bill", "marina", "caio", 4_200), ...payment("truco-bill", "bia", "caio", 4_200)],
+};
+export const twoPaidOneLeft = {
+  ...twoPaid,
+  members: truco.members.filter(({ userId }) => userId !== bia.id),
+  formerMembers: [bia],
+  departedMembers: [bia],
+};
+export const paidOutsideTheBill = trucoWith({ marina: 0, caio: 8_400, bia: -4_200, rafa: -4_200 });
 
 const guestLeo: GroupGuest = {
   id: "guest-leo",
