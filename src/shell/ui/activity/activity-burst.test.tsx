@@ -6,6 +6,7 @@ import {
   groupId,
   ledgerOf,
   ME_ID,
+  PEER,
   resetLedgerRefreshTest,
   sealedMetadata,
 } from "@/test/encrypted-ledger-refresh-test-support";
@@ -18,7 +19,9 @@ import type { LedgerEvent } from "@/conversations/domain/message";
 import { loadGroup } from "@/groups/application/load-group";
 import { loadContentVersions, loadLedger } from "@/ledger/application/load-ledger";
 import type { DecryptedFact } from "@/ledger/domain/facts";
+import { foldKey } from "@/ledger/domain/nets";
 import { rpc } from "@/shared/backend/rpc";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ActivityContent } from "./activity-content";
 
@@ -39,6 +42,7 @@ let server: {
   facts: DecryptedFact[];
   /** What the read of an older page waits for before it answers. */
   olderGate: Promise<void>;
+  archived: string[];
 };
 
 /** Stores version `versionNo` of bill `n`, worth R$ 35,08 plus R$ 1,22 per bill and R$ 0,10 per correction. */
@@ -63,6 +67,18 @@ function joinsFriends(id: number, kind: "member_joined" | "guest_claimed"): void
   });
 }
 
+/** The other person pays back their half of every bill, which leaves the group settled, and the viewer archives it. */
+function settleAndArchive(group: string): void {
+  const { lastSeq, rawNets } = ledgerOf(group, null, server.facts.filter((fact) => fact.groupId === group)).state;
+  const amountCents = rawNets.get(foldKey("user", ME_ID)) ?? 0;
+  server.facts.push({
+    kind: "settlement", seq: lastSeq + 1, groupId: group, settlementId: billId(9_999), operationId: billId(9_999),
+    fromKind: "user", fromId: PEER, toUserId: ME_ID, authorId: ME_ID, authorGeneration: 1, epoch: 1, schemaVersion: 1,
+    allowOverpay: false, money: { v: 1, amountCents, allowOverpay: false }, signatureValid: true, createdAt: AT,
+  });
+  server.archived.push(group);
+}
+
 /** Bills 6 to 28 from another phone, each corrected twice: 69 events after event 5. */
 function weekendAway(firstId: number): void {
   for (let step = 0; step < 69; step += 1) {
@@ -84,7 +100,11 @@ async function readActivityPage(args: unknown): Promise<LedgerEvent[]> {
 function groupMetadata(args: unknown) {
   const { p_group_id: id } = GroupArgs.parse(args);
   const newest = server.events.find((event) => event.groupId === id);
-  return { ...sealedMetadata(id, { lastActivityAt: newest?.createdAt }), lastEventId: newest?.id ?? 0 };
+  return {
+    ...sealedMetadata(id, { lastActivityAt: newest?.createdAt }),
+    lastEventId: newest?.id ?? 0,
+    archivedAt: server.archived.includes(id) ? AT : null,
+  };
 }
 
 async function openActivity() {
@@ -123,7 +143,7 @@ function billsOnServer(groups = [GROUP]): string[] {
 beforeEach(async () => {
   await resetLedgerRefreshTest();
   vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
-  server = { events: [], facts: [], olderGate: Promise.resolve() };
+  server = { events: [], facts: [], olderGate: Promise.resolve(), archived: [] };
   vi.mocked(loadLedger).mockImplementation(async (id: string) =>
     ledgerOf(id, null, server.facts.filter((fact) => fact.groupId === id)));
   vi.mocked(loadContentVersions).mockImplementation(async (id, versions) =>
@@ -222,4 +242,62 @@ it("does not offer more once everything is loaded, however often Atividade opens
 
   expect(listedBills()).toHaveLength(60);
   expect(moreButton()).not.toBeInTheDocument();
+});
+
+describe("newer events that all belong to an archived group", () => {
+  const ids = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, index) => first + index);
+
+  async function openWith(mine: number[], archived: number[]): Promise<void> {
+    for (const id of mine) record({ id, n: id });
+    for (const id of archived) record({ id, n: id, group: FRIENDS });
+    settleAndArchive(FRIENDS);
+    await loadGroup(GROUP);
+    await loadGroup(FRIENDS);
+    await openActivity();
+  }
+
+  it("shows what is below them without a tap, and never says there is nothing", async () => {
+    const older = Promise.withResolvers<void>();
+    server.olderGate = older.promise;
+    await openWith(ids(1, 3), ids(4, 123));
+
+    expect(screen.getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma atividade ainda")).not.toBeInTheDocument();
+
+    await act(async () => older.resolve());
+    await waitFor(() => expect(listedBills()).toEqual(billsOnServer()));
+    expect(moreButton()).not.toBeInTheDocument();
+    expect(activityReads()).toBe(3);
+  });
+
+  it("offers a retry when the page below them cannot be read", async () => {
+    const older = Promise.withResolvers<void>();
+    server.olderGate = older.promise;
+    await openWith(ids(1, 3), ids(4, 60));
+    await act(async () => older.reject(new RequestError("network")));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(activityReads()).toBe(2);
+
+    server.olderGate = Promise.resolve();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(listedBills()).toEqual(billsOnServer()));
+  });
+
+  it("says there is nothing once every event was read and none can be shown", async () => {
+    await openWith([], ids(1, 60));
+
+    expect(await screen.findByText("Nenhuma atividade ainda")).toBeInTheDocument();
+    expect(activityReads()).toBe(2);
+  });
+
+  it("brings the next events that can be shown in one tap on Carregar mais", async () => {
+    await openWith([...ids(1, 3), ...ids(121, 130)], ids(4, 120));
+    expect(listedBills()).toHaveLength(10);
+
+    await tapMore();
+
+    expect(listedBills()).toEqual(billsOnServer());
+    expect(moreButton()).not.toBeInTheDocument();
+  });
 });

@@ -1,8 +1,8 @@
 "use client";
 
-import { FileText, LifeBuoy, Lock, Receipt, Settings, Shield } from "lucide-react";
+import { Download, FileText, LifeBuoy, Lock, Receipt, Settings, Shield } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ProfileIdentityCard } from "@/account/ui/profile/profile-identity-card";
 import { ProfilePixRow } from "@/account/ui/profile/profile-pix-row";
@@ -13,6 +13,7 @@ import { ProfileSkeleton } from "@/account/ui/profile/profile-skeleton";
 import type { Me } from "@/people/domain/person";
 import { useMe } from "@/people/ui/use-me";
 import { PixKeyDialog } from "@/settlements/ui/pix-key/pix-key-dialog";
+import { InstallContext } from "@/shared/device/install";
 import { IconButton } from "@/shared/ui/icon-button";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { SectionCard } from "@/shared/ui/section-card";
@@ -27,6 +28,7 @@ export function ProfileScreen() {
 
 function Profile({ me }: { me: Me }) {
   const ownPix = useAppStore((state) => state.ownPix);
+  const install = useContext(InstallContext);
   const [pixOpen, setPixOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const alive = useRef(true);
@@ -56,6 +58,14 @@ function Profile({ me }: { me: Me }) {
           <SectionCard>
             <ProfilePixRow status={ownPix} onOpen={() => setPixOpen(true)} />
             <SettingRow icon={Receipt} title="Minhas contas" href="/app/bills" />
+            {install && (
+              <SettingRow
+                icon={Download}
+                title={install.pending ? "Instalando…" : "Instalar no celular"}
+                disabled={install.pending}
+                onClick={() => void install.start()}
+              />
+            )}
             <SettingRow icon={Lock} title="Login e segurança" href="/app/settings#seguranca" />
           </SectionCard>
         </section>
