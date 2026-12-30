@@ -177,6 +177,7 @@ async function sendExpense(
   const { state } = await freshState(intent.groupId);
   assertIntentScope(intent);
   let held = expenseFrozen.get(intent.intentId);
+  if (held !== undefined && intent.kind !== "edit_expense" && slotTakenByAnother(held, state)) held = undefined;
   if (held !== undefined) {
     const landed = landedExpense(held, state);
     if (landed !== null) {
@@ -235,6 +236,12 @@ async function resealExpense(intent: ExpenseIntent, frozen: FrozenExpense, state
     ? { kind: "room", outer: { ...frozen.dispatch.outer, p_version: args } }
     : { kind: "direct", args };
   frozen.epochRefused = false;
+}
+
+/** The send never landed and the bill moved on, so a delete or restore starts again from what is stored now. */
+function slotTakenByAnother({ base, sealed }: FrozenExpense, state: GroupLedgerState): boolean {
+  const occupant = state.expenses.get(base.expenseId)?.versions.find((version) => version.versionNo === base.versionNo);
+  return occupant !== undefined && (occupant.versionHash === undefined || !equalBytes(occupant.versionHash, sealed.versionHash));
 }
 
 function landedExpense(frozen: FrozenExpense, state: GroupLedgerState): ExpenseAppendAck | null {

@@ -2,18 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { pixHint } from "@/settlements/infrastructure/pix-key-format";
-import { type PixVaultV1 } from "../domain/pix-key";
+import type { GroupPixCiphertext, PixVaultV1 } from "../domain/pix-key";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import type { OwnPixOutcome } from "./pix-keys";
+import type { OwnPixOutcome, OwnPixSeal } from "./pix-keys";
 import { RequestError } from "@/shared/kernel/request-error";
 import { attachPixVaultSync, loadOwnPix, refreshOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
 import { startNewSession } from "@/shared/backend/session";
 
-const { readMyPixMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
+const { readMyPixMock, readCopiesMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
   readMyPixMock: vi.fn(),
+  readCopiesMock: vi.fn(),
   saveMyPixMock: vi.fn(),
   publishGroupPixMock: vi.fn(),
 }));
@@ -29,8 +30,10 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
 }));
 vi.mock("./pix-keys", () => ({
   saveMyPix: saveMyPixMock,
-  publishGroupPix: publishGroupPixMock,
+  publishGroupPix: (groupId: string, own: OwnPixSeal, held?: GroupPixCiphertext) =>
+    held === undefined ? publishGroupPixMock(groupId, own) : publishGroupPixMock(groupId, own, held),
   loadMyPix: readMyPixMock,
+  loadMyPixCopies: readCopiesMock,
 }));
 
 const ME_ID = "11111111-1111-4111-8111-111111111111";
@@ -127,12 +130,17 @@ function vaultSealedUnderReplacedKeys(ct: Uint8Array) {
   return vault;
 }
 
+function acceptedIn(...groupIds: string[]): void {
+  useAppStore.setState({ groups: Object.fromEntries(groupIds.map((id) => [id, snapshot(id)])), groupOrder: groupIds });
+}
+
 let detach: (() => void) | undefined;
 
 beforeEach(async () => {
   vi.resetAllMocks();
   startNewSession();
   readMyPixMock.mockResolvedValue({ kind: "ready", pix: PIX, hint: HINT, ct: CT_A });
+  readCopiesMock.mockResolvedValue(new Map());
   saveMyPixMock.mockImplementation(async (pix: PixVaultV1) => ({ pix, ct: CT_B }));
   publishGroupPixMock.mockResolvedValue(1);
   useAppStore.getState().reset();
@@ -407,6 +415,35 @@ describe("saveVaultProfilePix", () => {
     expect(useAppStore.getState().ownPix).toEqual(READY);
     expect(publishGroupPixMock).toHaveBeenCalledWith(GROUP_ID, { pix: PIX, ct: CT_B });
   });
+
+  it("sends the new key to every group at once, without asking for the copies the save dropped", async () => {
+    acceptedIn(GROUP_ID, OTHER_GROUP_ID, THIRD_GROUP_ID);
+    const answers = Promise.withResolvers<number>();
+    publishGroupPixMock.mockReturnValue(answers.promise);
+
+    const save = saveVaultProfilePix(ME_ID, PIX);
+    await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenCalledTimes(3));
+    answers.resolve(1);
+    await save;
+
+    expect(readCopiesMock).not.toHaveBeenCalled();
+  });
+
+  it("sends the new key right away to a group that failed to take the previous one meanwhile", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    acceptedIn(GROUP_ID);
+    const previous = Promise.withResolvers<number>();
+    publishGroupPixMock.mockReturnValueOnce(previous.promise);
+    detach = attachPixVaultSync();
+    await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenCalledTimes(1));
+
+    const save = saveVaultProfilePix(ME_ID, NEW_PIX);
+    await vi.waitFor(() => expect(useAppStore.getState().ownPix).toMatchObject({ type: "email" }));
+    previous.reject(new RequestError("network"));
+    await save;
+
+    expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: NEW_PIX, ct: CT_B });
+  });
 });
 
 describe("attachPixVaultSync", () => {
@@ -516,22 +553,52 @@ describe("attachPixVaultSync", () => {
     expect(readMyPixMock).toHaveBeenCalledTimes(2);
   });
 
-  it("stops the group loop at the first refusal, re-reads the own key, and resumes", async () => {
-    useAppStore.setState({
-      groups: { [GROUP_ID]: snapshot(GROUP_ID), [OTHER_GROUP_ID]: snapshot(OTHER_GROUP_ID) },
-      groupOrder: [GROUP_ID, OTHER_GROUP_ID],
-    });
+  it("reads the own key again when a group refuses it as replaced, and shares the one it finds", async () => {
+    acceptedIn(GROUP_ID, OTHER_GROUP_ID);
     publishGroupPixMock.mockRejectedValueOnce(new RequestError("pix_changed"));
+    readMyPixMock
+      .mockResolvedValueOnce({ kind: "ready", pix: PIX, hint: HINT, ct: CT_A })
+      .mockResolvedValueOnce({ kind: "ready", pix: NEW_PIX, hint: pixHint(NEW_PIX), ct: CT_B });
     detach = attachPixVaultSync();
 
-    await vi.waitFor(() =>
-      expect(publishGroupPixMock.mock.calls.map(([groupId]) => groupId)).toEqual([
-        GROUP_ID,
-        GROUP_ID,
-        OTHER_GROUP_ID,
-      ]),
-    );
+    await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenCalledTimes(4));
+    const replacement = { pix: NEW_PIX, ct: CT_B };
+    expect(publishGroupPixMock.mock.calls.slice(2)).toEqual([[GROUP_ID, replacement], [OTHER_GROUP_ID, replacement]]);
     expect(readMyPixMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks once which copies the groups hold and compares each group's own", async () => {
+    acceptedIn(GROUP_ID, OTHER_GROUP_ID);
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1, [OTHER_GROUP_ID]: 1 } });
+    const held = { epoch: 1, ct: "\\xaa" };
+    readCopiesMock.mockResolvedValue(new Map([[OTHER_GROUP_ID, held]]));
+    detach = attachPixVaultSync();
+
+    const own = { pix: PIX, ct: CT_A };
+    await vi.waitFor(() => expect(publishGroupPixMock.mock.calls).toEqual([[GROUP_ID, own], [OTHER_GROUP_ID, own, held]]));
+    publishGroupPixMock.mockResolvedValue(2);
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 2, [OTHER_GROUP_ID]: 2 } });
+    await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenCalledTimes(4));
+
+    expect(readCopiesMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a single group its copy without asking what it holds", async () => {
+    acceptedIn(GROUP_ID);
+    detach = attachPixVaultSync();
+
+    await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenCalledTimes(1));
+    expect(readCopiesMock).not.toHaveBeenCalled();
+  });
+
+  it("sends every group a copy when it cannot learn what they hold", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    acceptedIn(GROUP_ID, OTHER_GROUP_ID);
+    readCopiesMock.mockRejectedValue(new RequestError("unknown"));
+    detach = attachPixVaultSync();
+
+    const own = { pix: PIX, ct: CT_A };
+    await vi.waitFor(() => expect(publishGroupPixMock.mock.calls).toEqual([[GROUP_ID, own], [OTHER_GROUP_ID, own]]));
   });
 
   it("republishes with the new ciphertext after an auth change", async () => {

@@ -19,14 +19,16 @@ function payerMultiset(money: MoneyV1): string[] {
  * Client-side change summary: order-preserving participant
  * diff over `userId`/`guestId`, title and total shown only as pairs when they
  * actually changed, and payers compared as multisets of (participantId,
- * amountCents) so a pure reorder is not a change.
+ * amountCents) so a pure reorder is not a change. Both sides list whoever
+ * claimed a guest by account (`moneyByAccount`), so an account taking its
+ * guest's place adds and removes nobody.
  */
 export function buildChangeSummary(
   prev: { money: MoneyV1; title: string },
   next: { money: MoneyV1; title: string },
 ): ChangeSummary {
-  const prevIds = prev.money.participants.map(participantIdOf);
   const nextIds = next.money.participants.map(participantIdOf);
+  const prevIds = prev.money.participants.map(participantIdOf);
 
   const beforePayers = payerMultiset(prev.money);
   const afterPayers = payerMultiset(next.money);

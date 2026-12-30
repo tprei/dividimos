@@ -11,12 +11,15 @@ import { ReceiptScreen } from "@/expenses/ui/receipt/receipt-screen";
 import { ScanSkeletonLoader } from "@/expenses/ui/receipt/scan-skeleton-loader";
 import { IOS_CAMERA_DENIED_MESSAGE, useReceiptPhoto } from "@/expenses/ui/receipt/use-receipt-photo";
 import { picksGalleryNatively } from "@/shared/device/camera";
+import type { PhotoOnDevice } from "@/shared/device/use-shared-image";
 import { fade, popIn } from "@/shared/ui/animations";
 import { Button } from "@/shared/ui/button";
 import { preloadMiniature } from "@/shared/ui/miniature";
 import { OpenAppSettingsButton } from "@/shared/ui/open-app-settings-button";
 
 export interface ReceiptScannerProps {
+  /** A photo the person already has, so the camera waits until they ask for it. */
+  startingPhoto?: PhotoOnDevice;
   reading: boolean;
   failure: ScanFailure | null;
   onProcess: (file: File) => void;
@@ -25,9 +28,11 @@ export interface ReceiptScannerProps {
   onBack: () => void;
 }
 
-export function ReceiptScanner({ reading, failure, onProcess, onReset, onTypeItems, onBack }: ReceiptScannerProps) {
+export function ReceiptScanner({
+  startingPhoto, reading, failure, onProcess, onReset, onTypeItems, onBack,
+}: ReceiptScannerProps) {
   const { granted } = useAiConsent();
-  const photo = useReceiptPhoto(granted);
+  const photo = useReceiptPhoto(granted, startingPhoto);
   const { captureError, file, preview } = photo;
   const reducedMotion = useReducedMotion();
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -59,7 +64,9 @@ export function ReceiptScanner({ reading, failure, onProcess, onReset, onTypeIte
   }
 
   function goBack() {
-    if (reading) {
+    if (file !== null && file === startingPhoto?.file) {
+      onBack();
+    } else if (reading) {
       onReset();
     } else if (preview) {
       onReset();
