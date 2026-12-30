@@ -223,7 +223,6 @@ describe("AppShell hydration & auth lifecycle", () => {
     expect(screen.queryByText("content")).toBeNull();
     expect(screen.getByRole("navigation", { name: "Navegação principal" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Notificações/ })).toBeNull();
-    mockPathname.mockReturnValue("/app");
   });
 
   it("renders children when hydrated with an onboarded user", () => {

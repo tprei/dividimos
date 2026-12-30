@@ -53,9 +53,7 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/groups/application/claim-guest", () => ({
-  createGuestClaimToken: vi.fn().mockResolvedValue({ token: "gst1_token", linkKey: null, expiresAt: "2099-01-01T00:00:00.000Z" }),
-}));
+vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn() }));
 
 const me: Me = {
   id: "user-1",
@@ -270,9 +268,13 @@ function seedStore(
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  useKeyStore.setState({ status: "ready" });
+  useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
   vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
+  vi.mocked(createGuestClaimToken).mockResolvedValue({
+    token: "gst1_token", linkKey: "K".repeat(43), expiresAt: "2099-01-01T00:00:00.000Z",
+    sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 2,
+  });
   window.localStorage.clear();
 });
 
@@ -418,6 +420,7 @@ describe("ExpenseDetail", () => {
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");
     });
+    expect(await within(dialog).findByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
   it("leads with the viewer's share when someone else paid", () => {

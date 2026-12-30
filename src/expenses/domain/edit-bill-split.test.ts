@@ -11,6 +11,11 @@ describe("percentagesOfParts", () => {
     ["cents typed as a percentage", [1100, 2200], [3333, 6667]],
     ["one person alone", [777], [10_000]],
     ["nothing for who has no part", [0, 1650, 1900, 1400], [0, 3334, 3838, 2828]],
+    ["quarters of a percent where whole ones give the same cents", [41, 39], [5125, 4875]],
+    ["whole percentages where uneven ones fit the cents exactly", [413, 837], [3300, 6700]],
+    ["an even split where uneven percentages fit the cents exactly", [1667, 1667, 1666], [3334, 3333, 3333]],
+    ["an even rest where uneven percentages fit the cents exactly", [1500, 1167, 1167, 1166], [3000, 2334, 2333, 2333]],
+    ["an even split of a very small total", [27, 27, 26], [3334, 3333, 3333]],
   ])("finds %s", (_name, parts, percentages) => {
     expect(percentagesOfParts(parts)).toEqual(percentages);
   });
