@@ -387,7 +387,7 @@ describe("ExpenseDetail", () => {
       },
     };
     useAppStore.setState({ expenseDetails: { e1: detail } });
-    render(<ExpenseDetail expenseId="e1" />);
+    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
 
     const lines = screen.queryAllByText("Desconto").map((label) => label.parentElement?.textContent.replace("\u00a0", " "));
     expect(lines).toEqual(shown);
