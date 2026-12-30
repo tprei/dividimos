@@ -22,7 +22,7 @@ export function SharedImageScreen() {
   const params = useSearchParams();
   const screenRef = useRef<HTMLDivElement>(null);
   const { step, openSide, swapSide, openSomeoneElse, back } = useShareStep(screenRef);
-  // The worker says it when an image was shared and did not get here.
+  // An image was shared and did not get here.
   const lost = params.get("lost") !== null;
   const shared = useSharedImage(!lost);
   const [broken, setBroken] = useState(false);
