@@ -56,6 +56,7 @@ export interface ExpenseHeader {
   totalCents: number;
   serviceFeeBasisPoints: number;
   fixedFeeCents: number;
+  discountCents: number;
   receiptAccessKey?: string | null;
 }
 

@@ -27,7 +27,7 @@ function randomBytea(length: number): string {
 async function openRoom(host: TestUser, client: Client): Promise<string> {
   const { args } = await prepareActorKeyedRoom(await createE2eeActor(host), {
     groupTarget: { kind: "new", name: "Pizza" },
-    header: { title: "Pizza", occurredOn: "2026-12-29", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+    header: { title: "Pizza", occurredOn: "2026-12-29", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
     items: ITEMS,
     participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
   });

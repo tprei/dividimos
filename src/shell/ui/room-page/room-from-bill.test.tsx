@@ -145,13 +145,14 @@ const BILL: AssignmentBillBreakdown = {
   totalCents: 8_438,
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
+  discountCents: 0,
 };
 
 async function recordTheRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "existing", groupId: GROUP_ID },
-      header: { title: BILL.title, occurredOn: BILL.occurredOn, serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      header: { title: BILL.title, occurredOn: BILL.occurredOn, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: BILL.items.map((item) => ({ ...item, splitMode: "shared" as const })),
       participants: [
         { id: SEVERINO_SEAT, displayName: severino.name, userId: SEVERINO_ID },

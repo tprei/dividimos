@@ -468,9 +468,9 @@ describe("PersonProfile with nothing shared yet", () => {
     const answer = Promise.withResolvers<MutationAck>();
     vi.mocked(inviteMember).mockReturnValue(answer.promise);
     const groups = within(screen.getByRole("region", { name: "Chamar pra um grupo" }));
-    await user.click(groups.getByRole("button", { name: "Chamar Carol Souza pra Grupo g3" }));
+    await user.click(groups.getByRole("button", { name: "Convidar Carol Souza pra Grupo g3" }));
     expect(inviteMember).toHaveBeenCalledExactlyOnceWith("g3", CAROL);
-    expect(groups.getByRole("button", { name: "Chamar Carol Souza pra Grupo g3" })).toHaveAttribute("aria-busy", "true");
+    expect(groups.getByRole("button", { name: "Convidar Carol Souza pra Grupo g3" })).toHaveAttribute("aria-busy", "true");
 
     await act(async () => answer.resolve({ groupId: "g3", ledgerVersion: 2, eventId: 4 }));
     expect(groups.getByText("Convite enviado")).toBeInTheDocument();
@@ -483,9 +483,9 @@ describe("PersonProfile with nothing shared yet", () => {
     shareSpending(0);
     const user = renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Chamar Carol Souza pra Grupo g3" }));
+    await user.click(screen.getByRole("button", { name: "Convidar Carol Souza pra Grupo g3" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
-    expect(screen.getByRole("button", { name: "Chamar Carol Souza pra Grupo g3" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Convidar Carol Souza pra Grupo g3" })).toBeEnabled();
     expect(screen.queryByText("Convite enviado")).not.toBeInTheDocument();
   });
 

@@ -42,8 +42,8 @@ describe("parseReceiptImage", () => {
         splitMode: "per_unit",
       },
     ],
-    serviceFeeBasisPoints: 1000,
-    fixedFeesCents: 0,
+    printedSubtotalCents: 8200,
+    adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 820, percentBasisPoints: 1000 }],
     totalCents: 9020,
   };
 
@@ -61,21 +61,29 @@ describe("parseReceiptImage", () => {
     expect(result).toEqual(validResult);
   });
 
-  it("preserves fixed fees reported separately from the service percentage", async () => {
-    const receiptWithFixedFee = {
-      ...validResult,
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 1000,
-      totalCents: 9000,
-    };
+  it("keeps every printed line in order, without a free delivery or a line it cannot read", async () => {
     mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(receiptWithFixedFee),
+      text: JSON.stringify({
+        ...validResult,
+        adjustments: [
+          { label: " Voucher/promo code ", kind: "discount", amountCents: 2500, percentBasisPoints: 0 },
+          { label: "Delivery fee", kind: "delivery_fee", amountCents: 0, percentBasisPoints: 0 },
+          { label: "Subtotal", kind: "subtotal", amountCents: 8200, percentBasisPoints: 0 },
+          { label: "Couvert", kind: "cover", amountCents: 12.5, percentBasisPoints: 0 },
+          { label: "Service fee", kind: "service_fee", amountCents: 199 },
+        ],
+        totalCents: 5899,
+      }),
     });
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
-    expect(result.fixedFeesCents).toBe(1000);
-    expect(result.totalCents).toBe(9000);
+    expect(result.adjustments).toEqual([
+      { label: "Voucher/promo code", kind: "discount", amountCents: 2500, percentBasisPoints: 0 },
+      { label: "Service fee", kind: "service_fee", amountCents: 199, percentBasisPoints: 0 },
+    ]);
+    expect(result.printedSubtotalCents).toBe(8200);
+    expect(result.totalCents).toBe(5899);
   });
 
   it("passes the image as inline data to Gemini", async () => {
@@ -186,7 +194,7 @@ describe("parseReceiptImage", () => {
           totalCents: 1251,
         },
       ],
-      serviceFeeBasisPoints: 1000,
+      adjustments: [{ label: "Serviço", kind: "service_fee", amountCents: 125, percentBasisPoints: 1000 }],
       totalCents: 1376,
     };
     mockGenerateContent.mockResolvedValue({
@@ -217,7 +225,7 @@ describe("parseReceiptImage", () => {
           totalCents: 1000,
         },
       ],
-      serviceFeeBasisPoints: 0,
+      adjustments: [],
       totalCents: 1000,
     };
     mockGenerateContent.mockResolvedValue({
@@ -233,7 +241,7 @@ describe("parseReceiptImage", () => {
     const resultMissingUnit = {
       merchant: "Test",
       items: [{ description: "Item A", quantity: 2, totalCents: 2000 }],
-      serviceFeeBasisPoints: 0,
+      adjustments: [],
       totalCents: 2000,
     };
     mockGenerateContent.mockResolvedValue({
@@ -263,7 +271,7 @@ describe("parseReceiptImage", () => {
           totalCents: 2122,
         },
       ],
-      serviceFeeBasisPoints: 0,
+      adjustments: [],
       totalCents: 2122,
     };
     mockGenerateContent.mockResolvedValue({
@@ -301,7 +309,7 @@ describe("parseReceiptImage", () => {
           totalCents: 1,
         },
       ],
-      serviceFeeBasisPoints: 0,
+      adjustments: [],
       totalCents: 1,
     };
     mockGenerateContent.mockResolvedValue({
@@ -344,7 +352,7 @@ describe("parseReceiptImage", () => {
     ).rejects.toThrow("API quota exceeded");
   });
 
-  it("handles receipt with no service fee", async () => {
+  it("reads a receipt without a subtotal, fees or discounts", async () => {
     const noFeeResult = {
       merchant: "Lanchonete",
       items: [
@@ -355,7 +363,6 @@ describe("parseReceiptImage", () => {
           totalCents: 2500,
         },
       ],
-      serviceFeeBasisPoints: 0,
       totalCents: 2500,
     };
     mockGenerateContent.mockResolvedValue({
@@ -364,15 +371,15 @@ describe("parseReceiptImage", () => {
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
-    expect(result.serviceFeeBasisPoints).toBe(0);
-    expect(result.fixedFeesCents).toBe(0);
+    expect(result.printedSubtotalCents).toBe(0);
+    expect(result.adjustments).toEqual([]);
   });
 
   it("handles receipt with null merchant", async () => {
     const nullMerchantResult = {
       merchant: null,
       items: [{ description: "Item", quantity: 1, unitPriceCents: 1000, totalCents: 1000 }],
-      serviceFeeBasisPoints: 0,
+      adjustments: [],
       totalCents: 1000,
     };
     mockGenerateContent.mockResolvedValue({

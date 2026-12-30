@@ -15,6 +15,7 @@ export const amountLineExamples: ExampleSet = {
         <div className="space-y-2">
           <AmountLine label="Taxa de serviço (10%)" cents={1_234_567} />
           <AmountLine label="Taxas fixas" cents={1500} />
+          <AmountLine label="Desconto" cents={-2500} />
         </div>
       ),
     },

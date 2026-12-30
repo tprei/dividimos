@@ -58,6 +58,25 @@ export const computedAmountExamples: ExampleSet = {
       ),
     },
     {
+      id: "with-discount",
+      title: "Running share with a discount",
+      render: () => (
+        <ComputedAmount
+          cents={3925}
+          size="lg"
+          label="Sua parte"
+          explanation={{
+            operands: [
+              { op: "start", label: "Strogonoff de frango", cents: 4500 },
+              { op: "add", label: "Taxas fixas", cents: 50 },
+              { op: "subtract", label: "Desconto", cents: 625 },
+            ],
+            resultCents: 3925,
+          }}
+        />
+      ),
+    },
+    {
       id: "with-action",
       title: "Own trigger with an action under the result",
       render: () => (

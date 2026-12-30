@@ -9,6 +9,7 @@ import { removeConfirmationPreferences } from "@/expenses/infrastructure/confirm
 import { removeNativePushConsent } from "@/notifications/infrastructure/push-consent";
 import { revokeAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { removeOnboardingTour } from "@/account/infrastructure/onboarding-tour-storage";
+import { removeChosenBank } from "@/settlements/infrastructure/chosen-bank";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/account/infrastructure/native-sign-in";
 import { wipeKeystore } from "@/keys/infrastructure/key-database";
 import { balancesOf, userNetCents } from "@/ledger/domain/group-balances";
@@ -77,6 +78,7 @@ async function finishSuccessfulDeletion(
     removeAccountDraft,
     removeConfirmationPreferences,
     removeOnboardingTour,
+    removeChosenBank,
     removeNativePushConsent,
     revokeAiConsent,
   ]) {

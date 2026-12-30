@@ -3,7 +3,9 @@ import { useRoomStore } from "@/rooms/application/room-store";
 import { TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import { splitTicksEvenly } from "@/rooms/domain/claims";
 import type { OpenRoom, RoomItem, RoomView } from "@/rooms/domain/room";
+import { roomItemsFromReceipt } from "@/rooms/domain/room-lines";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
+import { discountedBill } from "./bills";
 import { bia, caio, marina, rafa } from "./people";
 import { receipt } from "./receipts";
 import { truco } from "./groups";
@@ -46,6 +48,7 @@ function sampleRoom({ status, people, takers }: SampleRoom): HostView {
       occurredOn: dateDaysAgo(0),
       serviceFeeBasisPoints: 1_000,
       fixedFeeCents: 0,
+      discountCents: 0,
       totalCents: receipt.totalCents,
       selfParticipantId: marina.id,
       items,
@@ -85,6 +88,33 @@ export const closedRoom: HostView = {
     takers: [table, [marina, bia], [caio], [caio], [rafa], [marina], [rafa], [caio], [bia], [marina], [rafa]],
   }),
   groupTarget: { kind: "new", name: "Sexta no bar" },
+};
+
+const delivery = discountedBill.current;
+
+export const deliveryRoom: RoomView = {
+  role: "participant",
+  room: {
+    ...closedRoom.room,
+    status: "open",
+    title: delivery.title,
+    occurredOn: delivery.occurredOn,
+    serviceFeeBasisPoints: delivery.serviceFeeBasisPoints,
+    fixedFeeCents: delivery.fixedFeeCents,
+    discountCents: delivery.discountCents,
+    totalCents: delivery.totalCents,
+    items: roomItemsFromReceipt(delivery.payload.items).map((item, ordinal) => ({
+      ...item,
+      id: `item-${ordinal}`,
+      ordinal,
+      revision: 1,
+    })),
+    claims: [marina, caio, bia].map(({ id }, index) => ({
+      itemId: `item-${index}`,
+      participantId: id,
+      ticks: TICKS_PER_UNIT,
+    })),
+  },
 };
 
 export function openSampleRoom(view: RoomView, digits: string | null = "4827"): void {

@@ -110,7 +110,7 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Boteco do Genivaldo" },
-      header: { title: "Boteco do Genivaldo", occurredOn: "2026-12-27", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0 },
+      header: { title: "Boteco do Genivaldo", occurredOn: "2026-12-27", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0, discountCents: 0 },
       items: [
         { description: "Pastel de queijo", quantityMilliunits: 1_000, unitPriceCents: 3_157, totalPriceCents: 3_157, splitMode: "shared" },
         { description: "Moqueca", quantityMilliunits: 1_000, unitPriceCents: 8_282, totalPriceCents: 8_282, splitMode: "shared" },

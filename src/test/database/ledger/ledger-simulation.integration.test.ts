@@ -125,7 +125,7 @@ function expectedBalances(
 function headerFor(title: string, totalCents: number): ExpenseHeader {
   return {
     title, occurredOn: "2026-01-01", expenseType: "single_amount", merchantName: null,
-    totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
   };
 }
 

@@ -1,4 +1,4 @@
-import type { ContentV1, MoneyV1 } from "@/ledger/domain/facts";
+import type { ExpenseContent, MoneyV1 } from "@/ledger/domain/facts";
 import { rpc } from "@/shared/backend/rpc";
 import { decodeExpenseAppendAck, type ExpenseAppendAck, type ExpenseVersionArgs } from "@/ledger/infrastructure/append-wire";
 import { connection } from "@/shared/kernel/connection";
@@ -14,7 +14,7 @@ export interface RoomExpenseVersion {
   roomId: string;
   args: ExpenseVersionArgs;
   money: MoneyV1;
-  content: ContentV1;
+  content: ExpenseContent;
   guestClaims: ReadonlyMap<string, string>;
   session: Session;
 }

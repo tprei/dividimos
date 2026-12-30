@@ -87,6 +87,7 @@ export function toModelContractIssue(issue: ExpenseDecodeIssue): ModelContractIs
       return { code: "MODEL_CONTRACT_INVALID", category: "item", path };
     case "invalid_service_fee":
     case "invalid_fee_configuration":
+    case "discount_exceeds_items":
       return { code: "MODEL_CONTRACT_INVALID", category: "fee", path };
     case "derived_amount_out_of_range":
       return {

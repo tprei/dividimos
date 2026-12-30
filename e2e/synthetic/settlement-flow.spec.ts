@@ -205,6 +205,64 @@ test.describe("Settlement Flow", () => {
     await expect(question).toBeHidden({ timeout: 15000 });
   });
 
+  test("a copied Pix opens the person's bank and asks if it was paid on the way back", async ({
+    page,
+    context,
+    seed,
+    loginAs,
+    browserName,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "A computer has no bank app to open, so the button is not there.");
+    if (browserName === "chromium") {
+      await context.grantPermissions(["clipboard-write"]);
+    }
+    const alice = await seed.createUser({
+      name: "Alice Banco",
+      pixKeyType: "email",
+      pixKey: "alice-banco@test.dividimos.local",
+    });
+    const bob = await seed.createUser({ name: "Bob Banco" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Abrir o Banco");
+    await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
+      title: "Almoço",
+      totalCents: 20000,
+      expenseType: "single_amount",
+    });
+
+    await loginAs(bob, { navigate: false });
+    await page.goto(`/app/groups/${group.id}`);
+    await page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/i }).click();
+    const dialog = page.getByRole("dialog", { name: "Pagar Alice Banco" });
+    await dialog.getByRole("button", { name: /^Copiar Pix de / }).click();
+    await dialog.getByRole("button", { name: "Abrir banco" }).click();
+    const btg = page.getByRole("link", { name: "BTG", exact: true });
+    await expect(btg).toHaveAttribute("href", "https://banking.btgpactual.com/banking/deeplink/");
+
+    // The tap that closes the list must not reach a button of the payment under it.
+    const reachable = await page
+      .getByRole("dialog", { name: "Pagar Alice Banco", includeHidden: true })
+      .evaluate((payment) =>
+        [...payment.querySelectorAll("button")]
+          .filter((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            return payment.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          })
+          .map((button) => button.textContent),
+      );
+    expect(reachable).toEqual([]);
+
+    // A phone with the bank's app opens it and leaves this page where it was.
+    await page.evaluate(() => window.addEventListener("click", (event) => event.preventDefault()));
+    await btg.click();
+    await expect(dialog.getByRole("link", { name: "Abrir BTG" })).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+    await expect(dialog.getByText("Já pagou Alice?")).toBeVisible();
+    await dialog.getByRole("button", { name: "Já paguei" }).click();
+    await expect.poll(async () => (await seed.settlementIds(group.id)).length, { timeout: 15000 }).toBe(1);
+  });
+
   test("creditor sees a charge row and can record the receipt", async ({
     page,
     seed,

@@ -38,6 +38,7 @@ function createBaselineItemized(): DraftInspectionState {
     expenseType: "itemized",
     serviceFeeBasisPoints: 1000,
     fixedFees: 0,
+    discountCents: 0,
     createdAt: "2026-09-17T00:00:00Z",
   };
 
@@ -65,6 +66,7 @@ function createBaselineSingleAmount(): DraftInspectionState {
     expenseType: "single_amount",
     serviceFeeBasisPoints: 0,
     fixedFees: 0,
+    discountCents: 0,
     createdAt: "2026-09-17T00:00:00Z",
   };
 

@@ -94,12 +94,12 @@ jobs:
         id: screens
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 -- ios; then exit 0; fi
+          if git diff --quiet HEAD^1 -- ios native-shell capacitor.config.ts; then exit 0; fi
           DEVICE="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" build/ios/Build/Products/Release-iphonesimulator/App.app
-          xcrun simctl launch "$DEVICE" ai.dividimos.app
+          APP_PID="$(xcrun simctl launch "$DEVICE" ai.dividimos.app | awk '{print $NF}')"
           mkdir -p screens
           for second in 1 3 10 20; do
             sleep "$((second - ${previous:-0}))"
@@ -107,6 +107,10 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "screens/after-${second}s.png"
           done
           echo "taken=true" >> "$GITHUB_OUTPUT"
+          if ! kill -0 "$APP_PID"; then
+            echo "::error::The app quit within 20 seconds of launch."
+            exit 1
+          fi
 
       - name: Upload the pictures
         if: steps.screens.outputs.taken == 'true'

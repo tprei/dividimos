@@ -102,7 +102,7 @@ function bill(input: { groupId: string; title: string; payload: ExpensePayload }
     assignmentRoomId: null, receiptAccessKey: null, payload: input.payload,
     header: {
       title: input.title, occurredOn: DAY, expenseType: "single_amount", merchantName: null, totalCents,
-      serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+      serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
     },
   };
 }

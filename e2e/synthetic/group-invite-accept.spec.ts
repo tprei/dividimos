@@ -23,14 +23,12 @@ test.describe("Group Invite & Accept", () => {
     await page.getByRole("radio", { name: "Membros" }).click();
     await page.getByRole("button", { name: /Convidar/i }).click();
 
-    await page.getByPlaceholder("handle do usuário").fill(bob.handle);
-
-    await page.locator("button", { has: page.locator("svg.lucide-search") }).click();
+    await page.getByRole("textbox", { name: "Buscar pessoas" }).fill(`@${bob.handle}`);
 
     await expect(page.getByTestId("lookup-result")).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId("lookup-result").getByText("Bob Invite")).toBeVisible();
 
-    await page.getByTestId("lookup-result").getByRole("button", { name: /Convidar/i }).click();
+    await page.getByTestId("lookup-result").getByRole("button", { name: "Convidar Bob Invite" }).click();
 
     await expect(page.getByTestId("lookup-result")).not.toBeVisible({ timeout: 10000 });
 

@@ -235,6 +235,7 @@ function roomView(
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
       totalCents: 1_000,
       selfParticipantId: PARTICIPANT_ID,
       items: [{
@@ -327,6 +328,7 @@ function completionBill(): AssignmentBillBreakdown {
     totalCents: 1_000,
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
   };
 }
 function decryptedCompletion(action: RoomCompletionAction): RoomCompletion {

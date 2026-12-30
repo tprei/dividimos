@@ -6,8 +6,8 @@ import { scanReceipt } from "../receipt-upload";
 const RECEIPT = {
   merchant: "Bar do Tonho",
   items: [{ description: "Torresmo", quantity: 1, unitPriceCents: 3_371, totalCents: 3_371, splitMode: "shared" }],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 0,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 337, percentBasisPoints: 1_000 }],
   totalCents: 3_708,
 };
 
@@ -138,6 +138,49 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
   await otherPhone.getByRole("button", { name: "Ver sala" }).click();
   await otherPhone.waitForURL(/\/room\//, { timeout: 20_000 });
   await expect(otherPhone.getByRole("heading", { name: "Ivo encerrou a sala" })).toBeVisible({ timeout: 20_000 });
+});
+
+test("records a room opened from a receipt with a voucher and a delivery fee", async ({ loginAs, newSession, page, seed }) => {
+  test.setTimeout(120_000);
+  const [host, member] = await Promise.all([
+    seed.createUser({ name: "Zilda Campos" }),
+    seed.createUser({ name: "Heitor Lima" }),
+  ]);
+  const group = await seed.createGroup(host.id, [member.id], "Almoço de quarta");
+  await loginAs(host, { navigate: false });
+  await scanReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, {
+    merchant: "Sabor do Sertão",
+    items: [
+      { description: "Baião de dois", quantity: 1, unitPriceCents: 6_000, totalCents: 6_000, splitMode: "shared" },
+      { description: "Carne de sol", quantity: 1, unitPriceCents: 4_000, totalCents: 4_000, splitMode: "shared" },
+    ],
+    printedSubtotalCents: 10_000,
+    adjustments: [
+      { label: "Cupom", kind: "discount", amountCents: 1_000, percentBasisPoints: 0 },
+      { label: "Taxa de entrega", kind: "delivery_fee", amountCents: 200, percentBasisPoints: 0 },
+    ],
+    totalCents: 9_200,
+  });
+  await page.getByRole("button", { name: "Criar sala em Almoço de quarta" }).click();
+  await page.getByRole("button", { name: "Marcar Baião de dois", exact: true }).click({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Tirar Baião de dois", exact: true })).toBeVisible();
+
+  const { page: memberPage } = await newSession(member);
+  await memberPage.goto(`/app/groups/${group.id}`);
+  await memberPage.getByRole("button", { name: "Marcar meus itens" }).click();
+  await memberPage.getByRole("button", { name: "Marcar Carne de sol", exact: true }).click();
+  await expect(memberPage.getByRole("button", { name: "Tirar Carne de sol", exact: true })).toBeVisible();
+  await expect(memberPage.getByText(/^R\$\s37,00$/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
+  await expect(page.getByText("Total com desconto")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: /^Registrar conta/ }).click();
+
+  await expect(page.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
+  expect(await seed.getBalances(member.id, group.id)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ participantId: host.id, netCents: 3_700 }),
+    expect.objectContaining({ participantId: member.id, netCents: -3_700 }),
+  ]));
 });
 
 test("opens a room for a group picked after the receipt, with no code to share", async ({ loginAs, page, seed }) => {

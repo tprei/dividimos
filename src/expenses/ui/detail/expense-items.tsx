@@ -22,6 +22,7 @@ interface ExpenseItemsProps {
   participantIsGuest: (participantIndex: number) => boolean;
   serviceFeeBasisPoints: number;
   fixedFeeCents: number;
+  discountCents: number;
   showHeading?: boolean;
 }
 
@@ -55,6 +56,7 @@ export function ExpenseItems({
   participantIsGuest,
   serviceFeeBasisPoints,
   fixedFeeCents,
+  discountCents,
   showHeading = true,
 }: ExpenseItemsProps) {
   const showItemIcons = items.some((item) => isItemIcon(item.icon));
@@ -130,6 +132,7 @@ export function ExpenseItems({
           />
         )}
         {fixedFeeCents > 0 && <AmountLine label="Taxas fixas" cents={fixedFeeCents} className="min-h-11 px-3" />}
+        {discountCents > 0 && <AmountLine label="Desconto" cents={-discountCents} className="min-h-11 px-3" />}
       </div>
     </section>
   );

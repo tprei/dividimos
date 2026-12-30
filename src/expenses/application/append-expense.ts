@@ -4,7 +4,7 @@ import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";
+import type { ExpenseContent, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";
 import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
@@ -55,7 +55,7 @@ function appendExpenseVersion(input: {
   session: Session;
   state: GroupLedgerState;
   candidate: DecryptedExpenseVersion;
-  content: ContentV1;
+  content: ExpenseContent;
   sealed: SealedExpenseVersion;
   args: ExpenseVersionArgs;
 }): Promise<ExpenseAppendAck> {
@@ -225,7 +225,7 @@ export async function prepareExpenseDispatch(input: {
   session: Session;
   state: GroupLedgerState;
   candidate: DecryptedExpenseVersion;
-  content: ContentV1;
+  content: ExpenseContent;
   args: ExpenseVersionArgs;
 }): Promise<ExpenseDispatch> {
   const money = input.candidate.money;

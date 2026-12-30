@@ -36,6 +36,7 @@ const HEADER = {
   occurredOn: "2026-09-27",
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
+  discountCents: 0,
 };
 const ITEMS: CreateRoomInput["items"] = [
   { description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" },

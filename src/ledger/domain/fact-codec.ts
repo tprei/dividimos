@@ -5,12 +5,13 @@ import {
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
 } from "@/ledger/domain/expense-limits";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
+import { parseDiscountCents } from "@/shared/kernel/discount";
 import { type ValidationResult } from "@/shared/kernel/result";
 import { MAX_EXPENSE_QUANTITY_MILLIUNITS } from "@/shared/kernel/quantity";
 import { issuePath, rejectAt, WireBool, WireString } from "@/shared/kernel/wire";
 import type {
-  ContentV1,
   ContentV1Item,
+  ExpenseContent,
   FactIssue,
   FactPath,
   MoneyV1,
@@ -178,7 +179,11 @@ const ContentV1ItemSchema = z
     ),
   ) satisfies z.ZodMiniType<ContentV1Item>;
 
-function contentInvariants(content: ContentV1, ctx: z.core.ParsePayload): ContentV1 {
+function contentInvariants(content: ExpenseContent, ctx: z.core.ParsePayload): ExpenseContent {
+  if (content.v === 2) {
+    const itemsCents = content.items.reduce((sum, item) => sum + item.totalPriceCents, 0);
+    if (!parseDiscountCents(content.discountCents, itemsCents).ok) return rejectAt(ctx, ["discountCents"]);
+  }
   if (content.itemAssignments === null) return content;
   const seenPairs = new Set<string>();
   for (let i = 0; i < content.itemAssignments.length; i++) {
@@ -193,49 +198,53 @@ function contentInvariants(content: ContentV1, ctx: z.core.ParsePayload): Conten
   return content;
 }
 
-const ContentV1Schema = z.pipe(
-  z.strictObject({
-    v: z.literal(1),
-    title: WireString.check(
+const contentFields = {
+  title: WireString.check(
+    z.refine(
+      (title) =>
+        title.trim().length > 0 && codePoints(title.trim()) <= MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
+    ),
+  ),
+  merchantName: z.nullable(
+    WireString.check(
       z.refine(
-        (title) =>
-          title.trim().length > 0 && codePoints(title.trim()) <= MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
+        (merchantName) =>
+          merchantName.trim().length > 0 &&
+          codePoints(merchantName) <= MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
       ),
     ),
-    merchantName: z.nullable(
-      WireString.check(
-        z.refine(
-          (merchantName) =>
-            merchantName.trim().length > 0 &&
-            codePoints(merchantName) <= MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
-        ),
+  ),
+  occurredOn: WireString.check(z.regex(OCCURRED_ON_PATTERN), z.refine(calendarDayIsValid)),
+  serviceFeeBasisPoints: intIn(0, MAX_SERVICE_FEE_BASIS_POINTS),
+  fixedFeeCents: intIn(0, MAX_EXPENSE_CENTS),
+  items: z.pipe(
+    z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEMS)),
+    z.array(ContentV1ItemSchema),
+  ),
+  itemAssignments: z.nullable(
+    z.pipe(
+      z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEM_ASSIGNMENTS)),
+      z.array(
+        z.strictObject({
+          itemIndex: z.int().check(z.gte(0)),
+          participantIndex: intIn(0, MAX_PARTICIPANTS - 1),
+          amountCents: intIn(0, MAX_EXPENSE_CENTS),
+        }),
       ),
     ),
-    occurredOn: WireString.check(z.regex(OCCURRED_ON_PATTERN), z.refine(calendarDayIsValid)),
-    serviceFeeBasisPoints: intIn(0, MAX_SERVICE_FEE_BASIS_POINTS),
-    fixedFeeCents: intIn(0, MAX_EXPENSE_CENTS),
-    items: z.pipe(
-      z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEMS)),
-      z.array(ContentV1ItemSchema),
-    ),
-    itemAssignments: z.nullable(
-      z.pipe(
-        z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEM_ASSIGNMENTS)),
-        z.array(
-          z.strictObject({
-            itemIndex: z.int().check(z.gte(0)),
-            participantIndex: intIn(0, MAX_PARTICIPANTS - 1),
-            amountCents: intIn(0, MAX_EXPENSE_CENTS),
-          }),
-        ),
-      ),
-    ),
-    splitMethod: z.nullable(z.enum(SPLIT_METHODS)),
-  }),
-  z.transform(contentInvariants),
-) satisfies z.ZodMiniType<ContentV1>;
+  ),
+  splitMethod: z.nullable(z.enum(SPLIT_METHODS)),
+};
 
-export function encodeContentV1(content: ContentV1): string {
+const ExpenseContentSchema = z.pipe(
+  z.discriminatedUnion("v", [
+    z.strictObject({ v: z.literal(1), ...contentFields }),
+    z.strictObject({ v: z.literal(2), ...contentFields, discountCents: intIn(1, MAX_EXPENSE_CENTS) }),
+  ]),
+  z.transform(contentInvariants),
+) satisfies z.ZodMiniType<ExpenseContent>;
+
+export function encodeContent(content: ExpenseContent): string {
   return JSON.stringify({
     v: content.v,
     title: content.title,
@@ -243,6 +252,7 @@ export function encodeContentV1(content: ContentV1): string {
     occurredOn: content.occurredOn,
     serviceFeeBasisPoints: content.serviceFeeBasisPoints,
     fixedFeeCents: content.fixedFeeCents,
+    ...(content.v === 2 ? { discountCents: content.discountCents } : {}),
     items: content.items.map((item) => ({
       description: item.description,
       quantityMilliunits: item.quantityMilliunits,
@@ -295,14 +305,14 @@ function parseMoneyV1(json: string): ValidationResult<MoneyV1, FactIssue> {
   return decodeFact(MoneyV1Schema, raw);
 }
 
-function parseContentV1(json: string): ValidationResult<ContentV1, FactIssue> {
+function parseContent(json: string): ValidationResult<ExpenseContent, FactIssue> {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
     return fail([]);
   }
-  return decodeFact(ContentV1Schema, raw);
+  return decodeFact(ExpenseContentSchema, raw);
 }
 
 function parseSettlementMoneyV1(json: string): ValidationResult<SettlementMoneyV1, FactIssue> {
@@ -339,8 +349,8 @@ export function decodeMoneyV1(json: string): ValidationResult<MoneyV1, FactIssue
   return canonical(json, parseMoneyV1, encodeMoneyV1);
 }
 
-export function decodeContentV1(json: string): ValidationResult<ContentV1, FactIssue> {
-  return canonical(json, parseContentV1, encodeContentV1);
+export function decodeContent(json: string): ValidationResult<ExpenseContent, FactIssue> {
+  return canonical(json, parseContent, encodeContent);
 }
 
 export function decodeSettlementMoneyV1(json: string): ValidationResult<SettlementMoneyV1, FactIssue> {

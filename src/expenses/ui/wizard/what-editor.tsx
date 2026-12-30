@@ -11,7 +11,7 @@ export type ItemsAnswer = Omit<ItemsSectionProps, "autoFocus">;
 export function itemsAnswer(
   store: Pick<DraftState, "items" | "addItem" | "removeItem" | "updateItem">,
   inputs: ItemizedInputs,
-  totals: Pick<ItemsSectionProps, "serviceFeeCents" | "fixedFees" | "grandTotal">,
+  totals: Pick<ItemsSectionProps, "serviceFeeCents" | "fixedFees" | "discountCents" | "grandTotal">,
 ): ItemsAnswer {
   return {
     ...totals,

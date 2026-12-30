@@ -19,8 +19,8 @@ test.describe("Receipt review participants", () => {
         body: JSON.stringify({
           merchant: "Padaria Sintética",
           items: [{ description: "Pão de queijo", quantity: 2, unitPriceCents: 500, totalCents: 1000, splitMode: "shared" }],
-          serviceFeeBasisPoints: 0,
-          fixedFeesCents: 0,
+          printedSubtotalCents: 0,
+          adjustments: [],
           totalCents: 1000,
         }),
       });

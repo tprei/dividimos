@@ -9,7 +9,7 @@ import { type ExpenseCents } from "@/shared/kernel/cents";
 import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { type ValidationResult } from "@/shared/kernel/result";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/build-facts";
-import { decodeContentV1, encodeContentV1 } from "@/ledger/domain/fact-codec";
+import { decodeContent, encodeContent } from "@/ledger/domain/fact-codec";
 import {
   type ExpenseVersionMetadata,
   openExpenseContent,
@@ -18,7 +18,7 @@ import {
   sealExpenseVersion,
 } from "@/ledger/infrastructure/fact-envelope";
 import { foldGroupLedger } from "@/ledger/domain/fold";
-import type { ContentV1, DecryptedMembership, MoneyV1 } from "@/ledger/domain/facts";
+import type { DecryptedMembership, ExpenseContent, MoneyV1 } from "@/ledger/domain/facts";
 import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
 import { propertyConfig } from "@/test/property";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
@@ -78,6 +78,7 @@ function headerOf(
   totalCents: number,
   serviceFeeBasisPoints = 0,
   fixedFeeCents = 0,
+  discountCents = 0,
 ): ExpenseHeader {
   return {
     occurredOn: "2026-09-26",
@@ -87,13 +88,14 @@ function headerOf(
     totalCents,
     serviceFeeBasisPoints,
     fixedFeeCents,
+    discountCents,
   };
 }
 
 function buildOk(
   header: ExpenseHeader,
   payload: ExpensePayload,
-): { money: MoneyV1; content: ContentV1 } {
+): { money: MoneyV1; content: ExpenseContent } {
   const built = buildFactPayloads({
     header,
     payload,
@@ -104,7 +106,7 @@ function buildOk(
   return built.value;
 }
 
-async function sealVersion(money: MoneyV1, content: ContentV1): Promise<SealedExpenseVersion> {
+async function sealVersion(money: MoneyV1, content: ExpenseContent): Promise<SealedExpenseVersion> {
   const participantUserIds = money.participants.flatMap((p) =>
     p.kind === "user" ? [p.userId] : [],
   );
@@ -147,6 +149,7 @@ interface ItemizedCase {
   totalCents: number;
   feeBps: number;
   fixedFeeCents: number;
+  discountCents: number;
   /** The shares with the fixed fee charged to everyone, and only to who has an item. */
   validShares: [number[], number[]];
 }
@@ -154,8 +157,8 @@ interface ItemizedCase {
 /**
  * Builds an itemized bill the way rooms and the bill store do: per-item
  * assignments split evenly across a subset, the service fee spread by item
- * subtotal, and the fixed fee spread evenly among everyone (rooms) or among
- * who has an item (the bill store).
+ * subtotal, the discount taken off by item subtotal, and the fixed fee spread
+ * evenly among everyone (rooms) or among who has an item (the bill store).
  */
 function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
   return fc
@@ -172,9 +175,12 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
       feeBps: fc.constantFrom(0, 1, 57, 1000, 9999, 10_000),
       fixedFeeCents: fc.constantFrom(0, 1, 7, 999),
       fixedFeeRule: fc.constantFrom(0, 1),
+      discountPercent: fc.constantFrom(0, 1, 14, 50, 100),
       payerCount: fc.integer({ min: 1, max: 3 }),
     })
-    .map(({ participantCount, items, feeBps, fixedFeeCents, fixedFeeRule, payerCount }): ItemizedCase => {
+    .map(({
+      participantCount, items, feeBps, fixedFeeCents, fixedFeeRule, discountPercent, payerCount,
+    }): ItemizedCase => {
       const participants = userIds.slice(0, participantCount);
       const lines = items.map((item) => ({
         description: "Item",
@@ -207,17 +213,20 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
         itemsSubtotal === 0
           ? participants.map(() => 0)
           : unwrap(allocateByWeights(serviceFeeCents, subtotals));
+      const discountCents = Math.floor((itemsSubtotal * discountPercent) / 100);
+      const discountShares = unwrap(allocateByWeights(discountCents, subtotals));
       const sharesCharging = (charged: readonly number[]) => {
         const fixedShares = unwrap(allocateEvenly(fixedFeeCents, charged.length));
         return participants.map((_, index) =>
-          subtotals[index] + feeShares[index] + (charged.includes(index) ? fixedShares[charged.indexOf(index)] : 0),
+          subtotals[index] - discountShares[index] + feeShares[index] +
+            (charged.includes(index) ? fixedShares[charged.indexOf(index)] : 0),
         );
       };
       const everyone = participants.map((_, index) => index);
       const withItem = everyone.filter((index) => itemAssignments.some((row) => row.participantIndex === index));
       const validShares: ItemizedCase["validShares"] = [sharesCharging(everyone), sharesCharging(withItem)];
 
-      const totalCents = itemsSubtotal + serviceFeeCents + fixedFeeCents;
+      const totalCents = itemsSubtotal + serviceFeeCents + fixedFeeCents - discountCents;
       const payers = Math.min(payerCount, participants.length);
       const paid = unwrap(allocateEvenly(totalCents, payers));
 
@@ -225,6 +234,7 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
         totalCents,
         feeBps,
         fixedFeeCents,
+        discountCents,
         validShares,
         payload: {
           items: lines.map((line) => ({
@@ -261,9 +271,9 @@ describe("expense payload parity through the fact pipeline", () => {
     await fc.assert(
       fc.asyncProperty(
         itemizedCase(USER_IDS),
-        async ({ payload, totalCents, feeBps, fixedFeeCents }) => {
+        async ({ payload, totalCents, feeBps, fixedFeeCents, discountCents }) => {
           const { money, content } = buildOk(
-            headerOf("itemized", totalCents, feeBps, fixedFeeCents),
+            headerOf("itemized", totalCents, feeBps, fixedFeeCents, discountCents),
             payload,
           );
           const { validation, displayMatches } = await openAndValidate(
@@ -282,7 +292,7 @@ describe("expense payload parity through the fact pipeline", () => {
       fc.asyncProperty(
         itemizedCase(USER_IDS),
         fc.nat({ max: 100 }),
-        async ({ payload, totalCents, feeBps, fixedFeeCents, validShares }, pick) => {
+        async ({ payload, totalCents, feeBps, fixedFeeCents, discountCents, validShares }, pick) => {
           const count = payload.shares.length;
           const donor = pick % count;
           const receiver = (donor + 1) % count;
@@ -294,7 +304,7 @@ describe("expense payload parity through the fact pipeline", () => {
           fc.pre(!validShares.some((valid) => valid.every((cents, index) => cents === shares[index])));
 
           const { money, content } = buildOk(
-            headerOf("itemized", totalCents, feeBps, fixedFeeCents),
+            headerOf("itemized", totalCents, feeBps, fixedFeeCents, discountCents),
             { ...payload, shares },
           );
           const { validation, displayMatches } = await openAndValidate(
@@ -312,9 +322,9 @@ describe("expense payload parity through the fact pipeline", () => {
     await fc.assert(
       fc.asyncProperty(
         itemizedCase(USER_IDS),
-        async ({ payload, totalCents, feeBps, fixedFeeCents }) => {
+        async ({ payload, totalCents, feeBps, fixedFeeCents, discountCents }) => {
           const { money, content } = buildOk(
-            headerOf("itemized", totalCents, feeBps, fixedFeeCents + 1),
+            headerOf("itemized", totalCents, feeBps, fixedFeeCents + 1, discountCents),
             payload,
           );
           const { validation, displayMatches } = await openAndValidate(
@@ -387,11 +397,11 @@ describe("expense payload parity through the fact pipeline", () => {
       payers: [{ participantIndex: 0, amountCents: 100 }],
       itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 100 }],
     });
-    const json = encodeContentV1(content);
+    const json = encodeContent(content);
     for (const field of fields) {
       const value = content.items[0][field];
       const tampered = json.replace(`"${field}":${value}`, `"${field}":${value}.0`);
-      expect(decodeContentV1(tampered)).toMatchObject({
+      expect(decodeContent(tampered)).toMatchObject({
         ok: false,
         issue: { code: "invalid_fact", path: [] },
       });

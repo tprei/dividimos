@@ -117,6 +117,7 @@ const botecoVersion: ExpenseVersion = {
   totalCents: botecoTotalCents,
   serviceFeeBasisPoints: 1000,
   fixedFeeCents: 0,
+  discountCents: 0,
   payload: {
     ...userPayload(botecoParticipants, 0, botecoTotalCents),
     items: botecoItems,
@@ -148,6 +149,55 @@ export const itemizedBill = sampleDetail({
         participantsRemoved: [],
         payersChanged: false,
       },
+    },
+  ],
+});
+
+export const deliveryItems = [
+  { description: "Strogonoff de frango", quantityMilliunits: 1000, unitPriceCents: 4500, totalPriceCents: 4500 },
+  { description: "Feijoada individual", quantityMilliunits: 1000, unitPriceCents: 4500, totalPriceCents: 4500 },
+  { description: "Parmegiana de berinjela", quantityMilliunits: 1000, unitPriceCents: 3999, totalPriceCents: 3999 },
+  { description: "Filé com fritas", quantityMilliunits: 1000, unitPriceCents: 4999, totalPriceCents: 4999 },
+];
+
+const deliveryTotalCents = 15_697;
+
+const deliveryParticipants = [
+  userParticipant(0, marina, 3925, deliveryTotalCents),
+  userParticipant(1, caio, 3925),
+  userParticipant(2, bia, 3493),
+  userParticipant(3, rafa, 4354),
+];
+
+export const discountedBill = sampleDetail({
+  id: "truco-delivery",
+  daysAgo: 1,
+  creator: marina,
+  participants: deliveryParticipants,
+  versions: [
+    {
+      expenseId: "truco-delivery",
+      versionNo: 1,
+      authorId: marina.id,
+      createdAt: timeDaysAgo(1, 13),
+      occurredOn: dateDaysAgo(1),
+      title: "Almoço do escritório",
+      merchantName: "Cantina da Praça",
+      expenseType: "itemized",
+      totalCents: deliveryTotalCents,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 199,
+      discountCents: 2500,
+      payload: {
+        ...userPayload(deliveryParticipants, 0, deliveryTotalCents),
+        items: deliveryItems,
+        itemAssignments: deliveryItems.map(({ totalPriceCents }, index) => ({
+          itemIndex: index,
+          participantIndex: index,
+          amountCents: totalPriceCents,
+        })),
+      },
+      changeSummary: null,
     },
   ],
 });
@@ -184,6 +234,7 @@ function singleAmountBill(input: {
         totalCents: input.totalCents,
         serviceFeeBasisPoints: 0,
         fixedFeeCents: 0,
+        discountCents: 0,
         payload: userPayload(participants, people.indexOf(input.payer), input.totalCents),
         changeSummary: null,
       },

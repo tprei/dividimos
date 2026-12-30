@@ -20,7 +20,7 @@ import type {
   ParticipantRef,
 } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "@/shared/kernel/wire";
-import { sharesByPerson } from "@/expenses/domain/division";
+import { peopleWithItems, sharesByPerson } from "@/expenses/domain/division";
 import { personIdsOf, type ExpenseDraft } from "@/expenses/domain/expense-draft";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
@@ -44,8 +44,9 @@ export function withoutBystanders<Draft extends DraftExpenseState>(draft: Draft)
   if (!expense) return draft;
   const shares = sharesByPerson(expense, personIdsOf(draft), items, splits, billSplits);
   const paying = new Set(payers.filter((payer) => payer.amountCents > 0).map((payer) => payer.userId));
+  const eating = peopleWithItems(splits);
   const takesPart = ({ id }: { id: string }) =>
-    id === expense.creatorId || paying.has(id) || (shares.get(id) ?? 0) > 0;
+    id === expense.creatorId || paying.has(id) || eating.has(id) || (shares.get(id) ?? 0) > 0;
   return { ...draft, participants: participants.filter(takesPart), guests: guests.filter(takesPart) };
 }
 
@@ -74,6 +75,7 @@ export function buildExpensePayload(
     totalAmountCents: draftTotalCents(state),
     serviceFeeBasisPoints: expense.serviceFeeBasisPoints,
     fixedFeesCents: expense.fixedFees,
+    discountCents: expense.discountCents,
     items: items.map((item) => ({
       description: item.description,
       quantity: formatExpenseQuantity(item.quantity as ExpenseQuantity),
@@ -164,6 +166,7 @@ export function buildExpensePayload(
     totalCents: money.summary.totalAmountCents,
     serviceFeeBasisPoints: money.serviceFeeBasisPoints,
     fixedFeeCents: money.fixedFeesCents,
+    discountCents: money.discountCents,
     receiptAccessKey: state.receiptAccessKey,
   };
 

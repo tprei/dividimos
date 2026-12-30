@@ -3,6 +3,7 @@ import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
 import { formatUnitCount, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import { isEvenSplit, shareToPercent } from "@/rooms/domain/claims";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
+import { parseDiscountCents } from "@/shared/kernel/discount";
 import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
@@ -16,6 +17,7 @@ interface RoomParticipantMoney {
   withFeeCents: number;
   serviceFeeCents: number;
   fixedFeeCents: number;
+  discountCents: number;
   lineCount: number;
 }
 
@@ -129,38 +131,44 @@ export function projectRoomMoney(
 
   const serviceFee = computeServiceFeeCents(itemsSubtotalCents, room.serviceFeeBasisPoints);
   if (!serviceFee.ok) return serviceFee;
-  const totalCents = itemsSubtotalCents + serviceFee.value + room.fixedFeeCents;
+  const discount = parseDiscountCents(room.discountCents, itemsSubtotalCents);
+  if (!discount.ok) return discount;
+  const totalCents = itemsSubtotalCents + serviceFee.value + room.fixedFeeCents - discount.value;
   if (totalCents > (MAX_EXPENSE_CENTS as number)) {
     return { ok: false, issue: { code: "derived_amount_out_of_range", field: "grand_total" } };
   }
-  // The unowned bucket carries its weighted slice of the service fee (it will
-  // land on whoever takes those items) and none of the per-person fixed fee.
+  // The unowned bucket carries its weighted slice of the service fee and of the
+  // discount (they will land on whoever takes those items) and none of the
+  // per-person fixed fee.
   // Fee remainder cents follow canonicalRoomPayload's users-first order, so the board matches what finalize records.
   const feeOrder = active
     .map((participant, index) => ({ index, guest: participant.isGuest ? 1 : 0 }))
     .sort((a, b) => a.guest - b.guest || a.index - b.index)
     .map(({ index }) => index);
-  const serviceShares = allocateByWeights(serviceFee.value, [
-    ...feeOrder.map((index) => itemsCents[index]),
-    unclaimedItemsCents,
-  ]);
+  const consumed = [...feeOrder.map((index) => itemsCents[index]), unclaimedItemsCents];
+  const serviceShares = allocateByWeights(serviceFee.value, consumed);
   if (!serviceShares.ok) return serviceShares;
+  const discountShares = allocateByWeights(discount.value, consumed);
+  if (!discountShares.ok) return discountShares;
   const fixedShares = allocateEvenly(room.fixedFeeCents, active.length);
   if (!fixedShares.ok) return fixedShares;
   const serviceFeeByIndex = active.map(() => 0);
   const fixedFeeByIndex = active.map(() => 0);
+  const discountByIndex = active.map(() => 0);
   feeOrder.forEach((index, position) => {
     serviceFeeByIndex[index] = serviceShares.value[position];
     fixedFeeByIndex[index] = fixedShares.value[position];
+    discountByIndex[index] = discountShares.value[position];
   });
 
   const byParticipant: Record<string, RoomParticipantMoney> = {};
   active.forEach((participant, index) => {
     byParticipant[participant.id] = {
       itemsCents: itemsCents[index],
-      withFeeCents: itemsCents[index] + serviceFeeByIndex[index] + fixedFeeByIndex[index],
+      withFeeCents: itemsCents[index] + serviceFeeByIndex[index] + fixedFeeByIndex[index] - discountByIndex[index],
       serviceFeeCents: serviceFeeByIndex[index],
       fixedFeeCents: fixedFeeByIndex[index],
+      discountCents: discountByIndex[index],
       lineCount: lineCounts[index],
     };
   });
@@ -221,7 +229,7 @@ function lineOperand(
   return { label, cents };
 }
 
-/** Operands behind a participant's running total: one per line, then the fees. */
+/** Operands behind a participant's running total: one per line, then the fees and the discount. */
 export function explainParticipantTotal(
   room: RoomSnapshot,
   participantId: string,
@@ -237,8 +245,7 @@ export function explainParticipantTotal(
     rows.push({ label: serviceFeeLabel(money.serviceFeeBasisPoints), cents: person.serviceFeeCents });
   }
   if (person.fixedFeeCents > 0) rows.push({ label: "Taxas fixas", cents: person.fixedFeeCents });
-  return {
-    operands: rows.map((row, index): AmountOperand => ({ op: index === 0 ? "start" : "add", ...row })),
-    resultCents: person.withFeeCents,
-  };
+  const operands = rows.map((row, index): AmountOperand => ({ op: index === 0 ? "start" : "add", ...row }));
+  if (person.discountCents > 0) operands.push({ op: "subtract", label: "Desconto", cents: person.discountCents });
+  return { operands, resultCents: person.withFeeCents };
 }

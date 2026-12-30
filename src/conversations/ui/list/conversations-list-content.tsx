@@ -1,8 +1,8 @@
 "use client";
 
-import { motion, useReducedMotion, type PanInfo } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowDownLeft, ArrowUpRight, CircleCheck, MessagesSquare, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { NewConversationButton } from "@/conversations/ui/list/new-conversation-button";
@@ -12,6 +12,7 @@ import { ConversationRowsList } from "@/conversations/ui/list/conversation-rows-
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { haptics } from "@/shared/device/haptics";
+import { useTabSwipe } from "@/shared/device/use-tab-swipe";
 import {
   matchesFilter,
   matchesQuery,
@@ -32,17 +33,7 @@ const FILTERS: Array<{ key: BalanceFilter; label: string; icon: LucideIcon; tone
   { key: "none", label: "Em dia", icon: CircleCheck, tone: "" },
 ];
 
-const SWIPE_DISTANCE_PX = 56;
-const SWIPE_VELOCITY_PX = 400;
-
-export function swipeTarget(current: BalanceFilter, info: Pick<PanInfo, "offset" | "velocity">): BalanceFilter | null {
-  const { offset, velocity } = info;
-  if (Math.abs(offset.x) < Math.abs(offset.y) * 1.5) return null;
-  if (Math.abs(offset.x) < SWIPE_DISTANCE_PX && Math.abs(velocity.x) < SWIPE_VELOCITY_PX) return null;
-  const index = FILTERS.findIndex(({ key }) => key === current);
-  const next = FILTERS[index + (offset.x < 0 ? 1 : -1)];
-  return next ? next.key : null;
-}
+const FILTER_KEYS = FILTERS.map(({ key }) => key);
 
 export function ConversationsListContent() {
   const me = useMe();
@@ -50,7 +41,6 @@ export function ConversationsListContent() {
   const sections = useAppStore(selectConversationListSections);
   const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
   const rows = archivedView ? sections.archived : sections.active;
-  const panStartedInRow = useRef(false);
   const reduceMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BalanceFilter>("all");
@@ -91,6 +81,7 @@ export function ConversationsListContent() {
     setFilter(next);
     haptics.selectionChanged();
   };
+  const swipe = useTabSwipe({ options: FILTER_KEYS, value: filter, onSwipe: selectFilter });
 
   const visibleRows = useMemo(
     () =>
@@ -122,7 +113,7 @@ export function ConversationsListContent() {
   }, [meId, chatGroupKey]);
 
   return (
-    <div className="mx-auto max-w-lg pb-6 md:max-w-2xl">
+    <div className="mx-auto flex min-h-full w-full max-w-lg flex-col pb-6 md:max-w-2xl">
       <ScreenHeader
         title={archivedView ? "Arquivadas" : "Conversas"}
         subtitle={archivedView ? "Conversas arquivadas" : undefined}
@@ -142,15 +133,8 @@ export function ConversationsListContent() {
       )}
 
       <motion.div
-        className="min-h-[50dvh] touch-pan-y space-y-3 px-4 pt-3"
-        onPanStart={(event) => {
-          panStartedInRow.current = event.target instanceof Element && event.target.closest("[data-swipe-row]") !== null;
-        }}
-        onPanEnd={(_, info) => {
-          if (panStartedInRow.current) return;
-          const next = swipeTarget(filter, info);
-          if (next) selectFilter(next);
-        }}
+        className="flex-1 touch-pan-y touch-pinch-zoom space-y-3 px-4 pt-3"
+        {...swipe}
       >
         {!archivedView && sections.archived.length > 0 && (
           <ArchivedConversationsLink

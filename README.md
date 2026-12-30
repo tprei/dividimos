@@ -31,7 +31,7 @@ https://www.dividimos.ai
 
 ## Features
 
-- Leitura da nota por foto, com itens, preços e taxa de serviço
+- Leitura da nota por foto, com itens, preços, taxas e descontos
 - Registro de contas por voz ou texto, por exemplo "Uber com João, 25 reais"
 - Salas de até 50 pessoas, onde cada um entra pelo link e marca o que consumiu (não precisa ter conta no app)
 - Divisão de um mesmo item entre várias pessoas, sem perder centavos no arredondamento
@@ -133,11 +133,13 @@ Os caminhos são relativos a `src/`.
 | O que | Onde |
 |---|---|
 | Divisão do valor de uma conta | `expenses/domain/division.ts` |
-| Total com taxa de serviço e couvert | `expenses/domain/expense-total.ts` |
+| Total com taxa de serviço, couvert e desconto | `expenses/domain/expense-total.ts` |
 | Permissão para editar, excluir ou restaurar uma conta | `expenses/domain/expense-policy.ts` |
 | Salvar uma conta | `expenses/application/save-expense.ts` |
 | Wizard de nova conta | `shell/ui/bill-wizard/` e `expenses/ui/wizard/` |
 | Prompts e parsing do Gemini | `expenses/server/` |
+| Taxas e descontos lidos da nota | `expenses/domain/receipt-charges.ts` |
+| Diferença entre a nota e os itens lidos | `expenses/domain/receipt-review.ts` |
 | Quem paga quem | `ledger/domain/transfers.ts` |
 | Validação dos facts | `ledger/domain/fact-rules.ts` |
 | Permissões do grupo | `groups/domain/group-policy.ts` |
@@ -253,4 +255,4 @@ Variáveis necessárias para configurar a produção do zero. Os valores ficam a
 
 ## Licença
 
-Privado. Todos os direitos reservados. O código está visível no GitHub, mas nenhuma permissão de uso, cópia, modificação ou distribuição é concedida. Os ícones em `public/item-icons/` são de terceiros, sob MIT.
+Privado. Todos os direitos reservados. O código está visível no GitHub, mas nenhuma permissão de uso, cópia, modificação ou distribuição é concedida. Os ícones em `public/item-icons/` são de terceiros, sob MIT. Os de `public/images/banks/` são marcas dos respectivos bancos, que não têm vínculo com o Dividimos.

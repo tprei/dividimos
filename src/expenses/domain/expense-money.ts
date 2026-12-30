@@ -12,6 +12,7 @@ import {
   type ExpenseCents,
   type ZeroExpenseCents,
 } from "@/shared/kernel/cents";
+import { parseDiscountCents } from "@/shared/kernel/discount";
 import { computeExpenseLineTotalCents, parseExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { err, type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
@@ -42,6 +43,7 @@ export type ExpenseMoneySummary = Readonly<{
   itemsSubtotalCents: ExpenseCents;
   serviceFeeCents: ExpenseCents;
   fixedFeesCents: ExpenseCents;
+  discountCents: ExpenseCents;
   totalAmountCents: ExpenseCents;
 }>;
 
@@ -50,6 +52,7 @@ export type ExpenseMoneyBase = Readonly<{
   expenseType: "single_amount" | "itemized";
   serviceFeeBasisPoints: ServiceFeeBasisPoints;
   fixedFeesCents: ExpenseCents;
+  discountCents: ExpenseCents;
   items: readonly NormalizedExpenseItem[];
 }>;
 
@@ -114,6 +117,7 @@ export type ExpenseMoneyInput = Readonly<{
   totalAmountCents: unknown;
   serviceFeeBasisPoints: unknown;
   fixedFeesCents: unknown;
+  discountCents: unknown;
   items: unknown;
 }>;
 
@@ -238,6 +242,13 @@ function decodeItem(
   };
 }
 
+/** At most what the items cost, so a bill without items has none. */
+function decodeDiscount(value: unknown, itemsCents: number): ValidationResult<ExpenseCents, ExpenseMoneyIssue> {
+  const discount = parseDiscountCents(value, itemsCents);
+  if (discount.ok || discount.issue.code === "discount_exceeds_items") return discount;
+  return err({ code: "invalid_cents", path: ["discountCents"] });
+}
+
 /** Internal decoded shape: a reconciled complete expense or an empty stub. */
 type DecodedExpenseMoney =
   | Readonly<{ kind: "complete"; value: CompleteExpenseMoney }>
@@ -281,6 +292,10 @@ function decodeExpenseMoney(
     return err({ code: "invalid_item_collection", reason: "count" });
   }
   const rawItems = input.items;
+  if (rawItems.length === 0) {
+    const noDiscount = decodeDiscount(input.discountCents, 0);
+    if (!noDiscount.ok) return noDiscount;
+  }
 
   if (expenseType === "single_amount") {
     // A single amount carries no items and no fees; the total is the whole
@@ -308,12 +323,14 @@ function decodeExpenseMoney(
       expenseType: "single_amount",
       serviceFeeBasisPoints: bpsResult.value,
       fixedFeesCents: ZERO_EXPENSE_CENTS,
+      discountCents: ZERO_EXPENSE_CENTS,
       items: [],
       totalAmountCents,
       summary: {
         itemsSubtotalCents: totalAmountCents,
         serviceFeeCents: ZERO_EXPENSE_CENTS,
         fixedFeesCents: ZERO_EXPENSE_CENTS,
+        discountCents: ZERO_EXPENSE_CENTS,
         totalAmountCents,
       },
     };
@@ -324,16 +341,10 @@ function decodeExpenseMoney(
   // itemized
   if (rawItems.length === 0) {
     if (totalAmountCents !== ZERO_EXPENSE_CENTS) {
-      return err({
-        code: "itemized_shape_mismatch",
-        reason: "empty_items_positive_total",
-      });
+      return err({ code: "itemized_shape_mismatch", reason: "empty_items_positive_total" });
     }
     if (fixedFeesCents !== ZERO_EXPENSE_CENTS) {
-      return err({
-        code: "invalid_fee_configuration",
-        reason: "fixed_fee_without_items",
-      });
+      return err({ code: "invalid_fee_configuration", reason: "fixed_fee_without_items" });
     }
     return {
       ok: true,
@@ -370,12 +381,14 @@ function decodeExpenseMoney(
   const subtotal = subtotalResult.value;
 
   const feeResult = computeServiceFeeCents(subtotal, bpsResult.value);
-  if (!feeResult.ok) {
-    return feeResult;
-  }
+  if (!feeResult.ok) return feeResult;
   const serviceFee = feeResult.value;
 
-  const grandResult = sumExpenseCents([subtotal, serviceFee, fixedFeesCents]);
+  const discountResult = decodeDiscount(input.discountCents, subtotal);
+  if (!discountResult.ok) return discountResult;
+  const discountCents = discountResult.value;
+
+  const grandResult = parseExpenseCents(subtotal + serviceFee + fixedFeesCents - discountCents, "allow");
   if (!grandResult.ok) {
     return err({ code: "derived_amount_out_of_range", field: "grand_total" });
   }
@@ -390,12 +403,14 @@ function decodeExpenseMoney(
     expenseType: "itemized",
     serviceFeeBasisPoints: bpsResult.value,
     fixedFeesCents,
+    discountCents,
     items: decodedItems,
     totalAmountCents: grandTotal,
     summary: {
       itemsSubtotalCents: subtotal,
       serviceFeeCents: serviceFee,
       fixedFeesCents,
+      discountCents,
       totalAmountCents: grandTotal,
     },
   };

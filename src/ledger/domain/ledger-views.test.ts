@@ -16,6 +16,8 @@ import {
 import { sharedSpendingBetween } from "./group-spending";
 import type {
   ContentV1,
+  ContentV2,
+  ExpenseContent,
   DecryptedExpenseVersion,
   DecryptedFact,
   DecryptedSettlement,
@@ -507,6 +509,15 @@ describe("expenseDetailOf", () => {
       chainValid: false,
       lastRecordedVersionNo: 3,
     });
+  });
+
+  it("reads the discount of a version that has one, and zero from one written before", () => {
+    const discounted: ContentV2 = { ...v2Content, v: 2, discountCents: 100, fixedFeeCents: 100 };
+    const withDiscount = new Map([[expense1, new Map<number, ExpenseContent>([[1, v1Content], [2, discounted]])]]);
+    const detail = expenseDetailOf({
+      state: detailState(), contents: withDiscount, expenseId: expense1, meta: detailMeta(),
+    });
+    expect(detail?.versions.map(({ versionNo, discountCents }) => [versionNo, discountCents])).toEqual([[2, 100], [1, 0]]);
   });
 
   it("marks unsupported schema without hiding the last valid version", () => {

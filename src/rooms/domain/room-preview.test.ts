@@ -57,6 +57,7 @@ function canonicalRoom(
     occurredOn: "2026-09-23",
     selfParticipantId: fields.participants[0].id,
     topic: null,
+    discountCents: 0,
     ...fields,
   };
 }
@@ -99,6 +100,7 @@ describe("projectRoomMoney", () => {
           fc.integer({ min: 1, max: 8 }), // itemCount
           fc.integer({ min: 0, max: 3000 }), // serviceFeeBasisPoints
           fc.integer({ min: 0, max: 2000 }), // fixedFeeCents
+          fc.integer({ min: 0, max: 100 }), // discountPercent
           fc.array(
             fc.record({
               quantityMilliunits: fc.oneof(
@@ -119,6 +121,7 @@ describe("projectRoomMoney", () => {
             rawItemCount,
             serviceFeeBasisPoints,
             fixedFeeCents,
+            discountPercent,
             itemSeeds,
           ) => {
             const actualItemCount = Math.min(rawItemCount, itemSeeds.length);
@@ -229,8 +232,9 @@ describe("projectRoomMoney", () => {
             );
             fc.pre(serviceFee.ok);
 
-            const grandTotal = subtotal + serviceFee.value + fixedFeeCents;
-            fc.pre(grandTotal <= (MAX_EXPENSE_CENTS as number));
+            const discountCents = Math.floor((subtotal * discountPercent) / 100);
+            const grandTotal = subtotal + serviceFee.value + fixedFeeCents - discountCents;
+            fc.pre(grandTotal >= 1 && grandTotal <= (MAX_EXPENSE_CENTS as number));
 
             const room: RoomSnapshot = {
               id: "room-prop-test",
@@ -240,6 +244,7 @@ describe("projectRoomMoney", () => {
               occurredOn: "2026-09-23",
               serviceFeeBasisPoints,
               fixedFeeCents,
+              discountCents,
               totalCents: grandTotal,
               selfParticipantId: participants[0].id,
               items,
@@ -353,6 +358,7 @@ describe("projectRoomMoney", () => {
         occurredOn: "2026-09-23",
         serviceFeeBasisPoints: 1000,
         fixedFeeCents: 100,
+        discountCents: 0,
         totalCents: 1600,
         selfParticipantId: "p-alice",
         items: [
@@ -441,6 +447,7 @@ describe("projectRoomMoney", () => {
         occurredOn: "2026-09-23",
         serviceFeeBasisPoints: 1000,
         fixedFeeCents: 200,
+        discountCents: 0,
         totalCents: 1320,
         selfParticipantId: "p-host",
         items: [

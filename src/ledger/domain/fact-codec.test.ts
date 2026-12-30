@@ -2,8 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import type { ValidationResult } from "@/shared/kernel/result";
 import { wireMutations } from "@/test/wire-mutations";
-import { encodeMoneyV1, decodeMoneyV1, encodeContentV1, decodeContentV1, encodeSettlementMoneyV1, decodeSettlementMoneyV1, encodeSettlementBillV1, decodeSettlementBillV1 } from "./fact-codec";
-import type { ContentV1, FactIssue, FactPath, MoneyV1, ParticipantV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
+import { encodeMoneyV1, decodeMoneyV1, encodeContent, decodeContent, encodeSettlementMoneyV1, decodeSettlementMoneyV1, encodeSettlementBillV1, decodeSettlementBillV1 } from "./fact-codec";
+import type {
+  ContentV1,
+  ContentV2,
+  FactIssue,
+  FactPath,
+  MoneyV1,
+  ParticipantV1,
+  SettlementMoneyV1,
+} from "@/ledger/domain/facts";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const gid = (n: number): string => `10000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -81,10 +89,10 @@ describe("encode/decode roundtrip", () => {
 
   it("roundtrips canonical content", () => {
     const content = baseContent();
-    const json = encodeContentV1(content);
-    const decoded = decodeContentV1(json);
+    const json = encodeContent(content);
+    const decoded = decodeContent(json);
     expect(decoded).toEqual({ ok: true, value: content });
-    expect(encodeContentV1(decodedValue(decoded))).toBe(json);
+    expect(encodeContent(decodedValue(decoded))).toBe(json);
   });
 
   it("roundtrips canonical settlement money", () => {
@@ -314,46 +322,115 @@ describe("settlement bill codec", () => {
   });
 });
 
-describe("decodeContentV1", () => {
+describe("content versions", () => {
+  const discounted: ContentV2 = { ...baseContent(), v: 2, discountCents: 2500 };
+  const withoutDiscountJson =
+    '{"v":1,"title":"Churrasco de sábado","merchantName":"Açogueira do Zé","occurredOn":"2026-11-01",' +
+    '"serviceFeeBasisPoints":500,"fixedFeeCents":0,"items":[{"description":"Picanha","quantityMilliunits":2000,' +
+    '"unitPriceCents":5000,"totalPriceCents":10000,"icon":"beef"}],' +
+    '"itemAssignments":[{"itemIndex":0,"participantIndex":0,"amountCents":10000}],"splitMethod":"fixed"}';
+  const discountedJson =
+    '{"v":2,"title":"Churrasco de sábado","merchantName":"Açogueira do Zé","occurredOn":"2026-11-01",' +
+    '"serviceFeeBasisPoints":500,"fixedFeeCents":0,"discountCents":2500,' +
+    '"items":[{"description":"Picanha","quantityMilliunits":2000,' +
+    '"unitPriceCents":5000,"totalPriceCents":10000,"icon":"beef"}],' +
+    '"itemAssignments":[{"itemIndex":0,"participantIndex":0,"amountCents":10000}],"splitMethod":"fixed"}';
+  const discountedWith = (mutate: (raw: Record<string, unknown>) => void): string =>
+    mutated(encodeContent, discounted, mutate);
+
+  it("writes a bill without a discount exactly as before", () => {
+    expect(encodeContent(baseContent())).toBe(withoutDiscountJson);
+    expect(decodeContent(withoutDiscountJson)).toEqual({ ok: true, value: baseContent() });
+  });
+
+  it("writes the discount right after the fixed fees", () => {
+    expect(encodeContent(discounted)).toBe(discountedJson);
+    expect(decodeContent(discountedJson)).toEqual({ ok: true, value: discounted });
+  });
+
+  it.each([
+    ["a zero discount", 0],
+    ["a negative discount", -1],
+    ["a fractional discount", 2500.5],
+    ["a discount written as text", "2500"],
+    ["a discount one cent above the items", 10_001],
+  ])("rejects %s", (_name, discountCents) => {
+    expect(decodeContent(discountedWith((raw) => { raw.discountCents = discountCents; }))).toEqual(
+      invalidFactAt(["discountCents"]),
+    );
+  });
+
+  it("accepts a discount that covers every item", () => {
+    expect(decodeContent(discountedWith((raw) => { raw.discountCents = 10_000; })).ok).toBe(true);
+  });
+
+  it("rejects a discount on a bill without items", () => {
+    expect(
+      decodeContent(discountedWith((raw) => {
+        raw.items = [];
+        raw.itemAssignments = null;
+      })).ok,
+    ).toBe(false);
+  });
+
+  it("rejects an unknown key, a missing discount and another key order", () => {
+    expect(decodeContent(discountedWith((raw) => { raw.extra = 1; })).ok).toBe(false);
+    expect(decodeContent(discountedWith((raw) => { delete raw.discountCents; })).ok).toBe(false);
+    expect(
+      decodeContent(discountedWith((raw) => {
+        const { discountCents } = raw;
+        delete raw.discountCents;
+        raw.discountCents = discountCents;
+      })).ok,
+    ).toBe(false);
+  });
+
+  it("rejects a discount in the first version and a version it does not know", () => {
+    expect(decodeContent(discountedWith((raw) => { raw.v = 1; })).ok).toBe(false);
+    expect(decodeContent(discountedWith((raw) => { raw.v = 3; })).ok).toBe(false);
+  });
+});
+
+describe("decodeContent", () => {
   const contentJson = (mutate: (raw: Record<string, unknown>) => void): string =>
-    mutated(encodeContentV1, baseContent(), mutate);
+    mutated(encodeContent, baseContent(), mutate);
 
   it("rejects extra keys, bad calendar days, bad icons, blank descriptions", () => {
-    expect(decodeContentV1(contentJson((raw) => { raw.extra = 1; })).ok).toBe(false);
-    expect(decodeContentV1(contentJson((raw) => { raw.occurredOn = "2026-02-30"; })).ok).toBe(false);
-    expect(decodeContentV1(contentJson((raw) => { raw.occurredOn = "2026-13-01"; })).ok).toBe(false);
+    expect(decodeContent(contentJson((raw) => { raw.extra = 1; })).ok).toBe(false);
+    expect(decodeContent(contentJson((raw) => { raw.occurredOn = "2026-02-30"; })).ok).toBe(false);
+    expect(decodeContent(contentJson((raw) => { raw.occurredOn = "2026-13-01"; })).ok).toBe(false);
     expect(
-      decodeContentV1(
+      decodeContent(
         contentJson((raw) => {
           (raw.items as Record<string, unknown>[])[0].icon = "Beef";
         }),
       ).ok,
     ).toBe(false);
     expect(
-      decodeContentV1(
+      decodeContent(
         contentJson((raw) => {
           (raw.items as Record<string, unknown>[])[0].description = "  ";
         }),
       ).ok,
     ).toBe(false);
     expect(
-      decodeContentV1(contentJson((raw) => { raw.title = "a".repeat(161); })).ok,
+      decodeContent(contentJson((raw) => { raw.title = "a".repeat(161); })).ok,
     ).toBe(false);
     expect(
-      decodeContentV1(contentJson((raw) => { raw.merchantName = "m".repeat(161); })).ok,
+      decodeContent(contentJson((raw) => { raw.merchantName = "m".repeat(161); })).ok,
     ).toBe(false);
     expect(
-      decodeContentV1(contentJson((raw) => { raw.serviceFeeBasisPoints = 10_001; })).ok,
+      decodeContent(contentJson((raw) => { raw.serviceFeeBasisPoints = 10_001; })).ok,
     ).toBe(false);
   });
 
   it("rejects a blank merchant name", () => {
-    expect(decodeContentV1(contentJson((raw) => { raw.merchantName = "   "; })).ok).toBe(false);
+    expect(decodeContent(contentJson((raw) => { raw.merchantName = "   "; })).ok).toBe(false);
   });
 
   it("rejects line totals that do not match floor((q*u+500)/1000)", () => {
     expect(
-      decodeContentV1(
+      decodeContent(
         contentJson((raw) => {
           (raw.items as Record<string, unknown>[])[0].totalPriceCents = 10001;
         }),
@@ -369,7 +446,7 @@ describe("decodeContentV1", () => {
       totalPriceCents: 1,
       icon: null,
     }));
-    expect(decodeContentV1(contentJson((raw) => { raw.items = manyItems; })).ok).toBe(false);
+    expect(decodeContent(contentJson((raw) => { raw.items = manyItems; })).ok).toBe(false);
 
     const items = Array.from({ length: 100 }, () => ({
       description: "x",
@@ -387,19 +464,19 @@ describe("decodeContentV1", () => {
       raw.items = items;
       raw.itemAssignments = assignments;
     });
-    expect(decodeContentV1(bloated).ok).toBe(false);
+    expect(decodeContent(bloated).ok).toBe(false);
   });
 
   it("rejects assignments with out-of-range indexes or duplicate pairs", () => {
     expect(
-      decodeContentV1(
+      decodeContent(
         contentJson((raw) => {
           (raw.itemAssignments as Record<string, unknown>[])[0].itemIndex = 1;
         }),
       ),
     ).toEqual(invalidFactAt(["itemAssignments", 0, "itemIndex"]));
     expect(
-      decodeContentV1(
+      decodeContent(
         contentJson((raw) => {
           raw.itemAssignments = [
             { itemIndex: 0, participantIndex: 0, amountCents: 5000 },
@@ -409,7 +486,7 @@ describe("decodeContentV1", () => {
       ),
     ).toEqual(invalidFactAt(["itemAssignments", 1, "itemIndex"]));
     expect(
-      decodeContentV1(
+      decodeContent(
         contentJson((raw) => {
           raw.itemAssignments = [
             { itemIndex: 0, participantIndex: 0, amountCents: 10000 },
@@ -431,8 +508,8 @@ describe("decodeContentV1", () => {
         { itemIndex: 0, participantIndex: 1, amountCents: 0 },
       ],
     };
-    const json = encodeContentV1(split);
-    expect(decodeContentV1(json)).toEqual({ ok: true, value: split });
+    const json = encodeContent(split);
+    expect(decodeContent(json)).toEqual({ ok: true, value: split });
   });
 });
 
@@ -462,7 +539,7 @@ describe("accepted single-key wire mutations", () => {
   it("content accepts exactly these mutations", () => {
     expect(
       wireMutations(baseContent())
-        .filter((m) => decodeContentV1(JSON.stringify(m.value)).ok)
+        .filter((m) => decodeContent(JSON.stringify(m.value)).ok)
         .map((m) => m.label),
     ).toEqual([
       "v=1",

@@ -7,10 +7,12 @@ import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomFinished } from "@/shell/ui/room-page/room-finished";
 import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
 import { unitsCrowd, unitsPair, unitsPairGuest, unitsTable } from "../sample/breakfast";
-import { endedBill, endedCompletion, endedRoom } from "../sample/ended-room";
+import type { ExpenseDetail } from "@/ledger/domain/expense-record";
+import { discountedBill } from "../sample/bills";
+import { completionOf, endedBill, endedRoom } from "../sample/ended-room";
 import { groupsState } from "../sample/groups";
 import { marina } from "../sample/people";
-import { busyRoom, closedRoom, newRoom, openSampleRoom, ROOM_ID } from "../sample/rooms";
+import { busyRoom, closedRoom, deliveryRoom, newRoom, openSampleRoom, ROOM_ID } from "../sample/rooms";
 import { roomOwed, roomSettled } from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
 
@@ -40,16 +42,16 @@ function guideScreen(view: RoomView): RenderedScreen {
   };
 }
 
-function endedScreen(group: GroupSnapshot): RenderedScreen {
+function endedScreen(group: GroupSnapshot, bill: ExpenseDetail = endedBill): RenderedScreen {
   return {
     ...address,
     shell: "none",
-    state: { ...groupsState(group), expenseDetails: { [endedBill.expense.id]: endedBill } },
+    state: { ...groupsState(group), expenseDetails: { [bill.expense.id]: bill } },
     render: () => (
       <RoomLayout>
         <RoomFinished
           view={endedRoom}
-          finished={endedCompletion}
+          finished={completionOf(bill)}
           pageError={null}
           justRecorded={false}
           onBack={() => undefined}
@@ -93,8 +95,10 @@ export const screens: Screens = {
   "units-crowd": roomScreen(unitsCrowd),
   "guide-host": guideScreen(newRoom),
   "guide-participant": guideScreen(unitsPairGuest),
+  discount: roomScreen(deliveryRoom),
   ended: endedScreen(roomOwed),
   "ended-settled": endedScreen(roomSettled),
+  "ended-discount": endedScreen(roomSettled, discountedBill),
   review: {
     ...roomScreen(closedRoom),
     answers: {
