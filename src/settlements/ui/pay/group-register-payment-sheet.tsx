@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { displayNames, firstNameOf } from "@/people/domain/display-name";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
+import { unansweredPayment } from "@/settlements/application/landed-payments";
 import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -99,12 +100,18 @@ export function GroupRegisterPaymentSheet({
     if (landed.groupId === groupId && landed.fromId === fromId && landed.toUserId === toUserId) onDismiss();
   });
 
+  const unanswered = useMemo(
+    () => (groupId && fromId && toUserId ? unansweredPayment({ groupId, fromId, toUserId }) : null),
+    [groupId, fromId, toUserId],
+  );
+
   const isConfirming = status === "confirming";
   const refused = guestReceipt?.refused === true;
   const blocked = refused || guestReceipt?.unread === true;
   const amount = useGroupPaymentAmount({
     liveDebtCents: guestReceipt?.amountCents
       ?? (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0),
+    unanswered,
     refused,
     confirming: isConfirming,
   });
@@ -177,9 +184,7 @@ export function GroupRegisterPaymentSheet({
           onPickCounterparty={(member) => {
             if (member.id === counterparty?.id) return;
             haptics.selectionChanged();
-            // The overpay override belongs to the pair, not the sheet.
-            setOverpaying(false);
-            startOver();
+            amount.startWithOtherPerson();
             pickCounterparty(member);
           }}
           onPickDirection={(next) => {
