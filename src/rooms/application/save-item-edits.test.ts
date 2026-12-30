@@ -326,6 +326,18 @@ describe("saving room choices", () => {
     expect(shownClaims()).toEqual([[ANA, 84_000], [BIA, 36_000]]);
   });
 
+  it("saves a split on time when the phone's clock is set back during the drag's rest", async () => {
+    seed([item("pizza", { splitMode: "per_unit" })], HALVES);
+
+    adjust(84_000, 1);
+    await flush(100);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await flush(300);
+
+    expect(writeNames()).toEqual(["set_assignment_room_item_claims"]);
+    expect(pendingEdits()).toEqual([]);
+  });
+
   it("drops an adjusted split when the item moved", async () => {
     seed([item("pizza", { splitMode: "per_unit" })], HALVES);
     adjust(84_000, 1);
