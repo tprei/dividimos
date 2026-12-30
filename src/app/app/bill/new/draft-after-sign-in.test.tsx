@@ -58,7 +58,10 @@ vi.mock("@/shared/backend/rpc", () => ({
   }),
 }));
 vi.mock("@/account/application/live-updates", () => ({ startLiveUpdates: () => () => undefined }));
-vi.mock("@/keys/application/unlock-account", () => ({ unlockAccountKeys: vi.fn(async () => undefined) }));
+vi.mock("@/keys/application/unlock-account", () => ({
+  settleAccountKeys: vi.fn(async () => undefined),
+  unlockAccountKeys: vi.fn(async () => undefined),
+}));
 vi.mock("@/notifications/application/turn-off-push", () => ({
   detachPushForSignOut: vi.fn(async () => undefined),
   detachLocalPushForSignOut: vi.fn(async () => undefined),

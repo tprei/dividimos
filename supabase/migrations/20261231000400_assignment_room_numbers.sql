@@ -106,6 +106,7 @@ BEGIN
   IF p_lookup IS NULL OR octet_length(p_lookup) <> 32 THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
   END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('room-number-guess:' || v_address, 0));
   IF EXISTS (
     SELECT 1 FROM public.rate_limit_counters c
     WHERE c.bucket = 'room_numbers.wrong' AND c.subject = v_address

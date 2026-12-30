@@ -17,6 +17,38 @@ function parseInvalidation(raw: unknown): AssignmentInvalidation | null {
   return parsed.success ? parsed.data : null;
 }
 
+const BROADCAST_READ_SPACING_MS = 1_000;
+
+/**
+ * The first broadcast reads the room at once. The ones that follow within the
+ * spacing share one read when it ends, so a busy table does not download the
+ * whole room on every tap.
+ */
+function spaceBroadcastReads(shownRevision: () => number, read: () => void) {
+  let announced = 0;
+  // A read that starts after an announcement already includes it.
+  let requested = 0;
+  let spacing: ReturnType<typeof setTimeout> | null = null;
+
+  const readIfBehind = () => {
+    spacing = null;
+    if (announced <= Math.max(requested, shownRevision())) return;
+    spacing = setTimeout(readIfBehind, BROADCAST_READ_SPACING_MS);
+    read();
+  };
+
+  return {
+    announce: ({ revision }: AssignmentInvalidation) => {
+      announced = Math.max(announced, revision);
+      if (spacing === null) readIfBehind();
+    },
+    readStarted: () => {
+      requested = announced;
+    },
+    stop: () => clearTimeout(spacing ?? undefined),
+  };
+}
+
 const activeSubscriptions = new Set<() => void>();
 
 export function stopAllRoomRealtime(): void {
@@ -90,9 +122,7 @@ export function startRoomRealtime(roomId: string): () => void {
     opened
       .on("broadcast", { event: "assignment" }, ({ payload }) => {
         const parsed = parseInvalidation(payload);
-        const revision =
-          useRoomStore.getState().rooms[roomId]?.view?.room.revision ?? 0;
-        if (parsed && parsed.revision > revision) scheduleRefresh();
+        if (parsed) broadcastReads.announce(parsed);
       })
       .on("broadcast", { event: "access_changed" }, () => {
         if (live) live.joined = false;
@@ -145,6 +175,7 @@ export function startRoomRealtime(roomId: string): () => void {
   };
 
   const runRefresh = () => {
+    broadcastReads.readStarted();
     const task = executeRefresh()
       .catch(() => undefined)
       .finally(() => {
@@ -167,6 +198,11 @@ export function startRoomRealtime(roomId: string): () => void {
     refreshPending = true;
   };
 
+  const broadcastReads = spaceBroadcastReads(
+    () => useRoomStore.getState().rooms[roomId]?.view?.room.revision ?? 0,
+    scheduleRefresh,
+  );
+
   const stopWatchingPage = onPageReturn(scheduleRefresh);
   const stopWatchingLeaves = onChannelLeft((left) => {
     if (left !== live?.channel) return;
@@ -182,6 +218,7 @@ export function startRoomRealtime(roomId: string): () => void {
     clearTimeout(reconnectTimer ?? undefined);
     reconnectTimer = null;
     refreshPending = false;
+    broadcastReads.stop();
     stopWatchingLeaves();
     removeChannel();
     useRoomStore.getState().invalidate(roomId);

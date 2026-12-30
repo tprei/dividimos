@@ -3,8 +3,8 @@ import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { payerOf } from "@/ledger/domain/group-balances";
 import type { ContentVersions } from "@/ledger/domain/ledger-views";
 import { billMoneyOf, type PaymentOutcome, paymentOutcomesOf } from "@/ledger/domain/event-money";
-import { contentsFor } from "@/ledger/application/ready-ledger";
-import { type ExpenseVersionRef, loadLedger } from "@/ledger/application/load-ledger";
+import { contentsFor, ledgerThrough } from "@/ledger/application/ready-ledger";
+import type { ExpenseVersionRef } from "@/ledger/application/load-ledger";
 import { RequestError } from "@/shared/kernel/request-error";
 
 /**
@@ -64,7 +64,8 @@ export async function eventContext(
   events: readonly LedgerEvent[],
   open: (groupId: string, refs: readonly ExpenseVersionRef[]) => Promise<ContentVersions>,
 ): Promise<EventContext> {
-  const { state } = await loadLedger(groupId);
+  const recorded = events.map((event) => event.groupId === groupId ? event.ledgerPosition?.seq ?? 0 : 0);
+  const state = await ledgerThrough(groupId, Math.max(0, ...recorded));
   const heads = new Map<string, number>();
   for (const event of events) {
     if (event.groupId !== groupId || event.expenseId === null) continue;

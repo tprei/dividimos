@@ -1,5 +1,5 @@
 import { equalBillSplits } from "@/expenses/domain/edit-bill-split";
-import { equalItemSplits } from "@/expenses/domain/edit-items";
+import { centsAbove, equalItemSplits } from "@/expenses/domain/edit-items";
 import type { DraftChange, DraftSplit, ExpenseDraft } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 
@@ -37,7 +37,7 @@ export function handOverGuestPlace(draft: ExpenseDraft, guestId: string, person:
         splits.filter(({ itemId }) => itemId === item.id),
         guestId,
         person.id,
-        (personIds) => equalItemSplits(item, personIds),
+        (personIds) => equalItemSplits(item, personIds, centsAbove(items, item.id)),
       ),
     ),
     billSplits: joinParts(billSplits, guestId, person.id, (personIds) => equalBillSplits(totalAmountInput, personIds)),
