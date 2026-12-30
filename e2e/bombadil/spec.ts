@@ -206,10 +206,11 @@ const bodyBlank = extract(
   (state) => state.document.body.innerText.trim() === "",
 );
 
+// The loading states of BUSY_SELECTOR in e2e/invariants.ts, plus the sign-in spinner.
 const busy = extract((state) =>
   Array.from(
     state.document.querySelectorAll(
-      '[aria-busy="true"], [aria-label="Carregando"], [class*="animate-spin"]',
+      '[aria-busy="true"], [role="status"][aria-label^="Carregando"], [role="status"][aria-label^="Gerando"], [class*="animate-spin"]',
     ),
   ).some((element) => {
     const { width, height } = element.getBoundingClientRect();
