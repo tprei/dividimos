@@ -20,7 +20,7 @@ for (const cell of planCells()) {
     test.use({
       viewport: { width: setting.width, height: setting.height },
       isMobile: setting.isMobile,
-      hasTouch: setting.isMobile,
+      hasTouch: setting.hasTouch,
       colorScheme: setting.colorScheme,
     });
 

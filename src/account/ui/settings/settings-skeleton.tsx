@@ -1,3 +1,4 @@
+import { SecurityPlaceholder } from "@/account/ui/settings/security-placeholder";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SectionHeading } from "@/shared/ui/section-heading";
@@ -21,7 +22,9 @@ export function SettingsSkeleton() {
         </div>
         <div>
           <SectionHeading title="Segurança" />
-          <Skeleton className="h-40 rounded-2xl" />
+          <SecurityPlaceholder />
+          <h3 className="mt-5 mb-2 text-sm font-semibold text-muted-foreground">Chaves neste aparelho</h3>
+          <Skeleton className="h-14.5 rounded-2xl" />
         </div>
         <div>
           <SectionHeading title="Inteligência artificial" />

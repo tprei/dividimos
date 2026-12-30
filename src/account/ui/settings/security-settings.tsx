@@ -2,7 +2,6 @@
 
 import { useId } from "react";
 import { AlertCircle, X } from "lucide-react";
-import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { haptics } from "@/shared/device/haptics";
 import { useConfirmation } from "@/shared/ui/use-confirmation";
@@ -10,6 +9,7 @@ import { SectionHeading } from "@/shared/ui/section-heading";
 import { ConnectedDeviceRow, type ConnectedDeviceSummary } from "@/account/ui/settings/connected-device-row";
 import { PasskeyBackupCard, type PasskeyBackupSummary } from "@/account/ui/settings/passkey-backup-card";
 import { RemoveLocalKeysSection } from "@/account/ui/settings/remove-local-keys-section";
+import { SecurityPlaceholder } from "@/account/ui/settings/security-placeholder";
 
 export interface SecuritySettingsProps {
   passkeySupported: boolean;
@@ -96,19 +96,8 @@ export function SecuritySettings({
       )}
 
       {loading && (
-        <div role="status" aria-label="Carregando segurança" aria-busy="true" className="space-y-3">
-          <div className="rounded-2xl border bg-card">
-            <div className="flex gap-3 px-4 py-3">
-              <Skeleton className="size-5 shrink-0" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-4 w-56 max-w-full" />
-                <Skeleton className="h-4 w-36" />
-              </div>
-            </div>
-            <div className="border-t p-4"><Skeleton className="h-11 rounded-panel" /></div>
-          </div>
-          <Skeleton className="h-14 rounded-2xl" />
+        <div role="status" aria-label="Carregando segurança" aria-busy="true">
+          <SecurityPlaceholder />
         </div>
       )}
 

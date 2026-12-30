@@ -19,7 +19,7 @@ for (const setting of SETTINGS.filter((candidate) => candidate.isMobile && candi
     test.use({
       viewport: { width: setting.width, height: setting.height },
       isMobile: setting.isMobile,
-      hasTouch: setting.isMobile,
+      hasTouch: setting.hasTouch,
       colorScheme: setting.colorScheme,
     });
 

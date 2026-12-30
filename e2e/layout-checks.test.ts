@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   boxesOverlap,
   dedupeViolations,
@@ -75,6 +75,15 @@ describe("violation dedupe", () => {
 });
 
 describe("scanLayoutInPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function touchInput(present: boolean): void {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      ({ matches: present && query === "(any-pointer: coarse)" }) as MediaQueryList);
+  }
+
   function stubRect(el: Element, box: { x: number; y: number; width: number; height: number }): void {
     el.getBoundingClientRect = () => ({
       x: box.x, y: box.y, width: box.width, height: box.height,
@@ -83,7 +92,18 @@ describe("scanLayoutInPage", () => {
     } as DOMRect);
   }
 
+  function stubScroll(el: Element, position: { height: number; content: number; top: number }): void {
+    Object.defineProperties(el, {
+      clientHeight: { value: position.height, configurable: true },
+      scrollHeight: { value: position.content, configurable: true },
+      scrollTop: { value: position.top, configurable: true },
+    });
+  }
+
+  const overlapping = () => scanLayoutInPage().filter((hit) => hit.rule === "overlapping").map((hit) => hit.element);
+
   it("flags a small button and a small editable font in the live DOM", () => {
+    touchInput(true);
     document.body.innerHTML = `
       <button id="small" aria-label="Enviar">Enviar</button>
       <input id="tiny" aria-label="Valor" />
@@ -100,7 +120,18 @@ describe("scanLayoutInPage", () => {
     expect(hits.some((hit) => hit.rule === "editable-font" && hit.element.includes("Valor"))).toBe(true);
   });
 
+  it("holds text to 16px only where a finger can tap it", () => {
+    document.body.innerHTML = `<input id="search" aria-label="Buscar" style="font-size: 14px" />`;
+    stubRect(document.getElementById("search")!, rect(0, 0, 200, 44));
+
+    touchInput(false);
+    expect(scanLayoutInPage()).toEqual([]);
+    touchInput(true);
+    expect(scanLayoutInPage().map((hit) => hit.rule)).toEqual(["editable-font"]);
+  });
+
   it("does not hold a slider to the editable-text size", () => {
+    touchInput(true);
     document.body.innerHTML = `<input id="slider" type="range" aria-label="Valor do pagamento" />`;
     const slider = document.getElementById("slider")!;
     stubRect(slider, rect(0, 0, 200, 44));
@@ -149,6 +180,60 @@ describe("scanLayoutInPage", () => {
     expect(scanLayoutInPage().filter((hit) => hit.rule === "overlapping").map((hit) => hit.element)).toEqual([
       'button "Pagar" × button "Cobrar"',
     ]);
+  });
+
+  it("skips what a closed details hides, but not the row that opens it", () => {
+    document.body.innerHTML = `
+      <details id="plan">
+        <summary><button id="toggle" aria-label="Ver plano">Ver plano</button></summary>
+        <button id="hidden" aria-label="Pagar">Pagar</button>
+      </details>
+    `;
+    stubRect(document.getElementById("toggle")!, rect(0, 0, 30, 30));
+    stubRect(document.getElementById("hidden")!, rect(0, 20, 30, 30));
+    expect(scanLayoutInPage().map((hit) => hit.element)).toEqual(['button "Ver plano"']);
+
+    document.querySelector("details")!.open = true;
+    expect(scanLayoutInPage().map((hit) => `${hit.rule} ${hit.element}`)).toEqual([
+      'touch-target button "Ver plano"', 'touch-target button "Pagar"', 'overlapping button "Ver plano" × button "Pagar"',
+    ]);
+  });
+
+  it("ignores the page behind an open popover, but not two buttons inside it", () => {
+    document.body.innerHTML = `
+      <button id="page" aria-label="Pagar">Pagar</button>
+      <div role="dialog" aria-label="Notificações">
+        <button id="first" aria-label="Aceitar">Aceitar</button>
+        <button id="second" aria-label="Recusar">Recusar</button>
+      </div>
+    `;
+    stubRect(document.getElementById("page")!, rect(0, 0, 200, 44));
+    stubRect(document.getElementById("first")!, rect(100, 20, 200, 44));
+    stubRect(document.getElementById("second")!, rect(100, 80, 200, 44));
+    expect(overlapping()).toEqual([]);
+
+    stubRect(document.getElementById("second")!, rect(100, 60, 200, 44));
+    expect(overlapping()).toEqual(['button "Aceitar" × button "Recusar"']);
+  });
+
+  it.each([
+    ["beside the list", `<main id="list" style="overflow-y: auto"><a id="row" href="#" aria-label="Pizza">Pizza</a></main>
+      <nav><a id="bar" href="#" aria-label="Nova conta">Nova conta</a></nav>`],
+    ["stuck inside the list", `<main id="list" style="overflow-y: auto"><a id="row" href="#" aria-label="Pizza">Pizza</a>
+      <footer style="position: sticky"><button id="bar" aria-label="Fechar conta">Fechar conta</button></footer></main>`],
+  ])("lets a row pass under a bar %s only while scrolling can bring it out", (_where, html) => {
+    document.body.innerHTML = html;
+    const list = document.getElementById("list")!;
+    stubRect(list, rect(0, 0, 390, 700));
+    stubRect(document.getElementById("row")!, rect(0, 640, 390, 60));
+    stubRect(document.getElementById("bar")!, rect(160, 680, 70, 64));
+
+    stubScroll(list, { height: 700, content: 716, top: 0 });
+    expect(overlapping()).toHaveLength(1);
+    stubScroll(list, { height: 700, content: 720, top: 0 });
+    expect(overlapping()).toEqual([]);
+    stubScroll(list, { height: 700, content: 720, top: 20 });
+    expect(overlapping()).toHaveLength(1);
   });
 
   it("measures a checkbox inside a label by the label's box", () => {
