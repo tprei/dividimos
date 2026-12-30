@@ -75,6 +75,7 @@ type VersionedArg = {
   get_ledger_since: "p_fact_version";
   get_ledger_portfolio_since: "p_fact_version";
   put_my_pix: "p_owner_id";
+  rotate_assignment_room_join: "p_known_revision";
 };
 type CurrentArgs<Fn extends keyof VersionedArg> =
   Extract<Functions[Fn], { Args: Record<VersionedArg[Fn], unknown> }>["Args"];
