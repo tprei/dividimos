@@ -4,7 +4,7 @@ import type { ExampleSet } from "@/shared/ui/example";
 import { Money } from "@/shared/ui/money";
 import { ShareDialogContent, ShareLinkControls, SharePanel } from "@/shared/ui/share-panel";
 
-const groupUrl = "https://www.dividimos.ai/join/paraty#k=0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
+const groupUrl = "https://www.dividimos.ai/join/pR4tyK9f#AAECAwQFBgcICQoLDA0ODw";
 const groupMessage = 'Entre no grupo "Viagem pra Paraty" no Dividimos!';
 
 function Face({ initials }: { initials: string }) {

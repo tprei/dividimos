@@ -10,16 +10,17 @@ import {
 const EPOCH_KEY_LENGTH = 32;
 
 /**
- * Seals every epoch key of a group under a fresh link key. The link key only
- * travels in the invite URL's fragment, so the server stores a blob it cannot
- * open and anyone holding the full link can read the group.
+ * Seals every epoch key of a group under a link key, a fresh one unless given.
+ * What makes the key only travels in the invite URL's fragment, so the server
+ * stores a blob it cannot open and anyone holding the full link can read the
+ * group.
  */
 export async function sealInviteKeyring(
   groupId: string,
   epochs: readonly KeyringEpochKey[],
+  linkKey: Uint8Array = generateSymmetricKeyBytes(),
 ): Promise<{ linkKey: Uint8Array; sealed: Uint8Array }> {
   requireEpochsFromOne(epochs);
-  const linkKey = generateSymmetricKeyBytes();
   const sealed = await aeadSeal(
     await importAeadKey(linkKey),
     keyringPayloadBytes(groupId, epochs),

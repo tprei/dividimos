@@ -1,12 +1,12 @@
 // Scanned-QR routing for group invites and profiles.
 //
-// A group-invite QR carries a `/join/<token>#<linkKey>` URL (no fragment for
-// a group without a keyring) and a profile QR carries a `/u/<handle>` URL.
+// A group-invite QR carries a `/join/` URL in one of the two shapes that
+// `invite-link-key.ts` describes, and a profile QR a `/u/<handle>` URL.
 // As with guest links (`claim-link.ts`), whitespace is rejected verbatim and only
 // the production origin (plus loopback outside production) is accepted.
 
 import { isAcceptedAppOrigin, PRODUCTION_CLAIM_ORIGIN } from "./claim-link";
-import { inviteLinkKeyFromHash } from "./invite-link-key";
+import { INVITE_TOKEN_RE, inviteLinkKeyFromHash } from "./invite-link-key";
 
 export interface GroupInviteQrResult {
   token: string;
@@ -16,9 +16,6 @@ export interface GroupInviteQrResult {
 export interface ProfileQrResult {
   handle: string;
 }
-
-/** `create_invite_link` tokens are 24 random bytes, base64url, unpadded. */
-export const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
 
 /** Routing guard only; `lookup_user_by_handle` is the authority on existence. */
 const PROFILE_HANDLE_RE = /^[a-z0-9._]{3,30}$/;
@@ -45,11 +42,11 @@ function parseAppUrl(data: string): URL | null {
 export function parseGroupInviteQrCode(data: string): GroupInviteQrResult | null {
   const parsed = parseAppUrl(data);
   if (!parsed) return null;
-  const linkKey = inviteLinkKeyFromHash(parsed.hash);
-  if (parsed.hash !== "" && linkKey === null) return null;
 
-  const match = parsed.pathname.match(/^\/join\/([A-Za-z0-9_-]{32})$/);
-  if (!match) return null;
+  const match = parsed.pathname.match(/^\/join\/([^/]+)$/);
+  if (!match || !INVITE_TOKEN_RE.test(match[1])) return null;
+  const linkKey = inviteLinkKeyFromHash(match[1], parsed.hash);
+  if (parsed.hash !== "" && linkKey === null) return null;
   return { token: match[1], linkKey };
 }
 

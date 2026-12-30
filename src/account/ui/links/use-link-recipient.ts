@@ -52,9 +52,9 @@ export function useLinkRecipient(destination: LinkAuthDestination, initialUserId
         if (hash || marker) history.replaceState(history.state, "", path);
         let link: LinkAuthHandoff | null = null;
         if (hash) {
-          const credential = parseClaimFragment(hash.slice(1));
-          const linkKey = inviteLinkKeyFromHash(hash);
-          if (token === null && credential !== null) link = { kind: "claim", credential };
+          const credential = token === null ? parseClaimFragment(hash.slice(1)) : null;
+          const linkKey = token === null ? null : inviteLinkKeyFromHash(token, hash);
+          if (credential !== null) link = { kind: "claim", credential };
           if (token !== null && linkKey !== null) link = { kind: "invite", token, linkKey };
         } else if (url.search === "?handoff=1") {
           link = takeLinkAuthHandoff(token === null ? { kind: "claim" } : { kind: "invite", token });

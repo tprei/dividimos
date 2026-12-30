@@ -32,6 +32,7 @@ import type { PixVaultV1 } from "@/settlements/domain/pix-key";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
+import { inviteLinkCredentials } from "@/groups/infrastructure/invite-credentials";
 import { decodeInvitePreview, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import {
   decodeRoomLedgerCompletion,
@@ -143,7 +144,7 @@ export interface E2eeActor {
   }>;
   wrapEpochs(groupId: string, recipients: readonly ActorPublicKey[]): Promise<WrapInput[]>;
   wrapsForActive(groupId: string, ids: readonly string[]): Promise<WrapInput[]>;
-  sealLinkKeyring(groupId: string): Promise<{ sealed: Uint8Array; linkKey: string }>;
+  sealLinkKeyring(groupId: string, key?: Uint8Array): Promise<{ sealed: Uint8Array; linkKey: string }>;
   openGroupProfileWire(groupId: string, wire: GroupProfileWire): Promise<GroupProfileV1>;
   sealInviteCapsule(input: { groupId: string; linkKey: Uint8Array }): Promise<{ ct: Uint8Array; epoch: number; revision: number }>;
   putOwnPix(pix: PixVaultV1): Promise<void>;
@@ -352,10 +353,11 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
         wrapPins.set(key.userId, { ...key, identityPublicRaw: fromPgBytea(row.identityPublicKey) });
       }
     },
-    async joinByLink({ token, linkKey }) {
+    async joinByLink({ token: pathToken, linkKey }) {
+      const { token, key } = await inviteLinkCredentials(pathToken, linkKey);
       const preview = actorRpcValue(await client.rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }), decodeInvitePreview);
       const ack = actorRpcValue(await client.rpc("join_via_link", { p_token: token }), decodeMutationAck);
-      return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, fromBase64Url(linkKey), ct) });
+      return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, key, ct) });
     },
     async claimGuest({ token, linkKey }) {
       const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }), decodeLedgerClaimCapability);
@@ -379,9 +381,9 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     async wrapsForActive(groupId: string, ids: readonly string[]) {
       return wrapEpochs(groupId, await wrapRecipients(ids));
     },
-    async sealLinkKeyring(groupId: string) {
+    async sealLinkKeyring(groupId: string, key?: Uint8Array) {
       await ring.sync();
-      const { sealed, linkKey } = await sealInviteKeyring(groupId, ring.allEpochs(groupId));
+      const { sealed, linkKey } = await sealInviteKeyring(groupId, ring.allEpochs(groupId), key);
       return { sealed, linkKey: toBase64Url(linkKey) };
     },
     async sealInviteCapsule({ groupId, linkKey }: { groupId: string; linkKey: Uint8Array }) {
@@ -551,14 +553,15 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
 
 /**
  * The create_invite_link arguments for an owner's link. The keyring and the profile preview are
- * sealed under the link key, which only the link carries.
+ * sealed under the link key, which only the link carries. Without `key` these are what installed
+ * apps still send; a short link gives the key its secret makes and adds `p_token`.
  */
 export async function inviteLinkArgs(
   owner: E2eeActor,
   groupId: string,
-  options: { expiresAt?: string; maxUses?: number } = {},
+  options: { expiresAt?: string; maxUses?: number; key?: Uint8Array } = {},
 ) {
-  const { sealed, linkKey } = await owner.sealLinkKeyring(groupId);
+  const { sealed, linkKey } = await owner.sealLinkKeyring(groupId, options.key);
   const capsule = await owner.sealInviteCapsule({ groupId, linkKey: fromBase64Url(linkKey) });
   return {
     linkKey,

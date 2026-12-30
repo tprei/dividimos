@@ -22,6 +22,8 @@ import { foldKey } from "@/ledger/domain/nets";
 import { emptyGroupLedgerState, type GroupLedgerState } from "@/ledger/domain/fold";
 import type * as LedgerReadContext from "@/ledger/application/ready-ledger";
 import type * as InviteKeyring from "@/keys/infrastructure/invite-keyring";
+import { openInviteKeyring } from "@/keys/infrastructure/invite-keyring";
+import { credentialsFromInviteSecret } from "@/keys/infrastructure/invite-secret";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
 import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { markRead } from "@/conversations/application/mark-read";
@@ -525,19 +527,21 @@ describe("mutations", () => {
       expect(loadGroup).not.toHaveBeenCalled();
     });
 
-    it("seals the keyring into a new link and hands back its fragment key", async () => {
+    it("seals the keyring into a new link and hands back the secret it was made from", async () => {
       useAppStore.setState({ me: ME });
-      const linkKey = new Uint8Array(32).fill(7);
       const sealed = Uint8Array.of(1, 2, 3);
-      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey, sealed, epoch: 1 });
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey: new Uint8Array(32), sealed, epoch: 1 });
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", token: "tok", expiresAt: null, maxUses: null });
 
       const created = await createInviteLink("g1", "2026-12-01T00:00:00.000Z", null);
 
+      const { token, key } = await credentialsFromInviteSecret(created.linkKey);
+      expect(inviteLinkKeyring).toHaveBeenLastCalledWith("g1", key);
       expect(rpc).toHaveBeenLastCalledWith(
         "create_invite_link",
         {
           p_group_id: "g1",
+          p_token: token,
           p_sealed_keyring: toPgBytea(sealed),
           p_profile_preview_ct: toPgBytea(new Uint8Array([9])),
           p_profile_epoch: 1,
@@ -547,7 +551,6 @@ describe("mutations", () => {
         },
         expect.any(Function),
       );
-      expect(created.linkKey).toBe(toBase64Url(linkKey));
       expect(created.sealedAt).toEqual({ groupId: "g1", epoch: 1 });
     });
 
@@ -603,6 +606,24 @@ describe("mutations", () => {
         sealed: Uint8Array.of(0x0a, 0x0b),
       });
       expect(loadGroupKeys).toHaveBeenCalled();
+    });
+
+    it("asks about a short link and joins with the token its secret makes, not with the code in its path", async () => {
+      useAppStore.setState({ hydrated: true });
+      const secret = "AAECAwQFBgcICQoLDA0ODw";
+      const { token, key } = await credentialsFromInviteSecret(secret);
+      vi.mocked(rpc).mockImplementation(async (name: string) => name === "join_via_link"
+        ? { groupId: "g1", ledgerVersion: 1, eventId: 5 }
+        : { valid: true, groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0a0b", profilePreview: { epoch: 1, revision: 1, ct: "\\x00" } });
+
+      await joinByLink(token.slice(0, 8), { linkKey: secret });
+
+      expect(vi.mocked(rpc).mock.calls.map(([name, args]) => [name, args])).toEqual([
+        ["preview_invite_link", { p_token: token, p_preview_version: 1 }],
+        ["join_via_link", { p_token: token }],
+      ]);
+      expect(openInviteKeyring).toHaveBeenCalledWith("g1", key, Uint8Array.of(0x0a, 0x0b));
+      expect(adoptInviteKeyring).toHaveBeenCalledWith(expect.objectContaining({ groupId: "g1", linkKey: key }));
     });
 
     it("keeps a join whose link keyring cannot be opened, and skips adoption for a current member", async () => {
@@ -1083,11 +1104,10 @@ describe("mutations", () => {
       expect(globalThis.fetch).not.toHaveBeenCalled();
 
       const link = { groupId: "g1", token: "tok123", expiresAt: null, maxUses: null };
-      const linkKey = new Uint8Array(32).fill(5);
-      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey, sealed: Uint8Array.of(5), epoch: 2 });
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey: new Uint8Array(32), sealed: Uint8Array.of(5), epoch: 2 });
       vi.mocked(rpc).mockResolvedValueOnce(link);
       const createdLink = await createInviteLink("g1", null, null);
-      expect(createdLink).toEqual({ ...link, linkKey: toBase64Url(linkKey), sealedAt: { groupId: "g1", epoch: 2 } });
+      expect(createdLink).toEqual({ ...link, linkKey: expect.stringMatching(/^[\w-]{22}$/), sealedAt: { groupId: "g1", epoch: 2 } });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1" });
       await deactivateInviteLink("g1");

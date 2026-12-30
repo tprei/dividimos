@@ -12,6 +12,8 @@ import { ledgerProfiles } from "../src/groups/domain/group-view";
 import { decodeLedgerExpenseContext } from "../src/ledger/infrastructure/ledger-wire";
 import type { AppendNewExpenseInput, AppendSettlementInput } from "../src/ledger/application/write-inputs";
 import { sealCreationProfile } from "../src/groups/application/group-profile";
+import { inviteCode } from "../src/groups/domain/invite-link-key";
+import { credentialsFromInviteSecret, newInviteSecret } from "../src/keys/infrastructure/invite-secret";
 import {
   inviteLinkArgs,
   openE2eeActor,
@@ -146,9 +148,11 @@ export class EncryptedSeedLedger {
 
   async createInviteLink(creatorId: string, groupId: string) {
     const actor = await this.actor(creatorId);
-    const { linkKey, args } = await inviteLinkArgs(actor, groupId);
-    const { token } = actorRpcValue(await actor.client.rpc("create_invite_link", args), decodeInviteLink);
-    return { token, linkKey };
+    const linkKey = newInviteSecret();
+    const { token, key } = await credentialsFromInviteSecret(linkKey);
+    const { args } = await inviteLinkArgs(actor, groupId, { key });
+    actorRpcValue(await actor.client.rpc("create_invite_link", { ...args, p_token: token }), decodeInviteLink);
+    return { token: inviteCode(token), linkKey };
   }
 
   async createGuestClaimToken(creatorId: string, groupId: string, guestId: string) {

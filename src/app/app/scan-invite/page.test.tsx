@@ -219,6 +219,20 @@ describe("ScanInvitePage router", () => {
     expect(screen.getByTestId("scanner")).toHaveAttribute("data-paused", "false");
   });
 
+  it("joins through a short link, and asks for the rest when only its code was typed", async () => {
+    mocks.joinByLink.mockResolvedValueOnce({ groupId: "g-short", ledgerVersion: 1, eventId: 1 });
+    const user = userEvent.setup();
+    render(<ScanInvitePage />);
+
+    await user.type(screen.getByLabelText("Link ou código"), "Ab3xK9fQ");
+    await user.click(screen.getByRole("button", { name: "Abrir convite" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Falta um pedaço do link. Peça o link completo a quem te convidou.");
+
+    await decode(`${PROD}/join/Ab3xK9fQ#AAECAwQFBgcICQoLDA0ODw`);
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-short"));
+    expect(mocks.joinByLink).toHaveBeenCalledExactlyOnceWith("Ab3xK9fQ", { linkKey: "AAECAwQFBgcICQoLDA0ODw" });
+  });
+
   it("asks for the complete link when the scanned invite has no fragment", async () => {
     render(<ScanInvitePage />);
 

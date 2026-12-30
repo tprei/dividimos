@@ -7,6 +7,7 @@ import { joinByLink } from "@/groups/application/join-by-link";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { openInviteCapsule } from "@/groups/application/group-profile";
 import type { InviteProfileV1 } from "@/groups/domain/group-profile";
+import { credentialsFromInviteSecret } from "@/keys/infrastructure/invite-secret";
 import { startNewSession } from "@/shared/backend/session";
 
 const pushMock = vi.fn();
@@ -231,6 +232,20 @@ describe("JoinActions", () => {
     await user.click(await screen.findByText("Entrar no grupo"));
 
     expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
+  });
+
+  it("opens a short link with the key its secret makes, and hands the secret to the join", async () => {
+    const [code, secret] = ["iaqcX6vy", "AAECAwQFBgcICQoLDA0ODw"];
+    window.history.replaceState(null, "", `/join/${code}#${secret}`);
+    const user = userEvent.setup();
+    render(<JoinActions {...defaultProps} token={code} />);
+
+    await user.click(await screen.findByText("Entrar no grupo"));
+
+    const { key } = await credentialsFromInviteSecret(secret);
+    expect(openInviteCapsule).toHaveBeenCalledWith({ groupId: "group-1", linkKey: key, wire: PREVIEW.profilePreview });
+    expect(joinMock).toHaveBeenCalledWith(code, { linkKey: secret, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(window.location.href).toBe(`${window.location.origin}/join/${code}`);
   });
 
   it("uses the staged key only on a marked return", async () => {

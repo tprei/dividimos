@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearLinkAuthHandoff, stageLinkAuthHandoff, takeLinkAuthHandoff, type LinkAuthHandoff } from "./sign-in-handoff";
 
 const invite = { kind: "invite", token: "I".repeat(32), linkKey: "K".repeat(43) } satisfies LinkAuthHandoff;
+const shortInvite = { kind: "invite", token: "a1B2c3D4", linkKey: "AAECAwQFBgcICQoLDA0ODw" } satisfies LinkAuthHandoff;
 const claim = { kind: "claim", credential: { token: `gst1_${"C".repeat(43)}`, linkKey: null } } satisfies LinkAuthHandoff;
 const maxAge = 30 * 60 * 1000;
 
@@ -19,6 +20,12 @@ describe("link auth handoff", () => {
     expect(takeLinkAuthHandoff(invite)).toEqual(invite);
     expect(takeLinkAuthHandoff(invite)).toBeNull();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("carries a short invite through sign-in, and refuses its secret on another link's path", () => {
+    expect(stageLinkAuthHandoff(shortInvite)).toBe(true);
+    expect(takeLinkAuthHandoff(shortInvite)).toEqual(shortInvite);
+    expect(stageLinkAuthHandoff({ ...invite, linkKey: shortInvite.linkKey })).toBe(false);
   });
 
   it.each([{ kind: "claim" }, { kind: "invite", token: "T".repeat(32) }] as const)(

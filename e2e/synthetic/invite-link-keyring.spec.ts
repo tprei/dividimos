@@ -3,6 +3,36 @@ import { answerGoogleSignIn } from "../google-sign-in";
 import { loseNextAnswer } from "../lost-answer";
 
 test.describe("Invite links carry the group keyring", () => {
+  test("a friend gets in with the link the invite screen made, and its secret never leaves their phone", async ({ seed, newSession }) => {
+    const ana = await seed.createUser({ name: "Ana Convida" });
+    const bruno = await seed.createUser({ name: "Bruno Convidado" });
+    const group = await seed.createGroup(ana.id, [], "Grupo do link curto");
+
+    const { page: host } = await newSession(ana);
+    await host.addInitScript(() => {
+      navigator.clipboard.writeText = async (text: string) => { window.__copiedText = text; };
+    });
+    await host.goto(`/app/groups/${group.id}`);
+    await host.getByRole("radio", { name: "Membros" }).click();
+    await host.getByRole("button", { name: "Compartilhar link e QR code do grupo" }).click();
+    await host.getByRole("button", { name: "Copiar link" }).click({ timeout: 15000 });
+    await expect(host.getByRole("button", { name: "Link copiado" })).toBeVisible();
+    const link = new URL(await host.evaluate(() => window.__copiedText ?? ""));
+    expect(link.pathname).toMatch(/^\/join\/[\w-]{8}$/);
+    expect(link.hash).toMatch(/^#[\w-]{22}$/);
+
+    const { page: friend } = await newSession(bruno);
+    const sent: string[] = [];
+    friend.on("request", (request) => sent.push(`${request.url()} ${request.postData() ?? ""}`));
+    await friend.goto(link.href);
+    await expect(friend.getByRole("heading", { name: "Grupo do link curto" })).toBeVisible({ timeout: 10000 });
+    await friend.getByRole("button", { name: "Entrar no grupo" }).click();
+    await friend.waitForURL(new RegExp(`/app/groups/${group.id}`), { timeout: 15000 });
+    await expect(friend.getByText("Grupo do link curto", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    expect(sent.some((request) => request.includes("join_via_link"))).toBe(true);
+    expect(sent.filter((request) => request.includes(link.hash.slice(1)))).toEqual([]);
+  });
+
   test("a joiner opens the link's keyring and keeps their own wraps", async ({ context, page, seed, adminClient }) => {
     const ana = await seed.createUser({ name: "Ana Chaveiro" });
     const bruno = await seed.createUser({ name: "Bruno Pelo Link" });

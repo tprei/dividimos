@@ -68,14 +68,18 @@ beforeEach(() => {
   vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(false);
 });
 
-const LINK_KEY = "A".repeat(43);
+const SECRET = "AAECAwQFBgcICQoLDA0ODw";
 const keyedLink = {
-  groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: LINK_KEY, sealedAt: { groupId, epoch: 1 },
+  groupId, token: `Ab3xK9fQ${"a".repeat(24)}`, expiresAt: null, maxUses: null, linkKey: SECRET, sealedAt: { groupId, epoch: 1 },
 };
+const LINK_URL = `http://localhost:3000/join/Ab3xK9fQ#${SECRET}`;
+const nextLink = { ...keyedLink, token: `Zz9yY8xX${"b".repeat(24)}` };
+const NEXT_URL = `http://localhost:3000/join/Zz9yY8xX#${SECRET}`;
+/** Made before the short links, so its path carries the whole token. */
 const savedLink = {
-  token: "tokSaved", linkKey: LINK_KEY, expiresAt: "2027-01-05T15:00:00.000Z", sealedAt: { groupId, epoch: 1 },
+  token: "tokSaved".repeat(4), linkKey: "A".repeat(43), expiresAt: "2027-01-05T15:00:00.000Z", sealedAt: { groupId, epoch: 1 },
 };
-const SAVED_URL = `http://localhost:3000/join/tokSaved#${LINK_KEY}`;
+const SAVED_URL = `http://localhost:3000/join/${savedLink.token}#${savedLink.linkKey}`;
 const ME: Me = {
   id: "user-me",
   handle: "me_user",
@@ -158,7 +162,7 @@ describe("GroupInviteModal", () => {
       const [, expiresAt] = vi.mocked(createInviteLink).mock.calls[0];
       const days = (Date.parse(expiresAt as string) - Date.now()) / (24 * 60 * 60 * 1000);
       expect(days).toBeCloseTo(7, 2);
-      expect(qrShape).toHaveBeenCalledWith(`${window.location.origin}/join/tok123#${LINK_KEY}`);
+      expect(qrShape).toHaveBeenCalledWith(LINK_URL);
     });
   });
 
@@ -197,7 +201,7 @@ describe("GroupInviteModal", () => {
 
     await changeLink("Novo link");
 
-    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/join/tok123#${LINK_KEY}`));
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(LINK_URL));
     expect(savedInviteLink).toHaveBeenCalledTimes(1);
   });
 
@@ -234,7 +238,7 @@ describe("GroupInviteModal", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      `${window.location.origin}/join/tok123#${LINK_KEY}`,
+      LINK_URL,
     );
   });
 
@@ -283,8 +287,8 @@ describe("GroupInviteModal", () => {
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeDisabled();
 
-    pending.resolve({ ...keyedLink, token: "tok456" });
-    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/join/tok456#${LINK_KEY}`));
+    pending.resolve(nextLink);
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(NEXT_URL));
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
@@ -378,7 +382,7 @@ describe("GroupInviteModal", () => {
     await renderWithContacts([{ name: "Bia", phone: "+5511999999999" }]);
     await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
     expect(await screen.findByText("Aberto")).toBeInTheDocument();
-    vi.mocked(createInviteLink).mockResolvedValueOnce({ ...keyedLink, token: "tok456" });
+    vi.mocked(createInviteLink).mockResolvedValueOnce(nextLink);
 
     await changeLink("Novo link");
 
@@ -464,7 +468,7 @@ describe("GroupInviteModal", () => {
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
       message: `Entre no grupo "${groupName}" no Dividimos!`,
-      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
+      url: LINK_URL,
     });
     expect(window.open).not.toHaveBeenCalled();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Mensagem copiada, é só colar no WhatsApp"));
@@ -480,7 +484,7 @@ describe("GroupInviteModal", () => {
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
       message: `Entre no grupo "${groupName}" no Dividimos!`,
-      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
+      url: LINK_URL,
       phone: "+5511999999999",
     });
     expect(await screen.findByText("Aberto")).toBeInTheDocument();

@@ -73,7 +73,7 @@ test.describe("Keyed links reach WhatsApp without their key on the wire", () => 
     await page.getByRole("button", { name: "Compartilhar link e QR code do grupo" }).click();
     await expect(page.getByText("Desativar link")).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Mandar no WhatsApp" }).click();
-    await expect.poll(handedOver).toMatch(/\/join\/[\w-]+#[\w-]{43}$/);
+    await expect.poll(handedOver).toMatch(/\/join\/[\w-]{8}#[\w-]{22}$/);
 
     if (isMobile) {
       expect(requests).toEqual([]);
