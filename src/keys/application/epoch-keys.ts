@@ -45,6 +45,17 @@ export function epochsThrough(epoch: number): number[] {
   return Array.from({ length: epoch }, (_, index) => index + 1);
 }
 
+/** The creators of these proofs whose key is not pinned on this device, so only the directory can give it. */
+export async function unpinnedCreatorIds(ownerId: string, proofs: readonly EpochProof[]): Promise<string[]> {
+  const creators = new Map(proofs.map((proof) => [`${proof.creatorId}:${proof.creatorGeneration}`, proof]));
+  const unpinned = new Set<string>();
+  for (const { creatorId, creatorGeneration } of creators.values()) {
+    if (await getVerificationPin(ownerId, creatorId, creatorGeneration) === null) unpinned.add(creatorId);
+  }
+  return [...unpinned];
+}
+
+/** `creatorRows` may leave out a creator whose key is pinned: the pin is what the proof has to verify under. */
 export async function verifyProof(input: {
   proof: EpochProof | undefined;
   raw: Uint8Array;
@@ -58,11 +69,11 @@ export async function verifyProof(input: {
   const row = creatorRows.find(
     (candidate) => candidate.userId === proof.creatorId && candidate.generation === proof.creatorGeneration,
   );
-  if (!row) return false;
-  const identityPublicRaw = fromPgBytea(row.identityPublicKey);
-  if (identityPublicRaw.length !== 32) return false;
+  const listed = row === undefined ? null : fromPgBytea(row.identityPublicKey);
   const pinned = await getVerificationPin(input.ownerId, proof.creatorId, proof.creatorGeneration);
-  if (pinned && !equalBytes(pinned.identityPublicRaw, identityPublicRaw)) return false;
+  if (pinned && listed && !equalBytes(pinned.identityPublicRaw, listed)) return false;
+  const identityPublicRaw = pinned?.identityPublicRaw ?? listed;
+  if (identityPublicRaw?.length !== 32) return false;
   const verified = await verifyEpochProof({ proof, raw, identityPublicRaw });
   if (!session.isCurrent()) return false;
   if (verified && !pinned) {
@@ -102,7 +113,7 @@ async function verifiedEpochBytes(
   if (proofs === null) return { status: "rejected" };
   if (!session.isCurrent()) return { status: "missing" };
   const proof = proofs.find((candidate) => candidate.epoch === epoch);
-  const creatorRows = proof ? await fetchDirectoryRows([proof.creatorId]) : [];
+  const creatorRows = proof ? await fetchDirectoryRows(await unpinnedCreatorIds(ownerId, [proof])) : [];
   const verified = await verifyProof({ proof, raw, creatorRows, session, ownerId });
   return verified ? { status: "verified", raw } : { status: "rejected" };
 }
@@ -114,6 +125,13 @@ export async function epochKey(groupId: string, epoch: number): Promise<CryptoKe
   const id = `${groupId}:${epoch}`;
   const cached = cachedEpochKey(id, session);
   if (cached !== undefined) return cached;
+  // A sync under way opens every epoch this account holds, so it answers before one group is asked for on its own.
+  const sync = keySession.keyringFlight;
+  if (sync?.session === session) {
+    await sync.run;
+    const synced = cachedEpochKey(id, session);
+    if (synced !== undefined) return synced;
+  }
   const result = await verifiedEpochBytes(groupId, epoch, session, ownerId);
   if (result.status === "missing") return null;
   return recordEpochKey(groupId, epoch, session, result.status === "verified" ? result.raw : null);

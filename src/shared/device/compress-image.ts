@@ -9,6 +9,9 @@ const DEFAULT_MAX_SIZE = 1024;
 const DEFAULT_QUALITY = 0.75;
 const JPEG_TYPE = "image/jpeg";
 
+/** How far a long screenshot may go past `maxSize`. At 768 px wide that is almost five phone screens. */
+const LONGEST_SIDE = 8192;
+
 /**
  * Largest encoded file we will decode. Any phone-camera receipt photo fits
  * well inside this; larger input is refused before a raster is allocated,
@@ -34,10 +37,21 @@ export class ImagePolicyError extends Error {
 export interface CompressImageOptions {
   /** Maximum width or height in pixels (default: 1024) */
   maxSize?: number;
+  /**
+   * The short side an image keeps even when its long side then goes past
+   * `maxSize`. Without it a long screenshot shrinks until its text is gone.
+   */
+  readableSide?: number;
   /** JPEG quality 0–1 (default: 0.75) */
   quality?: number;
   /** Output MIME type (default: "image/jpeg") */
   type?: string;
+}
+
+function scaleFor(width: number, height: number, maxSize: number, readableSide: number): number {
+  const short = Math.min(width, height);
+  const long = Math.max(width, height);
+  return Math.min(1, Math.max(maxSize / long, Math.min(readableSide / short, LONGEST_SIDE / long)));
 }
 
 /**
@@ -53,6 +67,7 @@ export async function compressImage(
 ): Promise<File> {
   const {
     maxSize = DEFAULT_MAX_SIZE,
+    readableSide = 0,
     quality = DEFAULT_QUALITY,
     type = JPEG_TYPE,
   } = options;
@@ -83,7 +98,7 @@ export async function compressImage(
     }
 
     // Calculate scaled dimensions preserving aspect ratio
-    const scale = Math.min(1, maxSize / Math.max(width, height));
+    const scale = scaleFor(width, height, maxSize, readableSide);
     const targetWidth = Math.round(width * scale);
     const targetHeight = Math.round(height * scale);
 

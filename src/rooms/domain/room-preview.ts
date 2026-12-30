@@ -60,6 +60,7 @@ export function capacityTicks(item: RoomItem): number {
 function allocateLine(
   item: RoomItem,
   claims: readonly LineClaim[],
+  centsBefore: number,
 ): ValidationResult<{ remainingTicks: number; owned: Map<string, number>; unclaimedCents: number }, ExpenseMoneyIssue> {
   const claimedTicks = claims.reduce((sum, claim) => sum + claim.ticks, 0);
   const remainingTicks = capacityTicks(item) - claimedTicks;
@@ -70,7 +71,7 @@ function allocateLine(
     remainingTicks > 0
       ? [...claims, { participantId: UNCLAIMED_ID, ordinal: UNCLAIMED_ORDINAL, ticks: remainingTicks }]
       : claims;
-  const allocated = allocateAssignmentItemCents(item.totalPriceCents, weighted);
+  const allocated = allocateAssignmentItemCents(item.totalPriceCents, weighted, centsBefore);
   if (!allocated.ok) return allocated;
   const owned = new Map<string, number>();
   let unclaimedCents = 0;
@@ -111,7 +112,7 @@ export function projectRoomMoney(
       ordinal: slot.ordinal,
       ticks: claim.ticks,
     }));
-    const line = allocateLine(item, lineClaims);
+    const line = allocateLine(item, lineClaims, itemsSubtotalCents);
     if (!line.ok) return line;
 
     itemsSubtotalCents += item.totalPriceCents;

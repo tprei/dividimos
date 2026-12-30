@@ -10,10 +10,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { HistoryContent } from "./history-content";
 import { panHandlersOf } from "@/test/pan-handlers";
 
-const mutations = vi.hoisted(() => ({
-  deleteExpense: vi.fn(),
-  expenseGroupId: vi.fn(async () => "dm1"),
-}));
+const mutations = vi.hoisted(() => ({ deleteExpense: vi.fn() }));
 vi.mock("@/expenses/application/save-expense", () => mutations);
 
 vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
@@ -30,7 +27,7 @@ vi.mock("@/expenses/application/load-expenses", () => ({
   refreshMyExpenses: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
+vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 
 const navigation = vi.hoisted(() => ({
   push: vi.fn(),
@@ -79,6 +76,7 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
     balances: [],
     guests: [],
     settlements: [],
+    payments: [],
     recentExpenses: [],
     expenseCount: 0,
     lastEventId: 0,
@@ -145,6 +143,7 @@ function seedStore(
     me,
     groups: { [groupSnapshot.group.id]: groupSnapshot, [dmSnapshot.group.id]: dmSnapshot },
     groupOrder: [groupSnapshot.group.id, dmSnapshot.group.id],
+    ledgerRead: { g1: { kind: "ready", lastSeq: 1 }, dm1: { kind: "ready", lastSeq: 1 } },
     expenses,
     myExpenses: {
       ids,
@@ -359,10 +358,10 @@ describe("HistoryContent", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Mostrar ações da conta" })[0]);
     await user.click(screen.getAllByRole("button", { name: "Excluir conta" })[0]);
-    expect(screen.getByRole("alertdialog", { name: /^Excluir “.+”\?$/ })).toBeInTheDocument();
+    const dialog = within(screen.getByRole("alertdialog", { name: "Excluir “Cinema”?" }));
     expect(mutations.deleteExpense).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
     expect(mutations.deleteExpense).toHaveBeenCalledWith({
       kind: "delete_expense",
       groupId: "dm1",
@@ -382,11 +381,10 @@ describe("HistoryContent", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Mostrar ações da conta" })[0]);
     await user.click(screen.getAllByRole("button", { name: "Excluir conta" })[0]);
-    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
 
-    expect(await within(screen.getByRole("alertdialog")).findByRole("alert")).toHaveTextContent(
-      "Não deu para falar com o servidor. Tente de novo.",
-    );
-    expect(screen.getByRole("button", { name: "Excluir" })).toBeEnabled();
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Não deu para falar com o servidor. Tente de novo.");
+    expect(dialog.getByRole("button", { name: "Excluir conta" })).toBeEnabled();
   });
 });

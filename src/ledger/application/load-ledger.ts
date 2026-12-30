@@ -55,13 +55,20 @@ export type ExpenseHistory = {
   chainValid: boolean;
 };
 
-const authorKeyCache = new Map<string, { ownerId: string; session: Session; identityPublicRaw: Uint8Array }>();
+const authorKeyCache = new Map<string, { ownerId: string; session: Session; identityPublicRaw: Uint8Array; listed: boolean }>();
 
 function authorCacheKey(author: AuthorKeyRef): string {
   return `${author.authorId}:${author.authorGeneration}`;
 }
 
-export async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promise<Map<string, Uint8Array>> {
+/**
+ * The identity key behind each author's signatures. A key this device pinned answers without a request, unless
+ * `listed` asks the directory too; an author whose pin the directory contradicts stays out of the answer.
+ */
+export async function resolveAuthorKeys(
+  authors: readonly AuthorKeyRef[],
+  { listed }: { listed: boolean } = { listed: false },
+): Promise<Map<string, Uint8Array>> {
   const resolved = new Map<string, Uint8Array>();
   if (authors.length === 0) return resolved;
   const session = currentSession();
@@ -73,12 +80,19 @@ export async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promi
   for (const author of authors) {
     const cacheKey = authorCacheKey(author);
     const cached = authorKeyCache.get(cacheKey);
-    if (cached !== undefined && cached.session === session && cached.ownerId === ownerId) {
+    if (cached !== undefined && cached.session === session && cached.ownerId === ownerId && (cached.listed || !listed)) {
       resolved.set(cacheKey, cached.identityPublicRaw);
       continue;
     }
     authorKeyCache.delete(cacheKey);
-    missing.set(cacheKey, author);
+    const pin = listed ? null : await getVerificationPin(ownerId, author.authorId, author.authorGeneration);
+    if (!session.isCurrent()) return resolved;
+    if (pin === null) {
+      missing.set(cacheKey, author);
+      continue;
+    }
+    resolved.set(cacheKey, pin.identityPublicRaw);
+    authorKeyCache.set(cacheKey, { ownerId, session, identityPublicRaw: pin.identityPublicRaw, listed: false });
   }
   if (missing.size === 0) return resolved;
   const authorIds = [...new Set([...missing.values()].map((author) => author.authorId))];
@@ -106,9 +120,18 @@ export async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promi
       if (!session.isCurrent()) return resolved;
     }
     resolved.set(cacheKey, identityPublicRaw);
-    authorKeyCache.set(cacheKey, { ownerId, session, identityPublicRaw });
+    authorKeyCache.set(cacheKey, { ownerId, session, identityPublicRaw, listed: true });
   }
   return resolved;
+}
+
+/**
+ * A signature that fails under a pinned key is a bad fact only while the directory still lists that key. When it lists
+ * another one, the fact stays unread and blocks the group instead of being folded as invalid.
+ */
+async function signerIsKnown(fact: DecryptedFact): Promise<boolean> {
+  if (fact.kind === "membership" || fact.kind === "guest_claim" || fact.signatureValid) return true;
+  return (await resolveAuthorKeys([fact], { listed: true })).has(authorCacheKey(fact));
 }
 
 export type PrefetchedLedgerPage = { afterSeq: number; page: LedgerSincePage };
@@ -173,14 +196,17 @@ async function runGroupSync(
     let blockedAtSeq: number | null = null;
     for (const fact of facts) {
       const decrypted = await openLedgerFact(fact, keys);
+      const readable = decrypted !== null && await signerIsKnown(decrypted);
       if (!session.isCurrent()) return entry;
-      if (decrypted === null) {
+      if (!readable) {
         blockedAtSeq = factSeq(fact);
         break;
       }
       opened.push(decrypted);
       folded.push(fact);
     }
+    const nothingNew = entry === cached && opened.length === 0 && blockedAtSeq === cached.blockedAtSeq;
+    if (nothingNew) return entry;
     entry = {
       foldVersion: FOLD_VERSION,
       groupId,
@@ -188,7 +214,6 @@ async function runGroupSync(
       state: applyFacts(entry.state, opened),
       blockedAtSeq,
     };
-    if (!session.isCurrent()) return entry;
     await writeCachedLedger(entry, folded);
     if (!session.isCurrent()) return entry;
     if (blockedAtSeq !== null || page.facts.length === 0 || !page.hasMore) break;

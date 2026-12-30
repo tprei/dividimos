@@ -9,7 +9,8 @@ import { readUserBlocks } from "@/people/infrastructure/block-rpc";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { dropGroupInvitedAgain, fenceDroppedGroupReads, readGroup } from "@/groups/application/read-group";
 import { openLedgerBootstrap } from "@/groups/application/open-group-metadata";
-import { allGroupsRequestMark, loadVisibleGroups } from "@/conversations/application/load-all-groups";
+import { allGroupsRequestMark, loadVisibleGroups, startEarlyReads } from "@/conversations/application/load-all-groups";
+import type { SealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { currentSession, type Session } from "@/shared/backend/session";
 
@@ -52,17 +53,19 @@ async function readStartUp(session: Session): Promise<void> {
   // action makes apply order against applyLedgerBootstrap irrelevant.
   void loadMyOpenRooms();
 
+  const early = startEarlyReads();
+
+  let wire: SealedLedgerBootstrap;
   let data;
   let blockedUsers: Person[] | null;
   // A portfolio read whose request leaves after this one is reused only when the bootstrap changes no metadata by value,
   // so a portfolio request that reaches the server first can only miss a change the bootstrap also did not show.
   const requestMark = allGroupsRequestMark();
   try {
-    const [wire, blocks] = await Promise.all([
+    [wire, blockedUsers] = await Promise.all([
       readSealedBootstrap(),
       readUserBlocks().catch(() => null),
     ]);
-    blockedUsers = blocks;
     data = await openLedgerBootstrap(wire);
   } catch (error) {
     // A failed read must not clear projections; it records why and rethrows so
@@ -97,7 +100,7 @@ async function readStartUp(session: Session): Promise<void> {
   fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
   const metadataChanged = Object.keys(kept).length !== Object.keys(state.groups).length
     || Object.entries(kept).some(([id, group]) => !sameGroupMetadata(state.groups[id], group));
-  void loadVisibleGroups(metadataChanged ? null : requestMark);
+  void loadVisibleGroups(metadataChanged ? null : requestMark, { ...early, sealed: wire.groups, shown: kept });
 }
 
 export function startUp(): Promise<void> {
