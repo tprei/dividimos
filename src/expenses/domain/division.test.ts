@@ -62,4 +62,31 @@ describe("sharesByPerson on a bill by items", () => {
 
     expect([...shares]).toEqual([["noemi", 10001], ["davi", 0]]);
   });
+
+  const DISHES = [item("strogonoff", 4500), item("feijoada", 4500), item("parmegiana", 3999), item("file", 4999)];
+  const FRIENDS = ["noemi", "davi", "celeste", "taina"];
+
+  it("takes the discount off by what each person had and splits the fixed fee evenly", () => {
+    const shares = sharesByPerson(
+      makeExpense({ serviceFeeBasisPoints: 0, fixedFees: 199, discountCents: 2500 }),
+      FRIENDS,
+      DISHES,
+      DISHES.map(({ id, totalPriceCents }, index) => part(id, FRIENDS[index], totalPriceCents)),
+      [],
+    );
+
+    expect([...shares]).toEqual([["noemi", 3925], ["davi", 3925], ["celeste", 3493], ["taina", 4354]]);
+  });
+
+  it("holds the discount of a dish nobody has and gives none to who has nothing", () => {
+    const shares = sharesByPerson(
+      makeExpense({ serviceFeeBasisPoints: 0, discountCents: 2500 }),
+      FRIENDS,
+      DISHES,
+      [part("strogonoff", "noemi", 4500)],
+      [],
+    );
+
+    expect([...shares]).toEqual([["noemi", 3875], ["davi", 0], ["celeste", 0], ["taina", 0]]);
+  });
 });

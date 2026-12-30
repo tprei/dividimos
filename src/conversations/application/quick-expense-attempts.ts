@@ -40,9 +40,12 @@ export function dmAttemptScope(authorId: string, groupId: string): string {
   return attemptScope(authorId, groupId);
 }
 
-/** The bill as it is sent, minus the day: the same bill redone after midnight is still the same bill. */
+/**
+ * The bill as it is sent, minus the day: the same bill redone after midnight is still the same bill. The discount is
+ * left out because these bills never have one, and an attempt stored before it existed must still match.
+ */
 function sameBillInput(sent: DmExpenseSend): string {
-  return JSON.stringify({ ...sent, header: { ...sent.header, occurredOn: "" } });
+  return JSON.stringify({ ...sent, header: { ...sent.header, occurredOn: "", discountCents: undefined } });
 }
 
 function writeEntry<V>(store: DmAttemptStore<V>, scope: string, entry?: DmAttemptEntry<V>): void {

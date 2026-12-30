@@ -41,6 +41,28 @@ describe("ComputedAmount", () => {
     expect(within(calculation).getByText("R$ 33,34")).toBeVisible();
   });
 
+  it("reads a discount as money taken off", async () => {
+    const user = userEvent.setup();
+    render(
+      <ComputedAmount
+        cents={3875}
+        label="Sua parte"
+        explanation={{
+          operands: [
+            { op: "start", label: "Feijoada", cents: 4500 },
+            { op: "subtract", label: "Desconto", cents: 625 },
+          ],
+          resultCents: 3875,
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "R$ 38,75 ver cálculo" }));
+
+    const terms = within(await screen.findByRole("dialog")).getAllByRole("term");
+    expect(terms.map(({ textContent }) => textContent)).toEqual(["Feijoada", "−menos Desconto", "=Sua parte"]);
+  });
+
   it("shows a plain amount when there is nothing to explain", () => {
     render(<ComputedAmount cents={3334} label="Sua parte" explanation={{ operands: [], resultCents: 0 }} />);
 

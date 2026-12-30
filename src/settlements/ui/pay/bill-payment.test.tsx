@@ -99,6 +99,7 @@ function detail(participants: Participant[], status: ExpenseStatus): ExpenseDeta
       totalCents: 8400,
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
     },
     versions: [],
     participants,

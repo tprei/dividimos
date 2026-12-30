@@ -27,8 +27,8 @@ vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: v
 const receipt: ScannedReceipt = {
   merchant: "Bar do Tião",
   items: [{ description: "Chopp", quantity: 2, unitPriceCents: 1_290, totalCents: 2_580 }],
-  serviceFeeBasisPoints: 0,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 0,
+  adjustments: [],
   totalCents: 2_580,
 };
 

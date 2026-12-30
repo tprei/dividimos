@@ -28,6 +28,7 @@ const RECEIPT_ROOT_KEYS = [
   "totalAmountCents",
   "serviceFeeBasisPoints",
   "fixedFeesCents",
+  "discountCents",
   "items",
 ] as const;
 
@@ -101,6 +102,7 @@ export function decodeReceiptExpenseResult(
     totalAmountCents: raw.totalAmountCents,
     serviceFeeBasisPoints: raw.serviceFeeBasisPoints,
     fixedFeesCents: raw.fixedFeesCents,
+    discountCents: raw.discountCents,
     items: canonicalItems,
   };
   const moneyResult = validateExpenseMoney(moneyInput, "scan_review");

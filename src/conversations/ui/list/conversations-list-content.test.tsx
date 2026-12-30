@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ConversationsListContent, swipeTarget } from "./conversations-list-content";
+import { ConversationsListContent } from "./conversations-list-content";
+import { panHandlersOf } from "@/test/pan-handlers";
 import { useAppStore } from "@/store/app-store";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/groups/ui/money-read-state";
@@ -217,30 +218,6 @@ function seedGroups(snapshots: GroupSnapshot[]) {
     groupOrder: snapshots.map((snapshot) => snapshot.group.id),
     ledgerRead: Object.fromEntries(snapshots.map((snapshot) => [snapshot.group.id, READY])),
   });
-}
-
-function panHandlersOf(root: HTMLElement) {
-  const candidates = [root, ...root.querySelectorAll<HTMLElement>("*")];
-  for (const element of candidates) {
-    const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
-    if (!propsKey) continue;
-    const props = (element as unknown as Record<string, unknown>)[propsKey] as {
-      onPanStart?: (event: { target: Element }) => void;
-      onPanEnd?: (
-        event: unknown,
-        info: { offset: { x: number; y: number }; velocity: { x: number; y: number } },
-      ) => void;
-    };
-    if (props.onPanStart && props.onPanEnd) {
-      return {
-        container: element,
-        start: (target: Element) => props.onPanStart!({ target }),
-        end: (offset: { x: number; y: number }) =>
-          props.onPanEnd!({ target: element }, { offset, velocity: { x: 0, y: 0 } }),
-      };
-    }
-  }
-  throw new Error("No element carries the list pan handlers");
 }
 
 describe("ConversationsListContent", () => {
@@ -730,25 +707,5 @@ describe("ConversationsListContent", () => {
     });
 
     expect(screen.getByRole("radio", { name: "A pagar" })).toHaveAttribute("aria-checked", "true");
-  });
-});
-
-describe("swipeTarget", () => {
-  const still = { x: 0, y: 0 };
-
-  it("moves to the neighbouring filter in the swipe direction", () => {
-    expect(swipeTarget("all", { offset: { x: -80, y: 4 }, velocity: still })).toBe("owes");
-    expect(swipeTarget("owed", { offset: { x: 80, y: 4 }, velocity: still })).toBe("owes");
-  });
-
-  it("accepts a short fast flick", () => {
-    expect(swipeTarget("owes", { offset: { x: -24, y: 0 }, velocity: { x: -900, y: 0 } })).toBe("owed");
-  });
-
-  it("ignores vertical scrolls, short drags and swipes past either end", () => {
-    expect(swipeTarget("all", { offset: { x: -80, y: 120 }, velocity: still })).toBeNull();
-    expect(swipeTarget("all", { offset: { x: -30, y: 0 }, velocity: still })).toBeNull();
-    expect(swipeTarget("all", { offset: { x: 80, y: 0 }, velocity: still })).toBeNull();
-    expect(swipeTarget("none", { offset: { x: -80, y: 0 }, velocity: still })).toBeNull();
   });
 });

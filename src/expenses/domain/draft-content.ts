@@ -88,7 +88,7 @@ export function hasMeaningfulDraft(
     return true;
   }
 
-  if (expense.fixedFees !== 0 || expense.merchantName) {
+  if (expense.fixedFees !== 0 || expense.discountCents !== 0 || expense.merchantName) {
     return true;
   }
 

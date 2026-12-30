@@ -90,8 +90,8 @@ async function stubOcr(page: Page, items: OcrItem[]): Promise<void> {
       body: JSON.stringify({
         merchant: MERCHANT,
         items: items.map((item) => ({ ...item, splitMode: "per_unit" })),
-        serviceFeeBasisPoints: 0,
-        fixedFeesCents: 0,
+        printedSubtotalCents: 0,
+        adjustments: [],
         totalCents,
       }),
     });

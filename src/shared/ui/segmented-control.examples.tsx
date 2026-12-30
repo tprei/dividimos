@@ -39,7 +39,7 @@ export const segmentedControlExamples: ExampleSet = {
   group: "primitives",
   source: "src/shared/ui/segmented-control.tsx",
   useWhen:
-    "Use it for two to four exclusive options that apply as soon as one is picked, including any choice between two, where a select would only hide the other option.",
+    "Use it for two to four exclusive options that apply as soon as one is picked, including any choice between two, where a select would only hide the other option, and reach for SwipeTabs when each option shows different content.",
   examples: [
     {
       id: "two-options",

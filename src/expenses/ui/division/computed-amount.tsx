@@ -52,6 +52,7 @@ const HIT_BOX: Record<AmountSize, string> = {
 const OPERATORS: Record<AmountOperand["op"], { sign: string; spoken: string }> = {
   start: { sign: "", spoken: "" },
   add: { sign: "+", spoken: "mais " },
+  subtract: { sign: "−", spoken: "menos " },
   divide: { sign: "÷", spoken: "dividido entre " },
   multiply: { sign: "×", spoken: "vezes " },
 };

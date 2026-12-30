@@ -200,6 +200,7 @@ function view(
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
       totalCents: 100,
       selfParticipantId: PARTICIPANT_ID,
       items: [
@@ -304,6 +305,7 @@ function createInput(
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
     },
     items: [{ description: "Pão", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000, splitMode: "per_unit" }],
     participants: [{ id: PARTICIPANT_ID, displayName: "Ana", userId: null }],

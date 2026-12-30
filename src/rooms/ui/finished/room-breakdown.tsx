@@ -58,6 +58,9 @@ export function RoomBreakdown({
   if (bill.serviceFeeBasisPoints > 0) {
     billDetails.push({ label: "Serviço", value: `${serviceFeePercentText(bill.serviceFeeBasisPoints)}%` });
   }
+  if (bill.discountCents > 0) {
+    billDetails.push({ label: "Desconto", value: <Money cents={-bill.discountCents} size="sm" /> });
+  }
   const payerIndexes = bill.payers.map((payer) => payer.participantIndex);
   if (payerIndexes.length > 1) billDetails.push({ label: "Quem pagou", value: `${payerIndexes.length} pessoas` });
   else if (payerIndexes.length === 1) {

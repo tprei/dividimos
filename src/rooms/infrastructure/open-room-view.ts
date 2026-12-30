@@ -5,7 +5,8 @@ import {
   openRoomPerson,
   openRoomSummary,
   summaryTotal,
-  type RoomHeaderV1,
+  roomHeaderDiscount,
+  type RoomHeader,
 } from "@/rooms/infrastructure/room-draft-format";
 import { parseExpenseCents, type ExpenseCents } from "@/shared/kernel/cents";
 import type {
@@ -33,7 +34,7 @@ type OpenedPerson = { displayName: string; avatarUrl: string | null };
 
 type OpenedSnapshot = {
   snapshot: RoomSnapshot;
-  header: RoomHeaderV1;
+  header: RoomHeader;
   people: ReadonlyMap<string, OpenedPerson>;
 };
 
@@ -138,6 +139,7 @@ async function openSnapshot(wire: SealedRoomSnapshot, key: CryptoKey): Promise<O
       occurredOn: header.occurredOn,
       serviceFeeBasisPoints: header.serviceFeeBasisPoints,
       fixedFeeCents: header.fixedFeeCents,
+      discountCents: roomHeaderDiscount(header),
       totalCents: summary.totalCents,
       selfParticipantId: wire.selfParticipantId,
       items: items.map((entry) => entry.item),
@@ -148,7 +150,7 @@ async function openSnapshot(wire: SealedRoomSnapshot, key: CryptoKey): Promise<O
   };
 }
 
-function openGroupTarget(target: SealedGroupTarget, header: RoomHeaderV1): AssignmentGroupTarget {
+function openGroupTarget(target: SealedGroupTarget, header: RoomHeader): AssignmentGroupTarget {
   if (target.kind === "existing") {
     if (header.newGroupName !== null) throw invalidWire();
     return { kind: "existing", groupId: target.groupId };

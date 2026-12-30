@@ -3,6 +3,7 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/
 import { toPgBytea } from "@/shared/kernel/bytes";
 import {
   sealRoomDraft,
+  type RoomHeader,
   type RoomHeaderV1,
   type RoomItemV1,
   type RoomPersonV1,
@@ -28,9 +29,9 @@ const PEOPLE: (RoomPersonV1 & { id: string })[] = [
   { id: GUEST_SLOT, v: 1, displayName: "Bruno", avatarUrl: null },
 ];
 
-async function sealRoom(): Promise<{ key: CryptoKey; sealed: SealedRoomDraft }> {
+async function sealRoom(header: RoomHeader = HEADER): Promise<{ key: CryptoKey; sealed: SealedRoomDraft }> {
   const key = await importAeadKey(generateSymmetricKeyBytes());
-  const sealed = await sealRoomDraft({ roomId: ROOM_ID, key, header: HEADER, items: [ITEM], people: PEOPLE });
+  const sealed = await sealRoomDraft({ roomId: ROOM_ID, key, header, items: [ITEM], people: PEOPLE });
   return { key, sealed };
 }
 
@@ -67,6 +68,18 @@ function decodeParticipantView(wire: Record<string, unknown>): SealedRoomView {
   if (!decoded.ok) throw new Error("participant view rejected");
   return decoded.value;
 }
+
+describe("openSealedRoomView discount", () => {
+  it.each([
+    { header: HEADER, discountCents: 0, totalCents: 6000 },
+    { header: { ...HEADER, v: 2 as const, discountCents: 1000 }, discountCents: 1000, totalCents: 5000 },
+  ])("opens a room with a discount of $discountCents cents", async ({ header, discountCents, totalCents }) => {
+    const { key, sealed } = await sealRoom(header);
+    const wire = participantViewWire(sealed, { splitMode: "shared" }, { done: false });
+    const { room } = await openSealedRoomView(decodeParticipantView(wire), key);
+    expect(room).toMatchObject({ discountCents, totalCents });
+  });
+});
 
 describe("openSealedRoomView split mode and done", () => {
   it("opens a per_unit item and participants who are not done", async () => {

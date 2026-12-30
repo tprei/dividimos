@@ -50,6 +50,7 @@ function singleAmount(
     totalAmountCents: total,
     serviceFeeBasisPoints: 0,
     fixedFeesCents: 0,
+    discountCents: 0,
     items: [],
     ...overrides,
   };
@@ -60,6 +61,7 @@ function itemized(
     total?: unknown;
     bps?: unknown;
     fixedFees?: unknown;
+    discount?: unknown;
     items?: unknown;
   } = {},
 ): ExpenseMoneyInput {
@@ -68,6 +70,7 @@ function itemized(
     totalAmountCents: opts.total ?? 0,
     serviceFeeBasisPoints: opts.bps ?? 0,
     fixedFeesCents: opts.fixedFees ?? 0,
+    discountCents: opts.discount ?? 0,
     items: opts.items ?? [],
   };
 }
@@ -592,6 +595,62 @@ describe("validateExpenseMoney — variants", () => {
     expect(v.summary.serviceFeeCents as number).toBe(0);
     expect(v.summary.fixedFeesCents as number).toBe(0);
     expect(v.summary.totalAmountCents as number).toBe(51);
+  });
+});
+
+describe("validateExpenseMoney with a discount", () => {
+  const dishes = [4500, 4500, 3999, 4999].map((cents, index) => validItem(`dish ${index}`, "1", cents));
+  const exceedsItems = { ok: false, issue: { code: "discount_exceeds_items" } };
+
+  it.each([
+    [
+      "a voucher and a fixed fee",
+      { items: dishes, fixedFees: 199, discount: 2500, total: 15697 },
+      { itemsSubtotalCents: 17998, serviceFeeCents: 0, fixedFeesCents: 199, discountCents: 2500, totalAmountCents: 15697 },
+    ],
+    [
+      "a service fee, charged on the items before the discount",
+      { items: [validItem("rodízio", "2", 8990), validItem("suco", "1", 1600)], bps: 1200, discount: 8990, total: 12940 },
+      { itemsSubtotalCents: 19580, serviceFeeCents: 2350, fixedFeesCents: 0, discountCents: 8990, totalAmountCents: 12940 },
+    ],
+    [
+      "a discount equal to the items",
+      { items: dishes, fixedFees: 199, discount: 17998, total: 199 },
+      { itemsSubtotalCents: 17998, serviceFeeCents: 0, fixedFeesCents: 199, discountCents: 17998, totalAmountCents: 199 },
+    ],
+    [
+      "items and fees above the cap that the discount brings back under it",
+      { items: [validItem("max", "1", MAX_EXPENSE_CENTS)], fixedFees: 1, discount: 1, total: MAX_EXPENSE_CENTS },
+      { itemsSubtotalCents: 99_999_999, serviceFeeCents: 0, fixedFeesCents: 1, discountCents: 1, totalAmountCents: 99_999_999 },
+    ],
+  ])("accepts %s", (_, input, summary) => {
+    expect(validateExpenseMoney(itemized(input), "draft")).toMatchObject({
+      ok: true,
+      value: { outcome: "complete", discountCents: input.discount, summary },
+    });
+  });
+
+  it.each([
+    ["one cent above the items", itemized({ items: dishes, fixedFees: 199, discount: 17999, total: 198 }), exceedsItems],
+    ["on a bill without items yet", itemized({ discount: 1 }), exceedsItems],
+    ["on a bill with one total", singleAmount(100, { discountCents: 1 }), exceedsItems],
+    [
+      "that leaves nothing to pay",
+      itemized({ items: dishes, discount: 17998, total: 0 }),
+      { ok: false, issue: { code: "itemized_shape_mismatch", reason: "nonempty_items_zero_total" } },
+    ],
+    [
+      "that the total does not follow",
+      itemized({ items: dishes, fixedFees: 199, discount: 2500, total: 18197 }),
+      { ok: false, issue: { code: "itemized_total_mismatch" } },
+    ],
+    [
+      "that is negative",
+      itemized({ items: dishes, discount: -1, total: 17999 }),
+      { ok: false, issue: { code: "invalid_cents", path: ["discountCents"] } },
+    ],
+  ])("rejects a discount %s", (_, input, rejection) => {
+    expect(validateExpenseMoney(input, "draft")).toEqual(rejection);
   });
 });
 

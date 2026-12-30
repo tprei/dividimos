@@ -257,11 +257,20 @@ export const features: Feature[] = [
     id: "groups.invite-by-handle",
     name: "Convidar alguém pelo @",
     area: "groups",
-    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "handle do usuário", "Convidar"] }],
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "Buscar pessoas", "Convidar <pessoa>"] }],
     proofs: [
       synthetic("group-invite-accept", "creator invites by handle → invitee sees and accepts → appears as member"),
       synthetic("group-invite-accept", "invited member shows as pending in the group members section"),
       synthetic("security-abuse-limits", "an inviter already holding ten pending invitations to someone is refused the eleventh"),
+    ],
+  },
+  {
+    id: "groups.invite-recent",
+    name: "Convidar uma pessoa recente",
+    area: "groups",
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "Convidar <pessoa>"] }],
+    proofs: [
+      vitest("src/groups/ui/members/group-members-section.test.tsx", "invites a recent DM contact without typing or looking up a handle"),
     ],
   },
   {
@@ -318,6 +327,20 @@ export const features: Feature[] = [
       synthetic("group-profile", "the browser back button closes the profile"),
       synthetic("group-profile", "a deliberate pull opens the profile and a second pull closes it"),
       vitest("src/shell/ui/group-page/group-profile-view.test.tsx", "shows the group identity and what the group has spent"),
+    ],
+  },
+  {
+    id: "groups.swipe-sections",
+    name: "Deslizar entre as abas do grupo e de Minhas contas",
+    area: "groups",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Contas", "Membros"] },
+      { route: "/app/bills", controls: ["Perfil", "Minhas contas", "Contas", "Cobranças"] },
+    ],
+    proofs: [
+      vitest("src/shared/ui/swipe-tabs.test.tsx", "goes to the next tab on a swipe left and back on a swipe right, from anywhere in the box"),
+      vitest("src/shell/ui/group-page/group-detail-content.test.tsx", "swipes between Saldos, Contas and Membros"),
+      vitest("src/shell/ui/history/history-content.test.tsx", "swipes to Cobranças, except from a row whose swipe opens its delete action"),
     ],
   },
   {
@@ -397,6 +420,23 @@ export const features: Feature[] = [
       vitest("src/app/api/receipt/ocr/route.test.ts", "processes JSON body with base64 image"),
       acceptance("Scenario 2: Camera and Gallery Receipt Capture"),
       acceptance("Scenario 5: AI / OCR Provider Results Reviewed Before Saving"),
+    ],
+  },
+  {
+    id: "expenses.receipt-fees-discounts",
+    name: "Corrigir taxas, descontos e a diferença para o total da nota",
+    area: "expenses",
+    reach: [
+      { route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Adicionar desconto", "Adicionar taxa", "Remover <linha>", "Faltou um item", "Faltou uma taxa", "Faltou um desconto", "Corrigir um item"] },
+    ],
+    proofs: [
+      synthetic("receipt-saving", "saves a receipt with a voucher and keeps every share when only the name changes"),
+      synthetic("group-room-finalize", "records a room opened from a receipt with a voucher and a delivery fee"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "shows each printed line by its name and adds up to the printed total"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "suggests the missing item first and opens it with the difference filled in"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "explains a difference made of two lines one at a time"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "goes on without charging anyone for a difference nobody explained"),
+      vitest("src/expenses/server/read-receipt.test.ts", "keeps every printed line in order, without a free delivery or a line it cannot read"),
     ],
   },
   {
@@ -726,6 +766,19 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "settlements.open-bank",
+    name: "Abrir o app do banco depois de copiar o Pix",
+    area: "settlements",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Copiar Pix de <valor>", "Abrir banco", "<banco>", "Abrir <banco>", "Trocar"] },
+    ],
+    proofs: [
+      synthetic("settlement-flow", "a copied Pix opens the person's bank and asks if it was paid on the way back"),
+      vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "opens the bank only after copying and remembers it on this phone"),
+      vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "asks to copy again when the debt shrinks after the copy"),
+    ],
+  },
+  {
     id: "settlements.charge",
     name: "Cobrar alguém via Pix",
     area: "settlements",
@@ -927,7 +980,7 @@ export const features: Feature[] = [
     id: "people.first-bill",
     name: "Começar a dividir com alguém novo",
     area: "people",
-    reach: [{ route: "/app/people/[userId]", controls: ["Dividir uma conta", "Mandar mensagem", "Chamar <pessoa> pra <grupo>"] }],
+    reach: [{ route: "/app/people/[userId]", controls: ["Dividir uma conta", "Mandar mensagem", "Convidar <pessoa> pra <grupo>"] }],
     proofs: [
       vitest("src/shell/ui/person-page/person-profile.test.tsx", "offers a first bill and the groups to join when nothing is shared yet"),
     ],

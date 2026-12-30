@@ -1,12 +1,11 @@
 "use client";
 
-import { UserPlus } from "lucide-react";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
 import { GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import { RoomActivity } from "@/rooms/ui/board/room-activity";
 import { RoomNumberCard, type RoomNumberCardProps } from "@/rooms/ui/share/room-number-card";
-import { Button } from "@/shared/ui/button";
+import { InviteButton } from "@/shared/ui/invite-button";
 import { Dialog, DialogTrigger } from "@/shared/ui/dialog";
 import { Money } from "@/shared/ui/money";
 import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState } from "@/shared/ui/share-panel";
@@ -63,12 +62,7 @@ export function RoomShare({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger
-        render={<Button type="button" variant={primary ? "default" : "outline"} className="h-11 rounded-full px-4" />}
-      >
-        <UserPlus className="size-4" aria-hidden="true" />
-        Convidar
-      </DialogTrigger>
+      <DialogTrigger render={<InviteButton primary={primary} />} />
       <ShareDialogContent title="Chamar pra sala">
         <SharePanel
           link={link}

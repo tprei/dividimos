@@ -16,9 +16,9 @@ import { type ExpenseCurrentVersion, type ExpenseFoldEntry, type GroupLedgerStat
 import { groupSpendingOf as groupSpendingFoldOf } from "./group-spending";
 import { expenseShareOf, payerOf } from "./group-balances";
 import { buildChangeSummary } from "./change-summary";
-import type { ContentV1, MoneyV1 } from "./facts";
+import { discountCentsOf, type ExpenseContent, type MoneyV1 } from "./facts";
 
-export type ContentVersions = ReadonlyMap<string, ReadonlyMap<number, ContentV1>>;
+export type ContentVersions = ReadonlyMap<string, ReadonlyMap<number, ExpenseContent>>;
 
 /**
  * Plaintext the fold does not carry: member and former member profiles,
@@ -44,7 +44,7 @@ function contentAt(
   contents: ContentVersions,
   expenseId: string,
   versionNo: number,
-): ContentV1 | null {
+): ExpenseContent | null {
   return contents.get(expenseId)?.get(versionNo) ?? null;
 }
 
@@ -83,7 +83,7 @@ export function byCreatedAtDescIdDesc(
   return 0;
 }
 
-function payloadOf(money: MoneyV1, content: ContentV1): ExpensePayload {
+function payloadOf(money: MoneyV1, content: ExpenseContent): ExpensePayload {
   return {
     items: content.items.map((item) => ({
       description: item.description,
@@ -261,6 +261,7 @@ export function expenseDetailOf(input: {
       totalCents: row.money.totalCents,
       serviceFeeBasisPoints: content.serviceFeeBasisPoints,
       fixedFeeCents: content.fixedFeeCents,
+      discountCents: discountCentsOf(content),
       payload: payloadOf(row.money, content),
       changeSummary:
         previous !== null && previousContent !== null

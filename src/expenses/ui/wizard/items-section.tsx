@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
+import { AmountLine } from "@/expenses/ui/amount-line";
 import { BillTotals } from "@/expenses/ui/bill-totals";
 import { AddItemForm } from "@/expenses/ui/wizard/add-item-form";
 import { Money } from "@/shared/ui/money";
@@ -21,6 +22,7 @@ export interface ItemsSectionProps {
   serviceFeeInvalid: boolean;
   serviceFeeCents: number;
   fixedFees: number;
+  discountCents: number;
   grandTotal: number;
   onDescriptionChange: (itemId: string, description: string) => void;
   onAmountChange: (itemId: string, text: string) => void;
@@ -43,6 +45,7 @@ export function ItemsSection({
   serviceFeeInvalid,
   serviceFeeCents,
   fixedFees,
+  discountCents,
   grandTotal,
   onDescriptionChange,
   onAmountChange,
@@ -105,12 +108,19 @@ export function ItemsSection({
           />
           <BillTotals
             subtotalCents={items.reduce((sum, item) => sum + item.totalPriceCents, 0)}
-            serviceFeeText={serviceFeeText}
-            serviceFeeInvalid={serviceFeeInvalid}
-            serviceFeeCents={serviceFeeCents}
-            fixedFeesCents={fixedFees}
+            serviceFee={{
+              text: serviceFeeText,
+              invalid: serviceFeeInvalid,
+              cents: serviceFeeCents,
+              onChange: onServiceFeeChange,
+            }}
+            lines={
+              <>
+                {fixedFees > 0 && <AmountLine label="Taxas fixas" cents={fixedFees} className="min-h-8" />}
+                {discountCents > 0 && <AmountLine label="Desconto" cents={-discountCents} className="min-h-8" />}
+              </>
+            }
             totalCents={grandTotal}
-            onServiceFeeChange={onServiceFeeChange}
             className="pr-12 pl-3 large-text:pr-3"
           />
         </div>

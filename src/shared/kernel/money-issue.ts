@@ -56,6 +56,7 @@ export type ExpenseMoneyIssue =
       code: "itemized_shape_mismatch";
       reason: "nonempty_items_zero_total" | "empty_items_positive_total";
     }
+  | { code: "discount_exceeds_items" }
   | { code: "itemized_total_mismatch" }
   | { code: "incomplete_expense" };
 

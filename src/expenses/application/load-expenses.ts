@@ -7,7 +7,7 @@ import type {
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { byCreatedAtDescIdDesc, expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import { partOf } from "@/ledger/domain/group-balances";
-import type { ContentV1 } from "@/ledger/domain/facts";
+import type { ExpenseContent } from "@/ledger/domain/facts";
 import { isRowBehind, upsertSummaries } from "@/expenses/domain/expense-list";
 import { useAppStore } from "@/store/app-store";
 import {
@@ -145,7 +145,7 @@ async function expensePage(input: {
   for (const { groupId, id, versionNo } of chosen) {
     refsByGroup.set(groupId, [...refsByGroup.get(groupId) ?? [], { expenseId: id, versionNo }]);
   }
-  const contents = new Map<string, Map<number, ContentV1>>();
+  const contents = new Map<string, Map<number, ExpenseContent>>();
   for (const scoped of await Promise.all([...refsByGroup].map(([groupId, refs]) => contentsFor(groupId, refs)))) {
     for (const [expenseId, versions] of scoped) contents.set(expenseId, versions);
   }

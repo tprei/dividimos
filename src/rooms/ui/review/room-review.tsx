@@ -78,12 +78,18 @@ function canonicalPreviewBill(
     totalCents: view.room.totalCents,
     serviceFeeBasisPoints: view.room.serviceFeeBasisPoints,
     fixedFeeCents: view.room.fixedFeeCents,
+    discountCents: view.room.discountCents,
   };
 }
 
 function subtitleOf(billTitle: string, destination: RoomDestination): string {
   if (destination.status === "reading") return `${billTitle} em…`;
   return destination.status === "read" ? billInPlace(billTitle, destination.place) : billTitle;
+}
+
+function totalNoteOf({ serviceFeeBasisPoints, discountCents }: RoomReviewProps["view"]["room"]): string | null {
+  const parts = [...(serviceFeeBasisPoints > 0 ? ["serviço"] : []), ...(discountCents > 0 ? ["desconto"] : [])];
+  return parts.length > 0 ? `com ${parts.join(" e ")}` : null;
 }
 
 export function RoomReview({
@@ -158,7 +164,7 @@ export function RoomReview({
       <RoomPayerSection
         {...payerSplitProps(payerSplit, people)}
         totalCents={view.room.totalCents}
-        totalNote={view.room.serviceFeeBasisPoints > 0 ? "com serviço" : null}
+        totalNote={totalNoteOf(view.room)}
         hasGuests={present.some((participant) => participant.isGuest)}
       />
       {(loading || previewBill) && (

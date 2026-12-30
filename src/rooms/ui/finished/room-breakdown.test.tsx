@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
 import { RoomBreakdown } from "./room-breakdown";
@@ -23,7 +23,20 @@ const bill: AssignmentBillBreakdown = {
   totalCents: 5000,
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
+  discountCents: 0,
 };
+
+describe("a finished room with a discount", () => {
+  it("shows it as money taken off", () => {
+    render(<RoomBreakdown bill={{ ...bill, discountCents: 2500 }} selfParticipantIndex={0} />);
+    expect(screen.getByText("Desconto").nextElementSibling).toHaveTextContent(/^−R\$\s25,00$/);
+  });
+
+  it("says nothing without one", () => {
+    render(<RoomBreakdown bill={bill} selfParticipantIndex={0} />);
+    expect(screen.queryByText("Desconto")).not.toBeInTheDocument();
+  });
+});
 
 describe("the receipt over a finished room", () => {
   beforeEach(() => playSound.mockClear());

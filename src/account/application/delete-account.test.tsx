@@ -41,6 +41,7 @@ vi.mock("./sign-in-listener", () => ({
 const removeAccountDraft = vi.fn();
 const removeConfirmationPreferences = vi.fn();
 const removeOnboardingTour = vi.fn();
+const removeChosenBank = vi.fn();
 const removeNativePushConsent = vi.fn();
 const revokeAiConsent = vi.fn();
 const wipeKeystore = vi.fn<(userId: string) => Promise<void>>();
@@ -54,6 +55,9 @@ vi.mock("@/expenses/infrastructure/confirmation-preferences", () => ({
 }));
 vi.mock("@/account/infrastructure/onboarding-tour-storage", () => ({
   removeOnboardingTour: (...args: unknown[]) => removeOnboardingTour(...(args as [string])),
+}));
+vi.mock("@/settlements/infrastructure/chosen-bank", () => ({
+  removeChosenBank: (...args: unknown[]) => removeChosenBank(...(args as [string])),
 }));
 vi.mock("@/notifications/infrastructure/push-consent", () => ({
   removeNativePushConsent: (...args: unknown[]) => removeNativePushConsent(...(args as [string])),
@@ -198,6 +202,7 @@ describe("deleteAccount", () => {
     expect(removeAccountDraft).toHaveBeenCalledWith(ACCOUNT_A);
     expect(removeConfirmationPreferences).toHaveBeenCalledWith(ACCOUNT_A);
     expect(removeOnboardingTour).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(removeChosenBank).toHaveBeenCalledWith(ACCOUNT_A);
     expect(removeNativePushConsent).toHaveBeenCalledWith(ACCOUNT_A);
     expect(withdrawWebPushPreviewMock).toHaveBeenCalledWith(ACCOUNT_A);
     expect(revokeAiConsent).toHaveBeenCalledWith(ACCOUNT_A);

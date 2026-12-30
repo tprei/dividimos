@@ -2,7 +2,7 @@ import { importOf, moduleOfContext, openActionsOf, propertyName, waitsForNetwork
 import { visitStyleSinks } from "./style-candidates.mjs";
 
 const SPINNER_ICON = /^(Lucide)?Loader(2|Circle|Pinwheel)?(Icon)?$/;
-const ACTION_COMPONENTS = new Set(["Button", "IconButton", "PillButton"]);
+const ACTION_COMPONENTS = new Set(["Button", "IconButton", "InviteButton", "PillButton"]);
 const FUNCTION_TYPES = new Set(["ArrowFunctionExpression", "FunctionDeclaration", "FunctionExpression"]);
 const PROMISE_METHODS = new Set(["then", "catch", "finally"]);
 const TRANSPARENT_WRAPPERS = new Set([

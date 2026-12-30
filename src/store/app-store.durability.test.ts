@@ -148,7 +148,7 @@ it("paints only the confirmed fold after an offline reload, without pending fact
     groupId: GROUP, expenseId: PENDING, clientId: PENDING, assignmentRoomId: null, receiptAccessKey: null,
     header: {
       title: "Café", occurredOn: content.occurredOn, merchantName: null, expenseType: "single_amount",
-      totalCents: 1000, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+      totalCents: 1000, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
     },
     payload: {
       items: [], participants: [{ kind: "user", userId: ME }, { kind: "user", userId: PEER }],

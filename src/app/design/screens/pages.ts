@@ -30,6 +30,7 @@ export const PAGES: readonly PageScreens[] = [
     title: "Group",
     page: "src/app/app/groups/[id]/page.tsx",
     states: { filled: "One bill and an open room", empty: "No bills yet", loading: OPENING },
+    more: { invite: "Invite someone from recent conversations", "invite-empty": "Invite by handle with no suggestions" },
     load: () => import("./pages/group"),
   },
   {
@@ -49,6 +50,10 @@ export const PAGES: readonly PageScreens[] = [
     states: { filled: "Checking the split", empty: "Nothing answered yet", loading: OPENING },
     more: {
       receipt: "Receipt read from a photo",
+      "receipt-discount": "Receipt with a voucher and a service fee printed in reais",
+      "receipt-missing-item": "Receipt with a dish the scan did not read",
+      "receipt-left-over": "Receipt with a discount and a fee the scan did not read",
+      discount: "Handing out the dishes of a bill with a discount",
       "with-whom": "Choosing who splits it",
       "room-with-whom": "Choosing the group before opening a room",
     },
@@ -70,8 +75,10 @@ export const PAGES: readonly PageScreens[] = [
       "units-crowd": "Breakfast for eight",
       "guide-host": "How it works, for who opened the room",
       "guide-participant": "How it works, for who came through the link",
+      discount: "A delivery with a voucher and a fee, one dish still free",
       ended: "Recorded, with your part still open",
       "ended-settled": "Recorded, with nothing left to pay",
+      "ended-discount": "Recorded, a delivery with a voucher and a fee",
     },
     load: () => import("./pages/room"),
   },
@@ -82,6 +89,7 @@ export const PAGES: readonly PageScreens[] = [
     page: "src/app/app/bill/[id]/page.tsx",
     states: { filled: "Split item by item", empty: "A bill that is not there anymore", loading: OPENING },
     more: {
+      discount: "A delivery with a voucher and a fee",
       "single-total": "Split equally, your part still open",
       "pay-more": "Paying more than your part",
       paid: "Your part is paid",

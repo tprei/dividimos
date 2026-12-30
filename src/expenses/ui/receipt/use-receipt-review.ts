@@ -1,14 +1,19 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { centsText } from "@/expenses/domain/item-division";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import { receiptCharges } from "@/expenses/domain/receipt-charges";
 import { replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
 import {
+  asksServiceRate,
   blankRow,
   combinedRow,
+  correctedAdjustments,
   isBlankRow,
   isRowValid,
   nextOrigin,
+  receiptDifference,
   reviewRows,
   reviewTotals,
   serviceFeeInput,
@@ -18,6 +23,7 @@ import {
   type ReviewRow,
 } from "@/expenses/domain/receipt-review";
 import { receiptCombinations } from "@/expenses/ui/receipt/receipt-combinations";
+import { useReviewAdjustments } from "@/expenses/ui/receipt/use-review-adjustments";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { todayIsoDate } from "@/shared/kernel/dates";
 
@@ -34,7 +40,9 @@ export function useReceiptReview(
   const [combineAnswered, setCombineAnswered] = useState(false);
   const [merchant, setMerchant] = useState(receipt.merchant ?? "");
   const [occurredOn, setOccurredOn] = useState(initialOccurredOn || todayIsoDate);
-  const [serviceFee, setServiceFee] = useState(() => serviceFeeInput(receipt.serviceFeeBasisPoints));
+  const [serviceFee, setServiceFee] = useState(() =>
+    serviceFeeInput(receiptCharges(receipt.adjustments).serviceFeeBasisPoints),
+  );
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [problemsShown, setProblemsShown] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{ selector: string } | null>(null);
@@ -42,7 +50,10 @@ export function useReceiptReview(
     if (focusRequest !== null) cardRef.current?.querySelector<HTMLElement>(focusRequest.selector)?.focus();
   }, [focusRequest, cardRef]);
 
-  const totals = reviewTotals(rows, { serviceFee, fixedFeesCents: receipt.fixedFeesCents, occurredOn });
+  const { adjustments, addAdjustment, ...adjusting } = useReviewAdjustments(receipt, (selector) =>
+    setFocusRequest({ selector }),
+  );
+  const totals = reviewTotals(rows, adjustments, { serviceFee, occurredOn });
 
   function focusOn(part: "edit" | "editor" | "name" | "combined" | "combine", index: number) {
     setFocusRequest({ selector: `#receipt-item-${index}-${part}` });
@@ -87,16 +98,23 @@ export function useReceiptReview(
   }
   useBackHandler(openIndex !== null, closeRow);
 
-  function addRow() {
+  function addRow(amountCents = 0) {
+    const filled = (row: ReviewRow) => (amountCents > 0 ? withAmount(row, centsText(amountCents)) : row);
     if (openIndex !== null && isBlankRow(rows[openIndex])) {
+      changeRow(openIndex, filled);
       focusOn("name", openIndex);
       return;
     }
     const origin = nextOrigin(rows, receipt);
     setProblemsShown(false);
-    setRows([...rows, blankRow(origin)]);
+    setRows([...rows, filled(blankRow(origin))]);
     setOpenIndex(rows.length);
     focusOn("name", rows.length);
+  }
+
+  function goToItems() {
+    if (rows.length === 0) addRow();
+    else focusOn(openIndex === 0 ? "editor" : "edit", 0);
   }
 
   function showFirstProblem() {
@@ -143,6 +161,15 @@ export function useReceiptReview(
     serviceFee,
     setServiceFee: (text: string) => setServiceFee(text.replace(/[^\d,.]/g, "")),
     totals,
+    asksServiceRate: asksServiceRate(receipt),
+    difference: receiptDifference(receipt, totals),
+    adjustments,
+    ...adjusting,
+    addAdjustment(...added: Parameters<typeof addAdjustment>) {
+      setProblemsShown(false);
+      addAdjustment(...added);
+    },
+    goToItems,
     openIndex,
     openRow,
     closeRow,
@@ -157,7 +184,7 @@ export function useReceiptReview(
             ...receipt,
             merchant: merchant.trim() || null,
             items,
-            serviceFeeBasisPoints: totals.serviceFeeBasisPoints,
+            adjustments: correctedAdjustments(receipt, adjustments, totals),
             totalCents: totals.totalCents,
           }
         : null,

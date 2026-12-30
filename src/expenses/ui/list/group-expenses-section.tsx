@@ -114,7 +114,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
         />
 
         {showVoiceInput && (
-          <div className="space-y-2">
+          <div data-no-swipe className="space-y-2">
             <VoiceExpenseButton
               members={voiceMembers}
               onResult={handleVoiceResult}

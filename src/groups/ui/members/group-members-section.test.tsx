@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupMembersSection } from "./group-members-section";
-import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
+import { GroupInvitePanel } from "@/groups/ui/invite/group-invite-panel";
 import toast from "react-hot-toast";
 import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
-import type { Me } from "@/people/domain/person";
+import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { findPersonByHandle } from "@/groups/application/find-person";
@@ -464,152 +464,257 @@ describe("GroupMembersSection", () => {
   });
 });
 
-describe("InviteByHandlePanel", () => {
-  const members = [member(meId, "Eu"), member("u2", "Carol")];
+function person(id: string, name: string, handle: string): Person {
+  return { id, name, handle, avatarUrl: null, isBot: false };
+}
 
-  it("looks up a user by handle and sends an invite", async () => {
-    const profile: UserProfileWithKey = {
-      id: "u-found",
-      handle: "dave",
-      name: "Dave Lima",
-      avatarUrl: null,
-      isBot: false,
-      key: null,
-    };
-    vi.mocked(findPersonByHandle).mockResolvedValue(profile);
-    vi.mocked(inviteMember).mockResolvedValue({
-      groupId,
-      ledgerVersion: 2,
-      eventId: 1,
-    });
+function accepted(user: Person, status: GroupMember["status"] = "accepted"): GroupMember {
+  return { groupId, userId: user.id, status, invitedBy: null, acceptedAt: null, user };
+}
+
+function knownFrom(id: string, kind: "dm" | "group", people: Person[]): GroupSnapshot {
+  const base = snapshot();
+  return snapshot({
+    group: { ...base.group, id, kind },
+    members: [accepted(ME), ...people.map((user) => accepted(user))],
+  });
+}
+
+function seedKnown(...snapshots: GroupSnapshot[]) {
+  useAppStore.setState({
+    groups: Object.fromEntries(snapshots.map((known) => [known.group.id, known])),
+    groupOrder: snapshots.map((known) => known.group.id),
+  });
+}
+
+describe("GroupInvitePanel", () => {
+  const ana = person("u-ana", "Ana Souza", "ana");
+  const bia = person("u-bia", "Bia Lima", "bia");
+  const carol = person("u2", "Carol Dias", "carol");
+  const members = [accepted(ME), accepted(carol)];
+  const dave: UserProfileWithKey = { ...person("u-found", "Dave Lima", "dave"), key: null };
+  const ack = { groupId, ledgerVersion: 2, eventId: 1 };
+
+  beforeEach(() => {
+    useAppStore.setState({ groups: {}, groupOrder: [], blockedUsers: [] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function renderPanel(panelMembers: GroupMember[] = members) {
     const onInvited = vi.fn();
+    render(<GroupInvitePanel groupId={groupId} members={panelMembers} onClose={vi.fn()} onInvited={onInvited} />);
+    return { onInvited, search: screen.getByRole("textbox", { name: "Buscar pessoas" }) };
+  }
 
-    render(
-      <InviteByHandlePanel
-        groupId={groupId}
-        members={members}
-        onClose={vi.fn()}
-        onInvited={onInvited}
-      />,
-    );
+  it("invites a recent DM contact without typing or looking up a handle", async () => {
+    seedKnown(knownFrom("dm-ana", "dm", [ana]), knownFrom("g-bia", "group", [bia]));
+    vi.mocked(inviteMember).mockResolvedValue(ack);
+    const { onInvited, search } = renderPanel();
 
-    const input = screen.getByPlaceholderText("handle do usuário");
-    fireEvent.change(input, { target: { value: "@dave" } });
-    await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
+    expect(search).not.toHaveFocus();
+    expect(screen.getByRole("button", { name: "Convidar Bia Lima" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Convidar Ana Souza" }));
 
-    await waitFor(() => {
-      expect(findPersonByHandle).toHaveBeenCalledWith("dave");
-    });
-
-    expect(screen.getByText("Dave Lima")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Convidar" }));
-
-    await waitFor(() => {
-      expect(inviteMember).toHaveBeenCalledWith(groupId, "u-found");
-      expect(onInvited).toHaveBeenCalled();
-    });
+    await waitFor(() => expect(onInvited).toHaveBeenCalledOnce());
+    expect(inviteMember).toHaveBeenCalledWith(groupId, "u-ana");
+    expect(findPersonByHandle).not.toHaveBeenCalled();
   });
 
-  it("shows Convidando… on the invite button while the invite is sent", async () => {
-    const profile: UserProfileWithKey = {
-      id: "u-found",
-      handle: "dave",
-      name: "Dave Lima",
-      avatarUrl: null,
-      isBot: false,
-      key: null,
-    };
-    vi.mocked(findPersonByHandle).mockResolvedValue(profile);
+  it("leaves out people who are blocked, already in the group or invited", () => {
+    const eva = person("u-eva", "Eva Reis", "eva");
+    const fabio = person("u-fabio", "Fábio Melo", "fabio");
+    seedKnown(knownFrom("g-known", "group", [ana, carol, eva, fabio]));
+    useAppStore.setState({ blockedUsers: [eva] });
+
+    renderPanel([...members, accepted(fabio, "invited")]);
+
+    expect(screen.getByRole("button", { name: "Convidar Ana Souza" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Carol Dias" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Eva Reis" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Fábio Melo" })).not.toBeInTheDocument();
+  });
+
+  it("shows six recent people, then the rest on request", async () => {
+    const people = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => person(`u-${n}`, `Pessoa ${n}`, `pessoa${n}`));
+    seedKnown(knownFrom("g-known", "group", people));
+    renderPanel();
+
+    expect(screen.getByRole("button", { name: "Convidar Pessoa 6" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Pessoa 7" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Ver mais pessoas" }));
+
+    expect(screen.getByRole("button", { name: "Convidar Pessoa 7" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Convidar Pessoa 8" })).toBeInTheDocument();
+  });
+
+  it("filters everyone known by name, including people not yet shown, without a lookup", async () => {
+    const people = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => person(`u-${n}`, `Pessoa ${n}`, `pessoa${n}`));
+    seedKnown(knownFrom("g-known", "group", people));
+    vi.mocked(inviteMember).mockResolvedValue(ack);
+    const { search } = renderPanel();
+
+    await userEvent.type(search, "Pessoa 8");
+    expect(screen.queryByRole("button", { name: "Convidar Pessoa 1" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Convidar Pessoa 8" }));
+
+    expect(inviteMember).toHaveBeenCalledWith(groupId, "u-8");
+    expect(findPersonByHandle).not.toHaveBeenCalled();
+  });
+
+  it("waits for the current handle owner before offering an exact match", async () => {
+    vi.useFakeTimers();
+    seedKnown(knownFrom("g-known", "group", [ana]));
+    vi.mocked(findPersonByHandle).mockResolvedValue({ ...ana, key: null });
+    const { search } = renderPanel();
+
+    fireEvent.change(search, { target: { value: "@ana" } });
+    expect(screen.getByRole("status", { name: "Buscando @ana" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Ana Souza" })).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    expect(findPersonByHandle).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole("button", { name: "Convidar Ana Souza" })).toHaveLength(1);
+  });
+
+  it.each([
+    ["a recent contact", "ana"],
+    ["a member", "carol"],
+  ])("invites whoever owns a handle now when it used to belong to %s", async (_, handle) => {
+    seedKnown(knownFrom("g-known", "group", [ana]));
+    vi.mocked(findPersonByHandle).mockResolvedValue({ ...person("u-new", "Outra Pessoa", handle), key: null });
+    vi.mocked(inviteMember).mockResolvedValue(ack);
+    const { search } = renderPanel();
+
+    fireEvent.change(search, { target: { value: `@${handle}` } });
+    await userEvent.click(await screen.findByRole("button", { name: "Convidar Outra Pessoa" }));
+
+    expect(inviteMember).toHaveBeenCalledExactlyOnceWith(groupId, "u-new");
+    expect(screen.queryByRole("button", { name: "Convidar Ana Souza" })).not.toBeInTheDocument();
+  });
+
+  it("does not suggest someone who left the conversation, but finds them by handle", async () => {
+    const bruno = person("u-bruno", "Bruno Reis", "bruno");
+    seedKnown({ ...knownFrom("dm-bruno", "dm", []), dmCounterparty: bruno });
+    vi.mocked(findPersonByHandle).mockResolvedValue({ ...bruno, key: null });
+    const { search } = renderPanel();
+
+    expect(screen.queryByRole("button", { name: "Convidar Bruno Reis" })).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "@bruno" } });
+
+    expect(await screen.findByRole("button", { name: "Convidar Bruno Reis" })).toBeEnabled();
+  });
+
+  it("marks the chosen person as pending and holds the other invites", async () => {
+    seedKnown(knownFrom("g-known", "group", [ana, bia]));
     vi.mocked(inviteMember).mockReturnValueOnce(new Promise<never>(() => {}));
+    renderPanel();
 
-    render(
-      <InviteByHandlePanel
-        groupId={groupId}
-        members={members}
-        onClose={vi.fn()}
-        onInvited={vi.fn()}
-      />,
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Convidar Ana Souza" }));
 
-    fireEvent.change(screen.getByPlaceholderText("handle do usuário"), { target: { value: "@dave" } });
-    await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Convidar" }));
-
-    expect(await screen.findByRole("button", { name: "Convidando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Convidando Ana Souza…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Convidar Bia Lima" })).toBeDisabled();
   });
 
-  it("keeps the handle lookup busy until the search settles", async () => {
+  it("reports a refused invite and lets it be tried again", async () => {
+    seedKnown(knownFrom("g-known", "group", [ana]));
+    vi.mocked(inviteMember).mockRejectedValueOnce(new RequestError("invite_rate_limited"));
+    const { onInvited } = renderPanel();
+
+    await userEvent.click(screen.getByRole("button", { name: "Convidar Ana Souza" }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Você enviou muitos convites em pouco tempo. Espere um pouco e tente de novo.",
+      );
+    });
+    expect(screen.getByRole("button", { name: "Convidar Ana Souza" })).toBeEnabled();
+    expect(onInvited).not.toHaveBeenCalled();
+  });
+
+  it("searches an exact handle on Enter even when a recent contact matches the prefix", async () => {
+    seedKnown(knownFrom("dm-dave", "dm", [person("u-other", "Dave Rocha", "daverocha")]));
+    vi.mocked(findPersonByHandle).mockResolvedValue(dave);
+    vi.mocked(inviteMember).mockResolvedValue(ack);
+    const { onInvited, search } = renderPanel();
+
+    await userEvent.type(search, "dave");
+    expect(screen.getByRole("button", { name: "Convidar Dave Rocha" })).toBeEnabled();
+    expect(findPersonByHandle).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+
+    expect(search).toHaveValue("@dave");
+    await userEvent.click(await screen.findByRole("button", { name: "Convidar Dave Lima" }));
+
+    expect(findPersonByHandle).toHaveBeenCalledWith("dave", expect.any(AbortSignal));
+    expect(inviteMember).toHaveBeenCalledWith(groupId, "u-found");
+    await waitFor(() => expect(onInvited).toHaveBeenCalledOnce());
+  });
+
+  it("keeps the lookup busy until the search settles", async () => {
     vi.mocked(findPersonByHandle).mockReturnValueOnce(new Promise<never>(() => {}));
+    const { search } = renderPanel();
 
-    render(
-      <InviteByHandlePanel
-        groupId={groupId}
-        members={members}
-        onClose={vi.fn()}
-        onInvited={vi.fn()}
-      />,
-    );
+    fireEvent.change(search, { target: { value: "@dave" } });
 
-    fireEvent.change(screen.getByPlaceholderText("handle do usuário"), { target: { value: "dave" } });
-    const search = screen.getByRole("button", { name: "Buscar handle" });
-    await userEvent.click(search);
-
-    await waitFor(() => {
-      expect(search).toHaveAttribute("aria-busy", "true");
-    });
-    expect(search).toBeDisabled();
+    expect(screen.getByRole("status", { name: "Buscando @dave" })).toBeInTheDocument();
+    await waitFor(() => expect(findPersonByHandle).toHaveBeenCalledOnce());
+    expect(screen.getByRole("status", { name: "Buscando @dave" })).toBeInTheDocument();
   });
 
-  it("shows a message when the user is not found", async () => {
+  it("says nobody was found after Buscar @handle", async () => {
     vi.mocked(findPersonByHandle).mockResolvedValue(null);
+    const { search } = renderPanel();
 
-    render(
-      <InviteByHandlePanel
-        groupId={groupId}
-        members={members}
-        onClose={vi.fn()}
-        onInvited={vi.fn()}
-      />,
-    );
+    await userEvent.type(search, "ninguem");
+    await userEvent.click(screen.getByRole("button", { name: "Buscar @ninguem" }));
 
-    const input = screen.getByPlaceholderText("handle do usuário");
-    fireEvent.change(input, { target: { value: "ninguem" } });
-    await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Nenhum usuário encontrado com @ninguem"),
-      ).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Ninguém com @ninguem")).toBeInTheDocument();
+    expect(findPersonByHandle).toHaveBeenCalledWith("ninguem", expect.any(AbortSignal));
   });
 
-  it("warns when the user is already a member", async () => {
-    const profile: UserProfileWithKey = {
-      id: "u2",
-      handle: "carol",
-      name: "Carol",
-      avatarUrl: null,
-      isBot: false,
-      key: null,
-    };
-    vi.mocked(findPersonByHandle).mockResolvedValue(profile);
+  it("retries a failed lookup", async () => {
+    vi.mocked(findPersonByHandle)
+      .mockRejectedValueOnce(new RequestError("unknown"))
+      .mockResolvedValueOnce(dave);
+    const { search } = renderPanel();
 
-    render(
-      <InviteByHandlePanel
-        groupId={groupId}
-        members={members}
-        onClose={vi.fn()}
-        onInvited={vi.fn()}
-      />,
-    );
+    fireEvent.change(search, { target: { value: "@dave" } });
+    expect(await screen.findByText("Não foi possível buscar @dave.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Dave Lima" })).not.toBeInTheDocument();
 
-    const input = screen.getByPlaceholderText("handle do usuário");
-    fireEvent.change(input, { target: { value: "carol" } });
-    await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("Já tá no grupo")).toBeInTheDocument();
-    });
+    expect(await screen.findByRole("button", { name: "Convidar Dave Lima" })).toBeInTheDocument();
+    expect(findPersonByHandle).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["member", "accepted", "Essa pessoa já está no grupo."],
+    ["invitee", "invited", "Essa pessoa já tem convite pendente."],
+  ] as const)("offers no invite when a new handle belongs to a %s", async (_, status, notice) => {
+    vi.mocked(findPersonByHandle).mockResolvedValue({ ...carol, handle: "carol.nova", key: null });
+    const { search } = renderPanel([accepted(ME), accepted(carol, status)]);
+
+    fireEvent.change(search, { target: { value: "@carol.nova" } });
+
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Carol Dias" })).not.toBeInTheDocument();
+  });
+
+  it("offers no invite for a blocked person's handle", async () => {
+    vi.mocked(findPersonByHandle).mockResolvedValue(dave);
+    useAppStore.setState({ blockedUsers: [person("u-found", "Dave Lima", "dave")] });
+    const { search } = renderPanel();
+
+    fireEvent.change(search, { target: { value: "@dave" } });
+
+    expect(
+      await screen.findByText("Você bloqueou essa pessoa. Para convidar, desbloqueie em Configurações."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar Dave Lima" })).not.toBeInTheDocument();
   });
 });
