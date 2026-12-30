@@ -10,7 +10,7 @@ import {
 } from "@/settlements/infrastructure/pix-key-format";
 import { type PixVaultV1 } from "../domain/pix-key";
 import { generatePixCopiaECola, merchantNameOf } from "@/settlements/domain/pix-code";
-import { decodeGroupPix, decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
+import { decodeGroupPix, decodeMyPix, decodeMyPixCopies } from "@/settlements/infrastructure/pix-key-wire";
 import { useAppStore, type AppState } from "@/store/app-store";
 import { selectPairEdgeCents } from "@/settlements/application/amount-owed";
 import { selectOutstandingCents } from "@/groups/domain/debts";
@@ -222,10 +222,18 @@ export async function saveMyPix(pix: PixVaultV1): Promise<OwnPixSeal> {
   return { pix, ct };
 }
 
-export async function publishGroupPix(groupId: string, own: OwnPixSeal): Promise<number> {
+/**
+ * Leaves the group with a copy of the key under its current epoch, and returns that epoch. `held` is the copy the group
+ * already has: nothing is sent when it opens to this same key.
+ */
+export async function publishGroupPix(groupId: string, own: OwnPixSeal, held?: GroupPixCiphertext): Promise<number> {
   const { userId } = requireAccount();
   return withCurrentEpoch(groupId, async () => {
     const { epoch, key } = await currentEpochKey(groupId);
+    if (held?.epoch === epoch) {
+      const kept = await openOutcome(openGroupPix({ groupId, userId, epoch, key, ct: fromPgBytea(held.ct) }));
+      if (kept.kind === "ready" && kept.pix.type === own.pix.type && kept.pix.key === own.pix.key) return epoch;
+    }
     const ct = await sealGroupPix({ groupId, userId, epoch, key, pix: own.pix });
     await rpcVoid("put_group_pix", {
       p_group_id: groupId,
@@ -244,6 +252,12 @@ export async function loadMyPix(): Promise<OwnPixOutcome> {
   if (row.ct === null) return { kind: "missing" };
   const ct = fromPgBytea(row.ct);
   return { ...(await openOutcome(openOwnPix(account, ct))), ct };
+}
+
+/** The copies of the own key that its groups can use now, by group. */
+export async function loadMyPixCopies(): Promise<ReadonlyMap<string, GroupPixCiphertext>> {
+  const copies = await rpc("get_my_pix_copies", {}, decodeMyPixCopies);
+  return new Map(copies.map(({ groupId, epoch, ct }) => [groupId, { epoch, ct }]));
 }
 
 export async function loadGroupPix(groupId: string, userId: string): Promise<PixVaultOutcome> {

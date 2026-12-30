@@ -112,7 +112,10 @@ function proofs() {
     signedProofRow(server.dirceuKeys, { groupId: SITIO, epoch: index + 1, creatorId: DIRCEU, raw })));
 }
 
-type Args = { p_user_ids: string[]; p_after_seq: number; p_encryption_public_key: string; p_room_id: string };
+type Args = {
+  p_user_ids: string[]; p_after_seq: number; p_encryption_public_key: string; p_room_id: string;
+  p_known: { groupId: string; afterSeq: number }[];
+};
 
 async function answer(name: string, args: Args): Promise<unknown> {
   switch (name) {
@@ -128,6 +131,11 @@ async function answer(name: string, args: Args): Promise<unknown> {
       };
     case "get_group_keyring_state":
       return { ...EMPTY_GROUP_STATE, currentEpoch: server.epoch, epochs: await proofs() };
+    case "get_ledger_portfolio_since":
+      return { groups: await Promise.all(args.p_known.map(async ({ groupId, afterSeq }) => ({
+        groupId, digest: "0".repeat(32), currentEpoch: server.epoch, metadata: metadata(), contents: [],
+        ledger: await answer("get_ledger_since", { ...args, p_after_seq: afterSeq }),
+      }))) };
     case "get_group_ledger_metadata":
       return metadata();
     case "get_ledger_since": {

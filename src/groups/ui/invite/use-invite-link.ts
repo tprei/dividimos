@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { createInviteLink, deactivateInviteLink } from "@/groups/application/share-invite-link";
+import { createInviteLink, deactivateInviteLink, savedInviteLink } from "@/groups/application/share-invite-link";
 import { inviteLinkPath } from "@/groups/domain/invite-link-key";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { isCurrentSeal, type ClaimLinkSeal } from "@/keys/infrastructure/claim-link-storage";
@@ -10,6 +10,12 @@ import { haptics } from "@/shared/device/haptics";
 import { isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { ShareLinkState } from "@/shared/ui/share-panel";
 import { useAppStore } from "@/store/app-store";
+
+/**
+ * The same seven days as guest and room links, because people open a link from a chat days after it was
+ * sent. A QR code caught in a photo works just as long, unless someone taps "Desativar link".
+ */
+const LINK_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** "unanswered" is a first link the server may have made; "unconfirmed", one that may no longer work. */
 type LinkState = "opening" | "requested" | "ready" | "revoked" | "failed" | "unanswered" | "unconfirmed";
@@ -30,6 +36,7 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
     token: string;
     linkKey: string;
     sealedAt: ClaimLinkSeal;
+    expiresAt: string | null;
     ownerId: string;
   } | null>(null);
   const ownerId = useAppStore((s) => s.me?.id ?? null);
@@ -50,12 +57,15 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
     requestedRef.current = true;
     let active = true;
     let sent = false;
-    // A QR in a group photo or screenshot would otherwise be a permanent
-    // backdoor; two hours covers everyone scanning in the moment.
-    createInviteLink(groupId, new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(), null, () => { sent = true; })
-      .then((created) => {
-        if (!active || ownerId === null || useAppStore.getState().me?.id !== ownerId) return;
-        setLink({ token: created.token, linkKey: created.linkKey, sealedAt: created.sealedAt, ownerId });
+    const findOrCreate = async () => {
+      const saved = linkState === "opening" ? await savedInviteLink(groupId) : null;
+      if (saved || !active) return saved;
+      return createInviteLink(groupId, new Date(Date.now() + LINK_LIFETIME_MS).toISOString(), null, () => { sent = true; });
+    };
+    findOrCreate()
+      .then((found) => {
+        if (!active || !found || ownerId === null || useAppStore.getState().me?.id !== ownerId) return;
+        setLink({ token: found.token, linkKey: found.linkKey, sealedAt: found.sealedAt, expiresAt: found.expiresAt, ownerId });
         serverLinkRef.current = "live";
         setLinkState("ready");
       })
@@ -104,10 +114,13 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
     }
   }, [groupId, ownerId]);
 
-  const regenerate = useCallback(() => {
+  const request = useCallback((next: "opening" | "requested") => {
     requestedRef.current = false;
-    setLinkState("requested");
+    setLinkState(next);
   }, []);
+  const regenerate = useCallback(() => request("requested"), [request]);
+  // Nothing was made, so a saved link the server couldn't be asked about may still be good.
+  const reopen = useCallback(() => request("opening"), [request]);
 
   const creating = linkState === "requested";
   let share: ShareLinkState;
@@ -121,8 +134,9 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
   } else if (linkState === "opening") {
     share = { status: "loading" };
   } else {
-    share = { status: "missing", note: missingNote(linkState), creating, disabled: deactivating, onCreate: regenerate };
+    share = { status: "missing", note: missingNote(linkState), creating, disabled: deactivating, onCreate: linkState === "failed" ? reopen : regenerate };
   }
 
-  return { link: share, unconfirmed: linkState === "unconfirmed" || linkState === "unanswered", deactivating, deactivate, regenerate };
+  const expiresAt = usable ? link.expiresAt : null;
+  return { link: share, expiresAt, unconfirmed: linkState === "unconfirmed" || linkState === "unanswered", deactivating, deactivate, regenerate };
 }

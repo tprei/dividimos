@@ -12,7 +12,8 @@ import { departedMembersOf } from "./membership";
 
 export type GroupMoney = Pick<
   GroupSnapshot,
-  "balances" | "guests" | "formerGuests" | "settlements" | "voidedSettlementIds" | "payments" | "expenseVersions" | "recentExpenses" | "expenseCount" | "pairwiseEdges"
+  "balances" | "guests" | "formerGuests" | "settlements" | "voidedSettlementIds" | "payments" | "undoingPayments" |
+  "expenseVersions" | "expenseBalances" | "editRefusals" | "recentExpenses" | "expenseCount" | "pairwiseEdges"
 > & { spending: GroupSpending | null };
 
 export const EMPTY_GROUP_MONEY: GroupMoney = {
@@ -62,7 +63,10 @@ export function groupSnapshotOf(input: {
     settlements: money.settlements,
     voidedSettlementIds: money.voidedSettlementIds,
     payments: money.payments,
+    undoingPayments: money.undoingPayments,
     expenseVersions: money.expenseVersions,
+    expenseBalances: money.expenseBalances,
+    editRefusals: money.editRefusals,
     recentExpenses: money.recentExpenses,
     lastEventId: meta.lastEventId,
     unreadCount: meta.unreadCount,
@@ -88,7 +92,10 @@ export function moneylessSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
     formerGuests: [],
     settlements: [],
     payments: [],
+    undoingPayments: [],
     expenseVersions: {},
+    expenseBalances: {},
+    editRefusals: {},
     recentExpenses: [],
     expenseCount: 0,
     pairwiseEdges: [],
@@ -128,7 +135,7 @@ export function metadataOfSnapshot(snapshot: GroupSnapshot): OpenedGroupMetadata
   };
 }
 
-function sameMetadataValue(left: unknown, right: unknown): boolean {
+export function sameMetadataValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (left instanceof Uint8Array || right instanceof Uint8Array) {
     return left instanceof Uint8Array && right instanceof Uint8Array && equalBytes(left, right);

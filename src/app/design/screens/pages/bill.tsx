@@ -12,12 +12,18 @@ import {
   paidPart,
   paidSome,
   nothingDue,
+  paidOutsideTheBill,
   payLess,
   payMore,
   payPartElsewhere,
   paySomeoneElse,
+  twoPaid,
+  twoPaidOneLeft,
 } from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
+import { Tapped } from "../tapped";
+
+const DELETE_TAPS = ["Mais opções", "Excluir conta"];
 
 function address(id: string) {
   return { path: `/app/bill/${id}`, params: { id } };
@@ -29,6 +35,17 @@ function billScreen(detail: ExpenseDetail, state: Partial<AppState> = {}): Rende
     shell: "app",
     state: { ...state, expenseDetails: { [detail.expense.id]: detail } },
     render: () => <BillPage />,
+  };
+}
+
+function deletingScreen(state: Partial<AppState>): RenderedScreen {
+  return {
+    ...billScreen(singleTotalBill, state),
+    render: () => (
+      <Tapped buttons={DELETE_TAPS}>
+        <BillPage />
+      </Tapped>
+    ),
   };
 }
 
@@ -49,6 +66,14 @@ export const screens: Screens = {
   "nothing-due": billScreen(singleTotalBill, groupsState(nothingDue)),
   "collect-one": billScreen(pairBill, groupsState(collectOne)),
   "payment-error": billScreen(singleTotalBill, {
+    ...groupsState(truco),
+    ledgerRead: { truco: { kind: "error", code: "network" } },
+  }),
+  delete: deletingScreen(groupsState(truco)),
+  "delete-paid": deletingScreen(groupsState(twoPaid)),
+  "delete-blocked": deletingScreen(groupsState(twoPaidOneLeft)),
+  "delete-owing": deletingScreen(groupsState(paidOutsideTheBill)),
+  "delete-error": deletingScreen({
     ...groupsState(truco),
     ledgerRead: { truco: { kind: "error", code: "network" } },
   }),

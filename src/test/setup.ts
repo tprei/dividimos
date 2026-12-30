@@ -1,4 +1,5 @@
 import { afterEach, vi } from "vitest";
+import "./swallowed-errors";
 
 vi.mock("server-only", () => ({}));
 

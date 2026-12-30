@@ -105,6 +105,39 @@ test.describe("Paying from the bill page", () => {
     await expect(secondBob.getByRole("button", { name: pay })).toBeVisible({ timeout: 15000 });
   });
 
+  test("a paid bill can only be deleted after its payment is undone", async ({ page, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Trava" });
+    const bob = await seed.createUser({ name: "Bob Trava" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Conta Travada");
+    const bill = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
+      title: "Teste",
+      totalCents: 8400,
+    });
+    const paymentId = crypto.randomUUID();
+    await seed.recordPayment(bob.id, {
+      operationId: paymentId, settlementId: paymentId, groupId: group.id, fromKind: "user",
+      fromId: bob.id, toUserId: alice.id, amountCents: 4200, allowOverpay: false, billExpenseId: bill.id,
+    });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/bill/${bill.id}`);
+    await page.getByRole("button", { name: "Mais opções" }).click({ timeout: 15000 });
+    await page.getByRole("button", { name: "Excluir conta" }).click();
+
+    const dialog = page.getByRole("alertdialog", { name: "Excluir “Teste”?" });
+    const remove = dialog.getByRole("button", { name: "Excluir conta" });
+    await expect(dialog.getByText("Falta desfazer 1 pagamento pra excluir.")).toBeVisible({ timeout: 15000 });
+    await expect(remove).toBeDisabled();
+
+    await dialog.getByRole("button", { name: "Desfazer Bob pagou você" }).click();
+    await expect(dialog.getByText("Desfeito")).toBeVisible({ timeout: 15000 });
+    await remove.click();
+
+    await expect(dialog).toHaveCount(0, { timeout: 15000 });
+    await expect(page.getByText("Você excluiu essa conta")).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => seed.getBalances(alice.id, group.id), { timeout: 15000 }).toEqual([]);
+  });
+
   test("a bill paid in two halves reads paid after the second", async ({ page, seed, loginAs }) => {
     const alice = await seed.createUser({ name: "Alice Metade" });
     const bob = await seed.createUser({ name: "Bob Metade" });

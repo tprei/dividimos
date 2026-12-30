@@ -15,6 +15,8 @@ npm run test:watch      # watch mode
 
 **What NOT to test here:** database queries, RLS policies, auth flows, multi-user interactions.
 
+A unit test also fails, even when all its assertions pass, if a component crashes while it runs or the app calls something a mock left out (`src/test/swallowed-errors.ts`). Give a mock its values through `vi.mocked(fn)`, so TypeScript checks their shape, and assert on what the person sees after the call instead of on the call alone.
+
 ## Integration Tests
 
 Test the signed ledger RPC layer against a real local Supabase instance. Verify membership and epoch authorization, optimistic concurrency, signature and sequence enforcement, and the verified per-viewer fold. The suites that test the database live in `src/test/database/`, one folder per context: `ledger`, `groups`, `keys`, `rooms`, `conversations`, `expenses`, `settlements`, `account`, `people`, and `notifications`. The suites that run client code against the database sit beside that code. SQL behavior is covered entirely by these TypeScript suites.
@@ -224,6 +226,37 @@ test.describe("when the payment response is lost", () => {
 - Pure algorithms (simplification, Pix encoding) — covered by unit tests
 
 
+## Bombadil Fuzzing (weekly)
+
+`e2e/bombadil/` runs [Bombadil](https://github.com/antithesishq/bombadil) 0.8.1 (pinned, Chrome only) against the app. Playwright seeds a user with a group, expenses, and a direct-message conversation, logs in, and launches Chromium with `--remote-debugging-port=9233`. `bombadil browser test-external` attaches to that browser and explores `/app` for the time limit under `e2e/bombadil/spec.ts`, restricted to the app origin.
+
+The explored context makes `window.open` return `null`, as a popup blocker does, and clicks on `target="_blank"` links are excluded, so Bombadil never opens or closes an external window.
+
+Bombadil accepts JS dialogs, such as the unsaved-changes warning, by itself. The empty `dialog` listener in `run.spec.ts` stops Playwright from dismissing the same dialog. Without it, the run fails with `No dialog is showing` and Bombadil reports `page target was destroyed` when the browser closes.
+
+The explored context also has the `local-network-access` permission. Chromium lets a page call `localhost` only if the page itself came from there, and it stops counting a page as local once Bombadil has instrumented it. Without the permission, every call to the local Supabase is refused after the first reload, and the app reports each one as `Não deu para falar com o servidor`.
+
+It has no `navigator.locks`. Bombadil pauses the page in the debugger to read it, and a pause during a page change makes Chromium refuse lock callbacks with `The provided callback is no longer runnable`. `@supabase/auth-js` waits for that lock before every request. The synthetic suite runs with the real lock.
+
+The CI job lifts the per-person rate limits in its local database, because Bombadil acts about 15 times a second. A local run against a database with limits reports errors such as `Você consultou muitas chaves Pix em pouco tempo`.
+
+Run it against a running app:
+
+```bash
+npx playwright test -c e2e/bombadil/playwright.config.ts
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `E2E_BASE_URL` | `http://localhost:3000` | App origin; Bombadil is restricted to it |
+| `BOMBADIL_TIME_LIMIT` | `5m` | Exploration time (CI uses `10m`) |
+| `BOMBADIL_WIDTH`, `BOMBADIL_HEIGHT` | `1024`, `768` | Viewport |
+| `BOMBADIL_REPRODUCE` | unset | Trace path; replays it instead of exploring |
+
+Bombadil exits `0` when no property fails and `2` on a violation; the Playwright run fails in either non-zero case. Each run writes `test-results/bombadil/<timestamp>/trace.bin`, inspected with `npx bombadil trace <trace.bin>`. A violation is an app bug until a reproduction shows otherwise. A replay aborts with `reproduction and original test diverged` when the seeded data differs from the recorded run.
+
+The weekly workflow `.github/workflows/bombadil.yml` starts a local Supabase stack in CI, as the synthetic suite does, and never touches production. It fails on a violation, writes findings to the job summary, and uploads traces as artifacts. Pull requests do not trigger it.
+
 ## Ambient Tests (production canaries)
 
 `ambient/**` runs against the deployed production app, never a local stack. The vitest probes (`npm run test:ambient`, `vitest.ambient.config.mts`) call production Supabase RPCs as the seeded bot troupe; the Playwright specs (`npm run test:ambient:web`, `playwright.ambient.config.ts`) drive the deployed web app as those bots on a Pixel 7 profile. They run every 6 hours from `.github/workflows/ambient.yml`; failures open/comment on the `synthetic-prod` issue and post to Telegram. Everything the bots write stays inside the bot accounts and bot groups (`ambient/bots.ts`), and the suite prunes its own history.
@@ -381,15 +414,16 @@ Tests native camera capture, photo gallery selection, and web file upload fallba
      - Alternatively, tap **"Galeria"** ("Escolher foto"):
        - Verify native Android photo picker opens.
        - Select an existing receipt image.
-  4. **Web Browser Path**:
+  4. **iPhone Native Path**: tap **"Camera"** and take a photo, in a build that loads `https://www.dividimos.ai`. A build that loads `http://localhost:3000` does not count, because WebKit only stops an `https` page from fetching a file of the app.
+  5. **Web Browser Path**:
      - Tap **"Camera"** to invoke device camera capture (`capture="environment"`), or **"Galeria"** to trigger the file picker.
      - Select a JPEG or PNG receipt image.
-  5. Verify the captured or selected image displays under **"Dá pra ler tudo?"** with the buttons **"Processar"** and **"Trocar foto"**.
-  6. Tap **"Processar"**:
+  6. Verify the captured or selected image displays under **"Dá pra ler tudo?"** with the buttons **"Processar"** and **"Trocar foto"**.
+  7. Tap **"Processar"**:
      - Verify transition to `ScanSkeletonLoader` ("Lendo a nota…").
      - Verify image compression occurs client-side (`src/expenses/application/scan-receipt.ts`) and uploads to `/api/receipt/ocr`.
      - Go back while it reads and verify the photo check returns with the same photo.
-  7. Process a photo without a receipt:
+  8. Process a photo without a receipt:
      - Verify **"Não deu pra ler a nota"** shows the photo, the reason, **"Trocar foto"** and **"Digitar os itens"**.
      - Repeat without a connection and verify **"Tentar novamente"** sends the same photo again.
 - **Expected Observable Outcomes**:
