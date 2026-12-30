@@ -132,12 +132,16 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
     expect.objectContaining({ participantId: member.id, netCents: -3_708 }),
   ]));
 
-  const { page: otherPhone } = await newSession(member);
+  const { page: otherPhone } = await newSession(await seed.createDeviceSession(member));
   await otherPhone.goto(new URL(memberPage.url()).pathname);
   await otherPhone.getByRole("button", { name: "Mais opções" }).click({ timeout: 20_000 });
   await otherPhone.getByRole("button", { name: "Ver sala" }).click();
   await otherPhone.waitForURL(/\/room\//, { timeout: 20_000 });
   await expect(otherPhone.getByRole("heading", { name: "Ivo encerrou a sala" })).toBeVisible({ timeout: 20_000 });
+
+  // The phone she picked her items on is still in the room.
+  await memberPage.goto(new URL(otherPhone.url()).pathname);
+  await expect(memberPage.getByRole("heading", { name: "Ivo encerrou a sala" })).toBeVisible({ timeout: 20_000 });
 });
 
 test("records a room opened from a receipt with a voucher and a delivery fee", async ({ loginAs, newSession, page, seed }) => {
