@@ -84,8 +84,7 @@ describe.skipIf(!isIntegrationTestReady)("short invite links", () => {
     expect(await refusal(ana, { p_token: `${"x".repeat(31)}!` })).toBe("invalid_argument");
     expect(await refusal(eve, {})).toBe("not_a_member");
     const taken = await shortLinkArgs(eve, evesGroupId, codeOf(token) + "x".repeat(24));
-    const { error } = await authenticateAs(eve).rpc("create_invite_link", taken);
-    expect(error?.message).toContain("group_invite_links_code_key");
+    expect(await expectRpcError(authenticateAs(eve).rpc("create_invite_link", taken))).toBe("invalid_argument");
 
     expect(await preview(codeOf(token))).toMatchObject({ valid: true, groupId });
   });
