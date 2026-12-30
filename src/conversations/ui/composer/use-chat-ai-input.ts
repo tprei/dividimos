@@ -15,6 +15,7 @@ type InputMode = "normal" | "ai";
 
 interface ChatAiInputStateOptions {
   groupId: string;
+  onStartDraft: () => void;
   onConfirmDraft: (result: TypedExpense) => Promise<DraftConfirmOutcome>;
   onEditDraft: (result: TypedExpense) => void;
   pendingDraft: { view: TypedExpense; status: "confirming" | "unknown" } | null;
@@ -22,6 +23,7 @@ interface ChatAiInputStateOptions {
 
 export function useChatAiInput({
   groupId,
+  onStartDraft,
   onConfirmDraft,
   onEditDraft,
   pendingDraft,
@@ -35,8 +37,9 @@ export function useChatAiInput({
   const parse = useCallback(async (draftText: string, members?: MemberContext[]) => {
     setConfirmStatus("idle");
     setConfirmError(undefined);
+    onStartDraft();
     await parseText(draftText, members);
-  }, [parseText]);
+  }, [onStartDraft, parseText]);
   const { requestConsent, dialogProps } = useAiConsentGate();
   const { messageIdFor, draftEdited, draftSent } = useDraftMessageId(groupId);
   const { confirm, confirmation } = useConfirmation();

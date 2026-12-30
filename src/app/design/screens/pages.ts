@@ -102,6 +102,7 @@ export const PAGES: readonly PageScreens[] = [
     states: { filled: "People picking items", empty: "Nobody picked anything yet", loading: "Opening the room" },
     more: {
       invite: "Inviting people right after opening it",
+      "invite-expired": "The number to join ran out after five minutes",
       review: "Reviewing the split before recording it",
       "review-guests": "Reviewing it with a guest the group already has, and a new one",
       "review-guest-pick": "Saying which guest of the group somebody is",

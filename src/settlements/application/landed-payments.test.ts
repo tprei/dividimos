@@ -9,11 +9,14 @@ import {
   endLandedMemberPayments,
   onMemberPaymentLanded,
   sendMemberPayment,
-  unansweredPaymentId,
+  unansweredPayment,
 } from "./landed-payments";
 
 const GROUP = "group-1";
-const toBob = (operationId: string) => ({ operationId, groupId: GROUP, fromId: me.id, toUserId: "user-bob" });
+const toBob = (operationId: string, amountCents = 1488) => ({
+  operationId, groupId: GROUP, fromId: me.id, toUserId: "user-bob", amountCents, allowOverpay: false,
+});
+const unansweredPaymentId = (pair: Parameters<typeof unansweredPayment>[0]) => unansweredPayment(pair)?.operationId ?? null;
 const announced = vi.fn();
 let stopAnnouncing: () => void;
 
@@ -141,7 +144,9 @@ describe("a payment whose answer was lost", () => {
 });
 
 describe("the payment a new try has to resend", () => {
-  const pair = (toUserId: string, groupId: string) => ({ groupId, fromId: me.id, toUserId });
+  const pair = (toUserId: string, groupId: string) => ({
+    groupId, fromId: me.id, toUserId, amountCents: 1488, allowOverpay: false,
+  });
   const lose = (toUserId: string, groupId: string) => sendMemberPayment(
     { operationId: `${groupId}:${toUserId}`, ...pair(toUserId, groupId) }, () => Promise.reject(new RequestError("network")),
   ).catch(() => undefined);
@@ -157,6 +162,22 @@ describe("the payment a new try has to resend", () => {
 
     useAppStore.setState({ me: { ...me, id: "user-second" } });
     expect(unansweredPaymentId(pair("user-ana", "group-pairs"))).toBeNull();
+  });
+
+  it("keeps the amount it was sent with, or the last one it was tried with", async () => {
+    const debt = pair("user-ana", "group-amounts");
+    await lose("user-ana", "group-amounts");
+    expect(unansweredPayment(debt)).toEqual({
+      operationId: "group-amounts:user-ana", amountCents: 1488, allowOverpay: false,
+    });
+
+    await sendMemberPayment(
+      { operationId: "group-amounts:user-ana", ...debt, amountCents: 2000, allowOverpay: true },
+      () => Promise.reject(new RequestError("network")),
+    ).catch(() => undefined);
+    expect(unansweredPayment(debt)).toEqual({
+      operationId: "group-amounts:user-ana", amountCents: 2000, allowOverpay: true,
+    });
   });
 
   it("is not one sent from another bill's page", async () => {
