@@ -12,7 +12,13 @@ export const PAGES: readonly PageScreens[] = [
     title: "Home",
     page: "src/app/app/page.tsx",
     states: { filled: "Owes in two groups and is owed in one", empty: "No groups yet", loading: OPENING },
-    more: { "old-browser": "A browser too old for the app", "deletion-pending": "Account deleted, access still open" },
+    more: {
+      "install-hint": "iPhone browser, with the hint to install the app",
+      "install-dismissed": "Android browser, after closing the install hint",
+      "install-first-visit": "iPhone browser, first visit with no bills",
+      "old-browser": "A browser too old for the app",
+      "deletion-pending": "Account deleted, access still open",
+    },
     load: () => import("./pages/home"),
   },
   {
@@ -21,7 +27,7 @@ export const PAGES: readonly PageScreens[] = [
     title: "Groups",
     page: "src/app/app/groups/page.tsx",
     states: { filled: "Balances, one settled group and an invitation", empty: "No groups yet", loading: OPENING },
-    more: { archived: "Archived groups" },
+    more: { install: "Android browser, not installed yet", archived: "Archived groups" },
     load: () => import("./pages/groups"),
   },
   {
@@ -152,7 +158,7 @@ export const PAGES: readonly PageScreens[] = [
     title: "Conversations",
     page: "src/app/app/conversations/page.tsx",
     states: { filled: "People, groups and an invitation", empty: "No conversations yet", loading: OPENING },
-    more: { archived: "Archived conversations" },
+    more: { install: "iPhone browser, not installed yet", archived: "Archived conversations" },
     load: () => import("./pages/conversations"),
   },
   {
@@ -188,6 +194,7 @@ export const PAGES: readonly PageScreens[] = [
     title: "Profile",
     page: "src/app/app/profile/page.tsx",
     states: { filled: "Pix key saved", empty: "No Pix key and no groups", loading: OPENING },
+    more: { install: "Android browser, not installed yet" },
     load: () => import("./pages/profile"),
   },
   {
@@ -196,7 +203,7 @@ export const PAGES: readonly PageScreens[] = [
     title: "Settings",
     page: "src/app/app/settings/page.tsx",
     states: { filled: "Two devices, a passkey and a blocked person", empty: "A new account", loading: OPENING },
-    more: { delete: "Deleting the account" },
+    more: { delete: "Deleting the account", iphone: "iPhone browser without push notifications" },
     load: () => import("./pages/settings"),
   },
   {

@@ -33,6 +33,7 @@ import {
 import { useDashboardMoneyDialogs } from "@/shell/ui/home/use-dashboard-money-dialogs";
 import { useDashboardNudge } from "@/shell/ui/home/use-dashboard-nudge";
 import { DashboardHeader } from "@/shell/ui/home/dashboard-header";
+import { useInstallHint } from "@/shell/ui/home/use-install-hint";
 import { DashboardBalanceSection } from "@/shell/ui/home/dashboard-balance-section";
 import { DashboardDebtLists } from "@/shell/ui/home/dashboard-debt-lists";
 import { DashboardRecentBills } from "@/shell/ui/home/dashboard-recent-bills";
@@ -65,6 +66,11 @@ export function DashboardContent() {
   const [openingCopy, setOpeningCopy] = useState(false);
   const headerActions = useScreenHeaderActions();
   const screenRefresh = useScreenRefresh();
+  const installHint = useInstallHint({
+    accountId: me?.id,
+    clear: hydrated && copiedPix.length === 0 && !offer?.card,
+    hasBills: recentBills.length > 0,
+  });
   if (!hydrated || !me) {
     return <DashboardSkeleton />;
   }
@@ -88,7 +94,7 @@ export function DashboardContent() {
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 pb-8 compact:space-y-3">
       <h1 className="sr-only">Início</h1>
-      <DashboardHeader screenRefresh={screenRefresh} headerActions={headerActions} />
+      <DashboardHeader screenRefresh={screenRefresh} headerActions={headerActions} hint={installHint.showing} />
       <DashboardBalanceSection
         me={me}
         homeMode={homeMode}
@@ -114,7 +120,7 @@ export function DashboardContent() {
           onAction={() => void confirmCopied(awaitingPix)}
           onDismiss={() => dismissCopiedPix(awaitingPix.copy)}
         />
-      ) : recentBills.length > 0 && (
+      ) : recentBills.length > 0 && !installHint.holdsNotifications && (
         <PromptRow debtorName={debtor && firstNameOf(names.get(debtor.counterpartyId) ?? debtor.counterpartyName)} />
       )}
       {offer?.card}
