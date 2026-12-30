@@ -746,6 +746,22 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "settlements.shared-comprovante",
+    name: "Registrar um Pix pelo comprovante compartilhado",
+    area: "settlements",
+    reach: [
+      { route: "/app/share", controls: ["Eu mandei um Pix para…", "<pessoa>", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
+      { route: "/app/share", controls: ["Eu recebi um Pix de…", "<pessoa>", "Registrar <valor>"] },
+      { route: "/app/share", controls: ["Eu mandei um Pix para…", "Não, eu recebi"] },
+    ],
+    proofs: [
+      vitest("src/app/app/share/page.test.tsx", "registers a Pix I sent, says so and leaves the device"),
+      vitest("src/app/app/share/page.test.tsx", "registers a Pix I got, from someone in the group or from a guest"),
+      vitest("src/app/app/share/page.test.tsx", "goes to the other side in one tap, and back to the question from there"),
+      vitest("src/settlements/domain/pix-people.test.ts", "puts first who I just copied a Pix from, once, and only for a Pix I sent"),
+    ],
+  },
+  {
     id: "settlements.pay-bill",
     name: "Pagar uma conta pela página dela",
     area: "settlements",
