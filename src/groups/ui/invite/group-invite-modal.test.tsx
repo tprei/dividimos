@@ -68,13 +68,10 @@ beforeEach(() => {
   vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(false);
 });
 
-const SECRET = "AAECAwQFBgcICQoLDA0ODw";
+const LINK_KEY = "AAECAwQFBgcICQoLDA0ODw";
 const keyedLink = {
-  groupId, token: `Ab3xK9fQ${"a".repeat(24)}`, expiresAt: null, maxUses: null, linkKey: SECRET, sealedAt: { groupId, epoch: 1 },
+  groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: LINK_KEY, sealedAt: { groupId, epoch: 1 },
 };
-const LINK_URL = `http://localhost:3000/join/Ab3xK9fQ#${SECRET}`;
-const nextLink = { ...keyedLink, token: `Zz9yY8xX${"b".repeat(24)}` };
-const NEXT_URL = `http://localhost:3000/join/Zz9yY8xX#${SECRET}`;
 /** Made before the short links, so its path carries the whole token. */
 const savedLink = {
   token: "tokSaved".repeat(4), linkKey: "A".repeat(43), expiresAt: "2027-01-05T15:00:00.000Z", sealedAt: { groupId, epoch: 1 },
@@ -162,7 +159,7 @@ describe("GroupInviteModal", () => {
       const [, expiresAt] = vi.mocked(createInviteLink).mock.calls[0];
       const days = (Date.parse(expiresAt as string) - Date.now()) / (24 * 60 * 60 * 1000);
       expect(days).toBeCloseTo(7, 2);
-      expect(qrShape).toHaveBeenCalledWith(LINK_URL);
+      expect(qrShape).toHaveBeenCalledWith(`${window.location.origin}/join/tok123#${LINK_KEY}`);
     });
   });
 
@@ -201,7 +198,7 @@ describe("GroupInviteModal", () => {
 
     await changeLink("Novo link");
 
-    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(LINK_URL));
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/join/tok123#${LINK_KEY}`));
     expect(savedInviteLink).toHaveBeenCalledTimes(1);
   });
 
@@ -238,7 +235,7 @@ describe("GroupInviteModal", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      LINK_URL,
+      `${window.location.origin}/join/tok123#${LINK_KEY}`,
     );
   });
 
@@ -287,8 +284,8 @@ describe("GroupInviteModal", () => {
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeDisabled();
 
-    pending.resolve(nextLink);
-    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(NEXT_URL));
+    pending.resolve({ ...keyedLink, token: `Zz9yY8xX${"b".repeat(24)}` });
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/join/Zz9yY8xX#${LINK_KEY}`));
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
@@ -382,7 +379,7 @@ describe("GroupInviteModal", () => {
     await renderWithContacts([{ name: "Bia", phone: "+5511999999999" }]);
     await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
     expect(await screen.findByText("Aberto")).toBeInTheDocument();
-    vi.mocked(createInviteLink).mockResolvedValueOnce(nextLink);
+    vi.mocked(createInviteLink).mockResolvedValueOnce({ ...keyedLink, token: "tok456" });
 
     await changeLink("Novo link");
 
@@ -468,7 +465,7 @@ describe("GroupInviteModal", () => {
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
       message: `Entre no grupo "${groupName}" no Dividimos!`,
-      url: LINK_URL,
+      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
     });
     expect(window.open).not.toHaveBeenCalled();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Mensagem copiada, é só colar no WhatsApp"));
@@ -484,7 +481,7 @@ describe("GroupInviteModal", () => {
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
       message: `Entre no grupo "${groupName}" no Dividimos!`,
-      url: LINK_URL,
+      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
       phone: "+5511999999999",
     });
     expect(await screen.findByText("Aberto")).toBeInTheDocument();
