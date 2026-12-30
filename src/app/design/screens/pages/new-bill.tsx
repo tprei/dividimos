@@ -3,10 +3,12 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
+import { allowSampleAi } from "../sample/account";
 import { deliveryItems } from "../sample/bills";
 import { truco } from "../sample/groups";
 import { bia, caio, marina, rafa } from "../sample/people";
 import { discountedReceipt, leftOverReceipt, missingItemReceipt, receipt } from "../sample/receipts";
+import { exampleOrder, shareSample } from "../sample/shared-images";
 import type { RenderedScreen, Screens } from "../screen";
 
 const path = "/app/bill/new";
@@ -17,6 +19,11 @@ function startBill(): void {
   draft.setCurrentUser(marina);
   draft.createExpense("Boteco da Esquina", "single_amount");
   draft.updateExpense({ totalAmountInput: receipt.totalCents });
+}
+
+function shareOrder(): void {
+  allowSampleAi();
+  shareSample(exampleOrder());
 }
 
 function shareBill(): void {
@@ -60,6 +67,7 @@ export const screens: Screens = {
   "receipt-missing-item": reviewReceipt(missingItemReceipt),
   "receipt-left-over": reviewReceipt(leftOverReceipt),
   discount: { path, search: "resume=1", shell: "app", prepare: shareDiscountedBill, render: () => <NewBillPage /> },
+  "shared-reading": { path, search: "shared=true", shell: "app", prepare: shareOrder, render: () => <NewBillPage /> },
   "with-whom": { path, search: "resume=1", shell: "app", prepare: startBill, render: () => <NewBillPage /> },
   "room-with-whom": { path, search: "room=true", shell: "app", render: () => <NewBillPage /> },
 };

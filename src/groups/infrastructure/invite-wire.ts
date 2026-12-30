@@ -72,7 +72,7 @@ export function decodeLedgerClaimCapability(
 }
 
 const IssuedLedgerClaimSchema = z.strictObject({
-  token: WireString.check(z.regex(/^gst1_[A-Za-z0-9_-]{43}$/)),
+  token: WireString.check(z.regex(/^gst[12]_[A-Za-z0-9_-]{43}$/)),
   expiresAt: WireString.check(z.refine((value) => Number.isFinite(Date.parse(value)))),
 }) satisfies z.ZodMiniType<IssuedLedgerClaim>;
 

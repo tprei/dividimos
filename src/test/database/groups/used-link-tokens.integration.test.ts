@@ -32,8 +32,10 @@ const PREVIEW = { displayName: "Convidada", expenseTitle: "Almoço", shareCents:
 const UNAVAILABLE: Refusal = { code: "P0001", message: "invalid_argument", details: null, hint: null };
 const STRANGER: Refusal = { ...UNAVAILABLE, message: "not_a_member" };
 
-const newGuestToken = () => `gst1_${toBase64Url(randomBytes(32))}`;
-const newGroupToken = () => toBase64Url(randomBytes(24));
+const newGuestToken = () => `gst2_${toBase64Url(randomBytes(32))}`;
+const newGroupToken = () => toBase64Url(randomBytes(27));
+const serverGuestToken = () => `gst1_${toBase64Url(randomBytes(32))}`;
+const serverGroupToken = () => toBase64Url(randomBytes(24));
 const codeOf = (token: string) => token.slice(0, 8);
 
 async function guestOf(owner: TestUser, accepted: TestUser[] = []) {
@@ -73,6 +75,27 @@ const opens = (user: TestUser, token: string) =>
   rpcDecoded(authenticateAs(user), "resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }, decodeLedgerClaimCapability);
 const previewOf = (user: TestUser, token: string) =>
   rpcDecoded(authenticateAs(user), "preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview);
+
+// What the old functions did to these rows before used_link_tokens existed: the token before is gone without a trace.
+async function overwriteGuestToken(guestId: string, token: string): Promise<void> {
+  const { rowCount } = await withPg((pg) => pg.query(
+    `UPDATE guest_credentials.ledger_claim_tokens
+     SET token_digest = extensions.digest(convert_to($2, 'utf8'), 'sha256'), generation = generation + 1 WHERE guest_id = $1`,
+    [guestId, token],
+  ));
+  expect(rowCount).toBe(1);
+}
+
+async function overwriteGroupToken(groupId: string, token: string): Promise<void> {
+  const { rowCount } = await withPg((pg) => pg.query(
+    "UPDATE public.group_invite_links SET token = $2 WHERE group_id = $1", [groupId, token],
+  ));
+  expect(rowCount).toBe(1);
+}
+
+async function deleteGroup(owner: TestUser, groupId: string): Promise<void> {
+  await rpcDecoded(authenticateAs(owner), "delete_group", { p_group_id: groupId }, (raw) => ({ ok: true, value: raw }));
+}
 
 async function generationOf(guestId: string): Promise<number> {
   const { rows: [row] } = await withPg((pg) => pg.query<{ generation: number }>(
@@ -121,6 +144,62 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(await opens(eve, second.token)).toEqual({ status: "not_found" });
   });
 
+  it("refuses a guest token the server made and overwrote before used tokens were kept", async () => {
+    const [ana, eve] = await createTestUsers(2);
+    const [mine, theirs] = [await guestOf(ana), await guestOf(eve)];
+    await issueClaim(ana, mine.args);
+    const [first, second] = [serverGuestToken(), serverGuestToken()];
+    await overwriteGuestToken(mine.guestId, first);
+    expect(await opens(eve, first)).toMatchObject({ status: "ready", guestId: mine.guestId });
+    await overwriteGuestToken(mine.guestId, second);
+
+    expect(await claimRefusal(eve, { ...theirs.args, p_token: first })).toEqual(UNAVAILABLE);
+    expect(await opens(eve, first)).toEqual({ status: "not_found" });
+    expect(await opens(eve, second)).toMatchObject({ status: "ready", guestId: mine.guestId });
+  });
+
+  it("refuses a deleted group's token the server made before used tokens were kept, even under its code", async () => {
+    const [ana, eve] = await createTestUsers(2);
+    const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
+    await createLink(ana, mine.args);
+    const old = serverGroupToken();
+    await overwriteGroupToken(mine.groupId, old);
+    expect(await previewOf(eve, old)).toMatchObject({ valid: true, groupId: mine.groupId });
+    await deleteGroup(ana, mine.groupId);
+
+    expect(await linkRefusal(eve, { ...theirs.args, p_token: old })).toEqual(UNAVAILABLE);
+    await createLink(eve, { ...theirs.args, p_token: codeOf(old) + newGroupToken().slice(8) });
+    expect(await previewOf(eve, old)).toMatchObject({ valid: false, groupId: null });
+    expect(await refusalOf(authenticateAs(ana).rpc("join_via_link", { p_token: old }))).toMatchObject({ message: "invalid_link" });
+  });
+
+  it("refuses a code that a link the server made still has, and keeps that link", async () => {
+    const [ana, eve] = await createTestUsers(2);
+    const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
+    const { token } = await createLink(ana, mine.args);
+
+    expect(await linkRefusal(eve, { ...theirs.args, p_token: codeOf(token) + newGroupToken().slice(8) })).toEqual(UNAVAILABLE);
+    expect(await previewOf(eve, token)).toMatchObject({ valid: true, groupId: mine.groupId });
+  });
+
+  it("still opens, joins and claims by the links the server makes", async () => {
+    const [ana, bruno, carla] = await createTestUsers(3);
+    const [guest, group] = [await guestOf(ana), await groupOf(ana)];
+    const [claimant, joiner] = await Promise.all([createE2eeActor(bruno), createE2eeActor(carla)]);
+
+    const claim = await issueClaim(ana, guest.args);
+    expect(claim.token).toMatch(/^gst1_/);
+    expect(await opens(bruno, claim.token)).toMatchObject({ status: "ready", guestId: guest.guestId });
+    const claimed = await rpcDecoded(claimant.client, "redeem_ledger_guest_claim", { p_token: claim.token }, decodeMutationAck);
+    expect(claimed.groupId).toBe(guest.groupId);
+
+    const link = await createLink(ana, group.args);
+    expect(link.token).toHaveLength(32);
+    expect(await previewOf(carla, link.token)).toMatchObject({ valid: true, groupId: group.groupId });
+    const joined = await rpcDecoded(joiner.client, "join_via_link", { p_token: link.token }, decodeMutationAck);
+    expect(joined.groupId).toBe(group.groupId);
+  });
+
   it("keeps a claimed guest's token from another group's guest", async () => {
     const [ana, bruno, eve] = await createTestUsers(3);
     const [mine, theirs] = [await guestOf(ana), await guestOf(eve)];
@@ -132,14 +211,11 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(await opens(eve, token)).toEqual({ status: "already_claimed" });
   });
 
-  it.each([
-    { maker: "the app", token: newGroupToken },
-    { maker: "the server", token: () => undefined },
-  ])("keeps a group token made by $maker, and its code, from another group after the group is deleted", async ({ token }) => {
+  it("keeps a group token the app made, and its code, from another group after the group is deleted", async () => {
     const [ana, eve] = await createTestUsers(2);
     const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
-    const link = await createLink(ana, { ...mine.args, p_token: token() });
-    await rpcDecoded(authenticateAs(ana), "delete_group", { p_group_id: mine.groupId }, (raw) => ({ ok: true, value: raw }));
+    const link = await createLink(ana, { ...mine.args, p_token: newGroupToken() });
+    await deleteGroup(ana, mine.groupId);
 
     for (const taken of [link.token, codeOf(link.token) + newGroupToken().slice(8)]) {
       expect(await linkRefusal(eve, { ...theirs.args, p_token: taken })).toEqual(UNAVAILABLE);
@@ -220,7 +296,11 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(await issueClaim(ana, claim)).toMatchObject({ token: claim.p_token });
     expect(await createLink(ana, link)).toMatchObject({ token: link.p_token });
 
-    expect(await claimRefusal(ana, { ...claim, p_token: "gst1_curto" })).toEqual(UNAVAILABLE);
-    expect(await linkRefusal(ana, { ...link, p_token: "curto" })).toEqual(UNAVAILABLE);
+    for (const malformed of ["gst2_curto", serverGuestToken()]) {
+      expect(await claimRefusal(ana, { ...claim, p_token: malformed })).toEqual(UNAVAILABLE);
+    }
+    for (const malformed of ["curto", serverGroupToken()]) {
+      expect(await linkRefusal(ana, { ...link, p_token: malformed })).toEqual(UNAVAILABLE);
+    }
   });
 });
