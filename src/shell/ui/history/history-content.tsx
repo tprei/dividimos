@@ -11,6 +11,7 @@ import { selectLedgerPositions } from "@/groups/application/money-read";
 import { foldForSearch } from "@/people/domain/person-search";
 import { useMe } from "@/people/ui/use-me";
 import { ChargeHistoryList } from "@/settlements/ui/charge/charge-history-list";
+import { useDeleteBill } from "@/settlements/ui/pay/use-delete-bill";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { Button } from "@/shared/ui/button";
@@ -23,7 +24,6 @@ import { expenseMatches } from "@/shell/domain/search";
 import { useAppStore } from "@/store/app-store";
 import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
 import { HistoryBills } from "./history-bills";
-import { useDeleteExpense } from "./use-delete-expense";
 
 export type HistoryTab = "contas" | "cobrancas";
 
@@ -43,7 +43,7 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
   const startedUpAt = useAppStore((s) => s.lastBootstrapAt);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<HistoryTab>(initialTab);
-  const { askToDelete, confirmation } = useDeleteExpense();
+  const { askToDelete, deleteBillDialog } = useDeleteBill();
   const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(() => {
@@ -185,7 +185,7 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
         </div>
       </SwipeTabs>
 
-      {confirmation}
+      {deleteBillDialog}
     </div>
   );
 }

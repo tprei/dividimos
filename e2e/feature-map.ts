@@ -506,10 +506,17 @@ export const features: Feature[] = [
     id: "expenses.delete",
     name: "Excluir e restaurar conta",
     area: "expenses",
-    reach: [{ route: "/app/bills", controls: ["Perfil", "Minhas contas", "Mostrar ações da conta", "Excluir conta", "Excluir", "Restaurar"] }],
+    reach: [
+      { route: "/app/bills", controls: ["Perfil", "Minhas contas", "Mostrar ações da conta", "Excluir conta", "Desfazer", "Restaurar"] },
+      { route: "/app/bill/[id]", controls: ["<conta>", "Mais opções", "Excluir conta", "Desfazer", "Restaurar"] },
+    ],
     proofs: [
       synthetic("swipe-actions", "delete stays reachable without the gesture and remains reversible"),
       synthetic("swipe-actions", "swiping a row left reveals the delete action"),
+      synthetic("bill-payment", "a paid bill can only be deleted after its payment is undone"),
+      vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "keeps the deletion locked until the server kept the undo of every payment"),
+      vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "stays locked on another screen while an undo from the last one has no answer"),
+      vitest("src/settlements/domain/bill-deletion.test.ts", "names whoever left and would end with an open balance"),
     ],
   },
   {
