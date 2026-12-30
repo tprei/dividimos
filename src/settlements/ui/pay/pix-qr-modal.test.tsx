@@ -127,10 +127,17 @@ const codeFor = (amountCents: number) => `br-code-${amountCents}`;
 
 const oneBill = { expenseId: "exp-1", cents: 4200, counted: [] };
 
-const losePayment = (operationId: string) => sendMemberPayment(
-  { operationId, groupId: "group-456", fromId: storeMe.id, toUserId: "user-123" },
-  () => Promise.reject(new RequestError("network")),
+const sendPayment = (amountCents: number, operationId: string, answer: Promise<void>) => sendMemberPayment(
+  { operationId, groupId: "group-456", fromId: storeMe.id, toUserId: "user-123", amountCents, allowOverpay: false },
+  () => answer,
 );
+
+const lostIds = new Set<string>();
+
+function losePayment(amountCents: number, operationId: string) {
+  lostIds.add(operationId);
+  return sendPayment(amountCents, operationId, Promise.reject(new RequestError("network")));
+}
 
 const defaultProps = {
   open: true,
@@ -152,9 +159,12 @@ beforeEach(() => {
   seedLiveGroup(-10000, 10000);
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  // Unanswered payments outlive the dialog, so an answer ends the ones a test lost.
+  for (const operationId of lostIds) await sendPayment(1, operationId, Promise.resolve());
+  lostIds.clear();
 });
 
 /** Copies the code and waits until the button that replaces it accepts a tap. */
@@ -620,7 +630,7 @@ describe("PixQrModal", () => {
 
   it("closes once the ledger shows the half whose answer was lost, before the other half can reuse it", async () => {
     const onClose = vi.fn();
-    const onMarkPaid = vi.fn((_cents: number, operationId: string) => losePayment(operationId));
+    const onMarkPaid = vi.fn(losePayment);
     render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
     fireEvent.click(metade(5000));
     fireEvent.click(await readyButton(/Já paguei/i));
@@ -638,7 +648,7 @@ describe("PixQrModal", () => {
   });
 
   it("keeps an unanswered payment the same one when the dialog is closed and opened again", async () => {
-    const onMarkPaid = vi.fn((_cents: number, operationId: string) => losePayment(operationId));
+    const onMarkPaid = vi.fn(losePayment);
     const first = render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
     fireEvent.click(metade(5000));
     fireEvent.click(await readyButton(/Já paguei/i));
@@ -647,11 +657,11 @@ describe("PixQrModal", () => {
 
     const onClose = vi.fn();
     const second = render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
-    fireEvent.click(metade(5000));
+    expect(metade(5000)).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(await readyButton(/Já paguei/i));
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
-    const [[, sent], [, sentAgain]] = onMarkPaid.mock.calls;
-    expect(sentAgain).toBe(sent);
+    const [[, sent], sentAgain] = onMarkPaid.mock.calls;
+    expect(sentAgain).toEqual([5000, sent]);
     second.unmount();
 
     render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
@@ -661,11 +671,38 @@ describe("PixQrModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("offers no more than what is open now when an unanswered payment was for more", async () => {
+    const onMarkPaid = vi.fn(losePayment);
+    const first = render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
+    fireEvent.click(await readyButton(/Já paguei/i));
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    act(() => seedLiveGroup(-3000, 3000));
+    render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
+    expect(tudo(3000)).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(await readyButton(/Já paguei/i));
+    const [[cents, sent], sentAgain] = onMarkPaid.mock.calls;
+    expect(cents).toBe(10000);
+    expect(sentAgain).toEqual([3000, sent]);
+  });
+
+  it("closes without a question when an unanswered payment was left as it was sent", async () => {
+    const onClose = vi.fn();
+    await losePayment(5000, "left-alone").catch(() => undefined);
+    render(<PixQrModal {...defaultProps} onClose={onClose} />);
+    expect(metade(5000)).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Descartar este pagamento?")).not.toBeInTheDocument();
+  });
+
   it("sends the other half as its own payment while the first one is still being sent", async () => {
     const answer = Promise.withResolvers<void>();
-    const onMarkPaid = vi.fn((_cents: number, operationId: string) => sendMemberPayment(
-      { operationId, groupId: "group-456", fromId: storeMe.id, toUserId: "user-123" }, () => answer.promise,
-    ));
+    const onMarkPaid = vi.fn((amountCents: number, operationId: string) =>
+      sendPayment(amountCents, operationId, answer.promise));
     const first = render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
     fireEvent.click(metade(5000));
     fireEvent.click(await readyButton(/Já paguei/i));

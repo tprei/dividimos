@@ -33,6 +33,7 @@ const mockResult: TypedExpense = {
 
 const defaultProps = {
   groupId: "group-1",
+  onStartDraft: vi.fn(),
   onConfirmDraft: vi.fn().mockResolvedValue({ expenseId: "expense-1" }),
   onEditDraft: vi.fn(),
   pendingDraft: null,
@@ -403,6 +404,23 @@ describe("ChatAiInput", () => {
     fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
 
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("says when a message starts a new bill, and only then", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mockResult) }));
+    const onStartDraft = vi.fn();
+    const onConfirmDraft = vi.fn().mockResolvedValue({ error: "Grupo travado" });
+    const { user } = setup({ onStartDraft, onConfirmDraft });
+    await enterAiMode(user);
+    await user.type(screen.getByTestId("chat-input"), "uber 25");
+    expect(onStartDraft).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("send-button"));
+    expect(onStartDraft).toHaveBeenCalledTimes(1);
+
+    await user.click(await screen.findByTestId("draft-confirm-button"));
+    await user.click(await screen.findByTestId("draft-confirm-button"));
+    expect(onConfirmDraft).toHaveBeenCalledTimes(2);
+    expect(onStartDraft).toHaveBeenCalledTimes(1);
   });
 
   it("clears a draft that turns out saved after its answer was lost, and keeps one refused by its retry", async () => {

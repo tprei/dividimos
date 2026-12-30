@@ -76,6 +76,7 @@ function useQuickForm<View>(store: DmAttemptStore<View>, kind: AttemptKind, scop
       if (outcome.kind !== "saved") return;
       haptics.success();
       playSound("nota");
+      if (outcome.notice) toast(outcome.notice);
     },
   };
 }
@@ -171,6 +172,7 @@ export function useQuickDraft({ me, groupId, counterparty }: { me: Me; groupId: 
   const pendingDraft = dmPendingView(useDmAttempt(draftAttempts, scope));
   const handOff = useWizardHandoff(me, groupId, draftToWizard);
   const editDraft = useCallback((result: TypedExpense) => handOff(result, counterparty), [handOff, counterparty]);
+  const startDraft = useCallback(() => beginAttempt("dm-draft", scope), [scope]);
 
   const confirmDraft = useCallback(
     async (result: TypedExpense): Promise<DraftConfirmOutcome> => {
@@ -184,6 +186,7 @@ export function useQuickDraft({ me, groupId, counterparty }: { me: Me; groupId: 
       });
       switch (outcome.kind) {
         case "saved":
+          if (outcome.notice) toast(outcome.notice);
           return { expenseId: outcome.expenseId };
         case "refused":
           return { error: outcome.message };
@@ -197,5 +200,5 @@ export function useQuickDraft({ me, groupId, counterparty }: { me: Me; groupId: 
     [groupId, me, counterparty, router, scope],
   );
 
-  return { pendingDraft, confirmDraft, editDraft };
+  return { pendingDraft, startDraft, confirmDraft, editDraft };
 }

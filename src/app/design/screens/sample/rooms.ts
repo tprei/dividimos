@@ -117,8 +117,10 @@ export const deliveryRoom: RoomView = {
   },
 };
 
-export function openSampleRoom(view: RoomView): void {
-  writeCredentials(view.room.id, { joinToken: `armj1_${"A".repeat(43)}`, roomKey: "A".repeat(43) });
+export function openSampleRoom(view: RoomView, digits: string | null = "4827"): void {
+  const joinToken = `armj1_${"A".repeat(43)}`;
+  const number = digits === null ? undefined : { digits, joinToken, expiresAt: Date.now() + 5 * 60_000 };
+  writeCredentials(view.room.id, { joinToken, roomKey: "A".repeat(43), number });
   const rooms = useRoomStore.getState();
   rooms.install(view);
   rooms.setConnected(view.room.id, true);
