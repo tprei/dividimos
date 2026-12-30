@@ -7,7 +7,6 @@ import {
   isNativeGoogleSignInAvailable,
   prepareGoogleSignIn,
 } from "@/account/infrastructure/native-sign-in";
-import { useInviteScanner } from "@/account/ui/sign-in/use-invite-scanner";
 import { useSignInActions, type SignInActionsOptions } from "@/account/ui/sign-in/use-sign-in-actions";
 import { isNativePlatform } from "@/shared/device/native-platform";
 import { useClientOnly } from "@/shared/device/use-client-only";
@@ -42,8 +41,6 @@ export function useAuthPanel({ supabase }: UseAuthPanelOptions) {
     void prepareGoogleSignIn();
   }, []);
 
-  const invite = useInviteScanner();
-
   const handleDismissError = () => {
     setDismissedError(true);
     setSignInError(null);
@@ -60,7 +57,6 @@ export function useAuthPanel({ supabase }: UseAuthPanelOptions) {
   const showError = (error === "callback_failed" && !dismissedError) || signInError !== null;
 
   return {
-    mode: invite.mode,
     showError,
     signInError,
     handleDismissError,
@@ -72,12 +68,6 @@ export function useAuthPanel({ supabase }: UseAuthPanelOptions) {
     googleUnavailable,
     googleRef,
     handleGoogleSignIn,
-    inviteRef: invite.inviteRef,
-    backRef: invite.backRef,
-    scanPaused: invite.scanPaused,
-    handleScanDecode: invite.handleScanDecode,
-    openScanner: invite.openScanner,
-    closeScanner: invite.closeScanner,
   };
 }
 

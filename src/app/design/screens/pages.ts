@@ -103,6 +103,7 @@ export const PAGES: readonly PageScreens[] = [
     more: {
       invite: "Inviting people right after opening it",
       "invite-expired": "The number to join ran out after five minutes",
+      "joining-by-number": "Whose bill a typed number opens, before joining",
       review: "Reviewing the split before recording it",
       "review-guests": "Reviewing it with a guest the group already has, and a new one",
       "review-guest-pick": "Saying which guest of the group somebody is",
@@ -311,6 +312,15 @@ export const PAGES: readonly PageScreens[] = [
       taken: "Someone already used it",
     },
     load: () => import("./pages/claim"),
+  },
+  {
+    kind: "sample",
+    slug: "enter-room",
+    title: "Enter a room",
+    page: "src/app/sala/page.tsx",
+    states: { filled: "Two digits typed", empty: "Nothing typed", loading: "Looking for the room" },
+    more: { wrong: "A wrong or expired number", "without-camera": "A device without a camera" },
+    load: () => import("./pages/enter-room"),
   },
   {
     kind: "sample",

@@ -4,6 +4,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { RoomView } from "@/rooms/domain/room";
 import { roomGuestsOf } from "@/rooms/domain/room-guests";
 import { RoomGuide } from "@/rooms/ui/guide/room-guide";
+import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomReview } from "@/rooms/ui/review/room-review";
 import { RoomFinished } from "@/shell/ui/room-page/room-finished";
 import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
@@ -103,6 +104,23 @@ export const screens: Screens = {
     search: "invite=1",
     prepare: () => openSampleRoom(newRoom, null),
     answers: { set_assignment_room_number: { lifetimeSeconds: 0 } },
+  },
+  "joining-by-number": {
+    ...address,
+    shell: "none",
+    signedOut: true,
+    render: () => (
+      <RoomLayout>
+        <RoomJoin
+          bill={{ title: newRoom.room.title, host: marina.name }}
+          identity={{ status: "guest" }}
+          onRetryIdentity={() => undefined}
+          pending={false}
+          onJoin={() => undefined}
+          onBack={() => undefined}
+        />
+      </RoomLayout>
+    ),
   },
   "units-pair": roomScreen(unitsPair),
   "units-pair-guest": roomScreen(unitsPairGuest),

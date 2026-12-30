@@ -29,6 +29,21 @@ describe("RoomJoin", () => {
     expect(onJoin).toHaveBeenCalledWith("Bia");
   });
 
+  it("says whose bill a typed number led to, with a way back to type another", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    const joining = { identity: { status: "guest" as const }, onRetryIdentity: vi.fn(), pending: false, onJoin: vi.fn(), onBack };
+    const { rerender } = render(<RoomJoin {...joining} bill={{ title: "Boteco da Esquina", host: "Marina Prado" }} />);
+
+    expect(screen.getByRole("heading", { name: "Boteco da Esquina" })).toBeInTheDocument();
+    expect(screen.getByText("Marina Prado te chamou pra dividir essa conta.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(onBack).toHaveBeenCalledOnce();
+
+    rerender(<RoomJoin {...joining} />);
+    expect(screen.getByRole("heading", { name: "Te chamaram pra dividir uma conta" })).toBeInTheDocument();
+  });
+
   it("joins a connected account without asking for a name", async () => {
     const user = userEvent.setup();
     const onJoin = vi.fn();

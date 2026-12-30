@@ -40,12 +40,6 @@ vi.mock("@/account/application/store-apple-credential", () => ({
   storeAppleAuthorization: (code: string | null) => mockStoreAppleAuthorization(code),
 }));
 
-vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
-  QrScannerView: ({ onDecode }: { onDecode: (data: string) => void }) => (
-    <button type="button" aria-label="decodificar" onClick={() => onDecode(decodeHolder.payload)} />
-  ),
-}));
-
 import { AuthPanel } from "./auth-panel";
 
 describe("sign-in destination", () => {
@@ -269,23 +263,10 @@ describe("callback failure alert", () => {
   });
 });
 
-describe("auth invitation scanner", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    searchParams.delete("error");
-    searchParams.delete("next");
-    decodeHolder.payload = "";
-  });
-
-  it("opens a room invitation without putting its fragment into OAuth state", async () => {
-    const roomId = "00000000-0000-4000-8000-000000000001";
-    const token = `armj1_${"A".repeat(43)}~${"A".repeat(43)}`;
-    decodeHolder.payload = `https://www.dividimos.ai/room/${roomId}#${token}`;
+describe("joining a room without an account", () => {
+  it("offers it beside the ways to sign in", () => {
     render(<AuthPanel />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ler um convite" }));
-    fireEvent.click(screen.getByRole("button", { name: "decodificar" }));
-
-    expect(mockPush).toHaveBeenCalledWith(`/room/${roomId}#${token}`);
+    expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute("href", "/sala");
   });
 });
