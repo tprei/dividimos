@@ -4,21 +4,30 @@ import type { PixVaultV1 } from "@/settlements/domain/pix-key";
 import { loadMyPix, saveMyPix } from "@/settlements/application/pix-keys";
 import { rpc } from "@/shared/backend/rpc";
 import { currentSession } from "@/shared/backend/session";
+import { RequestError } from "@/shared/kernel/request-error";
 
 function isSameKey(left: PixVaultV1 | null, right: PixVaultV1 | null): boolean {
   return left?.type === right?.type && left?.key === right?.key;
 }
 
+/** Replaces only a key this sign-up sent. One saved from another device stays, also when it lands after the read. */
 async function correctPix(
   pix: PixVaultV1,
   failed: readonly OnboardingInput[],
+  isLastTry = false,
 ): Promise<{ keptAnotherPix: boolean }> {
   const session = currentSession();
   const stored = await loadMyPix();
   session.assertCurrent();
-  const keptAnotherPix = stored.kind === "ready" && !failed.some((sent) => isSameKey(sent.pix, stored.pix));
-  if (!keptAnotherPix) await saveMyPix(pix);
-  return { keptAnotherPix };
+  if (stored.kind === "locked") throw new RequestError("account_locked");
+  if (stored.kind === "ready" && !failed.some((sent) => isSameKey(sent.pix, stored.pix))) return { keptAnotherPix: true };
+  try {
+    await saveMyPix(pix, stored.kind === "missing" ? null : stored.ct);
+  } catch (error) {
+    if (isLastTry || !(error instanceof RequestError && error.code === "pix_changed")) throw error;
+    return correctPix(pix, failed, true);
+  }
+  return { keptAnotherPix: false };
 }
 
 export async function correctOnboarding(
