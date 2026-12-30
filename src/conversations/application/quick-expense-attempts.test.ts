@@ -34,6 +34,8 @@ const sent: DmExpenseSend = {
   payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
 };
 
+const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
+
 const form: QuickSplitForm = {
   title: "Pizza", totalCents: 10000, payerId: "me-1", mode: "equal", included: ["me-1", "bob-1"],
   basisPointsById: { "me-1": 5000, "bob-1": 5000 }, centsById: { "me-1": 5000, "bob-1": 5000 },
@@ -41,6 +43,7 @@ const form: QuickSplitForm = {
 
 const ack: MutationAck = { groupId: "dm-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
 const saved: DmAttemptOutcome = { kind: "saved", expenseId: "exp-1" };
+const notice = "Essa conta já estava salva. Confira os valores.";
 const scope = dmAttemptScope("me-1", "dm-1");
 
 function failThenAck(error: Error): Mock<Send> {
@@ -82,8 +85,7 @@ describe("confirmDmAttempt", () => {
   describe("when the retry of an unanswered bill is refused", () => {
     const loseThenRefuse = () => vi.fn<Send>()
       .mockRejectedValueOnce(new RequestError("network"))
-      .mockRejectedValueOnce(new RequestError("dm_closed"))
-      .mockResolvedValueOnce(ack);
+      .mockRejectedValueOnce(new RequestError("dm_closed"));
 
     it("reports it saved when the first send was stored", async () => {
       vi.mocked(isExpenseRecorded).mockResolvedValueOnce(true);
@@ -96,7 +98,7 @@ describe("confirmDmAttempt", () => {
       expect(statusOf()).toBe("confirmed");
     });
 
-    it("says why and lets go of it when the server does not hold it", async () => {
+    it("says why when the server does not hold it", async () => {
       vi.mocked(isExpenseRecorded).mockResolvedValueOnce(false);
       const send = loseThenRefuse();
       await confirmSplit(send);
@@ -107,10 +109,49 @@ describe("confirmDmAttempt", () => {
       });
     });
 
+    it("gives its id to the next bill, so the first send cannot be stored next to it", async () => {
+      vi.mocked(isExpenseRecorded).mockResolvedValueOnce(false);
+      const send = loseThenRefuse().mockResolvedValue(ack);
+      await confirmSplit(send);
+      await confirmSplit(send);
+      clearSettledDmAttempt(splitAttempts, scope);
+
+      expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual(saved);
+      expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual(saved);
+      const [[first], , [second], [third]] = send.mock.calls;
+      expect(second).toEqual({ ...dearer, clientId: first.clientId });
+      expect(third.clientId).not.toBe(first.clientId);
+    });
+
+    it("says that the first send was stored when it got there before the bill that took its id", async () => {
+      vi.mocked(isExpenseRecorded).mockResolvedValueOnce(false);
+      const send = loseThenRefuse()
+        .mockRejectedValueOnce(new RequestError("network"))
+        .mockResolvedValueOnce({ ...ack, eventId: null });
+      await confirmSplit(send);
+      await confirmSplit(send);
+
+      expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual({ kind: "unresolved" });
+      // The ledger shows the first one, which must not pass for the bill on the form.
+      endLandedDmAttempts(ledgerWithExpense("dm-1", send.mock.calls[0][0].clientId));
+      expect(statusOf()).toBe("unknown");
+      expect(await confirmSplit(send)).toEqual({ ...saved, notice });
+      expect(statusOf()).toBe("confirmed");
+    });
+
+    it("looks for the first send again when the bill that took its id is refused", async () => {
+      vi.mocked(isExpenseRecorded).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      const send = loseThenRefuse().mockRejectedValueOnce(new RequestError("dm_closed"));
+      await confirmSplit(send);
+      await confirmSplit(send);
+
+      const { clientId } = send.mock.calls[0][0];
+      expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual({ kind: "saved", expenseId: clientId, notice });
+    });
+
     it("keeps it as it was sent when it cannot be read", async () => {
       vi.mocked(isExpenseRecorded).mockRejectedValueOnce(new RequestError("write_unconfirmed"));
-      const send = loseThenRefuse();
-      const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
+      const send = loseThenRefuse().mockResolvedValueOnce(ack);
       await confirmSplit(send);
       expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
       expect(statusOf()).toBe("unknown");
@@ -150,7 +191,6 @@ describe("confirmDmAttempt", () => {
 
   it("starts a different bill over with a new client id", async () => {
     const send = failThenAck(new RequestError("invalid_payload"));
-    const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
 
     await confirmSplit(send);
     expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual(saved);

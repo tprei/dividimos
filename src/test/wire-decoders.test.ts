@@ -541,7 +541,16 @@ describe("additional wire decoders", () => {
   });
 
   it("rejects an issued claim with a malformed token at token", () => {
-    const raw = { token: `gst1_${"a".repeat(42)}`, expiresAt: "2026-09-01T00:00:00.000Z" };
-    expect(decodeIssuedLedgerClaim(raw)).toMatchObject({ ok: false, issue: { path: ["token"] } });
+    const expiresAt = "2026-09-01T00:00:00.000Z";
+    for (const token of [`gst1_${"a".repeat(42)}`, `gst3_${"a".repeat(43)}`]) {
+      expect(decodeIssuedLedgerClaim({ token, expiresAt })).toMatchObject({ ok: false, issue: { path: ["token"] } });
+    }
+  });
+
+  it("accepts an issued claim whose token the server or the app made", () => {
+    const expiresAt = "2026-09-01T00:00:00.000Z";
+    for (const token of [`gst1_${"a".repeat(43)}`, `gst2_${"a".repeat(43)}`]) {
+      expect(decodeIssuedLedgerClaim({ token, expiresAt })).toEqual({ ok: true, value: { token, expiresAt } });
+    }
   });
 });

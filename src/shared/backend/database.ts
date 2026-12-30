@@ -1088,6 +1088,8 @@ isOneToOne: false
                            },
 "create_invite_link":
 { Args: { "p_expires_at"?: string,"p_group_id": string,"p_max_uses"?: number,"p_profile_epoch": number,"p_profile_preview_ct": string,"p_profile_revision": number,"p_sealed_keyring": string }; Returns: Json
+                           } |
+{ Args: { "p_expires_at"?: string,"p_group_id": string,"p_max_uses"?: number,"p_profile_epoch": number,"p_profile_preview_ct": string,"p_profile_revision": number,"p_sealed_keyring": string,"p_token": string }; Returns: Json
                            },
 "current_user_id":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -1263,6 +1265,8 @@ isOneToOne: false
                            },
 "issue_ledger_guest_claim":
 { Args: { "p_current_epoch": number,"p_expected_version_no": number,"p_guest_id": string,"p_preview_schema": number,"p_sealed_keyring": string,"p_sealed_preview": string }; Returns: Json
+                           } |
+{ Args: { "p_current_epoch": number,"p_expected_version_no": number,"p_guest_id": string,"p_preview_schema": number,"p_sealed_keyring": string,"p_sealed_preview": string,"p_token": string }; Returns: Json
                            },
 "join_assignment_room":
 { Args: { "p_join_token": string,"p_member_token": string,"p_participant_id": string,"p_person_ct": string,"p_room_id": string }; Returns: Json
@@ -1334,6 +1338,8 @@ isOneToOne: false
                            },
 "put_my_pix":
 { Args: { "p_account_generation": number,"p_ct": string }; Returns: undefined
+                           } |
+{ Args: { "p_account_generation": number,"p_ct": string,"p_expected_ct": string,"p_owner_id": string }; Returns: undefined
                            },
 "read_apple_credential_for_revocation":
 { Args: { "p_user_id": string }; Returns: Json

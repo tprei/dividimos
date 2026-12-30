@@ -678,6 +678,56 @@ describe("useWizardSubmit", () => {
     expect(useDraftStore.getState().expense?.title).toBe("Jantar");
   });
 
+  describe("when the retry of a bill sent without an answer is refused", () => {
+    const refusal = new RequestError("invalid_argument");
+    const toGroup = async () => ({ kind: "existing" as const, groupId: "group-1" });
+
+    async function loseThenRefuse(retry: RequestError, first: RequestError = new RequestError("network")) {
+      setupValidSingleExpense();
+      mockCreateExpense.mockRejectedValueOnce(first).mockRejectedValueOnce(retry);
+      mockIsExpenseRecorded.mockResolvedValueOnce(false);
+      const { result } = renderHook(() =>
+        useWizardSubmit({ router, editExpenseId: null, expectedVersionNo: null, onStaleVersion, onSaved }),
+      );
+      const save = () => act(async () => {
+        await result.current.submit(toGroup);
+      });
+      await save();
+      await save();
+      return save;
+    }
+
+    it("keeps its id for what is saved next, so the first request cannot be stored next to it", async () => {
+      const save = await loseThenRefuse(refusal);
+      expect(mockToast.error).toHaveBeenLastCalledWith(requestErrorMessage(refusal));
+      useDraftStore.getState().updateExpense({ title: "Almoço" });
+
+      mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 2, eventId: null, expenseId: "exp-1" });
+      await save();
+
+      const [[first], , [last]] = mockCreateExpense.mock.calls;
+      expect(last.header.title).toBe("Almoço");
+      expect(last.clientId).toBe(first.clientId);
+      expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+      expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
+    });
+
+    it.each([
+      ["the bill was deleted", new RequestError("expense_deleted")],
+      [
+        "the new group's bill was deleted",
+        new RequestError("group_created_expense_failed", { cause: new RequestError("expense_deleted") }),
+      ],
+    ])("starts over with a new id once %s", async (_what, ending) => {
+      const save = await loseThenRefuse(ending);
+      mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 2, eventId: 2, expenseId: "exp-2" });
+      await save();
+
+      const [[first], , [last]] = mockCreateExpense.mock.calls;
+      expect(last.clientId).not.toBe(first.clientId);
+    });
+  });
+
   it("opens the recorded bill when a retry finds it stored, since another tab may have stored it", async () => {
     setupValidSingleExpense();
     mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));

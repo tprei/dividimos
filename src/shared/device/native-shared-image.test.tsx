@@ -16,6 +16,7 @@ vi.mock("@capacitor/core", () => ({
   registerPlugin: () => plugin,
 }));
 
+const globalFetch = globalThis.fetch;
 const caches = { match: vi.fn(), delete: vi.fn() };
 const fetchImage = vi.fn();
 
@@ -40,6 +41,16 @@ describe("an image shared with the store app", () => {
     expect(await image?.text()).toBe("pedido");
     expect(image?.type).toBe("image/jpeg");
     expect(caches.match).not.toHaveBeenCalled();
+  });
+
+  it("comes whole from the iPhone app", async () => {
+    vi.stubGlobal("fetch", globalFetch);
+    plugin.read.mockResolvedValue({ uri: `data:image/jpeg;base64,${btoa("comprovante")}`, sharedAt: Date.now() });
+
+    const image = await readSharedImage();
+
+    expect(await image?.text()).toBe("comprovante");
+    expect(image?.type).toBe("image/jpeg");
   });
 
   it("is nothing when none is waiting", async () => {

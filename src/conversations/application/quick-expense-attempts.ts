@@ -6,17 +6,25 @@ import {
   attemptScope,
   endsAttempt,
   forgetAttemptId,
+  keepLateAttemptId,
+  lateAttemptId,
   type AttemptKind,
 } from "@/ledger/infrastructure/attempt-storage";
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { readGroup } from "@/groups/application/read-group";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { isExpenseRecorded } from "@/expenses/application/save-expense";
+import { ALREADY_SAVED_MESSAGE } from "@/expenses/domain/expense-draft";
 import { isUnknownOutcome, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { onSessionChange } from "@/shared/backend/session";
 
-export type DmAttempt = { clientId: string; sent: DmExpenseSend };
+export type DmAttempt = {
+  clientId: string;
+  sent: DmExpenseSend;
+  /** Another bill went out under this id before, so the one the server holds may not be this one. */
+  takesOver: boolean;
+};
 
 export type DmAttemptEntry<V> =
   | { state: "sending"; attempt: DmAttempt; view: V }
@@ -29,7 +37,8 @@ type DmAttemptState<V> = { entries: Record<string, DmAttemptEntry<V> | undefined
 export type DmAttemptStore<V> = UseBoundStore<StoreApi<DmAttemptState<V>>>;
 
 export type DmAttemptOutcome =
-  | { kind: "saved"; expenseId: string }
+  /** `notice` asks to check a bill the server held before this one arrived, maybe with other values. */
+  | { kind: "saved"; expenseId: string; notice?: string }
   | { kind: "refused"; message: string }
   | { kind: "redirect"; url: string }
   | { kind: "unresolved" };
@@ -102,8 +111,9 @@ export function clearSettledDmAttempt<V>(store: DmAttemptStore<V>, scope: string
 function endLanded<V>(store: DmAttemptStore<V>, kind: AttemptKind, ledger: GroupLedgerState): void {
   for (const [scope, entry] of Object.entries(store.getState().entries)) {
     if (entry?.state !== "unknown") continue;
-    const { clientId } = entry.attempt;
-    if (!ledger.expenses.get(clientId)?.current) continue;
+    const { clientId, takesOver } = entry.attempt;
+    // The one that landed may be the other bill, so this one waits for its retry, which says so.
+    if (takesOver || !ledger.expenses.get(clientId)?.current) continue;
     forgetAttemptId(kind, scope, clientId);
     writeEntry(store, scope, { state: "saved" });
   }
@@ -117,16 +127,16 @@ export function endLandedDmAttempts({ state }: PublishedGroupRead): void {
 
 const DM_WRITE_DEADLINE_MS = 25_000;
 
-type DmSend = (input: DmExpenseSend & { clientId: string }) => Promise<Pick<MutationAck, "expenseId">>;
+type DmSend = (input: DmExpenseSend & { clientId: string }) => Promise<Pick<MutationAck, "expenseId" | "eventId">>;
 
-/** A refused retry says nothing about the first send, so the bill is read before the refusal is believed. */
+/** A refusal says nothing about what went out under the same id before, so the bill is read before it is believed. */
 function sendAgain(send: DmSend): DmSend {
   return async (input) => {
     try {
       return await send(input);
     } catch (error) {
       if (isUnknownOutcome(error) || endsAttempt(error) || !(await isExpenseRecorded(input.clientId))) throw error;
-      return { expenseId: input.clientId };
+      return { expenseId: input.clientId, eventId: null };
     }
   };
 }
@@ -149,13 +159,12 @@ export async function confirmDmAttempt<V>({
   const current = store.getState().entries[scope];
   if (current?.state === "sending") return { kind: "unresolved" };
 
+  const isRetry = current?.state === "unknown";
   let attempt: DmAttempt;
   let pendingView: V;
-  let sendBill = send;
-  if (current?.state === "unknown") {
+  if (isRetry) {
     attempt = current.attempt;
     pendingView = current.view;
-    sendBill = sendAgain(send);
   } else {
     const built = build();
     if ("redirect" in built) return { kind: "redirect", url: built.redirect };
@@ -163,9 +172,15 @@ export async function confirmDmAttempt<V>({
       writeEntry(store, scope, { state: "refused", message: built.error });
       return { kind: "refused", message: built.error };
     }
-    attempt = { clientId: attemptIdFor(kind, scope, sameBillInput(built.sent)), sent: built.sent };
+    const lateId = lateAttemptId(kind, scope);
+    attempt = {
+      clientId: lateId ?? attemptIdFor(kind, scope, sameBillInput(built.sent)),
+      sent: built.sent,
+      takesOver: lateId !== null,
+    };
     pendingView = view;
   }
+  const sendBill = isRetry || attempt.takesOver ? sendAgain(send) : send;
 
   const pending: DmAttemptEntry<V> = { state: "sending", attempt, view: pendingView };
   writeEntry(store, scope, pending);
@@ -187,7 +202,8 @@ export async function confirmDmAttempt<V>({
     forgetAttemptId(kind, scope, attempt.clientId);
     if (!isCurrent()) return { kind: "unresolved" };
     writeEntry(store, scope, { state: "saved" });
-    return { kind: "saved", expenseId: ack.expenseId ?? "" };
+    const notice = attempt.takesOver && ack.eventId === null ? ALREADY_SAVED_MESSAGE : undefined;
+    return { kind: "saved", expenseId: ack.expenseId ?? "", notice };
   } catch (error) {
     if (endsAttempt(error)) forgetAttemptId(kind, scope, attempt.clientId);
     if (!isCurrent()) return { kind: "unresolved" };
@@ -195,6 +211,7 @@ export async function confirmDmAttempt<V>({
       writeEntry(store, scope, { state: "unknown", attempt, view: pendingView });
       return { kind: "unresolved" };
     }
+    if (isRetry && !endsAttempt(error)) keepLateAttemptId(kind, scope, attempt.clientId);
     const message = requestErrorMessage(error);
     writeEntry(store, scope, { state: "refused", message });
     return { kind: "refused", message };

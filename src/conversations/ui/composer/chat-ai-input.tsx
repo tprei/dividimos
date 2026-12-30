@@ -26,6 +26,8 @@ interface ChatAiInputProps {
   groupId: string;
   members?: MemberContext[];
   onSend?: (text: string, clientId: string) => Promise<SendOutcome>;
+  /** The AI starts reading a message, so the bill it writes is a new one. */
+  onStartDraft: () => void;
   onConfirmDraft: (result: TypedExpense) => Promise<DraftConfirmOutcome>;
   onEditDraft: (result: TypedExpense) => void;
   pendingDraft: { view: TypedExpense; status: "confirming" | "unknown" } | null;
@@ -35,14 +37,14 @@ interface ChatAiInputProps {
 }
 
 export function ChatAiInput(props: ChatAiInputProps) {
-  const { groupId, members, onSend, onConfirmDraft, onEditDraft, pendingDraft, disabled = false, menu = [] } = props;
+  const { groupId, members, onSend, pendingDraft, disabled = false, menu = [] } = props;
   const {
     isAiMode, text, setText, inputRef, declineToNormal, parse, isParsing, error,
     draftView, hasDraft, confirmStatus, confirmError, isPending,
     handleSparkleToggle, leaveAiMode, handleConfirm, handleEdit,
     sending, setSending, sendError, setSendError, sendingRef, editGenerationRef,
     requestConsent, dialogProps, confirm, confirmation, messageIdFor, draftEdited, draftSent,
-  } = useChatAiInput({ groupId, onConfirmDraft, onEditDraft, pendingDraft });
+  } = useChatAiInput(props);
 
   const handleSubmit = useCallback(async () => {
     // The field, not state, is the truth: an IME can still hold the last

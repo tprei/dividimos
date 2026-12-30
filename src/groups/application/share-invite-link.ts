@@ -7,12 +7,13 @@ import {
   writeClaimToken,
   type CachedClaimToken,
 } from "@/keys/infrastructure/claim-link-storage";
-import { toPgBytea, toBase64Url } from "@/shared/kernel/bytes";
+import { toPgBytea } from "@/shared/kernel/bytes";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { inviteLinkKeyring } from "@/keys/application/share-group-key";
+import { credentialsFromInviteSecret, newInviteSecret } from "@/keys/infrastructure/invite-secret";
 import { unlockedAccount } from "@/keys/application/unlock-account";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { sealInviteCapsule } from "@/groups/application/group-profile";
@@ -59,7 +60,7 @@ export async function savedInviteLink(groupId: string): Promise<CachedClaimToken
   return null;
 }
 
-/** Mints a link whose fragment key opens the group's keyring, and keeps it on this device until it expires. */
+/** Mints a link whose secret opens the group's keyring, and keeps it on this device until it expires. */
 export async function createInviteLink(
   groupId: string,
   expiresAt: string | null,
@@ -69,12 +70,15 @@ export async function createInviteLink(
   const assertIssuer = issuerGuard();
   const issued = await withCurrentEpoch(groupId, async () => {
     assertIssuer();
-    const keyring = await inviteLinkKeyring(groupId);
+    const secret = newInviteSecret();
+    const { token, key } = await credentialsFromInviteSecret(secret);
+    const keyring = await inviteLinkKeyring(groupId, key);
     assertIssuer();
-    const capsule = await sealInviteCapsule({ groupId, linkKey: keyring.linkKey });
+    const capsule = await sealInviteCapsule({ groupId, linkKey: key });
     onSend?.();
     const link = await rpc("create_invite_link", {
       p_group_id: groupId,
+      p_token: token,
       p_sealed_keyring: toPgBytea(keyring.sealed),
       p_expires_at: expiresAt ?? undefined,
       p_max_uses: maxUses ?? undefined,
@@ -85,7 +89,7 @@ export async function createInviteLink(
     assertIssuer();
     return {
       ...link,
-      linkKey: toBase64Url(keyring.linkKey),
+      linkKey: secret,
       sealedAt: { groupId, epoch: keyring.epoch },
     };
   });
