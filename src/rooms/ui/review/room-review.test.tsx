@@ -176,6 +176,7 @@ function ControlledRoomReview({
       payers={payers}
       payerActions={payerActions}
       destination={destination}
+      guestMatches={null}
       onBack={onBack}
       onEditClaims={onEditClaims}
       onFinalize={onFinalize}

@@ -663,6 +663,17 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "rooms.known-guests",
+    name: "Dizer quem da sala já é convidado do grupo",
+    area: "rooms",
+    reach: [{ route: "/room/[roomId]", controls: ["Fechar conta", "Trocar <nome>", "<convidado do grupo>", "Registrar conta"] }],
+    proofs: [
+      vitest("src/shell/ui/room-page/room-reviewing.test.tsx", "shows who was recognized by name, and records them as that guest"),
+      vitest("src/shell/ui/room-page/room-reviewing.test.tsx", "lets the host say who somebody is, and never turns two people into one guest"),
+      vitest("src/rooms/application/finalize-room.integration.test.ts", "records somebody of the room as a guest the group has, and one claim from the room takes all their bills"),
+    ],
+  },
+  {
     id: "guests.add-to-bill",
     name: "Incluir na conta quem não usa o app",
     area: "guests",

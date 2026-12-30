@@ -6,6 +6,7 @@ import { finalizeRoom, readRoomFinalizationRoutes } from "@/rooms/application/fi
 import { mayBeLostResponse } from "@/rooms/application/load-room";
 import type { RoomFinalizationParticipant } from "@/rooms/domain/room";
 import { buildAssignmentExpense } from "@/rooms/domain/room-division";
+import { withRoomGuestPick, type RoomGuest, type RoomGuestPicks } from "@/rooms/domain/room-guests";
 import {
   buildRoomFailureMessage,
   keepEligiblePayers,
@@ -20,6 +21,7 @@ import type { RoomEntry } from "./use-room-entry";
 
 const FIRST_RETRY_MS = 250;
 const SLOWEST_RETRY_MS = 4_000;
+const NO_PICKS: RoomGuestPicks = new Map();
 
 /** The host closed the room and says who paid before the expense is recorded. */
 export function useRoomReview(roomId: string, { accountId, view, setPageError }: RoomEntry) {
@@ -30,6 +32,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
   const [recordedHere, setRecordedHere] = useState(false);
   const [editingClosed, setEditingClosed] = useState(false);
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
+  const [guestPicks, setGuestPicks] = useState(NO_PICKS);
   const host = view?.role === "host" ? view : null;
 
   // Draft payers belong to one account; when it changes the next render must
@@ -39,6 +42,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
   if (payersAccountId !== accountId) {
     setPayersAccountId(accountId);
     setPayers([]);
+    setGuestPicks(NO_PICKS);
     setRecordedHere(false);
   } else if (host && payers.length > 0) {
     const kept = keepEligiblePayers(host, payers);
@@ -101,7 +105,13 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     [setPayerFull, splitEqually, setPayerAmount, removePayerEntry],
   );
 
-  async function finalize() {
+  const pickGuest = useCallback(
+    (participantId: string, guestId: string | null) =>
+      setGuestPicks((picks) => withRoomGuestPick(picks, participantId, guestId)),
+    [],
+  );
+
+  async function finalize(guests: readonly RoomGuest[]) {
     if (!host || finalizePending) return;
     const built = buildAssignmentExpense(host, payerPayload(host, payers));
     if (!built.ok) {
@@ -112,7 +122,12 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     setRecordedHere(true);
     setPageError(null);
     try {
-      await finalizeRoom({ roomId, expectedRevision: host.room.revision, payload: built.value });
+      await finalizeRoom({
+        roomId,
+        expectedRevision: host.room.revision,
+        payload: built.value,
+        knownGuests: new Map(guests.flatMap(({ participantId, groupGuest }) => (groupGuest ? [[participantId, groupGuest]] : []))),
+      });
       haptics.success();
       setPayers([]);
     } catch (error) {
@@ -136,6 +151,8 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     recordedHere,
     payers,
     payerActions,
+    guestPicks,
+    pickGuest,
   };
 }
 

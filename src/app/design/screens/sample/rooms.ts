@@ -90,6 +90,22 @@ export const closedRoom: HostView = {
   groupTarget: { kind: "new", name: "Sexta no bar" },
 };
 
+const NAMES_WITHOUT_ACCOUNT = new Map([[bia.id, "Léo Andrade"], [rafa.id, "Zeca"]]);
+
+/** Two of the four came in without an account. */
+export const closedRoomWithGuests: HostView = {
+  ...closedRoom,
+  groupTarget: { kind: "existing", groupId: truco.group.id },
+  participantRefs: closedRoom.participantRefs.filter(({ participantId }) => !NAMES_WITHOUT_ACCOUNT.has(participantId)),
+  room: {
+    ...closedRoom.room,
+    participants: closedRoom.room.participants.map((person) => {
+      const displayName = NAMES_WITHOUT_ACCOUNT.get(person.id);
+      return displayName === undefined ? person : { ...person, displayName, isGuest: true };
+    }),
+  },
+};
+
 const delivery = discountedBill.current;
 
 export const deliveryRoom: RoomView = {

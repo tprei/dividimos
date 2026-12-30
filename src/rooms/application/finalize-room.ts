@@ -35,10 +35,12 @@ import { decodeRoomFinalizationParticipants } from "@/rooms/infrastructure/room-
 import { sealRoomGroupKey, roomGuestKeyringAad, sealRoomGuestKeyring } from "@/rooms/infrastructure/room-key";
 import { forgetRoomJoinToken } from "@/rooms/infrastructure/room-credentials";
 import { sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
-import { type HostRoomView, planRoomFinalize } from "@/rooms/domain/room-bill";
+import { type HostRoomView, type KnownRoomGuests, planRoomFinalize } from "@/rooms/domain/room-bill";
 
 export interface FinalizeRoomInput extends RoomRevisionInput {
   payload: ExpensePayload;
+  /** People of the room who are already guests of the group. Anybody else without an account is a new one. */
+  knownGuests?: KnownRoomGuests;
 }
 
 export interface FinalizeRoomOutput {
@@ -85,7 +87,7 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
     readRoomKey(roomId, "host"),
     target.kind === "existing" ? loadGroupKeys() : undefined,
   ]);
-  const plan = planRoomFinalize(view, routes, input.payload.payers);
+  const plan = planRoomFinalize(view, routes, input.payload.payers, input.knownGuests);
   const billKey = await importAeadKey(roomKey);
   const billCt = toPgBytea(await sealRoomBill({ roomId, key: billKey, bill: plan.bill, participantIndexes: plan.participantIndexes }));
   const { money, content } = plan;

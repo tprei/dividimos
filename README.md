@@ -74,7 +74,7 @@ O saldo de cada pessoa é o que ela pagou menos a parte dela. Para definir quem 
 
 ### Convidados
 
-Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quem estava na última conta já vem na próxima, e os outros convidados do grupo ficam a um toque. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
+Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quem estava na última conta já vem na próxima, e os outros convidados do grupo ficam a um toque. Em uma sala, quem entrou sem conta é reconhecido pelo nome na revisão, e quem abriu a sala pode trocar antes de registrar. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
 
 O link do convidado é um só, e vale pra todas as contas dele no grupo, inclusive as que forem criadas depois. Ele dura 30 dias, contados da última vez que o convite foi aberto no celular que gerou o link, e para de funcionar antes disso se alguém desativar, gerar outro ou sair do grupo.
 
@@ -148,6 +148,8 @@ Os caminhos são relativos a `src/`.
 | Prompts e parsing do Gemini | `expenses/server/` |
 | Taxas e descontos lidos da nota | `expenses/domain/receipt-charges.ts` |
 | Diferença entre a nota e os itens lidos | `expenses/domain/receipt-review.ts` |
+| Convidados do grupo em uma conta nova | `expenses/domain/group-guest.ts` |
+| Devolução a um convidado que pagou a mais | `settlements/domain/guest-refund.ts` |
 | Quem paga quem | `ledger/domain/transfers.ts` |
 | Validação dos facts | `ledger/domain/fact-rules.ts` |
 | Permissões do grupo | `groups/domain/group-policy.ts` |
@@ -156,6 +158,7 @@ Os caminhos são relativos a `src/`.
 | Toque em um item da sala | `rooms/domain/pick-line.ts` |
 | Salvar o que foi marcado na sala | `rooms/application/save-item-edits.ts` |
 | Quanto cada um paga na sala | `rooms/domain/room-division.ts` |
+| Quem da sala já é convidado do grupo | `rooms/domain/room-guests.ts` |
 | Texto das notificações | `notifications/domain/notification-copy.ts` |
 | Mensagens de erro | `shared/kernel/request-error.ts` |
 | Startup do app | `account/application/start-up.ts` |

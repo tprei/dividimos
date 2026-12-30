@@ -22,16 +22,17 @@ import { createRoom } from "@/rooms/application/open-room";
 import { claimRoomGuest } from "./claim-room-guest";
 import { loadRoomCompletion } from "./load-room-completion";
 import { captureRoomLink, getRoomJoinToken } from "./room-invite";
-import { deleteExpense, editExpense, restoreExpense } from "@/expenses/application/save-expense";
+import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/expenses/application/save-expense";
 import { loadLedger } from "@/ledger/application/load-ledger";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
+import { guestsOf } from "@/ledger/domain/ledger-views";
 import { readRoomKey } from "./read-room-key";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
-import { openActorRoom } from "@/test/e2ee-actor-room";
+import { anonymousVisitor, closedActorRoom, openActorRoom } from "@/test/e2ee-actor-room";
 import { createE2eeActor, createTestUsers, expectRpcError, inviteArgs, withPg, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
@@ -263,6 +264,33 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const { rows } = await withPg((db) => db.query<{ status: string }>(
       "select status::text from public.group_members where group_id = $1 and user_id = $2", [groupId, bruno.id]));
     expect(rows).toEqual([{ status: "accepted" }]);
+  });
+
+  it("records somebody of the room as a guest the group has, and one claim from the room takes all their bills", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    openBrowser();
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const host = await signIn(ana);
+    await createExpense({ groupId, clientId: crypto.randomUUID(),
+      header: { title: "Barco", merchantName: null, occurredOn: "2026-12-26", expenseType: "single_amount", totalCents: 10_000,
+        serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
+      payload: { items: [], itemAssignments: null, shares: [5_000, 5_000], payers: [{ participantIndex: 0, amountCents: 10_000 }],
+        participants: [{ kind: "user", userId: ana.id }, { kind: "guest", guestId: null, displayName: "João" }] },
+    });
+    const [joao] = guestsOf((await loadLedger(groupId)).state);
+    const { roomId, roomKey, memberTokens, view } = await closedActorRoom(host, { hostName: ana.name,
+      groupTarget: { kind: "existing", groupId }, accounts: [], guests: ["joao"], anon: anonymousVisitor() });
+    const { payload } = await host.prepareRoomFinalize({ view, roomKey, payers: [{ participantIndex: 0, amountCents: 6_000 }] });
+    const seats = view.room.participants.filter(({ isGuest }) => isGuest).map(({ id }) => id);
+
+    await finalizeRoom({ roomId, expectedRevision: view.room.revision, payload, knownGuests: new Map([[seats[0], joao]]) });
+
+    expect(guestsOf((await loadLedger(groupId)).state)).toMatchObject([{ id: joao.id, displayName: "João", billCount: 2 }]);
+    const claimant = await createE2eeActor(carla);
+    await claimant.redeemRoomLedgerGuest({ roomId, memberToken: memberTokens[0], roomKey });
+    const { balances } = await expectActorsAgree([host, claimant], groupId);
+    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents])))
+      .toEqual(new Map([[ana.id, 8_000], [carla.id, -8_000]]));
   });
 
   it("gives an accepted member who replaced their keys the whole history once another member syncs", async () => {

@@ -10,6 +10,7 @@ import type {
 } from "@/rooms/domain/room";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/build-facts";
 import { discountCentsOf, type ExpenseContent, type MoneyV1, type ParticipantV1 } from "@/ledger/domain/facts";
+import type { GroupGuest } from "@/ledger/domain/spending";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import { RequestError } from "@/shared/kernel/request-error";
 import type {
@@ -157,10 +158,15 @@ function roomHeader(room: HostRoomView["room"]): ExpenseHeader {
     serviceFeeBasisPoints, fixedFeeCents, discountCents };
 }
 
-function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationParticipant[]) {
+/** Room participant to the guest of the group they already are. */
+export type KnownRoomGuests = ReadonlyMap<string, Pick<GroupGuest, "id" | "displayName">>;
+
+const NOBODY_KNOWN: KnownRoomGuests = new Map();
+
+function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationParticipant[], known: KnownRoomGuests) {
   const bindings = routes.map(({ roomParticipantId, userId }): RoomBinding => {
     if (userId !== null) return { roomParticipantId, kind: "user", participantId: userId };
-    return { roomParticipantId, kind: "guest", participantId: crypto.randomUUID() };
+    return { roomParticipantId, kind: "guest", participantId: known.get(roomParticipantId)?.id ?? crypto.randomUUID() };
   }).sort((a, b) => a.roomParticipantId < b.roomParticipantId ? -1 : 1);
   const active = view.room.participants.filter(({ removed }) => !removed);
   const byRoomId = new Map(bindings.map((binding) => [binding.roomParticipantId, binding]));
@@ -169,9 +175,10 @@ function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationPart
   const participantRefs = active.map(({ id, displayName }) => {
     const binding = byRoomId.get(id);
     if (!binding) throw new RequestError("stale_version");
+    // A guest keeps the name they have in the group, whatever they typed to come into the room.
     return { participantId: id, ref: binding.kind === "user"
       ? { kind: "user" as const, userId: binding.participantId }
-      : { kind: "guest" as const, guestId: binding.participantId, displayName } };
+      : { kind: "guest" as const, guestId: binding.participantId, displayName: known.get(id)?.displayName ?? displayName } };
   });
   return { bindings, participantRefs, roomSlots };
 }
@@ -184,8 +191,9 @@ export function planRoomFinalize(
   view: HostRoomView,
   routes: readonly RoomFinalizationParticipant[],
   payers: readonly ExpensePayerPayload[],
+  known: KnownRoomGuests = NOBODY_KNOWN,
 ): RoomFinalizePlan {
-  const { bindings, participantRefs, roomSlots } = routeRoomView(view, routes);
+  const { bindings, participantRefs, roomSlots } = routeRoomView(view, routes, known);
   const built = buildAssignmentExpense({ ...view, participantRefs }, payers);
   if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const header = roomHeader(view.room);
@@ -214,7 +222,7 @@ export function previewRoomDivision(
   view: HostRoomView,
   routes: readonly RoomFinalizationParticipant[],
 ): { payload: ExpensePayload; roomParticipantIds: string[] } {
-  const { bindings, participantRefs } = routeRoomView(view, routes);
+  const { bindings, participantRefs } = routeRoomView(view, routes, NOBODY_KNOWN);
   const built = buildAssignmentDivision({ ...view, participantRefs });
   if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const payload = canonicalRoomPayload(built.value, roomHeader(view.room));

@@ -1,4 +1,5 @@
 import type { RoomView } from "@/rooms/domain/room";
+import { roomGuestsOf } from "@/rooms/domain/room-guests";
 import { RoomReview } from "@/rooms/ui/review/room-review";
 import { useRoomDestination } from "./use-room-destination";
 import type { RoomEntry } from "./use-room-entry";
@@ -16,6 +17,12 @@ export function RoomReviewing({ view, room, review, removingSomeone, onBack }: R
   const { connected, entry } = room;
   const errorMessage = room.pageError ?? review.routesError;
   const destination = useRoomDestination(view, review.routes);
+  const place = destination.status === "read" ? destination.place : null;
+  const groupGuests = place?.kind === "group" ? place.snapshot.guests : [];
+  const guests = roomGuestsOf(
+    { participants: view.room.participants, routes: review.routes ?? [], groupGuests },
+    review.guestPicks,
+  );
   const saving = removingSomeone || Object.keys(entry?.edits ?? {}).length > 0;
   let blockerMessage: string | null = null;
   if (!connected) blockerMessage = "Reconectando. Aguarde os dados atuais da sala.";
@@ -33,9 +40,10 @@ export function RoomReviewing({ view, room, review, removingSomeone, onBack }: R
         payers={review.payers}
         payerActions={review.payerActions}
         destination={destination}
+        guestMatches={guests.length > 0 && groupGuests.length > 0 ? { guests, groupGuests, onPick: review.pickGuest } : null}
         onBack={onBack}
         onEditClaims={() => review.setEditingClosed(true)}
-        onFinalize={review.finalize}
+        onFinalize={() => void review.finalize(guests)}
       />
     </main>
   );

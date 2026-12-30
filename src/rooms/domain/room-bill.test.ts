@@ -132,6 +132,17 @@ describe("previewRoomDivision", () => {
   });
 });
 
+describe("planRoomFinalize", () => {
+  it("records a guest of the group as themselves, by the name they have there, and keeps the room's own name in the room", () => {
+    const joao = { id: "7e100000-0000-4000-8000-0000000000aa", displayName: "João Pedro" };
+    const plan = planRoomFinalize(hostView(guestAheadRoom()), GUEST_ROUTES, [{ participantIndex: 1, amountCents: 111 }], new Map([[GUEST_ID, joao]]));
+
+    expect(plan.money.participants[1]).toEqual({ kind: "guest", guestId: joao.id, displayName: "João Pedro" });
+    expect(plan.bindings).toContainEqual({ roomParticipantId: GUEST_ID, kind: "guest", participantId: joao.id });
+    expect(plan.bill.participants[1].displayName).toBe(guestAheadRoom().participants.find(({ id }) => id === GUEST_ID)?.displayName);
+  });
+});
+
 describe("projectRoomBill", () => {
   const profiles = [
     { id: USER_ANA, handle: "ana", name: "Ana Lima", avatarUrl: null, isBot: false },

@@ -6,6 +6,7 @@ import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { displayNames } from "@/people/domain/display-name";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
 import { JoinersUnread } from "@/rooms/ui/review/joiners-unread";
+import { RoomGuestMatches, type RoomGuestMatchesProps } from "@/rooms/ui/review/room-guest-matches";
 import { RoomPayerSection } from "@/rooms/ui/review/room-payer-section";
 import { Money } from "@/shared/ui/money";
 import { ScreenHeader } from "@/shared/ui/screen-header";
@@ -37,6 +38,8 @@ interface RoomReviewProps {
   payers: RoomPayerDraft[];
   payerActions: PayerStoreActions;
   destination: RoomDestination;
+  /** Who came in without an account, when the group already has guests they could be. */
+  guestMatches: RoomGuestMatchesProps | null;
   onBack: () => void;
   onEditClaims: () => void;
   onFinalize: () => void;
@@ -101,6 +104,7 @@ export function RoomReview({
   payers,
   payerActions,
   destination,
+  guestMatches,
   onBack,
   onEditClaims,
   onFinalize,
@@ -167,6 +171,7 @@ export function RoomReview({
         totalNote={totalNoteOf(view.room)}
         hasGuests={present.some((participant) => participant.isGuest)}
       />
+      {guestMatches && !loading && <RoomGuestMatches {...guestMatches} />}
       {(loading || previewBill) && (
         <section className="space-y-3" aria-labelledby="room-review-board-heading">
           <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>

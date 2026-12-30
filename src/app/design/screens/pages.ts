@@ -75,6 +75,8 @@ export const PAGES: readonly PageScreens[] = [
     more: {
       invite: "Inviting people right after opening it",
       review: "Reviewing the split before recording it",
+      "review-guests": "Reviewing it with a guest the group already has, and a new one",
+      "review-guest-pick": "Saying which guest of the group somebody is",
       "units-pair": "Breakfast for two, items with several units",
       "units-pair-guest": "The same breakfast for someone invited",
       "units-table": "Breakfast for four",
