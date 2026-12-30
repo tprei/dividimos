@@ -40,10 +40,11 @@ export function TypeStepScanReview({ step }: { step: TypeStepState }) {
 }
 
 export function TypeStepScanner({ step }: { step: TypeStepState }) {
-  const { reading, failure, handleScanProcess, resetScanState, typeItems, leaveScanner, dialogProps } = step;
+  const { startingPhoto, reading, failure, handleScanProcess, resetScanState, typeItems, leaveScanner, dialogProps } = step;
   return (
     <>
       <ReceiptScanner
+        startingPhoto={startingPhoto}
         reading={reading}
         failure={failure}
         onProcess={handleScanProcess}

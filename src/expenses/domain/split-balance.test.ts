@@ -229,6 +229,12 @@ describe("splitBalanceFromShares", () => {
     expect(sharesOf(setSplitShare(balance, "a", 4000))).toEqual([4000, 3000, 3000]);
   });
 
+  it("reopens an even split as untouched whoever has its leftover units", () => {
+    const balance = splitBalanceFromShares(FULL, ["a", "b", "c"], { a: 3333, b: 3334, c: 3333 });
+    expect(balance.setByUser).toEqual([]);
+    expect(sharesOf(balance)).toEqual([3333, 3334, 3333]);
+  });
+
   it("reopens a custom exact split as set by the user in order", () => {
     const balance = splitBalanceFromShares(FULL, ["a", "b", "c"], { a: 5000, b: 3000, c: 2000 });
     expect(balance.setByUser).toEqual(["a", "b", "c"]);

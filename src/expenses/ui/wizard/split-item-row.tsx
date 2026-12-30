@@ -21,6 +21,8 @@ import { Money } from "@/shared/ui/money";
 
 type SplitItemRowProps = {
   item: DraftItem;
+  /** What the lines above this one add up to. */
+  centsBefore: number;
   people: SplitPerson[];
   splits: DraftItemSplit[];
   expanded: boolean;
@@ -34,6 +36,7 @@ type SplitItemRowProps = {
 
 export function SplitItemRow({
   item,
+  centsBefore,
   people,
   splits,
   expanded,
@@ -65,7 +68,7 @@ export function SplitItemRow({
       onUnassign(personId);
       return;
     }
-    const equal = equalDivision(next, item.totalPriceCents);
+    const equal = equalDivision(next, item.totalPriceCents, centsBefore);
     if (equal) onSaveDivision(equal);
   }
 
@@ -112,6 +115,7 @@ export function SplitItemRow({
         <ItemDivisionEditor
           itemName={name}
           itemCents={item.totalPriceCents}
+          centsBefore={centsBefore}
           people={people}
           value={division}
           onChange={(value) => {

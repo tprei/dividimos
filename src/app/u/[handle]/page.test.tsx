@@ -33,7 +33,7 @@ vi.mock("@/shell/ui/person-page/person-profile", () => ({
   PersonProfile: ({ userId, profile }: PersonProfileProps) => <p>{`person ${userId} ${profile?.name}`}</p>,
 }));
 
-import PublicProfilePage from "./page";
+import PublicProfilePage, { generateMetadata } from "./page";
 
 const PROFILE = { id: "user-bob", handle: "daniel", name: "Daniel Santos", avatarUrl: null, isBot: false, key: null };
 
@@ -110,5 +110,18 @@ describe("/u/[handle]", () => {
     expect(html).toContain("@daniel");
     expect(html).not.toContain("Dividir uma conta");
     expect(mocks.getClaims).not.toHaveBeenCalled();
+  });
+});
+
+describe("the card a chat shows under a profile link", () => {
+  const card = (handle: string) => generateMetadata({ params: Promise.resolve({ handle }) });
+
+  it("names the handle without looking the person up", async () => {
+    await expect(card("Daniel")).resolves.toMatchObject({ title: { absolute: "@daniel no Dividimos" } });
+    expect(mocks.lookupProfile).not.toHaveBeenCalled();
+  });
+
+  it.each(["voce%20ganhou%20r%24500", "clique-aqui", "ab"])("never repeats %s, which is no handle", async (text) => {
+    await expect(card(text)).resolves.toEqual({});
   });
 });

@@ -2,7 +2,6 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { ExpenseActionsMenu } from "./expense-actions-menu";
-import { ExpenseDeleteConfirm } from "./expense-delete-confirm";
 import { ExpenseDeletedStatus } from "./expense-deleted-status";
 import { ExpenseDetailBody } from "./expense-detail-body";
 import { ExpenseDetailHeader } from "./expense-detail-header";
@@ -17,7 +16,7 @@ import { GuestInviteDialog } from "./guest-invite-dialog";
 import { useExpenseDeletionNotice } from "./use-expense-deletion-notice";
 import { useExpenseLoad } from "./use-expense-load";
 import { useExpensePeople } from "./use-expense-people";
-import { useExpenseWriteActions } from "./use-expense-write-actions";
+import { useRestoreExpense } from "./use-restore-expense";
 import { Money } from "@/shared/ui/money";
 import { useMe } from "@/people/ui/use-me";
 import { attributePayers, ownPart } from "@/expenses/domain/expense-attribution";
@@ -29,7 +28,13 @@ import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
 
-export function ExpenseDetail({ expenseId, payment }: { expenseId: string; payment?: ReactNode }) {
+interface ExpenseDetailProps {
+  expenseId: string;
+  payment?: ReactNode;
+  onDelete: (bill: { id: string; groupId: string; title: string }) => void;
+}
+
+export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailProps) {
   const me = useMe();
   const detail = useAppStore((s) => s.expenseDetails[expenseId]);
   const assignmentRoom = useAppStore(
@@ -38,7 +43,7 @@ export function ExpenseDetail({ expenseId, payment }: { expenseId: string; payme
   const snapshot = useAppStore((s) =>
     detail ? s.groups[detail.group.id] : undefined,
   );
-  const writes = useExpenseWriteActions(expenseId);
+  const { restoring, restore } = useRestoreExpense(expenseId);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLButtonElement>(null);
   const [inviteIndex, setInviteIndex] = useState<number | null>(null);
@@ -106,8 +111,8 @@ export function ExpenseDetail({ expenseId, payment }: { expenseId: string; payme
           deletedByMe={expense.deletedBy === me?.id}
           deletedAt={expense.deletedAt}
           canRestore={canRestore}
-          restoring={writes.restoring}
-          onRestore={writes.handleRestore}
+          restoring={restoring}
+          onRestore={restore}
         />
       )}
       {isDeleted ? (
@@ -136,7 +141,7 @@ export function ExpenseDetail({ expenseId, payment }: { expenseId: string; payme
         canManage={canManage}
         assignmentRoom={assignmentRoom}
         onInvite={setInviteIndex}
-        onDelete={writes.openDeleteConfirm}
+        onDelete={() => onDelete({ id: expenseId, groupId: detail.group.id, title: current.title })}
       />
       <ExpenseDetailBody
         detail={detail}
@@ -148,14 +153,6 @@ export function ExpenseDetail({ expenseId, payment }: { expenseId: string; payme
         onRoomSectionChange={(value) => setRoomSection({ expenseId, value })}
         onInvite={setInviteIndex}
         people={people}
-      />
-
-      <ExpenseDeleteConfirm
-        open={writes.confirmOpen}
-        onOpenChange={writes.setConfirmOpen}
-        anchor={writes.deleteAnchor}
-        working={writes.working}
-        onDelete={writes.handleDelete}
       />
 
       {!isDeleted && inviteParticipant?.guest && (

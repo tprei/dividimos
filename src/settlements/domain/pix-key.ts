@@ -22,5 +22,8 @@ export type MyPixCiphertext = { ct: string | null };
 
 export type GroupPixCiphertext = { epoch: number; ct: string };
 
+/** The copy of this account's own Pix key that one of its groups holds. */
+export type MyPixCopy = GroupPixCiphertext & { groupId: string };
+
 /** What a device seals under its own self-data key, or under a group epoch. */
 export type PixVaultV1 = { v: 1; type: PixKeyType; key: string };

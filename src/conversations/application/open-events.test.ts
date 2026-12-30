@@ -4,6 +4,7 @@ import {
   EXPENSE,
   GROUP,
   groupId,
+  ledgerOf,
   me,
   ME_ID,
   metadata,
@@ -18,7 +19,8 @@ import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadConversation } from "./load-conversation";
 import { loadActivity } from "@/shell/application/load-activity";
-import { loadContentVersions, resolveAuthorKeys } from "@/ledger/application/load-ledger";
+import { loadContentVersions, loadLedger, resolveAuthorKeys } from "@/ledger/application/load-ledger";
+import { readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
 import { startNewSession } from "@/shared/backend/session";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
@@ -91,6 +93,24 @@ describe("ledger events", () => {
     expect(useAppStore.getState().conversations[GROUP]).toMatchObject({
       events: [{ id: 9, expenseTitle: "Almoço" }], eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false,
     });
+  });
+
+  it("asks for the group's ledger only when this device does not hold what the events record", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    vi.mocked(readCachedLedger).mockResolvedValue(ledgerOf(GROUP));
+    const page = (seq: number) => ({
+      messages: [], messageCursor: null, messagesComplete: true, events: [event(seq, { seq, versionNo: 1 })],
+      eventCursor: null, eventsComplete: true, readWatermark: null,
+    });
+
+    vi.mocked(rpc).mockResolvedValueOnce(page(3));
+    await loadConversation(GROUP);
+    expect(loadLedger).not.toHaveBeenCalled();
+    expect(useAppStore.getState().conversations[GROUP].events).toMatchObject([{ id: 3, expenseTitle: "Almoço" }]);
+
+    vi.mocked(rpc).mockResolvedValueOnce(page(4));
+    await loadConversation(GROUP);
+    expect(loadLedger).toHaveBeenCalledExactlyOnceWith(GROUP);
   });
 
   it("pages a conversation from its cursors with the wire argument names", async () => {
