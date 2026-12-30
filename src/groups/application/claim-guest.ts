@@ -1,11 +1,13 @@
 import { parseClaimFragment, type ClaimCredential } from "@/groups/domain/claim-link";
 import type { CachedClaimToken } from "@/keys/infrastructure/claim-link-storage";
-import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import { credentialsFromGuestSecret, newInviteSecret } from "@/keys/infrastructure/invite-secret";
+import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import {
   openGuestClaimPreview,
   sealGuestClaimPreview,
   type GuestClaimPreview,
 } from "@/groups/infrastructure/claim-preview-format";
+import { claimLinkCredentials } from "@/groups/infrastructure/invite-credentials";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import {
   decodeIssuedLedgerClaim,
@@ -60,9 +62,11 @@ async function mintGuestClaim(input: {
   onSend?: () => void;
 }): Promise<IssuedGuestClaim> {
   const session = currentSession();
-  const keyring = await inviteLinkKeyring(input.groupId);
+  const secret = newInviteSecret();
+  const { token, key } = await credentialsFromGuestSecret(secret);
+  const keyring = await inviteLinkKeyring(input.groupId, key);
   const sealedPreview = await sealGuestClaimPreview({
-    linkKey: keyring.linkKey,
+    linkKey: key,
     scope: { groupId: input.groupId, guestId: input.guestId, versionNo: input.versionNo },
     preview: input.preview,
   });
@@ -72,6 +76,7 @@ async function mintGuestClaim(input: {
     "issue_ledger_guest_claim",
     {
       p_guest_id: input.guestId,
+      p_token: token,
       p_sealed_keyring: toPgBytea(keyring.sealed),
       p_sealed_preview: toPgBytea(sealedPreview),
       p_expected_version_no: input.versionNo,
@@ -82,14 +87,14 @@ async function mintGuestClaim(input: {
   );
   return {
     token: issued.token,
-    linkKey: toBase64Url(keyring.linkKey),
+    linkKey: secret,
     expiresAt: issued.expiresAt,
     sealedAt: { groupId: input.groupId, epoch: keyring.epoch },
     versionNo: input.versionNo,
   };
 }
 
-/** Mints a claim link whose preview and keyring only the fragment key opens; a rotation retries at the fresh epoch. */
+/** Mints a claim link whose preview and keyring only its secret opens; a rotation retries at the fresh epoch. */
 export function issueGuestClaim(input: {
   groupId: string;
   guestId: string;
@@ -143,17 +148,18 @@ export async function renewGuestClaimToken(
   { guestId, groupId, link }: { guestId: string; groupId: string; link: CachedClaimToken },
 ): Promise<string> {
   const session = currentSession();
-  if (link.versionNo === undefined) throw new RequestError("invalid_token");
+  const credentials = await claimLinkCredentials(link);
+  if (credentials === null || link.versionNo === undefined) throw new RequestError("invalid_token");
   const { preview } = await claimPreviewOf(groupId, guestId);
   const sealed = await sealGuestClaimPreview({
-    linkKey: fromBase64Url(link.linkKey),
+    linkKey: credentials.key,
     scope: { groupId, guestId, versionNo: link.versionNo },
     preview,
   });
   session.assertCurrent();
   const { expiresAt } = await rpc(
     "renew_ledger_guest_claim",
-    { p_guest_id: guestId, p_token: link.token, p_sealed_preview: toPgBytea(sealed) },
+    { p_guest_id: guestId, p_token: credentials.token, p_sealed_preview: toPgBytea(sealed) },
     decodeIssuedLedgerClaim,
   );
   return expiresAt;
@@ -163,15 +169,16 @@ export async function revokeGuestClaimToken(guestId: string): Promise<void> {
   await rpc("revoke_ledger_guest_claim", { p_guest_id: guestId }, decodeRevokedLedgerClaim);
 }
 
-/** Resolves a claim fragment and opens its preview locally; the fragment key never leaves the device. */
+/** Resolves a claim fragment and opens its preview locally; what makes the key never leaves the device. */
 export async function previewGuestClaim(fragment: string): Promise<GuestClaimPreviewOutcome> {
   const credential = parseClaimFragment(fragment);
-  if (credential === null || credential.linkKey === null) return { kind: "invalid_link" };
+  const link = credential && await claimLinkCredentials(credential);
+  if (link === null) return { kind: "invalid_link" };
   let capability: LedgerClaimCapability;
   try {
     capability = await rpc(
       "resolve_ledger_guest_claim",
-      { p_token: credential.token, p_preview_version: 2 },
+      { p_token: link.token, p_preview_version: 2 },
       decodeLedgerClaimCapability,
     );
   } catch {
@@ -180,7 +187,7 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
   if (capability.status !== "ready") return { kind: capability.status };
   try {
     const preview = await openGuestClaimPreview({
-      linkKey: fromBase64Url(credential.linkKey),
+      linkKey: link.key,
       scope: { groupId: capability.groupId, guestId: capability.guestId, versionNo: capability.versionNo },
       sealed: fromPgBytea(capability.sealedPreview),
     });
@@ -201,10 +208,10 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
   }
 }
 
-async function resolveClaimCapability(credential: ClaimCredential & { linkKey: string }): Promise<ReadyClaimCapability> {
+async function resolveClaimCapability(token: string): Promise<ReadyClaimCapability> {
   const capability = await rpc(
     "resolve_ledger_guest_claim",
-    { p_token: credential.token, p_preview_version: 2 },
+    { p_token: token, p_preview_version: 2 },
     decodeLedgerClaimCapability,
   );
   if (capability.status === "already_claimed") throw new RequestError("already_claimed");
@@ -212,11 +219,11 @@ async function resolveClaimCapability(credential: ClaimCredential & { linkKey: s
   return capability;
 }
 
-async function adoptClaimKeyring(claim: ReadyClaimCapability, linkKey: string): Promise<void> {
+async function adoptClaimKeyring(claim: ReadyClaimCapability, linkKey: Uint8Array): Promise<void> {
   await adoptInviteKeyring({
     groupId: claim.groupId,
     currentEpoch: claim.currentEpoch,
-    linkKey: fromBase64Url(linkKey),
+    linkKey,
     sealed: fromPgBytea(claim.sealedKeyring),
   });
 }
@@ -229,22 +236,22 @@ async function adoptClaimKeyring(claim: ReadyClaimCapability, linkKey: string): 
  */
 export async function claimGuest(credential: ClaimCredential): Promise<MutationAck> {
   const session = currentSession();
-  const { token, linkKey } = credential;
-  if (linkKey === null) throw new RequestError("invalid_token");
+  const link = await claimLinkCredentials(credential);
+  if (link === null) throw new RequestError("invalid_token");
   await unlockedAccount();
-  const capability = await resolveClaimCapability({ token, linkKey });
+  const capability = await resolveClaimCapability(link.token);
   await openGuestClaimPreview({
-    linkKey: fromBase64Url(linkKey),
+    linkKey: link.key,
     scope: { groupId: capability.groupId, guestId: capability.guestId, versionNo: capability.versionNo },
     sealed: fromPgBytea(capability.sealedPreview),
   });
   session.assertCurrent();
-  const ack = await rpc("redeem_ledger_guest_claim", { p_token: token }, decodeMutationAck);
+  const ack = await rpc("redeem_ledger_guest_claim", { p_token: link.token }, decodeMutationAck);
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
   let adoption: { error: unknown } | null = null;
   if (session.isCurrent()) {
     try {
-      await adoptClaimKeyring(capability, linkKey);
+      await adoptClaimKeyring(capability, link.key);
     } catch (error) {
       adoption = { error };
     }
