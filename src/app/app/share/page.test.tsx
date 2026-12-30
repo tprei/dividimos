@@ -197,6 +197,24 @@ describe("the image another app shared", () => {
     expect(second.operationId).toBe(first.operationId);
   });
 
+  it("offers someone I owe nothing, group by group", async () => {
+    shareImage(pngFile());
+    const user = userEvent.setup();
+    render(<SharePage />);
+
+    await user.click(await button(/^Eu mandei um Pix para/));
+    await user.click(await button("Outra pessoa"));
+
+    expect(within(await screen.findByRole("region", { name: "Bar de quinta" })).getByRole("button", { name: /Rafa Moreira/ })).toBeEnabled();
+    expect(within(screen.getByRole("region", { name: "Viagem" })).getAllByRole("button").map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Bia Ferraz"), expect.stringContaining("Nina Teles"),
+    ]);
+    expect(screen.queryByText("Caio Nunes")).not.toBeInTheDocument();
+
+    await user.click(await button(/Nina Teles/));
+    expect(sheet().getByTestId("group-payment-settled")).toHaveTextContent("Nesse grupo, Nina é quem te deve R$ 80,00.");
+  });
+
   it("puts first who I just copied a Pix from", async () => {
     const second = group("floripa", "Floripa", {
       members: [mine, namedMember("duda", "accepted", "Duda Lins")],
@@ -225,6 +243,7 @@ describe("while the balances are not all there", () => {
     await user.click(await button(/^Eu mandei um Pix para/));
     expect(screen.getByRole("status", { name: "Carregando saldos" })).toBeInTheDocument();
     expect(screen.queryByText("Você não está devendo pra ninguém.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rafa Moreira")).not.toBeInTheDocument();
 
     act(() => {
       useAppStore.setState({ ledgerRead: readyReads("bar") });
@@ -245,6 +264,29 @@ describe("while the balances are not all there", () => {
     expect(await button("Tentar de novo")).toBeInTheDocument();
   });
 
+  it("goes straight to the people when nothing is owed", async () => {
+    openWith([trip]);
+    shareImage(pngFile());
+    const user = userEvent.setup();
+    render(<SharePage />);
+
+    await user.click(await button(/^Eu mandei um Pix para/));
+
+    expect(screen.getByText("Você não está devendo pra ninguém.")).toBeInTheDocument();
+    expect(await button(/Bia Ferraz/)).toBeInTheDocument();
+  });
+
+  it("says a group is needed when there is nobody to register it with", async () => {
+    openWith([]);
+    shareImage(pngFile());
+    const user = userEvent.setup();
+    render(<SharePage />);
+
+    await user.click(await button(/^Eu recebi um Pix de/));
+    await user.click(await button("Ver grupos"));
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/app/groups");
+  });
 });
 
 describe("leaving the shared image", () => {
@@ -253,7 +295,8 @@ describe("leaving the shared image", () => {
     const user = userEvent.setup();
     render(<SharePage />);
     await user.click(await button(/^Eu mandei um Pix para/));
-    await button(/Caio Nunes/);
+    await user.click(await button("Outra pessoa"));
+    await screen.findByRole("region", { name: "Viagem" });
 
     await user.click(await button("Fechar"));
 

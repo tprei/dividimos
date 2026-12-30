@@ -751,7 +751,7 @@ export const features: Feature[] = [
     area: "settlements",
     reach: [
       { route: "/app/share", controls: ["Eu mandei um Pix para…", "<pessoa>", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
-      { route: "/app/share", controls: ["Eu recebi um Pix de…", "<pessoa>", "Registrar <valor>"] },
+      { route: "/app/share", controls: ["Eu recebi um Pix de…", "Outra pessoa", "<pessoa>", "Registrar pagamento mesmo assim"] },
       { route: "/app/share", controls: ["Eu mandei um Pix para…", "Não, eu recebi"] },
     ],
     proofs: [

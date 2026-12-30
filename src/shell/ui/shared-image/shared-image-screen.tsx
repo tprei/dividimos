@@ -21,7 +21,7 @@ export function SharedImageScreen() {
   const me = useMe();
   const params = useSearchParams();
   const screenRef = useRef<HTMLDivElement>(null);
-  const { step, openSide, swapSide, back } = useShareStep(screenRef);
+  const { step, openSide, swapSide, openSomeoneElse, back } = useShareStep(screenRef);
   // The worker says it when an image was shared and did not get here.
   const lost = params.get("lost") !== null;
   const shared = useSharedImage(!lost);
@@ -80,11 +80,12 @@ export function SharedImageScreen() {
           />
         ) : (
           <PixSidePage
-            key={shown.mode}
-            mode={shown.mode}
+            key={`${shown.mode}:${shown.someoneElse}`}
+            {...shown}
             me={me}
             proofUrl={shared.url}
             onSwap={swapSide}
+            onSomeoneElse={() => openSomeoneElse(shown.mode)}
             onBack={back}
             onRegistered={() => void forgetSharedImage()}
             onClose={leave}
