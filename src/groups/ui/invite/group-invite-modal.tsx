@@ -8,8 +8,10 @@ import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-sha
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { keyedWhatsAppUsesShareSheet } from "@/shared/device/share";
 import { useClientOnly } from "@/shared/device/use-client-only";
+import { fullDate } from "@/shared/kernel/dates";
 import { Dialog } from "@/shared/ui/dialog";
 import { ShareDialogContent, ShareLinkControls, SharePanel } from "@/shared/ui/share-panel";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 interface GroupInviteModalProps {
   open: boolean;
@@ -30,10 +32,10 @@ export function GroupInviteModal({
 }: GroupInviteModalProps) {
   const usesShareSheet = useClientOnly(keyedWhatsAppUsesShareSheet);
   const shareKeyed = useKeyedWhatsAppShare(open);
-  const { link, unconfirmed, deactivating, deactivate, regenerate } = useInviteLink({ open, groupId });
+  const { link, expiresAt, unconfirmed, deactivating, deactivate, regenerate } = useInviteLink({ open, groupId });
   const replacing = link.status === "ready" && link.replacing === true;
   const url = link.status === "ready" && !replacing && !deactivating ? link.url : null;
-  const message = `Entre no grupo "${groupName}" no Dividimos!`;
+  const message = `Entra no grupo "${groupName}" pra gente rachar as contas:`;
   const invites = useInviteContacts({ open, url, message, send: shareKeyed });
 
   if (!open) return null;
@@ -61,6 +63,12 @@ export function GroupInviteModal({
             )
           }
         >
+          {link.status === "loading" && <Skeleton className="mx-auto h-4 w-44" />}
+          {expiresAt && (
+            <p className="text-center text-xs text-muted-foreground">
+              Expira em {fullDate(expiresAt)}
+            </p>
+          )}
           <GroupInviteContacts
             invites={invites}
             disabled={url === null}

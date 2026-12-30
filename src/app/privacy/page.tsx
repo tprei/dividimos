@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <PublicPage title="Política de Privacidade" note="Última atualização: 25 de dezembro de 2026">
+    <PublicPage title="Política de Privacidade" note="Última atualização: 29 de dezembro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">1. Dados que coletamos</h2>
@@ -71,7 +71,9 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="text-foreground">Proteção contra abuso:</strong> usamos o
-              identificador da sua conta e contadores de requisições para limitar o uso das APIs.
+              identificador da sua conta e contadores de requisições para limitar o uso das APIs. Quem
+              digita o número de uma sala pode não ter conta, então contamos as tentativas erradas
+              pelo endereço IP.
             </li>
           </ul>
         </section>
@@ -257,7 +259,10 @@ export default function PrivacyPage() {
             denúncias ou cobranças rápidas. A moderação pode ler as evidências de uma denúncia.
             Para abrir a conta finalizada pelo link da sala, o aparelho usa uma credencial de
             acesso e um segredo, ambos no trecho do link depois do #. Sozinho, o link completo
-            permite abrir só o conteúdo criptografado daquela conta, não o histórico do grupo. Antes de
+            permite abrir só o conteúdo criptografado daquela conta, não o histórico do grupo. Uma sala
+            aberta também pode ser encontrada por um número de 4 dígitos, que vale por poucos
+            minutos. O servidor guarda o link dela criptografado com esse número e apaga essa cópia
+            quando a sala fecha. Como há só dez mil números, ela protege menos do que o link. Antes de
             finalizar, a sala usa um rascunho separado: o serviço pode ler os nomes, itens, preços
             e escolhas de divisão desse rascunho.
           </p>

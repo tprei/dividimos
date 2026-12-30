@@ -393,6 +393,12 @@ beforeEach(() => {
   mocks.readRoutes.mockResolvedValue([]);
 });
 
+/** React runs the effect that listens for the retry after it has painted the error. */
+async function failedRead() {
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  await act(async () => {});
+}
+
 describe("RoomPageClient", () => {
   it("clears the invite fragment before showing the anonymous join form without reading the room", async () => {
     window.history.replaceState(null, "", `/room/${ROOM_ID}#${INVITE}`);
@@ -721,7 +727,7 @@ describe("RoomPageClient", () => {
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await failedRead();
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
@@ -745,7 +751,7 @@ describe("RoomPageClient", () => {
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await failedRead();
     act(() => {
       window.dispatchEvent(new Event("online"));
     });

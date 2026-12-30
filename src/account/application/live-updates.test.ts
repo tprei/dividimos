@@ -43,6 +43,7 @@ vi.mock("@/groups/application/load-group", async (importOriginal) => ({
 }));
 vi.mock("@/conversations/application/load-all-groups", () => ({
   allGroupsRequestMark: vi.fn(() => 0),
+  startEarlyReads: vi.fn(() => ({ keys: Promise.resolve(), ask: Promise.resolve(null) })),
   loadVisibleGroups: vi.fn(async () => {}),
   loadAllGroups: vi.fn(async () => {}),
   catchUpGroup: vi.fn(async () => {}),

@@ -1,17 +1,29 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/shared/backend/supabase-server";
 import { lookupProfile } from "@/people/server/find-person";
 import { AppError } from "@/shared/backend/api-error";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
+import { isValidHandle } from "@/people/domain/handle";
 import { AppShell } from "@/shell/ui/frame/app-shell";
 import { OutsideProfile } from "@/shell/ui/person-page/outside-profile";
 import { PublicPerson } from "@/shell/ui/person-page/public-person";
 
-export default async function PublicProfilePage({
-  params,
-}: {
+interface PublicProfilePageProps {
   params: Promise<{ handle: string }>;
-}) {
+}
+
+/** Names whoever the link names without looking them up, so the card never says whether they exist. */
+export async function generateMetadata({ params }: PublicProfilePageProps): Promise<Metadata> {
+  const handle = (await params).handle.toLowerCase().trim();
+  if (!isValidHandle(handle)) return {};
+  return {
+    title: { absolute: `@${handle} no Dividimos` },
+    description: "Pra conversar e rachar as contas.",
+  };
+}
+
+export default async function PublicProfilePage({ params }: PublicProfilePageProps) {
   const { handle } = await params;
   const normalizedHandle = handle.toLowerCase().trim();
   const stranger = { id: normalizedHandle, name: normalizedHandle, avatarUrl: null, isBot: false };
