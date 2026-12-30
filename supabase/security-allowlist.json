@@ -801,10 +801,20 @@
       "authenticated": false,
       "note": "Internal helper; departures call it to require a new epoch."
     },
+    "guest_credentials.ledger_bill_accounts(p_participant_user_ids uuid[], p_guest_ids uuid[])": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal list of the accounts on a bill: the members it lists and whoever claimed a guest it lists."
+    },
+    "guest_credentials.ledger_guest_bills(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal list of the active bills whose recorded version lists a guest."
+    },
     "guest_credentials.ledger_guest_routing(p_guest_id uuid)": {
       "anon": false,
       "authenticated": false,
-      "note": "Internal structural route for a guest in the current active version of its owning expense."
+      "note": "Internal structural route for a guest: their group, the active bill that changed last among those that list them, and everyone with an account on those bills."
     },
     "public.clear_invite_profile_preview()": {
       "anon": false,

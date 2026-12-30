@@ -146,7 +146,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(states.map((row) => row.status)).toEqual(["deleted", "active"]);
     });
 
-    it("registers guest ids and rejects reuse outside the owning expense or as a user id", async () => {
+    it("registers a guest id once for the whole group and rejects it in another group or as a user id", async () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno]);
       const otherGroup = await createAcceptedGroupBySql(alice, [bruno]);
       const participants = sortedIds([alice.id, bruno.id]);
@@ -185,6 +185,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
           guestIds: [guestId],
         }),
       );
+      const second = await rpcOk<AppendVersionResult>(
+        aliceClient, "append_expense_version", versionArgs(groupId, { participants, guestIds: [guestId] }),
+      );
+      expect(second).toMatchObject({ versionNo: 1 });
       const guestCount = await withPg(async (db) =>
         (
           await db.query<{ count: string }>(
@@ -194,9 +198,6 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         ).rows,
       );
       expect(guestCount[0].count).toBe("1");
-      const collision = versionArgs(groupId, { participants, guestIds: [guestId] });
-      await expect(expectRpcError(Promise.resolve(aliceClient.rpc("append_expense_version", collision))))
-        .resolves.toBe("invalid_argument");
 
       await expect(
         expectRpcError(

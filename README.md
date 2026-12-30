@@ -72,6 +72,12 @@ Observações:
 
 O saldo de cada pessoa é o que ela pagou menos a parte dela. Para definir quem paga quem, o app pega a pessoa que mais deve e a que mais tem a receber, gera um pagamento entre elas e repete até zerar todos os saldos. Com isso, um grupo de 4 pessoas é resolvido com no máximo 3 Pix. O código está em `src/ledger/domain/transfers.ts`.
 
+### Convidados
+
+Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
+
+A única diferença é que ninguém consegue pagar um convidado. Por isso o app recusa a mudança que deixaria um convidado com dinheiro a receber, até o pagamento dele ser corrigido. As regras estão em `src/ledger/domain/fact-rules.ts`.
+
 ### Criptografia
 
 Cada usuário tem uma account key, que fica no celular e é usada para abrir a group key de cada grupo. Quando alguém sai do grupo a group key é rotacionada, então essa pessoa não consegue ler nada que for criado depois.
