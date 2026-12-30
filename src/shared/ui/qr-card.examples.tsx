@@ -51,6 +51,20 @@ export const qrCardExamples: ExampleSet = {
       ),
     },
     {
+      id: "alternative",
+      title: "With another way in",
+      render: () => (
+        <QrCard
+          value="https://www.dividimos.ai/join/paraty"
+          label="QR code do convite"
+          face={<Face initials="BE" />}
+          title="Boteco da Esquina"
+          detail={<Money cents={25289} size="sm" />}
+          alternative={<p className="text-center text-sm">ou digite o código no app</p>}
+        />
+      ),
+    },
+    {
       id: "loading",
       title: "While the code is prepared",
       render: () => (

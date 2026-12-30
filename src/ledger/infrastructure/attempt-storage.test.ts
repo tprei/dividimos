@@ -15,6 +15,8 @@ import {
   endsAttempt,
   forgetAttemptId,
   forgetLandedAttemptIds,
+  keepLateAttemptId,
+  lateAttemptId,
 } from "./attempt-storage";
 import { RequestError } from "@/shared/kernel/request-error";
 
@@ -180,6 +182,39 @@ describe("attempt ids", () => {
 
   it("does not end an attempt on an error that is not a ledger answer", () => {
     expect(endsAttempt(new TypeError("Failed to fetch"))).toBe(false);
+  });
+
+  describe("an id whose first request can still arrive", () => {
+    it("is kept for the next write, also after a reload, until that write is acknowledged", async () => {
+      const id = attemptIdFor("dm-charge", SCOPE, "charge 20");
+      expect(lateAttemptId("dm-charge", SCOPE)).toBeNull();
+      keepLateAttemptId("dm-charge", SCOPE, id);
+      expect(lateAttemptId("dm-charge", SCOPE)).toBe(id);
+
+      const page = await reloadPage();
+      expect(page.lateAttemptId("dm-charge", SCOPE)).toBe(id);
+      page.forgetAttemptId("dm-charge", SCOPE, id);
+      expect(page.lateAttemptId("dm-charge", SCOPE)).toBeNull();
+    });
+
+    it("is dropped when the next write begins after the ledger showed it", () => {
+      const id = attemptIdFor("dm-charge", SCOPE, "charge 20");
+      keepLateAttemptId("dm-charge", SCOPE, id);
+      beginAttempt("dm-charge", SCOPE);
+      expect(lateAttemptId("dm-charge", SCOPE)).toBe(id);
+
+      forgetLandedAttemptIds(ME, GROUP, ledgerWith([], [id]));
+      expect(lateAttemptId("dm-charge", SCOPE)).toBe(id);
+      beginAttempt("dm-charge", SCOPE);
+      expect(lateAttemptId("dm-charge", SCOPE)).toBeNull();
+    });
+
+    it("is only the one this page sent last", () => {
+      const first = attemptIdFor("dm-charge", SCOPE, "charge 20");
+      attemptIdFor("dm-charge", SCOPE, "charge 30");
+      keepLateAttemptId("dm-charge", SCOPE, first);
+      expect(lateAttemptId("dm-charge", SCOPE)).toBeNull();
+    });
   });
 
   it("forgets landed payments and charges a previous page left behind", async () => {

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { toBase64Url } from "@/shared/kernel/bytes";
 import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeLedgerClaimCapability, decodeRevokedLedgerClaim } from "@/groups/infrastructure/invite-wire";
+import { decodeIssuedLedgerClaim, decodeLedgerClaimCapability, decodeRevokedLedgerClaim } from "@/groups/infrastructure/invite-wire";
+import { randomBytes } from "@/keys/infrastructure/hash";
 import { groupSpendingOf } from "@/ledger/domain/ledger-views";
 import { decodeLedgerExpenseContext, decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -138,6 +139,32 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
       .toBe("guest_already_claimed");
   });
 
+  it("issues a claim under the token the app made, and refuses a malformed one", async () => {
+    const { owner, claimant, issue } = await guestExpense();
+    const { args } = await prepareActorClaim(owner, issue);
+    const newToken = () => `gst2_${toBase64Url(randomBytes(32))}`;
+    const issueUnder = async (client: ClaimClient, token: string) =>
+      client.rpc("issue_ledger_guest_claim", { ...args, p_token: token });
+
+    const token = newToken();
+    for (const malformed of ["", token.slice(5), token.slice(0, -1), `${token}a`, `${token.slice(0, -1)}!`]) {
+      expect(await expectRpcError(issueUnder(owner.client, malformed))).toBe("invalid_argument");
+    }
+    expect(await expectRpcError(issueUnder(claimant.client, token))).toBe("not_a_member");
+    expect(await expectRpcError(issueUnder(anonClient(), token))).toMatch(/permission denied/i);
+    expect(await tokenState(issue.guestId)).toBeUndefined();
+
+    expect(actorRpcValue(await issueUnder(owner.client, token), decodeIssuedLedgerClaim).token).toBe(token);
+    expect(await resolve(anonClient(), token)).toMatchObject({ status: "ready", guestId: issue.guestId });
+
+    const next = newToken();
+    actorRpcValue(await issueUnder(owner.client, next), decodeIssuedLedgerClaim);
+    await expectDeadToken(claimant.client, token);
+    expect(await tokenState(issue.guestId)).toEqual({ generation: 2, revoked: false, cleared: false });
+    expect(actorRpcValue(await claimant.client.rpc("redeem_ledger_guest_claim", { p_token: next }), decodeMutationAck))
+      .toMatchObject({ groupId: issue.groupId });
+  });
+
   it("retires replaced, revoked, expired and rotated capabilities without resetting generation", async () => {
     const { owner, claimant, issue } = await guestExpense();
     const prep = await prepareActorClaim(owner, issue);
@@ -174,10 +201,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("epoch_rotation_required");
   });
 
-  it("keeps a link through an edit and a restored bill, and refuses it while no active bill lists the guest", async () => {
+  it.each([
+    { maker: "server", token: undefined },
+    { maker: "app", token: `gst2_${toBase64Url(randomBytes(32))}` },
+  ])("keeps a link made by the $maker through an edit and a restored bill, and refuses it while no active bill lists the guest", async (made) => {
     const { owner, claimant, issue, expense } = await guestExpense();
     const prep = await prepareActorClaim(owner, issue);
-    const { token } = await prep.send();
+    const { token, expiresAt } = await prep.send(made.token);
+    expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
     await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Jantar" } });
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("stale_version");
     expect(await resolve(anonClient(), token)).toMatchObject({ status: "ready", versionNo: 1 });
