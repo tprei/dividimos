@@ -7,8 +7,8 @@ const DELIVERY = {
     { description: "Arroz", quantity: 1, unitPriceCents: 3_147, totalCents: 3_147, splitMode: "shared" },
     { description: "Sabão", quantity: 1, unitPriceCents: 1_285, totalCents: 1_285, splitMode: "shared" },
   ],
-  serviceFeeBasisPoints: 0,
-  fixedFeesCents: 1_000,
+  printedSubtotalCents: 4_432,
+  adjustments: [{ label: "Taxa de entrega", kind: "delivery_fee", amountCents: 1_000, percentBasisPoints: 0 }],
   totalCents: 5_432,
 };
 
@@ -18,8 +18,8 @@ const SNACK_BAR = {
     { description: "Combo família", quantity: 1, unitPriceCents: 9_000, totalCents: 9_000, splitMode: "shared" },
     { description: "Brinde", quantity: 1, unitPriceCents: 1, totalCents: 1, splitMode: "shared" },
   ],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 9_001,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 900, percentBasisPoints: 1_000 }],
   totalCents: 9_901,
 };
 

@@ -423,6 +423,19 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "expenses.receipt-fees-discounts",
+    name: "Corrigir taxas e descontos da nota",
+    area: "expenses",
+    reach: [
+      { route: "/app/bill/new", controls: ["Ler a nota", "Processar", "Adicionar desconto", "Adicionar taxa", "Remover <linha>"] },
+    ],
+    proofs: [
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "shows each printed line by its name and adds up to the printed total"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "changes and removes a printed line"),
+      vitest("src/expenses/server/read-receipt.test.ts", "keeps every printed line in order, without a free delivery or a line it cannot read"),
+    ],
+  },
+  {
     id: "expenses.receipt-combine-lines",
     name: "Combinar linhas iguais do recibo",
     area: "expenses",

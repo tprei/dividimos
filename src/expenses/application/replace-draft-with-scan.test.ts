@@ -47,8 +47,8 @@ const sampleResult: ScannedReceipt = {
       totalCents: 4500,
     },
   ],
-  serviceFeeBasisPoints: 1000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 0,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 690, percentBasisPoints: 1_000 }],
   totalCents: 6900,
 };
 
@@ -118,7 +118,7 @@ describe("scan confirm → bill store integration", () => {
   it("handles zero service fee", () => {
     simulateScanConfirm({
       ...sampleResult,
-      serviceFeeBasisPoints: 0,
+      adjustments: [],
     });
     const { expense } = useDraftStore.getState();
     expect(expense!.serviceFeeBasisPoints).toBe(0);
@@ -135,8 +135,8 @@ describe("scan confirm → bill store integration", () => {
           totalCents: 500,
         },
       ],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 500,
     });
     const { items } = useDraftStore.getState();

@@ -1,6 +1,7 @@
 import type { DraftHeader, DraftItem } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 import type { ScannedReceipt } from "./receipt";
+import { receiptCharges } from "./receipt-charges";
 
 export interface ScanDraftCandidate {
   expense: DraftHeader;
@@ -18,6 +19,7 @@ export function buildScanDraftCandidate(input: {
   nowIso: string;
 }): ScanDraftCandidate {
   const expenseId = crypto.randomUUID();
+  const { serviceFeeBasisPoints, fixedFeesCents, discountCents } = receiptCharges(input.result.adjustments);
   const expense: DraftHeader = {
     id: expenseId,
     groupId: input.groupId ?? "",
@@ -25,9 +27,9 @@ export function buildScanDraftCandidate(input: {
     title: input.result.merchant || "Nota escaneada",
     merchantName: input.result.merchant || null,
     expenseType: "itemized",
-    serviceFeeBasisPoints: input.result.serviceFeeBasisPoints,
-    fixedFees: input.result.fixedFeesCents,
-    discountCents: 0,
+    serviceFeeBasisPoints,
+    fixedFees: fixedFeesCents,
+    discountCents,
     createdAt: input.nowIso,
   };
 

@@ -10,6 +10,7 @@ function baseReceiptResult(overrides: Record<string, unknown> = {}): Record<stri
     totalAmountCents: 2500,
     serviceFeeBasisPoints: 0,
     fixedFeesCents: 0,
+    discountCents: 0,
     items: [],
     ...overrides,
   };

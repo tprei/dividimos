@@ -187,8 +187,8 @@ describe("TypeStep reading a receipt", () => {
   const receipt: ScannedReceipt = {
     merchant: "Bar do Zé",
     items: [{ description: "Picanha", quantity: 1000, unitPriceCents: 4500, totalCents: 4500 }],
-    serviceFeeBasisPoints: 0,
-    fixedFeesCents: 0,
+    printedSubtotalCents: 0,
+    adjustments: [],
     totalCents: 4500,
   };
 

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
+import { receiptCharges } from "@/expenses/domain/receipt-charges";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import { createRoom } from "@/rooms/application/open-room";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
@@ -45,6 +46,7 @@ export function useOpenRoomFromDraft({
       setPending(true);
       setError(null);
       const title = roomTitleOf(result);
+      const { serviceFeeBasisPoints, fixedFeesCents, discountCents } = receiptCharges(result.adjustments);
       const groupTarget = picked
         ?? (groupId ? { kind: "existing" as const, groupId } : { kind: "new" as const, name: clipGroupName(title) });
       try {
@@ -53,9 +55,9 @@ export function useOpenRoomFromDraft({
           header: {
             title,
             occurredOn,
-            serviceFeeBasisPoints: result.serviceFeeBasisPoints,
-            fixedFeeCents: result.fixedFeesCents,
-            discountCents: 0,
+            serviceFeeBasisPoints,
+            fixedFeeCents: fixedFeesCents,
+            discountCents,
           },
           items: roomItemsFromReceipt(
             result.items.map((item) => ({

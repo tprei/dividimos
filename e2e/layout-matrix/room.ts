@@ -47,8 +47,8 @@ async function stubOcr(page: Page, receipt: Receipt): Promise<void> {
       body: JSON.stringify({
         merchant: receipt.merchant,
         items: receipt.items.map((item) => ({ ...item, splitMode: "per_unit" })),
-        serviceFeeBasisPoints: 0,
-        fixedFeesCents: 0,
+        printedSubtotalCents: 0,
+        adjustments: [],
         totalCents,
       }),
     }),
