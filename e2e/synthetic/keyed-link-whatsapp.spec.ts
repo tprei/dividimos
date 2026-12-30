@@ -66,7 +66,7 @@ test.describe("Keyed links reach WhatsApp without their key on the wire", () => 
     await page.getByRole("button", { name: /^Convidar/ }).click();
     await page.getByRole("button", { name: /Gerar link/ }).click();
     await page.getByRole("button", { name: "Mandar no WhatsApp" }).click();
-    await expect.poll(handedOver).toMatch(/\/claim#gst1_[\w-]{43}~[\w-]{43}$/);
+    await expect.poll(handedOver).toMatch(/\/claim#[\w-]{22}$/);
 
     await page.goto(`/app/groups/${group.id}`);
     await page.getByRole("radio", { name: "Membros" }).click();
