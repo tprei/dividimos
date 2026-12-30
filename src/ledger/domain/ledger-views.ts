@@ -268,6 +268,7 @@ export function expenseDetailOf(input: {
           ? buildChangeSummary(
               { money: previous.money, title: previousContent.title },
               { money: row.money, title: content.title },
+              state.guestClaims,
             )
           : null,
     });

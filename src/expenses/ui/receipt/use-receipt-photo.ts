@@ -9,6 +9,7 @@ import {
   type PhotoOutcome,
 } from "@/shared/device/camera";
 import { haptics } from "@/shared/device/haptics";
+import type { PhotoOnDevice } from "@/shared/device/use-shared-image";
 
 const CAMERA_DENIED_MESSAGE = "Permita o acesso à câmera nas configurações do aparelho.";
 export const IOS_CAMERA_DENIED_MESSAGE = "Permita o acesso à câmera nos Ajustes.";
@@ -17,14 +18,15 @@ function cameraDeniedMessage(): string {
   return opensAppSettings() ? IOS_CAMERA_DENIED_MESSAGE : CAMERA_DENIED_MESSAGE;
 }
 
-/** The photo of the receipt, from the live camera, the phone's own camera or the gallery. */
-export function useReceiptPhoto(granted: boolean) {
+/** The photo of the receipt: the one it starts with, or one from the live camera, the phone's own camera or the gallery. */
+export function useReceiptPhoto(granted: boolean, startingPhoto?: PhotoOnDevice) {
   const isNative = isNativeCameraAvailable();
-  const [preview, setPreview] = useState<string | null>(null);
-  const [file, setFile] = useState<File | null>(null);
+  const startingUrl = startingPhoto?.url;
+  const [preview, setPreview] = useState<string | null>(startingUrl ?? null);
+  const [file, setFile] = useState<File | null>(startingPhoto?.file ?? null);
   const [captureError, setCaptureError] = useState<string | null>(null);
-  const [cameraOpen, setCameraOpen] = useState(!isNative);
-  const [nativeCamera, setNativeCamera] = useState(isNative);
+  const [cameraOpen, setCameraOpen] = useState(!isNative && startingPhoto === undefined);
+  const [nativeCamera, setNativeCamera] = useState(isNative && startingPhoto === undefined);
   /**
    * The one in-flight native camera promise for the current entry intent. A
    * StrictMode effect replay attaches a fresh handler to this same promise
@@ -36,15 +38,16 @@ export function useReceiptPhoto(granted: boolean) {
   // Mirror for revoking the preview URL on unmount. StrictMode double-runs
   // mount cleanups while state survives, so the cleanup reads the mirror
   // (null at mount) instead of revoking a URL the state still references.
+  // The starting photo's URL belongs to who opened the scanner.
   const previewRef = useRef(preview);
   useEffect(() => {
     previewRef.current = preview;
   }, [preview]);
   useEffect(() => {
     return () => {
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      if (previewRef.current && previewRef.current !== startingUrl) URL.revokeObjectURL(previewRef.current);
     };
-  }, []);
+  }, [startingUrl]);
 
   const showFile = useCallback((next: File) => {
     if (!granted) return;

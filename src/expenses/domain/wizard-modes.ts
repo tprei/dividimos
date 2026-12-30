@@ -39,6 +39,8 @@ export interface WizardModes {
   resumesDraft: boolean;
   /** `?scan=true`: opens straight on the receipt camera. */
   scansOnEntry: boolean;
+  /** `?shared=true`: reads the image another app shared, without the camera. */
+  readsSharedImage: boolean;
   startsRoom: boolean;
 }
 interface ParamReader {
@@ -87,6 +89,7 @@ export function parseWizardModes(params: ParamReader): WizardModes {
     entryGroupId: groupId,
     resumesDraft: params.get("resume") !== null,
     scansOnEntry: params.get("scan") !== null,
+    readsSharedImage: params.get("shared") !== null,
     startsRoom: params.get("room") !== null,
   };
 }

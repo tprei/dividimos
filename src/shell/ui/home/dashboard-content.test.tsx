@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ScreenRefreshContext } from "@/shared/ui/screen-header-actions";
+import { rememberTourFinished } from "@/account/infrastructure/onboarding-tour-storage";
+import { InstallContext } from "@/shared/device/install";
+import { InstallMomentContext, useInstallVisit, type InstallMoment } from "./use-install-hint";
 import type { RoomSummary, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
@@ -68,7 +71,7 @@ const accountBackups = vi.hoisted(() => ({
 }));
 vi.mock("@/keys/application/back-up-account", () => accountBackups);
 
-vi.mock("@/shell/ui/home/prompt-row", () => ({ PromptRow: () => null }));
+vi.mock("@/shell/ui/home/prompt-row", () => ({ PromptRow: () => <div data-testid="notification-row" /> }));
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -257,6 +260,25 @@ function hostedRoom(overrides: Partial<OpenedRoomSummary> = {}): RoomSummary {
   };
 }
 
+const INSTALL_HINT = "Abra o Dividimos direto da tela inicial";
+
+const NEXT_DAY_MS = 24 * 60 * 60 * 1000;
+
+function MobileDashboard({ start, settled = true, free = true }: { start: () => Promise<void> } & Partial<Pick<InstallMoment, "settled" | "free">>) {
+  const visit = useInstallVisit(true);
+  return (
+    <InstallContext value={{ browser: "ios", pending: false, start }}>
+      <InstallMomentContext value={visit && { visit, settled, free }}><DashboardContent /></InstallMomentContext>
+    </InstallContext>
+  );
+}
+
+const sharedBill = {
+  id: "e1", groupId: "g1", creatorId: me.id, status: "active", occurredOn: "2026-09-10",
+  createdAt: "2026-09-10T00:00:00Z", versionNo: 1, title: "Almoço", merchantName: null,
+  expenseType: "single_amount", totalCents: 1000, myShareCents: 500, myPaidCents: 1000, participantCount: 2,
+} as const;
+
 describe("DashboardContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -265,6 +287,120 @@ describe("DashboardContent", () => {
     passkeySupport.mockReturnValue(true);
     accountBackups.listPasskeyBackups.mockResolvedValue([]);
     useAppStore.getState().reset();
+  });
+
+  describe("in a phone browser", () => {
+    const start = vi.fn<() => Promise<void>>();
+
+    beforeEach(() => {
+      localStorage.clear();
+      rememberTourFinished(me.id);
+      start.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("keeps install available before a bill and after the one-time hint", () => {
+      seedStore([]);
+      const first = render(<MobileDashboard start={start} />);
+      expect(screen.getByRole("button", { name: "Instalar" })).toBeVisible();
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+      first.unmount();
+
+      const reloaded = render(<MobileDashboard start={start} />);
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+      reloaded.unmount();
+
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + NEXT_DAY_MS });
+      const second = render(<MobileDashboard start={start} />);
+      expect(screen.getByText(INSTALL_HINT)).toBeVisible();
+      expect(start).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Instalar" }));
+      expect(start).toHaveBeenCalledOnce();
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+      second.unmount();
+
+      render(<MobileDashboard start={start} />);
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+      expect(screen.getByRole("button", { name: "Instalar" })).toBeVisible();
+    });
+
+    it("introduces install when the first shared expense arrives without blocking quick charge", async () => {
+      seedStore([snapshot()]);
+      render(<MobileDashboard start={start} />);
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+
+      act(() => seedStore([snapshot({ recentExpenses: [sharedBill] })]));
+      expect(screen.getByText(INSTALL_HINT)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
+      expect(await screen.findByTestId("quick-charge-modal")).toBeVisible();
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it("holds the notification row until start-up says whether the hint is due, and keeps the hint through a refresh", () => {
+      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      const { rerender } = render(<MobileDashboard start={start} settled={false} free={false} />);
+      expect(screen.queryByTestId("notification-row")).toBeNull();
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+
+      rerender(<MobileDashboard start={start} />);
+      expect(screen.getByText(INSTALL_HINT)).toBeVisible();
+      rerender(<MobileDashboard start={start} settled={false} free={false} />);
+      expect(screen.getByText(INSTALL_HINT)).toBeVisible();
+      expect(screen.queryByTestId("notification-row")).toBeNull();
+    });
+
+    it("saves the hint for the next visit to Início when something else needs an answer", () => {
+      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      const busy = render(<MobileDashboard start={start} free={false} />);
+      expect(screen.getByTestId("notification-row")).toBeInTheDocument();
+      busy.rerender(<MobileDashboard start={start} />);
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+      busy.unmount();
+
+      render(<MobileDashboard start={start} />);
+      expect(screen.getByText(INSTALL_HINT)).toBeVisible();
+    });
+
+    it("counts coming back to the same tab the next day as a second visit", () => {
+      seedStore([]);
+      render(<MobileDashboard start={start} />);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + NEXT_DAY_MS });
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(screen.getByText(INSTALL_HINT)).toBeVisible();
+    });
+
+    it("waits for the answer to a copied Pix before introducing install", () => {
+      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      useAppStore.setState({ copiedPix: [{ groupId: "g1", counterpartyId: carol.id, copiedAt: new Date().toISOString(), billExpenseId: "e1" }] });
+      render(<MobileDashboard start={start} />);
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+    });
+
+    it("never swaps a visible notification row for the hint", () => {
+      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      const offered = (visit: "returning" | null) => (
+        <InstallMomentContext value={visit && { visit, settled: true, free: true }}><DashboardContent /></InstallMomentContext>
+      );
+      const { rerender } = render(offered(null));
+      expect(screen.getByTestId("notification-row")).toBeInTheDocument();
+      rerender(offered("returning"));
+      expect(screen.getByTestId("notification-row")).toBeInTheDocument();
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+    });
+
+    it("does not follow the tour with the hint", () => {
+      localStorage.clear();
+      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      const { rerender } = render(<MobileDashboard start={start} />);
+      rememberTourFinished(me.id);
+      rerender(<MobileDashboard start={start} />);
+      expect(screen.queryByText(INSTALL_HINT)).toBeNull();
+      expect(screen.getByTestId("notification-row")).toBeInTheDocument();
+    });
   });
 
   it("keeps QR room entry available on first use", () => {

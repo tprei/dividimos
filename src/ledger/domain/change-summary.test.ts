@@ -81,6 +81,38 @@ describe("buildChangeSummary", () => {
     expect(removal.participantsAdded).toEqual([]);
   });
 
+  describe("when an account claimed a guest", () => {
+    const CARLA = uid(3);
+    const claims = new Map([[gid(1), CARLA]]);
+    const people = (...participants: ParticipantV1[]) =>
+      money({ participants, shares: participants.map(() => 50), payers: [{ participantIndex: 0, amountCents: 50 * participants.length }] });
+    const alice: ParticipantV1 = { kind: "user", userId: ALICE };
+    const carla: ParticipantV1 = { kind: "user", userId: CARLA };
+    const ruizinho: ParticipantV1 = { kind: "guest", guestId: gid(1), displayName: "Ruizinho" };
+    const changed = (before: ParticipantV1[], after: ParticipantV1[]) => {
+      const { participantsAdded, participantsRemoved } = buildChangeSummary(
+        { money: people(...before), title: "t" }, { money: people(...after), title: "t" }, claims,
+      );
+      return { participantsAdded, participantsRemoved };
+    };
+
+    it("adds and removes nobody when the account takes the guest's place", () => {
+      const nobody = { participantsAdded: [], participantsRemoved: [] };
+      expect(changed([alice, ruizinho], [alice, carla])).toEqual(nobody);
+      expect(changed([alice, ruizinho, carla], [alice, carla])).toEqual(nobody);
+    });
+
+    it("removes the account when neither is on the bill any more", () => {
+      expect(changed([alice, ruizinho], [alice])).toEqual({ participantsAdded: [], participantsRemoved: [CARLA] });
+    });
+
+    it("adds the account when the guest stays on the bill", () => {
+      expect(changed([alice, ruizinho], [alice, ruizinho, carla])).toEqual({
+        participantsAdded: [CARLA], participantsRemoved: [],
+      });
+    });
+  });
+
   it("ignores a pure payer reorder", () => {
     const before = money({
       participants: twoUsers().participants,
