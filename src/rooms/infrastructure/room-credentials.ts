@@ -2,12 +2,21 @@ import { fromBase64Url, toBase64Url } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { JsonObject } from "@/shared/kernel/wire";
 
+export interface StoredRoomNumber {
+  digits: string;
+  /** The invite this number opens. A newer invite needs a new number. */
+  joinToken: string;
+  /** By this device's clock, in milliseconds. */
+  expiresAt: number;
+}
+
 export interface StoredRoomCredentials {
   joinToken?: string;
   memberToken?: string;
   roomKey?: string;
   inviteToken?: string;
   inviteKey?: string;
+  number?: StoredRoomNumber;
 }
 
 const CREDENTIAL_PREFIX = "dividimos.assignment-room.";
@@ -16,6 +25,14 @@ const SEALED_GENERATION_KEY = "dividimos.room-host-keys-generation";
 export const JOIN_TOKEN = /^armj1_[A-Za-z0-9_-]{43}$/;
 const MEMBER_TOKEN = /^armm1_[A-Za-z0-9_-]{43}$/;
 const ROOM_KEY = /^[A-Za-z0-9_-]{43}$/;
+
+function readStoredNumber(value: unknown): StoredRoomNumber | undefined {
+  const parsed = JsonObject.safeParse(value);
+  if (!parsed.success) return undefined;
+  const { digits, joinToken, expiresAt } = parsed.data;
+  if (typeof digits !== "string" || typeof joinToken !== "string" || typeof expiresAt !== "number") return undefined;
+  return { digits, joinToken, expiresAt };
+}
 
 function storage(): Storage {
   if (typeof window === "undefined" || !window.localStorage) {
@@ -56,6 +73,7 @@ export function readCredentials(roomId: string): StoredRoomCredentials {
         ? record.inviteToken : undefined,
       inviteKey: typeof record.inviteKey === "string" && ROOM_KEY.test(record.inviteKey)
         ? record.inviteKey : undefined,
+      number: readStoredNumber(record.number),
     };
   } catch {
     return {};

@@ -63,9 +63,9 @@ function inOrder(peopleIds: readonly string[], ids: Iterable<string>): string[] 
 }
 
 /** Centavos each included person ends up with under the draft's mode. */
-function splitDraftCents(draft: SplitDraft, totalCents: number): Record<string, number> {
+function splitDraftCents(draft: SplitDraft, totalCents: number, centsBefore = 0): Record<string, number> {
   if (draft.mode === "fixed") return { ...draft.fixed.shares };
-  if (draft.mode === "equal") return { ...evenSplitBalance(totalCents, draft.included).shares };
+  if (draft.mode === "equal") return { ...evenSplitBalance(totalCents, draft.included, centsBefore).shares };
   const cents: Record<string, number> = {};
   if (draft.included.length === 0) return cents;
   const allocated = allocateByBasisPoints(
@@ -134,11 +134,14 @@ function seedState(peopleIds: readonly string[], totalCents: number, seed: Split
 export function useSplitDraft({
   peopleIds,
   totalCents,
+  centsBefore = 0,
   seed,
   includeNewcomers,
 }: {
   peopleIds: readonly string[];
   totalCents: number;
+  /** What the lines above the one being split add up to. */
+  centsBefore?: number;
   seed: () => SplitDraftSeed;
   includeNewcomers: boolean;
 }): SplitDraftControls {
@@ -166,8 +169,8 @@ export function useSplitDraft({
 
   const kept = keptSeed?.draft === base ? keptSeed : null;
   const centsById = useMemo(
-    () => kept?.centsById ?? splitDraftCents(draft, totalCents),
-    [kept, draft, totalCents],
+    () => kept?.centsById ?? splitDraftCents(draft, totalCents, centsBefore),
+    [kept, draft, totalCents, centsBefore],
   );
 
   const setMode = (mode: DivisionMethod) => {

@@ -12,6 +12,9 @@ import { receiptCharges } from "../domain/receipt-charges";
  */
 const OCR_DEADLINE_MS = 35_000;
 
+/** What the short side of a 3:4 photo gets at the default size, so those photos are sent as they always were. */
+const READABLE_SIDE_PX = 768;
+
 /**
  * Fetches with our own deadline, honouring a caller's signal too. The timer
  * and listener are always released, so an abandoned scan leaves nothing armed.
@@ -130,7 +133,7 @@ export async function scanReceipt(
   file: File,
   signal?: AbortSignal,
 ): Promise<ScannedReceipt> {
-  const compressed = await compressImage(file);
+  const compressed = await compressImage(file, { readableSide: READABLE_SIDE_PX });
   const buffer = await compressed.arrayBuffer();
   const base64 = btoa(
     new Uint8Array(buffer).reduce(

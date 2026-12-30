@@ -63,9 +63,11 @@ const mockEnsureAccountKeys = vi.fn<(userId: string) => Promise<void>>();
 const mockSyncKeyrings = vi.fn<() => Promise<void>>();
 vi.mock("@/keys/application/unlock-account", () => ({
   unlockAccountKeys: (userId: string) => mockEnsureAccountKeys(userId),
+  settleAccountKeys: async () => {},
 }));
 vi.mock("@/keys/application/load-group-keys", () => ({
   loadGroupKeys: () => mockSyncKeyrings(),
+  requestGroupKeys: async () => {},
 }));
 
 const mockWipeKeystore = vi.fn<(userId: string) => Promise<void>>();

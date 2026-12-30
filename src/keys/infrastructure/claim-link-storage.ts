@@ -8,6 +8,7 @@ const KEY_PREFIX = "dividimos:claim-token:";
 /** The group and epoch a keyed claim link was sealed at; a rotation past that epoch deletes the link. */
 export type ClaimLinkSeal = { groupId: string; epoch: number };
 
+/** A link this device made: a guest's, kept under the guest's id, or a group's invite, under the group's. */
 export interface CachedClaimToken {
   token: string;
   linkKey: string;
@@ -55,10 +56,10 @@ function parseEntry(raw: string): StoredClaimToken | null {
 }
 
 /** Reads only a link its own account wrote; another account's row stays in place and reads as absent. */
-export function readClaimTokenEntry(guestId: string, ownerId: string): CachedClaimToken | null {
+export function readClaimTokenEntry(id: string, ownerId: string): CachedClaimToken | null {
   let raw: string | null;
   try {
-    raw = window.localStorage.getItem(KEY_PREFIX + guestId);
+    raw = window.localStorage.getItem(KEY_PREFIX + id);
   } catch {
     return null;
   }
@@ -66,7 +67,7 @@ export function readClaimTokenEntry(guestId: string, ownerId: string): CachedCla
 
   const entry = parseEntry(raw);
   if (!entry || Date.parse(entry.expiresAt) <= Date.now()) {
-    clearClaimToken(guestId);
+    clearClaimToken(id);
     return null;
   }
   if (entry.ownerId !== ownerId) return null;
@@ -81,7 +82,7 @@ export function readClaimTokenEntry(guestId: string, ownerId: string): CachedCla
   };
 }
 
-export function writeClaimToken(guestId: string, ownerId: string, entry: CachedClaimToken): void {
+export function writeClaimToken(id: string, ownerId: string, entry: CachedClaimToken): void {
   try {
     const stored: StoredClaimToken = {
       ownerId,
@@ -93,7 +94,7 @@ export function writeClaimToken(guestId: string, ownerId: string, entry: CachedC
       generation: entry.generation,
       unconfirmed: entry.unconfirmed,
     };
-    window.localStorage.setItem(KEY_PREFIX + guestId, JSON.stringify(stored));
+    window.localStorage.setItem(KEY_PREFIX + id, JSON.stringify(stored));
   } catch {
     return;
   }
@@ -120,9 +121,9 @@ export function forgetClaimTokensSealedBefore(currentEpochs: ReadonlyMap<string,
   for (const key of stale) storage.removeItem(key);
 }
 
-export function clearClaimToken(guestId: string): void {
+export function clearClaimToken(id: string): void {
   try {
-    window.localStorage.removeItem(KEY_PREFIX + guestId);
+    window.localStorage.removeItem(KEY_PREFIX + id);
   } catch {
     return;
   }

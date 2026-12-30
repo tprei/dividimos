@@ -66,7 +66,7 @@ test("the phone that disconnects the one that opened a room still records it and
   await newPhone.goto(`/app/bill/${earlierBill}`);
   await newPhone.getByRole("button", { name: "Mais opções" }).click({ timeout: 20_000 });
   await newPhone.getByRole("button", { name: "Excluir conta" }).click();
-  await newPhone.getByRole("button", { name: "Excluir", exact: true }).click();
+  await newPhone.getByRole("alertdialog").getByRole("button", { name: "Excluir conta" }).click();
 
   await expect.poll(() => seed.expenseVersionNos(earlierBill), { timeout: 20_000 }).toEqual([1, 2]);
   expect(await seed.getBalances(member.id, group.id)).toEqual(expect.arrayContaining([
