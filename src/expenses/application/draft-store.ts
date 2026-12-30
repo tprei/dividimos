@@ -112,12 +112,15 @@ function withRecordedGuestIds({ expense, guests }: Pick<ExpenseDraft, "expense" 
   return guests.map((guest) => ({ ...guest, mintedId: guest.remoteId ?? guest.mintedId ?? crypto.randomUUID() }));
 }
 
-type StoredHeader = Omit<ExpenseHeader, "discountCents"> & Partial<Pick<ExpenseHeader, "discountCents">>;
+const NO_DISCOUNT = { discountCents: 0 };
 
-/** A bill sent before discounts existed is stored without one. */
-function withSentDiscount(pending: PendingCreate): PendingCreate {
-  const stored: StoredHeader = pending.sent.header;
-  return { ...pending, sent: { ...pending.sent, header: { discountCents: 0, ...stored } } };
+/** Drafts and bills sent before discounts existed are stored without one. */
+function withStoredDiscount<Header extends DraftHeader | ExpenseHeader>(stored: Header): Header {
+  return { ...NO_DISCOUNT, ...stored };
+}
+
+function withSentDiscount({ sent, ...pending }: PendingCreate): PendingCreate {
+  return { ...pending, sent: { ...sent, header: withStoredDiscount(sent.header) } };
 }
 
 type SharesInput = Pick<ExpenseDraft, "participants" | "guests" | "items" | "splits" | "billSplits">;
@@ -292,6 +295,7 @@ export const useDraftStore = create<DraftState>()(
         const merged = { ...currentState, ...(persistedState as Partial<DraftState>) };
         return {
           ...merged,
+          expense: merged.expense && withStoredDiscount(merged.expense),
           guests: withRecordedGuestIds(merged),
           pendingCreate: merged.pendingCreate && withSentDiscount(merged.pendingCreate),
           draftKey: merged.pendingCreate?.clientId ?? merged.draftKey,

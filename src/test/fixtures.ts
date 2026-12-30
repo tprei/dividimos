@@ -41,6 +41,7 @@ export function makeExpense(overrides: Partial<DraftHeader> = {}): DraftHeader {
     title: "Jantar",
     serviceFeeBasisPoints: 1000,
     fixedFees: 0,
+    discountCents: 0,
     createdAt: "2024-01-01T00:00:00Z",
     ...overrides,
   };

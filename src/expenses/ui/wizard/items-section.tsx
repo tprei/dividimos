@@ -21,6 +21,7 @@ export interface ItemsSectionProps {
   serviceFeeInvalid: boolean;
   serviceFeeCents: number;
   fixedFees: number;
+  discountCents: number;
   grandTotal: number;
   onDescriptionChange: (itemId: string, description: string) => void;
   onAmountChange: (itemId: string, text: string) => void;
@@ -43,6 +44,7 @@ export function ItemsSection({
   serviceFeeInvalid,
   serviceFeeCents,
   fixedFees,
+  discountCents,
   grandTotal,
   onDescriptionChange,
   onAmountChange,
@@ -109,6 +111,7 @@ export function ItemsSection({
             serviceFeeInvalid={serviceFeeInvalid}
             serviceFeeCents={serviceFeeCents}
             fixedFeesCents={fixedFees}
+            discountCents={discountCents}
             totalCents={grandTotal}
             onServiceFeeChange={onServiceFeeChange}
             className="pr-12 pl-3 large-text:pr-3"

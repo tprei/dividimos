@@ -46,6 +46,7 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
             splits={store.splits}
             serviceFeeCents={form.serviceFeeCents}
             fixedFees={form.fixedFees}
+            discountCents={form.discountCents}
             expandedId={expandedId}
             onToggleItem={(itemId) => setExpandedId((current) => (current === itemId ? null : itemId))}
             onSaveDivision={store.setItemDivision}

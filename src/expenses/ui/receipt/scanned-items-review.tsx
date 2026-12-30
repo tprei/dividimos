@@ -73,6 +73,7 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
             serviceFeeInvalid={totals.serviceFeeBasisPoints === null}
             serviceFeeCents={totals.serviceFeeCents}
             fixedFeesCents={result.fixedFeesCents}
+            discountCents={0}
             totalCents={totals.totalCents}
             onServiceFeeChange={review.setServiceFee}
             note={<TotalNote printedCents={result.totalCents} totals={totals} />}

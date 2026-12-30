@@ -17,6 +17,7 @@ export interface DraftHeader {
   serviceFeeBasisPoints: number;
   unreadServiceFee?: string;
   fixedFees: number;
+  discountCents: number;
   createdAt: string;
   recordedUserIds?: readonly string[];
   /** The version an edit started from. Only a draft that changes a recorded bill has one. */

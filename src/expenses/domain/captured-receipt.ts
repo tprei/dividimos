@@ -10,6 +10,7 @@ import {
   validateExpenseMoney,
 } from "@/expenses/domain/expense-money";
 import { deepFreeze } from "@/shared/kernel/deep-freeze";
+import { ZERO_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { countCodePoints } from "@/shared/kernel/code-points";
 import { MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import type { ValidationResult } from "@/shared/kernel/result";
@@ -101,6 +102,7 @@ export function decodeReceiptExpenseResult(
     totalAmountCents: raw.totalAmountCents,
     serviceFeeBasisPoints: raw.serviceFeeBasisPoints,
     fixedFeesCents: raw.fixedFeesCents,
+    discountCents: ZERO_EXPENSE_CENTS,
     items: canonicalItems,
   };
   const moneyResult = validateExpenseMoney(moneyInput, "scan_review");

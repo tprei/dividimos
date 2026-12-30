@@ -224,6 +224,17 @@ describe("who is in a bill", () => {
     expect(payload.shares).toEqual([3500, 3500]);
   });
 
+  it("says why a bill can't be saved when its items cost less than the discount", async () => {
+    itemizedWithCouvert();
+    const draft = useDraftStore.getState();
+    draft.updateExpense({ discountCents: 5000 });
+    draft.assignItemsEqually([useDraftStore.getState().items[0].id], [me.id, "user-2"]);
+    render(<NewBillPage />);
+
+    expect(await screen.findByText("O desconto é maior que a soma dos itens.")).toBeInTheDocument();
+    expect(button("Salvar conta")).toBeDisabled();
+  });
+
   it("saves a bill by items with a fixed fee when whoever paid has no item", async () => {
     itemizedWithCouvert();
     const [pizza] = useDraftStore.getState().items;

@@ -31,6 +31,7 @@ export const billTotalsExamples: ExampleSet = {
           serviceFeeInvalid={false}
           serviceFeeCents={1800}
           fixedFeesCents={0}
+          discountCents={0}
           totalCents={19_800}
         />
       ),
@@ -45,8 +46,9 @@ export const billTotalsExamples: ExampleSet = {
           serviceFeeInvalid={false}
           serviceFeeCents={157_407}
           fixedFeesCents={1500}
-          totalCents={1_393_474}
-          note={<p className="py-1 text-warning-text">Na nota o total é R$ 13.940,00. Confira os itens.</p>}
+          discountCents={123_456}
+          totalCents={1_270_018}
+          note={<p className="py-1 text-warning-text">Na nota o total é R$ 12.750,00. Confira os itens.</p>}
         />
       ),
     },
@@ -60,6 +62,7 @@ export const billTotalsExamples: ExampleSet = {
           serviceFeeInvalid
           serviceFeeCents={0}
           fixedFeesCents={0}
+          discountCents={0}
           totalCents={18_000}
         />
       ),

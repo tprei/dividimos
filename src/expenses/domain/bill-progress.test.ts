@@ -87,10 +87,11 @@ describe("what keeps a bill from being saved", () => {
     ["Falta alguém pra dividir com você.", { consumerCount: 1, involvedCount: 1 }],
     ["Escolha quem consumiu.", { consumerCount: 0 }],
     ["Escolha quem pagou.", { payerCount: 0 }],
-    ["Ainda não tem nenhum item.", { items: { count: 0, invalidCount: 0, serviceFeeValid: true, unassignedCount: 0 }, totalCents: 0 }],
-    ["Confira a taxa de serviço.", { items: { count: 3, invalidCount: 0, serviceFeeValid: false, unassignedCount: 1 } }],
-    ["Falta dizer de quem é 1 item.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, unassignedCount: 1 } }],
-    ["Falta dizer de quem são 2 itens.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, unassignedCount: 2 } }],
+    ["Ainda não tem nenhum item.", { items: { count: 0, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 0 }, totalCents: 0 }],
+    ["Confira a taxa de serviço.", { items: { count: 3, invalidCount: 0, serviceFeeValid: false, discountFits: true, unassignedCount: 1 } }],
+    ["O desconto é maior que a soma dos itens.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: false, unassignedCount: 1 }, totalCents: 0 }],
+    ["Falta dizer de quem é 1 item.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 1 } }],
+    ["Falta dizer de quem são 2 itens.", { items: { count: 3, invalidCount: 0, serviceFeeValid: true, discountFits: true, unassignedCount: 2 } }],
   ])("says %s", (reason, change) => {
     expect(billBlocker({ ...ready, ...change })).toBe(reason);
   });

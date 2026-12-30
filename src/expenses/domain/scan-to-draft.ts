@@ -27,6 +27,7 @@ export function buildScanDraftCandidate(input: {
     expenseType: "itemized",
     serviceFeeBasisPoints: input.result.serviceFeeBasisPoints,
     fixedFees: input.result.fixedFeesCents,
+    discountCents: 0,
     createdAt: input.nowIso,
   };
 

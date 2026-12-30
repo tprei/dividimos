@@ -153,7 +153,7 @@ export const itemizedBill = sampleDetail({
   ],
 });
 
-const deliveryItems = [
+export const deliveryItems = [
   { description: "Strogonoff de frango", quantityMilliunits: 1000, unitPriceCents: 4500, totalPriceCents: 4500 },
   { description: "Feijoada individual", quantityMilliunits: 1000, unitPriceCents: 4500, totalPriceCents: 4500 },
   { description: "Parmegiana de berinjela", quantityMilliunits: 1000, unitPriceCents: 3999, totalPriceCents: 3999 },
