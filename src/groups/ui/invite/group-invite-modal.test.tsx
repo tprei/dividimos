@@ -417,7 +417,7 @@ describe("GroupInviteModal", () => {
     await userEvent.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
-      message: `Entre no grupo "${groupName}" no Dividimos!`,
+      message: `Entra no grupo "${groupName}" pra gente rachar as contas:`,
       url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
     });
     expect(window.open).not.toHaveBeenCalled();
@@ -433,7 +433,7 @@ describe("GroupInviteModal", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Enviar" })[0]);
 
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
-      message: `Entre no grupo "${groupName}" no Dividimos!`,
+      message: `Entra no grupo "${groupName}" pra gente rachar as contas:`,
       url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
       phone: "+5511999999999",
     });

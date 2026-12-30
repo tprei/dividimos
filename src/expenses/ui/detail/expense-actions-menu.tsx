@@ -41,7 +41,11 @@ export function ExpenseActionsMenu({
         <PopoverTitle>Opções da conta</PopoverTitle>
         <Button variant="ghost" className="w-full justify-start" onClick={() => {
           onOpenChange(false);
-          void shareLink({ title: detail.current.title, url: window.location.href }).then(async (outcome) => {
+          void shareLink({
+            title: detail.current.title,
+            text: `Olha a conta "${detail.current.title}" no Dividimos:`,
+            url: window.location.href,
+          }).then(async (outcome) => {
             if (outcome === "unsupported") {
               if (await copyText(window.location.href)) {
                 haptics.success();
