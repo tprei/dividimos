@@ -841,6 +841,11 @@
       "authenticated": true,
       "note": "Bearer access to the scoped encrypted preview and keyring; no group membership is granted."
     },
+    "public.renew_ledger_guest_claim(p_guest_id uuid, p_token text, p_sealed_preview bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members who hold a live guest capability replace its sealed preview and restart its expiry; the token stays the same."
+    },
     "public.revoke_ledger_guest_claim(p_guest_id uuid)": {
       "anon": false,
       "authenticated": true,

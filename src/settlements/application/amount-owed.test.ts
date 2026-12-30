@@ -44,7 +44,7 @@ describe("selectPairEdgeCents", () => {
 
 describe("selectGuestReceiptCents", () => {
   const withEdge = snapshot("g1", {
-    guests: [{ id: "guest-1", displayName: "Lucas", expenseId: "exp-1" }],
+    guests: [{ id: "guest-1", displayName: "Lucas", expenseId: "exp-1", billCount: 1 }],
     balances: [
       { kind: "guest", participantId: "guest-1", netCents: -302 },
       balance("user-1", 302),

@@ -1,5 +1,6 @@
 import { selectTransfers } from "@/groups/application/group-transfers";
 import { selectMoneyRead, selectGroup } from "@/groups/application/money-read";
+import { guestOwedCents } from "@/ledger/domain/group-balances";
 import type { AppState } from "@/store/app-store";
 
 /**
@@ -37,8 +38,5 @@ export function selectGuestReceiptCents(
 
 /** Everything the guest owes in the group, whoever it is owed to: the most they can pay anyone. */
 export function selectGuestDebtCents(state: AppState, groupId: string, guestId: string): number {
-  const row = selectGroup(state, groupId)?.balances.find(
-    ({ kind, participantId }) => kind === "guest" && participantId === guestId,
-  );
-  return Math.max(0, -(row?.netCents ?? 0));
+  return guestOwedCents(selectGroup(state, groupId)?.balances ?? [], guestId);
 }

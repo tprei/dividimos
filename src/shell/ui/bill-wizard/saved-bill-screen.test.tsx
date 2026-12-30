@@ -16,6 +16,7 @@ vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() 
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() }));
 vi.mock("@/groups/application/claim-guest", () => ({
   createGuestClaimToken: vi.fn(),
+  renewGuestClaimToken: vi.fn(() => new Promise(() => undefined)),
   revokeGuestClaimToken: vi.fn(),
 }));
 
@@ -100,7 +101,7 @@ describe("SavedBillScreen", () => {
       });
     });
 
-    expect(screen.getByRole("dialog", { name: "Convidar Mari" })).toHaveTextContent("Mari já entrou na conta.");
+    expect(screen.getByRole("dialog", { name: "Convidar Mari" })).toHaveTextContent("Mari já entrou no grupo.");
     expect(screen.queryByRole("button", { name: "Mandar no WhatsApp" })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(sendButton()).not.toHaveAttribute("aria-busy", "true");

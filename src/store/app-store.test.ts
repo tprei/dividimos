@@ -1433,7 +1433,7 @@ describe("app-store persistence", () => {
     g1: snapshot("g1", [expense], {
       members: [{ groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: at, user: me }],
       balances: [{ kind: "user", participantId: me.id, netCents: 500 }],
-      guests: [{ id: "guest-1", displayName: "Cris", expenseId: expense.id }],
+      guests: [{ id: "guest-1", displayName: "Cris", expenseId: expense.id, billCount: 1 }],
       settlements: [settlementDetail("settlement-1", "g1")],
       pairwiseEdges: [{ fromKind: "user", fromId: peer.id, toId: me.id, amountCents: 500 }],
       expenseCount: 1,

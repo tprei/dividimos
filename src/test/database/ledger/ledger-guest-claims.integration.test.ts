@@ -5,10 +5,12 @@ import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeLedgerClaimCapability, decodeRevokedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import { groupSpendingOf } from "@/ledger/domain/ledger-views";
-import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
+import { decodeLedgerExpenseContext, decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
+import { todayIsoDate } from "@/shared/kernel/dates";
+import type { E2eeActor } from "@/test/e2ee-actor";
 import { readFixtureMetadata } from "@/test/chat-fixture";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { openActorClaimPreview, prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { openActorClaimPreview, prepareActorClaim, renewActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
@@ -56,6 +58,12 @@ async function tokenState(guestId: string) {
   return row;
 }
 
+async function claimLinksOn(actor: E2eeActor, expenseId: string) {
+  return actorRpcValue(
+    await actor.client.rpc("get_ledger_expense_context", { p_expense_id: expenseId }), decodeLedgerExpenseContext,
+  ).claimLinks;
+}
+
 async function expectDeadToken(client: ClaimClient, token: string) {
   expect(await resolve(client, token)).toEqual({ status: "not_found" });
   expect(await expectRpcError(client.rpc("redeem_ledger_guest_claim", { p_token: token }))).toBe("invalid_token");
@@ -90,7 +98,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     const capability = await resolve(anonClient(), credential.token);
     expect(capability).toMatchObject({ status: "ready", groupId, guestId, versionNo: 1, currentEpoch: 1 });
     if (capability.status !== "ready") throw new Error("missing claim capability");
-    expect(await openActorClaimPreview(capability, credential.linkKey)).toEqual({ v: 2, ...preview, groupName: "Viagem" });
+    expect(await openActorClaimPreview(capability, credential.linkKey)).toEqual({
+      v: 3, ...preview, groupName: "Viagem", billCount: 1, owedCents: 800, countedOn: todayIsoDate(),
+    });
     await expect(claimant.claimGuest({ ...credential, linkKey: toBase64Url(new Uint8Array(32)) })).rejects.toThrow();
     expect(await expectRpcError(claimant.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 })))
       .toBe("not_a_member");
@@ -165,25 +175,82 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("epoch_rotation_required");
   });
 
-  it("does not hand out stale previews or redeem a deleted or dropped guest slot", async () => {
+  it("keeps a link through an edit and a restored bill, and refuses it while no active bill lists the guest", async () => {
     const { owner, claimant, issue, expense } = await guestExpense();
     const prep = await prepareActorClaim(owner, issue);
-    const first = await prep.send();
-    const edited = await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Jantar" } });
+    const { token } = await prep.send();
+    await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Jantar" } });
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("stale_version");
-    await expectDeadToken(claimant.client, first.token);
-    const second = await (await prepareActorClaim(owner, { ...issue, versionNo: edited.versionNo })).send();
+    expect(await resolve(anonClient(), token)).toMatchObject({ status: "ready", versionNo: 1 });
+    expect(await claimLinksOn(owner, expense.expenseId)).toEqual([{ guestId: issue.guestId, generation: 1 }]);
+
     await owner.deleteExpense(expense);
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("guest_not_found");
-    await expectDeadToken(claimant.client, second.token);
+    await expectDeadToken(claimant.client, token);
     const restored = await owner.restoreExpense(expense);
-    const third = await (await prepareActorClaim(owner, { ...issue, versionNo: restored.versionNo })).send();
+    expect(await resolve(anonClient(), token)).toMatchObject({ status: "ready", versionNo: 1 });
+
     const { payload } = lunchExpense(issue.groupId, [owner.userId]);
     await owner.editExpense({ ...expense, payload, expectedVersionNo: restored.versionNo });
     expect(await expectRpcError(owner.client.rpc("issue_ledger_guest_claim", prep.args))).toBe("guest_not_found");
-    await expectDeadToken(claimant.client, third.token);
+    await expectDeadToken(claimant.client, token);
     expect(await expectRpcError(claimant.client.rpc("get_ledger_since", { p_group_id: issue.groupId, p_after_seq: 0 })))
       .toBe("not_a_member");
+  });
+
+  it("renews what a link says and starts its 30 days over without changing the link", async () => {
+    const { owner, claimant, issue } = await guestExpense();
+    const { groupId, guestId } = issue;
+    const link = await (await prepareActorClaim(owner, issue)).send();
+    await withPg((pg) => pg.query(
+      "UPDATE guest_credentials.ledger_claim_tokens SET expires_at = clock_timestamp() + interval '1 day' WHERE guest_id = $1", [guestId],
+    ));
+    const dinner = lunchExpenseWithGuest({ groupId, guestId, payerId: owner.userId });
+    await owner.createExpense(dinner);
+    expect(await claimLinksOn(owner, dinner.expenseId)).toEqual([{ guestId, generation: 1 }]);
+
+    const now = { ...preview, billCount: 2, owedCents: 1600 };
+    const renewed = await renewActorClaim(owner, link, { ...issue, preview: now });
+    expect(renewed.token).toBe(link.token);
+    expect(Date.parse(renewed.expiresAt) - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
+    const { rows: [stored] } = await withPg((pg) => pg.query<{ expires_at: Date }>(
+      "SELECT expires_at FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1", [guestId],
+    ));
+    expect(stored.expires_at.getTime()).toBe(Date.parse(renewed.expiresAt));
+    expect(await tokenState(guestId)).toEqual({ generation: 1, revoked: false, cleared: false });
+    const capability = await resolve(anonClient(), link.token);
+    if (capability.status !== "ready") throw new Error("the renewed link does not open");
+    expect(await openActorClaimPreview(capability, link.linkKey)).toMatchObject(now);
+
+    await claimant.claimGuest(link);
+    expect((await expectActorsAgree([owner, claimant], groupId)).balances).toContainEqual(
+      { kind: "user", participantId: claimant.userId, netCents: -1600 },
+    );
+    await expect(renewActorClaim(owner, link, issue)).rejects.toMatchObject({ code: "guest_already_claimed" });
+  });
+
+  it("only lets accepted members who hold a live link renew it", async () => {
+    const { owner, claimant, issue } = await guestExpense();
+    const other = await guestExpense();
+    const prep = await prepareActorClaim(owner, issue);
+    const link = await prep.send();
+    const theirs = await (await prepareActorClaim(other.owner, other.issue)).send();
+    const args = { p_guest_id: issue.guestId, p_token: link.token, p_sealed_preview: prep.args.p_sealed_preview };
+
+    expect(await expectRpcError(anonClient().rpc("renew_ledger_guest_claim", args))).toMatch(/permission denied/i);
+    expect(await expectRpcError(claimant.client.rpc("renew_ledger_guest_claim", args))).toBe("not_a_member");
+    for (const p_sealed_preview of ["\\x", `\\x${"ab".repeat(4097)}`]) {
+      expect(await expectRpcError(owner.client.rpc("renew_ledger_guest_claim", { ...args, p_sealed_preview }))).toBe("invalid_argument");
+    }
+    for (const p_token of ["", theirs.token, `${link.token.slice(0, -1)}${link.token.endsWith("A") ? "B" : "A"}`]) {
+      expect(await expectRpcError(owner.client.rpc("renew_ledger_guest_claim", { ...args, p_token }))).toBe("invalid_token");
+    }
+    await prep.send();
+    expect(await expectRpcError(owner.client.rpc("renew_ledger_guest_claim", args))).toBe("invalid_token");
+    const latest = await prep.send();
+    actorRpcValue(await owner.client.rpc("revoke_ledger_guest_claim", { p_guest_id: issue.guestId }), decodeRevokedLedgerClaim);
+    expect(await expectRpcError(owner.client.rpc("renew_ledger_guest_claim", { ...args, p_token: latest.token }))).toBe("invalid_token");
+    await expectDeadToken(claimant.client, latest.token);
   });
 
   it("gates management by accepted membership and redemption by capability, keys, and eligibility", async () => {
@@ -251,7 +318,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(await tokenState(guestId)).toBeUndefined();
   });
 
-  it("refuses expired, revoked and stale capabilities without waiting for the group lock", async () => {
+  it("refuses expired, revoked and billless capabilities without waiting for the group lock", async () => {
     const { owner, claimant, issue, expense } = await guestExpense();
     const { groupId, guestId } = issue;
     const prep = await prepareActorClaim(owner, issue);
@@ -270,11 +337,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     actorRpcValue(await owner.client.rpc("revoke_ledger_guest_claim", { p_guest_id: guestId }), decodeRevokedLedgerClaim);
     expect(await outcomeUnderGroupLock(groupId, () => resolve(anonClient(), revoked.token))).toEqual({ status: "not_found" });
 
-    const stale = await prep.send();
-    await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Jantar" } });
-    expect(await outcomeUnderGroupLock(groupId, () => resolve(anonClient(), stale.token))).toEqual({ status: "not_found" });
+    const billless = await prep.send();
+    await owner.deleteExpense(expense);
+    expect(await outcomeUnderGroupLock(groupId, () => resolve(anonClient(), billless.token))).toEqual({ status: "not_found" });
     expect(await outcomeUnderGroupLock(groupId, () => expectRpcError(
-      claimant.client.rpc("redeem_ledger_guest_claim", { p_token: stale.token }),
+      claimant.client.rpc("redeem_ledger_guest_claim", { p_token: billless.token }),
     ))).toBe("invalid_token");
   });
 

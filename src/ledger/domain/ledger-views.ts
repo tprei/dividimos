@@ -305,7 +305,8 @@ export function guestsOf(state: GroupLedgerState): GroupGuest[] {
     for (const participant of participants) {
       if (participant.kind === "user" || state.guestClaims.has(participant.guestId)) continue;
       const { guestId: id, displayName } = participant;
-      guests.set(id, { id, displayName: state.guestLabels.get(id) ?? displayName, expenseId });
+      const billCount = (guests.get(id)?.billCount ?? 0) + 1;
+      guests.set(id, { id, displayName: state.guestLabels.get(id) ?? displayName, expenseId, billCount });
     }
   }
   return [...guests.values()].sort((a, b) => (a.id < b.id ? -1 : 1));

@@ -215,7 +215,7 @@ function snapshot(): GroupSnapshot {
       { kind: "user", participantId: "user-1", netCents: -5000 },
       { kind: "user", participantId: "user-2", netCents: 5000 },
     ],
-    guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1" }],
+    guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 }],
     settlements: [],
     recentExpenses: [
       {

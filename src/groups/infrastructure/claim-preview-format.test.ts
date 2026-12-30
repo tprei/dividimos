@@ -5,7 +5,10 @@ import { fromUtf8, utf8 } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 
 const SCOPE = { groupId: "33333333-3333-4333-8333-333333333333", guestId: "55555555-5555-4555-8555-555555555555", versionNo: 2 };
-const PREVIEW: GuestClaimPreview = { v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" };
+const PREVIEW: GuestClaimPreview = {
+  v: 3, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia",
+  billCount: 14, owedCents: 32_000, countedOn: "2027-01-12",
+};
 
 describe("guest claim preview", () => {
   it("round-trips the exact preview under the link key and its scope", async () => {
@@ -43,15 +46,16 @@ describe("guest claim preview", () => {
       sealed,
     })).rejects.toMatchObject({ code: "decrypt_failed" });
   });
-  it("accepts only the canonical five keys in order", async () => {
+  it("accepts only the canonical keys in order", async () => {
     const raw = generateSymmetricKeyBytes();
     const key = await importAeadKey(raw);
+    const { v, displayName, countedOn, ...numbers } = PREVIEW;
     const variants = [
-      JSON.stringify({ displayName: "Convidada", v: 2, expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
-      JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 }),
-      JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia", extra: null }),
-      JSON.stringify(["Convidada", "Almoço", 800, "Praia"]),
-      JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
+      JSON.stringify({ displayName, v, ...numbers, countedOn }),
+      JSON.stringify({ v, displayName, ...numbers }),
+      JSON.stringify({ ...PREVIEW, extra: null }),
+      JSON.stringify(Object.values(PREVIEW)),
+      JSON.stringify({ v: 2, displayName, expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
       "não sou json",
     ];
     for (const variant of variants) {
@@ -72,7 +76,7 @@ describe("guest claim preview", () => {
     const canonical = fromUtf8(encodeGuestClaimPreview(PREVIEW));
     for (const variant of [
       canonical.replace("{", '{"__proto__":null,'),
-      canonical.replace('"v":2,"displayName":"Convidada"', '"displayName":"Convidada","v":2'),
+      canonical.replace('"v":3,"displayName":"Convidada"', '"displayName":"Convidada","v":3'),
     ]) {
       const sealed = await aeadSeal(key, utf8(variant), claimPreviewAad(SCOPE));
       await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({ code: "malformed" });
@@ -96,6 +100,9 @@ describe("guest claim preview", () => {
       { ...PREVIEW, shareCents: 800.5 },
       { ...PREVIEW, groupName: "   " },
       { ...PREVIEW, groupName: "🍕".repeat(81) },
+      { ...PREVIEW, billCount: 0 },
+      { ...PREVIEW, owedCents: -1 },
+      { ...PREVIEW, countedOn: "12 de janeiro" },
     ];
     for (const preview of bad) {
       expect(() => encodeGuestClaimPreview(preview)).toThrow(CryptoError);
@@ -105,7 +112,9 @@ describe("guest claim preview", () => {
   it("re-encodes a decoded preview to the same bytes", () => {
     const bytes = encodeGuestClaimPreview(PREVIEW);
 
-    expect(fromUtf8(bytes)).toBe('{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia"}');
+    expect(fromUtf8(bytes)).toBe(
+      '{"v":3,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia","billCount":14,"owedCents":32000,"countedOn":"2027-01-12"}',
+    );
     expect(encodeGuestClaimPreview(JSON.parse(fromUtf8(bytes)))).toEqual(bytes);
   });
 });

@@ -19,7 +19,7 @@ const ACK: SettlementMutationAck = {
 };
 
 function groupWithGuest(guestId: string, edgeCents: number, former = false, owedToBrunoCents = 0): GroupSnapshot {
-  const guest = { id: guestId, displayName: "Ana Guest", expenseId: "e1" };
+  const guest = { id: guestId, displayName: "Ana Guest", expenseId: "e1", billCount: 1 };
   return {
     group: {
       id: "group-1",

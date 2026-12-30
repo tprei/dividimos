@@ -11,6 +11,7 @@ import {
 import { claimFragment } from "@/groups/domain/claim-link";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { haptics } from "@/shared/device/haptics";
+import { fullDate, todayIsoDate } from "@/shared/kernel/dates";
 import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { Button } from "@/shared/ui/button";
 import { InviteExit, InviteFace, InviteScreen, InviteScreenSkeleton } from "@/shared/ui/invite-screen";
@@ -19,12 +20,64 @@ import { Money } from "@/shared/ui/money";
 
 const TAKEN: Partial<Record<RequestErrorCode, true>> = { already_claimed: true, guest_already_claimed: true, guest_claimed: true };
 
+type ReadyPreview = Extract<GuestClaimPreviewOutcome, { kind: "ready" }>;
+
 interface ClaimAction {
   id: number;
   claiming?: boolean;
   signingIn?: boolean;
   error?: string;
   code?: RequestErrorCode;
+}
+
+/** The guest's only bill, or the group once they are on several, because the link is for all of them. */
+function inviteOf(preview: ReadyPreview) {
+  const name = <bdi>{preview.displayName}</bdi>;
+  if (preview.billCount > 1) {
+    return {
+      title: preview.groupName,
+      from: <>Te colocaram em {preview.billCount} contas como {name}.</>,
+      body: <OwedInGroup owedCents={preview.owedCents} countedOn={preview.countedOn} />,
+    };
+  }
+  return {
+    title: preview.expenseTitle,
+    from: (
+      <>
+        Te colocaram nessa conta como {name}
+        {preview.groupName && <>, no grupo <bdi>{preview.groupName}</bdi></>}.
+      </>
+    ),
+    body: (
+      <>
+        <dl className="text-center">
+          <dt className="text-sm text-muted-foreground">Sua parte</dt>
+          <dd><Money cents={preview.shareCents} size="hero" className="max-[360px]:text-3xl" /></dd>
+        </dl>
+        <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">Ao confirmar, ela entra nos seus saldos.</p>
+      </>
+    ),
+  };
+}
+
+function OwedInGroup({ owedCents, countedOn }: Pick<ReadyPreview, "owedCents" | "countedOn">) {
+  const day = countedOn === todayIsoDate() ? null : fullDate(countedOn);
+  return (
+    <>
+      {owedCents > 0 ? (
+        <dl className="text-center">
+          <dt className="text-sm text-muted-foreground">Falta acertar</dt>
+          <dd><Money cents={owedCents} size="hero" tone="negative" className="max-[360px]:text-3xl" /></dd>
+          {day && <dd className="text-sm text-muted-foreground">Valor de {day}</dd>}
+        </dl>
+      ) : (
+        <p className="text-center text-base font-semibold">Tudo acertado{day && ` até ${day}`}</p>
+      )}
+      <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">
+        Ao confirmar, todas as contas passam pro seu nome.
+      </p>
+    </>
+  );
 }
 
 export function ClaimPageClient() {
@@ -63,7 +116,7 @@ export function ClaimPageClient() {
       const ack = await claimGuest(credential);
       if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.success();
-      router.replace(`/app/bill/${ack.expenseId}`);
+      router.replace(preview.billCount > 1 ? `/app/groups/${ack.groupId}` : `/app/bill/${ack.expenseId}`);
     } catch (err) {
       if (err instanceof RequestError && err.code === "account_locked") {
         await unlock(recipient, (path) => router.replace(path));
@@ -106,6 +159,7 @@ export function ClaimPageClient() {
     );
   }
 
+  const { title, from, body } = inviteOf(preview);
   return (
     <InviteScreen
       face={
@@ -113,13 +167,8 @@ export function ClaimPageClient() {
           <GuestAvatar id={preview.guestId} name={preview.displayName} className="size-22 text-3xl" />
         </InviteFace>
       }
-      title={preview.expenseTitle}
-      from={
-        <>
-          Te colocaram nessa conta como <bdi>{preview.displayName}</bdi>
-          {preview.groupName && <>, no grupo <bdi>{preview.groupName}</bdi></>}.
-        </>
-      }
+      title={title}
+      from={from}
       error={current?.error}
       actions={
         <Button
@@ -134,11 +183,7 @@ export function ClaimPageClient() {
       about={!signedIn}
       onBack={onBack}
     >
-      <dl className="text-center">
-        <dt className="text-sm text-muted-foreground">Sua parte</dt>
-        <dd><Money cents={preview.shareCents} size="hero" className="max-[360px]:text-3xl" /></dd>
-      </dl>
-      <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">Ao confirmar, ela entra nos seus saldos.</p>
+      {body}
     </InviteScreen>
   );
 }

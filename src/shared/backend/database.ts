@@ -1357,6 +1357,9 @@ isOneToOne: false
 "remove_member":
 { Args: { "p_group_id": string,"p_user_id": string }; Returns: Json
                            },
+"renew_ledger_guest_claim":
+{ Args: { "p_guest_id": string,"p_sealed_preview": string,"p_token": string }; Returns: Json
+                           },
 "report_content":
 { Args: { "p_commitment": string,"p_ct_digest": string,"p_details": string,"p_message_id": string,"p_message_snapshot": string,"p_reason": string,"p_reporter_id": string,"p_target_user_id": string }; Returns: {
               "details": string,"group_id": string,"message_snapshot": string,"notified_at": string,"reason": Database["public"]['Enums']["report_reason"],"report_id": string,"reporter_handle": string,"target_handle": string

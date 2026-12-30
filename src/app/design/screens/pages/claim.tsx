@@ -1,7 +1,7 @@
 import { stageLinkAuthHandoff } from "@/account/infrastructure/sign-in-handoff";
 import { ClaimPageClient } from "@/account/ui/links/claim-page-client";
 import { InvitePage } from "@/shared/ui/invite-page";
-import { churrascoClaim, CLAIM_TOKEN, LINK_KEY, visitLink } from "../sample/invites";
+import { churrascoClaim, CLAIM_TOKEN, floripaClaim, LINK_KEY, settledClaim, visitLink } from "../sample/invites";
 import type { RenderedScreen, Screens } from "../screen";
 
 const fragment = `${CLAIM_TOKEN}~${LINK_KEY}`;
@@ -33,6 +33,12 @@ export const screens: Screens = {
     prepare: () => visitLink(`/claim#${fragment}`),
     answers: { resolve_ledger_guest_claim: churrascoClaim },
   }),
+  several: claimScreen({
+    signedOut: true,
+    prepare: () => visitLink(`/claim#${fragment}`),
+    answers: { resolve_ledger_guest_claim: floripaClaim },
+  }),
+  settled: claimScreen({ prepare: returnFromSignIn, answers: { resolve_ledger_guest_claim: settledClaim } }),
   taken: claimScreen({
     signedOut: true,
     prepare: () => visitLink(`/claim#${fragment}`),

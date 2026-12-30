@@ -65,7 +65,7 @@ function snapshot(): GroupSnapshot {
       { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
     ],
     balances: [],
-    guests: [{ id: "guest-1", displayName: "Lucas", expenseId: "exp-1" }],
+    guests: [{ id: "guest-1", displayName: "Lucas", expenseId: "exp-1", billCount: 1 }],
     settlements: [],
     recentExpenses: [],
     expenseCount: 1,

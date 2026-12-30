@@ -885,7 +885,7 @@ describe("DashboardContent", () => {
           { kind: "user", participantId: me.id, netCents: -4000 },
           { kind: "guest", participantId: "guest-1", netCents: 4000 },
         ],
-        guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
+        guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
       }),
     ]);
     render(<DashboardContent />);
@@ -907,7 +907,7 @@ describe("DashboardContent", () => {
           { kind: "user", participantId: me.id, netCents: 4000 },
           { kind: "user", participantId: carol.id, netCents: 2000 },
         ],
-        guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
+        guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
       }),
     ]);
     render(<DashboardContent />);

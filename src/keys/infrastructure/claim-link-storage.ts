@@ -14,7 +14,7 @@ export interface CachedClaimToken {
   linkKey: string;
   expiresAt: string;
   sealedAt: ClaimLinkSeal;
-  /** The bill version and link generation the link was made for; the server refuses it past either. */
+  /** The bill version sealed into the link, and the link's generation; the server refuses it past the generation. */
   versionNo?: number;
   generation?: number;
   /** A request that could have replaced or disabled the link got no answer. */

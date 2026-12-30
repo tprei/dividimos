@@ -32,7 +32,7 @@ function groupWithGuest(guestId: string): GroupSnapshot {
       { kind: "guest", participantId: guestId, netCents: -10000 },
       { kind: "user", participantId: "user-alice", netCents: 10000 },
     ],
-    guests: [{ id: guestId, displayName: "Nilo", expenseId: "e1" }],
+    guests: [{ id: guestId, displayName: "Nilo", expenseId: "e1", billCount: 1 }],
     settlements: [],
     recentExpenses: [],
     expenseCount: 1,

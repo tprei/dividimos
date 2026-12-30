@@ -26,7 +26,7 @@ export const paidPart = { ...payMore, payments: payment("truco-bill", "marina", 
 export const paidSome = { ...payMore, payments: payment("truco-bill", "marina", "caio", 3_000) };
 export const everyonePaid = { ...nothingDue, payments: payment("truco-cinema", "caio", "marina", 4_200) };
 
-const guestLeo = { id: "guest-leo", displayName: "Léo Andrade", expenseId: "truco-boteco" };
+const guestLeo = { id: "guest-leo", displayName: "Léo Andrade", expenseId: "truco-boteco", billCount: 3 };
 
 function trucoWithLeo(nets: Nets, leoCents: number): GroupSnapshot {
   const group = trucoWith(nets);

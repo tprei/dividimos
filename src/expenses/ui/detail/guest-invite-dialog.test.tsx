@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { qrShape } from "@/shared/ui/qr-shape";
@@ -15,6 +15,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import {
   type IssuedGuestClaim,
   createGuestClaimToken,
+  renewGuestClaimToken,
   revokeGuestClaimToken,
 } from "@/groups/application/claim-guest";
 import { loadExpense } from "@/expenses/application/load-expenses";
@@ -34,6 +35,7 @@ vi.mock("react-hot-toast", () => ({
 
 vi.mock("@/groups/application/claim-guest", () => ({
   createGuestClaimToken: vi.fn(),
+  renewGuestClaimToken: vi.fn(() => new Promise(() => undefined)),
   revokeGuestClaimToken: vi.fn(),
 }));
 
@@ -94,7 +96,6 @@ function renderDialog(overrides: Partial<GuestParticipant> = {}) {
     shareCents: 6000,
     expenseTitle: "Jantar",
     expenseId: "e1",
-    billVersionNo: 1,
     groupId: "g1",
   };
   const view = render(<GuestInviteDialog {...props} />);
@@ -109,7 +110,6 @@ function renderAskedDialog(overrides: Partial<GuestParticipant> = {}) {
       shareCents={6000}
       expenseTitle="Jantar"
       expenseId="e1"
-      billVersionNo={1}
       groupId="g1"
       phone="5511988887777"
       issueOnOpen
@@ -223,7 +223,7 @@ describe("GuestInviteDialog", () => {
   it("does not generate a link on open; generation is an explicit action", async () => {
     renderDialog({ claimLinkGeneration: 0 });
 
-    expect(screen.getByText("Quem abrir o link assume a parte de Bruno.")).toBeInTheDocument();
+    expect(screen.getByText("Quem abrir o link assume o lugar de Bruno em todas as contas do grupo.")).toBeInTheDocument();
     expect(createGuestClaimToken).not.toHaveBeenCalled();
 
     const user = userEvent.setup();
@@ -278,14 +278,11 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Novo link" })).toBeInTheDocument();
   });
 
-  it.each<[string, number, number]>([
-    ["the bill was edited", 2, 1],
-    ["someone else replaced it", 1, 2],
-  ])("does not offer a saved link once %s", (_why, billVersionNo, claimLinkGeneration) => {
+  it("does not offer a saved link once someone else replaced it", () => {
     writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
     const { rerender, props } = renderDialog();
 
-    rerender(<GuestInviteDialog {...props} billVersionNo={billVersionNo} guest={{ ...guest, claimLinkGeneration }} />);
+    rerender(<GuestInviteDialog {...props} guest={{ ...guest, claimLinkGeneration: 2 }} />);
 
     expect(screen.getByRole("button", { name: "Gerar link" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
@@ -299,7 +296,7 @@ describe("GuestInviteDialog", () => {
     });
     renderDialog();
 
-    expect(screen.getByText("Bruno já entrou na conta.")).toBeInTheDocument();
+    expect(screen.getByText("Bruno já entrou no grupo.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Novo link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Gerar link" })).not.toBeInTheDocument();
   });
@@ -412,20 +409,17 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
   });
 
-  it("keeps Desativar link when the bill changes after a first link got no answer", async () => {
+  it("keeps Desativar link while a first link got no answer", async () => {
     const user = userEvent.setup();
     vi.mocked(createGuestClaimToken).mockImplementation(async (input) => {
       input.onSend?.();
       throw new RequestError("network");
     });
     vi.mocked(loadExpense).mockRejectedValue(new RequestError("network"));
-    const { rerender, props } = renderDialog({ claimLinkGeneration: 0 });
+    renderDialog({ claimLinkGeneration: 0 });
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
+
     expect(await screen.findByRole("button", { name: "Desativar link" })).toBeEnabled();
-
-    rerender(<GuestInviteDialog {...props} billVersionNo={2} />);
-
-    expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
     expect(screen.getByText("Não deu para confirmar se o link ainda vale.")).toBeInTheDocument();
   });
 
@@ -462,14 +456,12 @@ describe("GuestInviteDialog", () => {
   });
 
   it.each([
-    { generation: 1, billVersionNo: 1, shown: 1 },
-    { generation: 2, billVersionNo: 1, shown: 0 },
-    { generation: 1, billVersionNo: 2, shown: 1 },
-  ])("shows a link saved before the update only while nothing can have replaced it (%o)", ({ generation, billVersionNo, shown }) => {
+    { generation: 1, shown: 1 },
+    { generation: 2, shown: 0 },
+  ])("shows a link saved before the update only while nothing can have replaced it (%o)", ({ generation, shown }) => {
     const { token, linkKey, expiresAt, sealedAt } = KEYED_ENTRY;
     window.localStorage.setItem(`dividimos:claim-token:${guest.id}`, JSON.stringify({ ownerId: OWNER, token, linkKey, expiresAt, sealedAt }));
-    const { rerender, props } = renderDialog({ claimLinkGeneration: generation });
-    rerender(<GuestInviteDialog {...props} billVersionNo={billVersionNo} />);
+    renderDialog({ claimLinkGeneration: generation });
 
     expect(screen.queryAllByRole("button", { name: "Copiar link" }).filter((button) => !button.hasAttribute("disabled"))).toHaveLength(shown);
     expect(readClaimTokenEntry(guest.id, OWNER)?.token).toBe("gst1_cachedtoken");
@@ -513,6 +505,81 @@ describe("GuestInviteDialog", () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
   });
+
+  it.each([
+    { netCents: -32_000, detail: /Falta acertar R\$\s320,00/, message: `Sua parte em "Praia" está em ${formatBRL(32_000)}. Confirma aqui:` },
+    { netCents: 0, detail: /Tudo acertado/, message: 'Você está em 14 contas de "Praia". Confirma aqui:' },
+  ])("speaks for all the bills once the guest is on several ($netCents)", async ({ netCents, detail, message }) => {
+    const user = userEvent.setup();
+    const group = snapshot("g1");
+    useAppStore.setState({
+      groups: { g1: {
+        ...group,
+        group: { ...group.group, name: "Praia" },
+        guests: [{ id: guest.id, displayName: "Bruno", expenseId: "e1", billCount: 14 }],
+        balances: netCents === 0 ? [] : [{ kind: "guest", participantId: guest.id, netCents }],
+      } },
+    });
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("dismissed");
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+
+    expect(screen.getByRole("dialog", { name: "Convidar Bruno" })).toHaveTextContent(detail);
+    await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith(expect.objectContaining({ message }));
+  });
+
+  it("renews a saved link when its invite opens, and the link stays the same", async () => {
+    vi.mocked(renewGuestClaimToken).mockResolvedValueOnce("2027-02-28T15:00:00.000Z");
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+    expect(await screen.findByText(/Expira em 28 de fevereiro de 2027/)).toBeInTheDocument();
+    expect(renewGuestClaimToken).toHaveBeenCalledExactlyOnceWith({
+      guestId: guest.id, groupId: "g1", link: expect.objectContaining({ token: KEYED_ENTRY.token, versionNo: 1 }),
+    });
+    expect(readClaimTokenEntry(guest.id, OWNER)).toMatchObject({ ...KEYED_ENTRY, expiresAt: "2027-02-28T15:00:00.000Z" });
+  });
+
+  it("drops a saved link the server does not take any more", async () => {
+    vi.mocked(renewGuestClaimToken).mockRejectedValueOnce(new RequestError("invalid_token"));
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+
+    expect(await screen.findByRole("button", { name: "Gerar link" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
+    expect(readClaimTokenEntry(guest.id, OWNER)).toBeNull();
+  });
+
+  it("keeps showing a link that could not be renewed for lack of connection", async () => {
+    const renewal = Promise.withResolvers<string>();
+    vi.mocked(renewGuestClaimToken).mockReturnValueOnce(renewal.promise);
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+    await act(async () => renewal.reject(new RequestError("network")));
+
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+    expect(readClaimTokenEntry(guest.id, OWNER)?.token).toBe(KEYED_ENTRY.token);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps a new link when the answer about the one it replaced comes late", async () => {
+    const user = userEvent.setup();
+    const renewal = Promise.withResolvers<string>();
+    vi.mocked(renewGuestClaimToken).mockReturnValueOnce(renewal.promise);
+    readBill(2);
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: "Novo link" }));
+    await user.click(screen.getByRole("button", { name: "Trocar link" }));
+    await waitFor(() => expect(readClaimTokenEntry(guest.id, OWNER)?.token).toBe("gst1_newtoken"));
+
+    await act(async () => renewal.reject(new RequestError("invalid_token")));
+
+    expect(readClaimTokenEntry(guest.id, OWNER)?.token).toBe("gst1_newtoken");
+  });
+
   it("offers no link another account left on this device", () => {
     writeClaimToken(guest.id, "user-b", { ...KEYED_ENTRY, token: "gst1_btaken" });
     renderDialog();

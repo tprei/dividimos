@@ -88,7 +88,7 @@ describe("debtRowsForGroup", () => {
         balance("user", carol.id, 5000),
         balance("guest", "guest-1", 3000),
       ],
-      guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
+      guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
     });
 
     const rows = debtRowsForGroup(group, me.id);

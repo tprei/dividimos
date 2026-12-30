@@ -13,8 +13,8 @@ import {
 } from "@/keys/infrastructure/claim-link-storage";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
-import { createGuestClaimToken, revokeGuestClaimToken } from "@/groups/application/claim-guest";
+import { isUnknownOutcome, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { createGuestClaimToken, renewGuestClaimToken, revokeGuestClaimToken } from "@/groups/application/claim-guest";
 import { loadExpense } from "@/expenses/application/load-expenses";
 import { currentSession } from "@/shared/backend/session";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
@@ -32,10 +32,10 @@ function readGeneration(expenseId: string, guestId: string): number {
   return detail?.participants.find((p) => p.guest?.id === guestId)?.guest?.claimLinkGeneration ?? 0;
 }
 
-/** A link saved without its version and generation is shown only while neither can have moved. */
-function matchesBill(entry: HeldClaimLink, billVersionNo: number, generation: number): boolean {
+/** A link saved without its generation is shown only while no other can have replaced it. */
+function isLatestLink(entry: HeldClaimLink, generation: number): boolean {
   if (entry.generation === undefined) return generation === 1;
-  return entry.versionNo === billVersionNo && (entry.generation === null || entry.generation === generation);
+  return entry.generation === null || entry.generation === generation;
 }
 
 export interface ClaimLink {
@@ -54,11 +54,11 @@ interface UseClaimLinkOptions {
   /** Somebody already entered as this guest, so there is no link to send. */
   claimed: boolean;
   groupId: string;
+  /** One of the guest's bills, read again to learn the generation of their link. */
   expenseId: string;
-  billVersionNo: number;
 }
 
-export function useClaimLink({ open, guest, claimed, groupId, expenseId, billVersionNo }: UseClaimLinkOptions): ClaimLink {
+export function useClaimLink({ open, guest, claimed, groupId, expenseId }: UseClaimLinkOptions): ClaimLink {
   const [entry, setEntry] = useState<HeldClaimLink | null>(null);
   const keyStatus = useKeyStore((s) => s.status);
   const meId = useAppStore((s) => s.me?.id ?? null);
@@ -68,10 +68,6 @@ export function useClaimLink({ open, guest, claimed, groupId, expenseId, billVer
   const inFlightRef = useRef(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const reloadRef = useRef(0);
-  const billVersionRef = useRef(billVersionNo);
-  useEffect(() => {
-    billVersionRef.current = billVersionNo;
-  }, [billVersionNo]);
 
   const settle = useCallback((next: HeldClaimLink | null) => {
     reloadRef.current += 1;
@@ -84,7 +80,7 @@ export function useClaimLink({ open, guest, claimed, groupId, expenseId, billVer
     settle(null);
   }, [guest.id, settle]);
 
-  /** Reads the bill again, so its version and generation decide whether the saved link shows. */
+  /** Reads the bill again, so the generation of the guest's link decides whether the saved one shows. */
   const confirm = useCallback((owner: string) => {
     reloadRef.current += 1;
     const reload = reloadRef.current;
@@ -93,13 +89,29 @@ export function useClaimLink({ open, guest, claimed, groupId, expenseId, billVer
       if (reload !== reloadRef.current || sessionClaimOwner() !== owner || !session.isCurrent()) return;
       const saved = readClaimTokenEntry(guest.id, owner);
       const generation = readGeneration(expenseId, guest.id);
-      // A bill that moved past the saved link may hold the one that got no answer.
-      if (saved ? !matchesBill(saved, billVersionRef.current, generation) : generation > 0) return;
+      // A generation past the saved link may be the one that got no answer.
+      if (saved ? !isLatestLink(saved, generation) : generation > 0) return;
       const confirmed = saved && { ...saved, unconfirmed: undefined };
       if (confirmed) writeClaimToken(guest.id, owner, confirmed);
       settle(confirmed);
     }, () => undefined);
   }, [guest.id, expenseId, settle]);
+
+  /** Brings the saved link up to date while it shows, and drops it once the server says it does not work any more. */
+  const renew = useCallback((owner: string, saved: CachedClaimToken) => {
+    reloadRef.current += 1;
+    const reload = reloadRef.current;
+    const session = currentSession();
+    const isStillShown = () => reload === reloadRef.current && sessionClaimOwner() === owner && session.isCurrent();
+    void renewGuestClaimToken({ guestId: guest.id, groupId, link: saved }).then((expiresAt) => {
+      if (!isStillShown()) return;
+      const renewed = { ...saved, expiresAt };
+      writeClaimToken(guest.id, owner, renewed);
+      settle(renewed);
+    }, (error: unknown) => {
+      if (isStillShown() && error instanceof RequestError && error.code === "invalid_token") forget();
+    });
+  }, [guest.id, groupId, settle, forget]);
 
   const doubt = useCallback((owner: string) => {
     const saved = readClaimTokenEntry(guest.id, owner);
@@ -180,10 +192,11 @@ export function useClaimLink({ open, guest, claimed, groupId, expenseId, billVer
     setEntry(saved);
     setUnconfirmed(saved?.unconfirmed === true);
     if (saved?.unconfirmed) confirm(ownerId);
-  }, [open, guest.id, claimed, ownerId, settle, confirm]);
+    else if (saved) renew(ownerId, saved);
+  }, [open, guest.id, claimed, ownerId, settle, confirm, renew]);
 
   const usable = !unconfirmed && entry !== null && isCurrentSeal(entry.sealedAt, epochs)
-    && matchesBill(entry, billVersionNo, guest.claimLinkGeneration);
+    && isLatestLink(entry, guest.claimLinkGeneration);
   const credential = usable && entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
   const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
   const claimUrl = credential ? buildClaimUrl(credential) : null;

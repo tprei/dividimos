@@ -96,6 +96,12 @@ export function userNetCents(balances: readonly BalanceRow[], userId: string): n
   return balances.find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
 }
 
+/** What a guest still has to pay in the group. */
+export function guestOwedCents(balances: readonly BalanceRow[], guestId: string): number {
+  const row = balances.find(({ kind, participantId }) => kind === "guest" && participantId === guestId);
+  return Math.max(0, -(row?.netCents ?? 0));
+}
+
 interface PairNet {
   leftId: string;
   rightId: string;

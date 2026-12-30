@@ -359,7 +359,7 @@ describe("ExpenseDetail", () => {
       });
     });
 
-    expect(screen.getByRole("dialog", { name: "Convidar Bruno" })).toHaveTextContent("Bruno já entrou na conta.");
+    expect(screen.getByRole("dialog", { name: "Convidar Bruno" })).toHaveTextContent("Bruno já entrou no grupo.");
     await user.keyboard("{Escape}");
     const shares = within(screen.getByRole("list", { name: "Participantes" })).getAllByRole("listitem");
     expect(shares[1]).toHaveTextContent(/Carol Souza\s*R\$\s50,00$/);

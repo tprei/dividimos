@@ -88,7 +88,7 @@ async function guestOnBill(owner: E2eeActor, groupId: string, userIds: readonly 
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
-  it("issues a week-long capability from any accepted member for the guest id the signed bill carries", async () => {
+  it("issues a 30-day capability from any accepted member for the guest id the signed bill carries", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [owner, member] = await Promise.all([ana, bruno].map(createE2eeActor));
@@ -100,8 +100,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     const issued = await (await prepareActorClaim(member, issue)).send();
     expect(issued.token).toMatch(/^gst1_[A-Za-z0-9_-]{43}$/);
     const ttl = Date.parse(issued.expiresAt) - Date.now();
-    expect(ttl).toBeGreaterThan(6 * 24 * 60 * 60 * 1000);
-    expect(ttl).toBeLessThanOrEqual(7 * 24 * 60 * 60 * 1000);
+    expect(ttl).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
+    expect(ttl).toBeLessThanOrEqual(30 * 24 * 60 * 60 * 1000);
     expect((await member.client.rpc("revoke_ledger_guest_claim", { p_guest_id: guestId })).error).toBeNull();
     const reissued = await (await prepareActorClaim(member, issue)).send();
     expect(await resolveLedgerClaim(reissued.token)).toMatchObject({ status: "ready", guestId });

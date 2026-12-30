@@ -9,23 +9,34 @@ import { canonicalRecord, capsuleFields } from "@/shared/kernel/canonical-record
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import { MAX_GROUP_NAME_SCALARS } from "@/shared/kernel/group-name";
 
-/** What a guest reads on `/claim` before deciding: sealed under the claim link's fragment key. */
+/**
+ * What a guest reads on `/claim` before deciding: sealed under the claim link's fragment key.
+ * The title and share are of the bill that changed last, and say it all while it is the only one.
+ */
 export type GuestClaimPreview = {
-  v: 2;
+  v: 3;
   displayName: string;
   expenseTitle: string;
   shareCents: number;
   groupName: string;
+  billCount: number;
+  /** What the guest still has to pay in the group. */
+  owedCents: number;
+  /** The day the numbers were taken, because a link is opened up to 30 days later. */
+  countedOn: string;
 };
 
 const PREVIEW_LABEL = "guest-claim-preview";
-const PREVIEW_KEYS = ["v", "displayName", "expenseTitle", "shareCents", "groupName"] as const;
+const PREVIEW_KEYS = ["v", "displayName", "expenseTitle", "shareCents", "groupName", "billCount", "owedCents", "countedOn"] as const;
 
 const ClaimPreviewFields = z.object({
   shareCents: WireInt.check(z.gte(0), z.lte(MAX_EXPENSE_CENTS)),
   displayName: WireString,
   expenseTitle: WireString,
   groupName: WireString,
+  billCount: WireInt.check(z.gte(1)),
+  owedCents: WireInt.check(z.gte(0)),
+  countedOn: WireString.check(z.regex(/^\d{4}-\d{2}-\d{2}$/)),
 });
 
 type PreviewScope = { groupId: string; guestId: string; versionNo: number };
@@ -50,24 +61,30 @@ function decodePreviewJson(bytes: Uint8Array): GuestClaimPreview {
     throw new CryptoError("malformed", "claim preview is not JSON");
   }
   const record = canonicalRecord(raw, PREVIEW_KEYS, "claim preview");
-  if (record.v !== 2) throw new CryptoError("unsupported", "claim preview schema is not v2");
+  if (record.v !== 3) throw new CryptoError("unsupported", "claim preview schema is not v3");
   const fields = capsuleFields(ClaimPreviewFields, record, "claim preview");
   return {
-    v: 2,
+    v: 3,
     displayName: requireBoundedText(fields.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
     expenseTitle: requireBoundedText(fields.expenseTitle, "expenseTitle", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
     shareCents: fields.shareCents,
     groupName: requireBoundedText(fields.groupName, "groupName", MAX_GROUP_NAME_SCALARS),
+    billCount: fields.billCount,
+    owedCents: fields.owedCents,
+    countedOn: fields.countedOn,
   };
 }
 
 export function encodeGuestClaimPreview(preview: GuestClaimPreview): Uint8Array {
   const canonical = utf8(JSON.stringify({
-    v: 2,
+    v: 3,
     displayName: preview.displayName,
     expenseTitle: preview.expenseTitle,
     shareCents: preview.shareCents,
     groupName: preview.groupName,
+    billCount: preview.billCount,
+    owedCents: preview.owedCents,
+    countedOn: preview.countedOn,
   }));
   decodePreviewJson(canonical);
   return canonical;

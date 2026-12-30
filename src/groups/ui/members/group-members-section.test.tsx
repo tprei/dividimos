@@ -95,7 +95,7 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       member("user-3", "Dave Convidado", "invited"),
     ],
     balances: [],
-    guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1" }],
+    guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 }],
     settlements: [],
     recentExpenses: [],
     expenseCount: 0,

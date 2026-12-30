@@ -262,7 +262,12 @@ export const PAGES: readonly PageScreens[] = [
     title: "Claim",
     page: "src/app/claim/page.tsx",
     states: { filled: "Back from signing in", empty: "A link without its code", loading: "Reading the invite" },
-    more: { "signed-out": "Someone signed out", taken: "Someone already used it" },
+    more: {
+      "signed-out": "Someone signed out",
+      several: "On 14 bills, opened days later",
+      settled: "On 14 bills, nothing left to pay",
+      taken: "Someone already used it",
+    },
     load: () => import("./pages/claim"),
   },
   {
