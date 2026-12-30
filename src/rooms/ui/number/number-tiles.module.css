@@ -1,0 +1,35 @@
+.turn {
+  animation: turn 0.42s var(--ease-intro-spring) both;
+  animation-delay: calc(var(--tile) * 45ms);
+}
+
+.shake {
+  animation: shake 0.4s ease-in-out;
+}
+
+@keyframes turn {
+  from {
+    transform: rotateX(90deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn,
+  .shake {
+    animation: none;
+  }
+}

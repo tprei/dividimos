@@ -52,6 +52,8 @@ import { peopleRailExamples } from "@/rooms/ui/board/people-rail.examples";
 import { pickListExamples } from "@/rooms/ui/board/pick-list.examples";
 import { splitPanelExamples } from "@/rooms/ui/board/split-panel.examples";
 import { roomGuideExamples } from "@/rooms/ui/guide/room-guide.examples";
+import { roomNumberCardExamples } from "@/rooms/ui/share/room-number-card.examples";
+import { numberTilesExamples } from "@/rooms/ui/number/number-tiles.examples";
 import { moneyReadStateExamples } from "@/groups/ui/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/shell/ui/frame/native-update-screen.examples";
 import { nudgeRowExamples } from "@/shell/ui/home/nudge-row.examples";
@@ -139,6 +141,7 @@ export const CATALOG: readonly ExampleSet[] = [
   nativeUpdateScreenExamples,
   nudgeRowExamples,
   notifyPanelExamples,
+  numberTilesExamples,
   installGuideExamples,
   autosaveFieldExamples,
   settingRowExamples,
@@ -156,6 +159,7 @@ export const CATALOG: readonly ExampleSet[] = [
   quantityStepperExamples,
   refreshButtonExamples,
   roomGuideExamples,
+  roomNumberCardExamples,
   screenHeaderExamples,
   screenHeaderSkeletonExamples,
   sectionHeadingExamples,
