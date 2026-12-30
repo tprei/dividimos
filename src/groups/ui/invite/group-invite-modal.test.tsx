@@ -173,7 +173,7 @@ describe("GroupInviteModal", () => {
 
     pending.resolve(savedLink);
     await linkReady();
-    expect(qrShape).toHaveBeenLastCalledWith(SAVED_URL);
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(SAVED_URL));
     expect(screen.getByText("Expira em 5 de janeiro de 2027")).toBeInTheDocument();
     expect(createInviteLink).not.toHaveBeenCalled();
   });
@@ -185,7 +185,7 @@ describe("GroupInviteModal", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Gerar link" }));
 
     await linkReady();
-    expect(qrShape).toHaveBeenLastCalledWith(SAVED_URL);
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(SAVED_URL));
     expect(createInviteLink).not.toHaveBeenCalled();
   });
 
