@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { foundBill } from "@/rooms/application/room-number";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomSkeleton } from "@/rooms/ui/room-skeleton";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
@@ -60,6 +61,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     }
     return (
       <RoomJoin
+        bill={foundBill(roomId)}
         identity={joining.identity}
         onRetryIdentity={joining.retryIdentity}
         pending={joining.joinPending}

@@ -7,6 +7,7 @@ import { RoomGuide } from "@/rooms/ui/guide/room-guide";
 import type { RoomActions } from "./use-room-actions";
 import type { RoomEntry } from "./use-room-entry";
 import type { RoomGuideState } from "./use-room-guide";
+import { useRoomNumber } from "./use-room-number";
 
 function joinUrlOf(roomId: string, view: RoomView): string | null {
   if (view.role !== "host") return null;
@@ -33,6 +34,9 @@ type RoomClaimingProps = {
 
 export function RoomClaiming({ roomId, view, room, picks, actions, guide, notice, onBack, onReview, onCreateBill }: RoomClaimingProps) {
   const { connected, entry, pageError } = room;
+  const joinUrl = joinUrlOf(roomId, view);
+  const inviteOpen = room.inviteOpen && !guide.holdsInvite;
+  const joinNumber = useRoomNumber(roomId, joinUrl, inviteOpen);
   return (
     <>
       {pageError && <p role="alert" className="mx-auto mt-3 max-w-2xl rounded-xl border px-4 py-3 text-sm text-destructive-text">{pageError}</p>}
@@ -40,13 +44,14 @@ export function RoomClaiming({ roomId, view, room, picks, actions, guide, notice
         view={view}
         connected={connected}
         saveStalled={entry?.saveStalled ?? false}
-        joinUrl={joinUrlOf(roomId, view)}
+        joinUrl={joinUrl}
+        joinNumber={joinNumber}
         picks={picks}
         activity={entry?.latestActivity ?? null}
         notice={notice}
         removingIds={actions.pendingParticipantIds}
         rotatingInvite={actions.rotatingInvite}
-        inviteOpen={room.inviteOpen && !guide.holdsInvite}
+        inviteOpen={inviteOpen}
         onInviteOpenChange={room.setInviteOpen}
         inviteError={actions.inviteError}
         closePending={actions.closePending}

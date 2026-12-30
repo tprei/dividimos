@@ -13,6 +13,13 @@ const SHELL_CACHE = `dividimos-shell-${CACHE_VERSION}`;
 const AVATAR_CACHE = `dividimos-avatars-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
+// Where an image shared by another app waits for the page to read it. The
+// names match src/shared/device/shared-image.ts, and a new worker keeps it.
+const SHARED_IMAGE_CACHE = "dividimos-shared-image";
+const SHARED_IMAGE_ENTRY = "/app/share/image";
+const SHARE_RECEIVE_PATH = "/app/share/receive";
+const SHARE_PAGE = "/app/share";
+
 // Cap on cached optimized images. Each avatar photo has a few width variants
 // (srcSet per device pixel ratio), so a few hundred entries comfortably covers
 // an account's contacts while keeping storage bounded.
@@ -60,7 +67,7 @@ self.addEventListener("install", (event) => {
 // ── Activate ─────────────────────────────────────────────────────────
 // Clean up old caches from previous versions.
 self.addEventListener("activate", (event) => {
-  const CURRENT_CACHES = new Set([STATIC_CACHE, RUNTIME_CACHE, SHELL_CACHE, AVATAR_CACHE]);
+  const CURRENT_CACHES = new Set([STATIC_CACHE, RUNTIME_CACHE, SHELL_CACHE, AVATAR_CACHE, SHARED_IMAGE_CACHE]);
   event.waitUntil(
     caches
       .keys()
@@ -74,6 +81,32 @@ self.addEventListener("activate", (event) => {
       .then(() => self.clients.claim())
   );
 });
+
+// ── Share target ─────────────────────────────────────────────────────
+// The phone hands a shared image to the installed app as a form post (see
+// share_target in src/app/manifest.ts). Answering it here keeps the image on
+// the device until the person says what it is.
+async function receiveSharedImage(request) {
+  let search = "?lost=1";
+  try {
+    // An earlier image never stands in for this one.
+    await caches.delete(SHARED_IMAGE_CACHE);
+    const form = await request.formData();
+    const images = form.getAll("image").filter((file) => typeof file !== "string" && file.size > 0);
+    if (images.length > 0) {
+      const [image] = images;
+      const cache = await caches.open(SHARED_IMAGE_CACHE);
+      await cache.put(
+        SHARED_IMAGE_ENTRY,
+        new Response(image, { headers: { "Content-Type": image.type, "X-Shared-At": String(Date.now()) } }),
+      );
+      search = images.length > 1 ? `?images=${images.length}` : "";
+    }
+  } catch (error) {
+    console.error("[sw] a shared image could not be kept:", error);
+  }
+  return Response.redirect(new URL(`${SHARE_PAGE}${search}`, self.location.origin).toString(), 303);
+}
 
 // ── Fetch ────────────────────────────────────────────────────────────
 // Strategy: cache-first with background revalidation for /app navigations
@@ -154,6 +187,11 @@ function isEligibleAppShellResponse(response, requestUrl) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+
+  if (request.method === "POST" && request.url === `${self.location.origin}${SHARE_RECEIVE_PATH}`) {
+    event.respondWith(receiveSharedImage(request));
+    return;
+  }
 
   // Only handle GET requests
   if (request.method !== "GET") return;

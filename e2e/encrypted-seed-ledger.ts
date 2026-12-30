@@ -12,6 +12,8 @@ import { ledgerProfiles } from "../src/groups/domain/group-view";
 import { decodeLedgerExpenseContext } from "../src/ledger/infrastructure/ledger-wire";
 import type { AppendNewExpenseInput, AppendSettlementInput } from "../src/ledger/application/write-inputs";
 import { sealCreationProfile } from "../src/groups/application/group-profile";
+import { inviteCode } from "../src/groups/domain/invite-link-key";
+import { credentialsFromGuestSecret, credentialsFromInviteSecret, newInviteSecret } from "../src/keys/infrastructure/invite-secret";
 import {
   inviteLinkArgs,
   openE2eeActor,
@@ -146,9 +148,11 @@ export class EncryptedSeedLedger {
 
   async createInviteLink(creatorId: string, groupId: string) {
     const actor = await this.actor(creatorId);
-    const { linkKey, args } = await inviteLinkArgs(actor, groupId);
-    const { token } = actorRpcValue(await actor.client.rpc("create_invite_link", args), decodeInviteLink);
-    return { token, linkKey };
+    const linkKey = newInviteSecret();
+    const { token, key } = await credentialsFromInviteSecret(linkKey);
+    const { args } = await inviteLinkArgs(actor, groupId, { key });
+    actorRpcValue(await actor.client.rpc("create_invite_link", { ...args, p_token: token }), decodeInviteLink);
+    return { token: inviteCode(token), linkKey };
   }
 
   async createGuestClaimToken(creatorId: string, groupId: string, guestId: string) {
@@ -165,13 +169,15 @@ export class EncryptedSeedLedger {
     if (expense.status !== "active" || !participant?.guest || participant.guest.claimedBy !== null) {
       throw new Error("No active guest to claim");
     }
+    const linkKey = newInviteSecret();
     const pending = await prepareActorClaim(actor, {
       groupId, guestId, versionNo: current.versionNo, epoch: currentEpoch,
       preview: {
         displayName: participant.guest.displayName, expenseTitle: current.title, shareCents: participant.shareCents,
       },
-    });
-    return pending.send();
+    }, await credentialsFromGuestSecret(linkKey));
+    const { token } = await pending.send();
+    return { token, linkKey };
   }
 
   async createExpense(actorId: string, input: AppendNewExpenseInput) {

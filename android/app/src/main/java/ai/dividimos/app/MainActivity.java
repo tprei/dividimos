@@ -31,6 +31,10 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(SoundsPlugin.class);
+        registerPlugin(SharedImagePlugin.class);
+        if (isComingBack(savedInstanceState) && Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            setIntent(new Intent(Intent.ACTION_MAIN));
+        }
         super.onCreate(null);
         Bridge bridge = getBridge();
         if (bridge == null) {
@@ -80,6 +84,12 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 setEnabled(true);
             }
         });
+    }
+
+    /** Android starts a closed app with the intent it had before, so a shared image would arrive twice. */
+    private boolean isComingBack(Bundle savedInstanceState) {
+        return savedInstanceState != null
+                || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
     }
 
     @Override

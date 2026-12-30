@@ -8,6 +8,7 @@ class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(FcmTokenPlugin())
         bridge?.registerPluginInstance(SwipeBackPlugin())
+        bridge?.registerPluginInstance(SharedImagePlugin())
         guard let webView, let capacitorDelegate = webView.navigationDelegate as? WebViewDelegationHandler else {
             return
         }
