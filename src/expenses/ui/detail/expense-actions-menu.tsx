@@ -30,7 +30,7 @@ export function ExpenseActionsMenu({
   canManage: boolean;
   assignmentRoom: RoomExpenseMetadata | undefined;
   onInvite: (guest: Participant) => void;
-  onDelete: (anchor: HTMLButtonElement | null) => void;
+  onDelete: () => void;
 }) {
   const { opening, openRoom } = useOpenExpenseRoom({ groupId: detail.group.id, menuOpen: open });
   const guest = detail.participants.find((participant) => participant.guest !== null);
@@ -55,7 +55,7 @@ export function ExpenseActionsMenu({
           }).catch(() => toast.error("Não deu pra compartilhar a conta."));
         }}><Share2 className="size-4" />Compartilhar conta</Button>
         {!isDeleted && guest && <Button variant="ghost" className="w-full justify-start" onClick={() => { onOpenChange(false); onInvite(guest); }}><UserPlus className="size-4" />Convidar participante</Button>}
-        {canManage && !isDeleted && <Button variant="ghost" className="w-full justify-start text-destructive-text" onClick={() => { onOpenChange(false); onDelete(menuAnchor.current); }}><Trash2 className="size-4" />Excluir conta</Button>}
+        {canManage && !isDeleted && <Button variant="ghost" className="w-full justify-start text-destructive-text" onClick={() => { onOpenChange(false); onDelete(); }}><Trash2 className="size-4" />Excluir conta</Button>}
         {assignmentRoom && <Button variant="ghost" className="w-full justify-start" pending={opening} pendingLabel="Abrindo…" onClick={() => openRoom(assignmentRoom)}><Receipt className="size-4" />Ver sala</Button>}
       </PopoverContent>
     </Popover>
