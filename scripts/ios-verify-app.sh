@@ -36,6 +36,9 @@ for key in CFBundleDisplayName CFBundleName; do
     || fail "$key is '$(plist_value "$key")', expected Dividimos."
 done
 
+[ "$(plist_value MinimumOSVersion)" = "18.4" ] \
+  || fail "MinimumOSVersion is '$(plist_value MinimumOSVersion)', expected 18.4; older iPhones cannot open encrypted accounts."
+
 # The share extension puts the app in the share menu. App Store Connect rejects
 # a build whose extension has other version numbers.
 if [ ! -f "$SHARE_INFO" ]; then
@@ -49,6 +52,8 @@ else
     || fail "ShareExtension.appex is not a share extension."
   [ "$(plist_value NSExtension.NSExtensionPrincipalClass "$SHARE_INFO")" = "ShareExtension.ShareViewController" ] \
     || fail "the share extension opens '$(plist_value NSExtension.NSExtensionPrincipalClass "$SHARE_INFO")', expected ShareExtension.ShareViewController."
+  [ "$(plist_value MinimumOSVersion "$SHARE_INFO")" = "18.4" ] \
+    || fail "the share extension's MinimumOSVersion is '$(plist_value MinimumOSVersion "$SHARE_INFO")', expected 18.4."
   for key in CFBundleShortVersionString CFBundleVersion; do
     [ "$(plist_value "$key" "$SHARE_INFO")" = "$(plist_value "$key")" ] \
       || fail "$key is '$(plist_value "$key" "$SHARE_INFO")' in the share extension and '$(plist_value "$key")' in the app."
