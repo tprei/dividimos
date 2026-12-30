@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findRoomByWords } from "@/rooms/application/room-words";
+import { findRoomByNumber } from "@/rooms/application/room-number";
 import { RequestError } from "@/shared/kernel/request-error";
 import { EnterRoomPage } from "./enter-room-page";
 
 const mocks = vi.hoisted(() => ({ push: vi.fn(), scanned: "" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, back: vi.fn() }) }));
-vi.mock("@/rooms/application/room-words", () => ({ findRoomByWords: vi.fn() }));
+vi.mock("@/rooms/application/room-number", () => ({ findRoomByNumber: vi.fn() }));
 vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
   QrScannerView: ({ onDecode }: { onDecode: (data: string) => void }) => (
     <button type="button" aria-label="câmera" onClick={() => onDecode(mocks.scanned)} />
@@ -14,7 +14,6 @@ vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
 }));
 
 const ROOM_URL = `/room/00000000-0000-4000-8000-000000000001#armj1_${"A".repeat(43)}~${"A".repeat(43)}`;
-const pudimTenso = { first: "pudim", second: "tenso" };
 
 function setCamera({ exists = true, allowed = false } = {}) {
   vi.stubGlobal("navigator", {
@@ -24,8 +23,8 @@ function setCamera({ exists = true, allowed = false } = {}) {
   });
 }
 
-function tap(letters: string) {
-  for (const letter of letters) fireEvent.click(screen.getByRole("button", { name: letter }));
+function tap(digits: string) {
+  for (const digit of digits) fireEvent.click(screen.getByRole("button", { name: digit }));
 }
 
 function press(keys: string) {
@@ -40,7 +39,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   mocks.push.mockReset();
   mocks.scanned = `https://www.dividimos.ai${ROOM_URL}`;
-  vi.mocked(findRoomByWords).mockReset().mockResolvedValue(ROOM_URL);
+  vi.mocked(findRoomByNumber).mockReset().mockResolvedValue(ROOM_URL);
   setCamera();
 });
 afterEach(() => {
@@ -55,7 +54,7 @@ describe("the camera", () => {
     expect(screen.queryByRole("button", { name: "câmera" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Ler o QR code" }));
-    expect(screen.getByRole("button", { name: "P" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "7" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "câmera" }));
 
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
@@ -89,93 +88,83 @@ describe("the camera", () => {
     await settle();
 
     expect(screen.queryByRole("button", { name: "Ler o QR code" })).not.toBeInTheDocument();
-    expect(screen.getByText("Digite as duas palavras")).toBeInTheDocument();
+    expect(screen.getByText("Digite os 4 números")).toBeInTheDocument();
   });
 });
 
-describe("the two words", () => {
-  it("opens the room by itself once both words are complete", async () => {
+describe("the number", () => {
+  it("opens the room by itself at the fourth digit", async () => {
     render(<EnterRoomPage />);
 
-    tap("PUD");
-    expect(screen.getByText("pudim")).toBeInTheDocument();
-    tap("TEN");
-    expect(screen.getByText("tenso")).toBeInTheDocument();
+    tap("482");
+    await settle();
+    expect(findRoomByNumber).not.toHaveBeenCalled();
+    tap("7");
     expect(screen.getByRole("status")).toHaveTextContent("Procurando a sala…");
     await settle();
 
-    expect(findRoomByWords).toHaveBeenCalledExactlyOnceWith(pudimTenso);
+    expect(findRoomByNumber).toHaveBeenCalledExactlyOnceWith("4827");
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
   });
 
-  it("follows someone who types both words to the end", async () => {
+  it("takes a real keyboard and a paste", async () => {
     render(<EnterRoomPage />);
 
-    tap("PUDIMTENSO");
+    press("4 8x2");
+    expect(screen.getByText("482")).toBeInTheDocument();
+    fireEvent.paste(window, { clipboardData: { getData: () => "Número: 1093" } });
     await settle();
 
-    expect(findRoomByWords).toHaveBeenCalledExactlyOnceWith(pudimTenso);
+    expect(findRoomByNumber).toHaveBeenCalledExactlyOnceWith("1093");
+  });
+
+  it("says when a number is wrong or expired and starts over at the next digit", async () => {
+    vi.mocked(findRoomByNumber).mockRejectedValueOnce(new RequestError("room_number_not_found"));
+    render(<EnterRoomPage />);
+
+    tap("4827");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Número errado ou vencido. Peça um novo.");
+    expect(mocks.push).not.toHaveBeenCalled();
+
+    tap("1");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    tap("093");
+    await settle();
+    expect(findRoomByNumber).toHaveBeenLastCalledWith("1093");
     expect(mocks.push).toHaveBeenCalledOnce();
   });
 
-  it("takes a real keyboard, accents and a space", async () => {
+  it("fixes the last digit without typing the rest again", async () => {
+    vi.mocked(findRoomByNumber).mockRejectedValueOnce(new RequestError("room_number_not_found"));
     render(<EnterRoomPage />);
-
-    press("lápis épico");
+    tap("4828");
     await settle();
 
-    expect(findRoomByWords).toHaveBeenCalledExactlyOnceWith({ first: "lápis", second: "épico" });
-  });
-
-  it("only lets through letters that lead to a word", () => {
-    render(<EnterRoomPage />);
-
-    expect(screen.getByRole("button", { name: "H" })).toBeDisabled();
-    tap("PU");
-    expect(screen.getByRole("button", { name: "D" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Z" })).toBeDisabled();
-  });
-
-  it("takes both words from a paste", async () => {
-    render(<EnterRoomPage />);
-
-    fireEvent.paste(window, { clipboardData: { getData: () => "Pudim Tenso" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apagar número" }));
+    tap("7");
     await settle();
 
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
+    expect(findRoomByNumber).toHaveBeenLastCalledWith("4827");
   });
 
-  it("says when no room has the words and starts over at the next letter", async () => {
-    vi.mocked(findRoomByWords).mockRejectedValueOnce(new RequestError("room_words_not_found"));
+  it("keeps the number and tries again after losing the connection", async () => {
+    vi.mocked(findRoomByNumber).mockRejectedValueOnce(new RequestError("network"));
     render(<EnterRoomPage />);
-
-    tap("PUDTEN");
-    await settle();
-    expect(screen.getByRole("alert")).toHaveTextContent("Nenhuma sala com essas palavras.");
-    expect(mocks.push).not.toHaveBeenCalled();
-
-    tap("GANS");
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("ganso")).toBeInTheDocument();
-  });
-
-  it("keeps the words and tries again after losing the connection", async () => {
-    vi.mocked(findRoomByWords).mockRejectedValueOnce(new RequestError("network"));
-    render(<EnterRoomPage />);
-    tap("PUDTEN");
+    tap("4827");
     await settle();
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await settle();
 
-    expect(findRoomByWords).toHaveBeenCalledTimes(2);
+    expect(findRoomByNumber).toHaveBeenCalledTimes(2);
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
   });
 
-  it("does not open a room whose words were erased while it was being looked for", async () => {
+  it("does not open a room whose number was erased while it was being looked for", async () => {
     render(<EnterRoomPage />);
-    tap("PUDTEN");
-    fireEvent.click(screen.getByRole("button", { name: "Apagar letra" }));
+    tap("4827");
+    fireEvent.click(screen.getByRole("button", { name: "Apagar número" }));
     await settle();
 
     expect(mocks.push).not.toHaveBeenCalled();

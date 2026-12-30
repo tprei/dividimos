@@ -20,7 +20,7 @@ import { RoomHostMenu } from "@/rooms/ui/board/room-host-menu";
 import { RoomNotice, type RoomBoardNotice } from "@/rooms/ui/board/room-notice";
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import { RoomShare } from "@/rooms/ui/share/room-share";
-import type { RoomWordsCardProps } from "@/rooms/ui/share/room-words-card";
+import type { RoomNumberCardProps } from "@/rooms/ui/share/room-number-card";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -51,7 +51,7 @@ export interface RoomBoardProps {
   connected: boolean;
   saveStalled: boolean;
   joinUrl: string | null;
-  joinWords: RoomWordsCardProps;
+  joinNumber: RoomNumberCardProps;
   picks: RoomBoardPicks;
   activity: RecentRoomActivity | null;
   notice: RoomBoardNotice | null;
@@ -88,7 +88,7 @@ function HostActions({ props, alone }: { props: RoomBoardProps; alone: boolean }
         selfParticipantId={room.selfParticipantId}
         primary={alone}
         url={props.joinUrl}
-        words={props.joinWords}
+        number={props.joinNumber}
         open={props.inviteOpen}
         onOpenChange={props.onInviteOpenChange}
         rotating={props.rotatingInvite}

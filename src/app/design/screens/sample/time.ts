@@ -20,7 +20,3 @@ export function timeDaysAgo(days: number, hour: number, minute = 0): string {
 export function minutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString();
 }
-
-export function hoursFromNow(hours: number): string {
-  return new Date(Date.now() + hours * 3_600_000).toISOString();
-}

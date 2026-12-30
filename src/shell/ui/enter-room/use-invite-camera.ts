@@ -18,7 +18,7 @@ async function isCameraAllowed(): Promise<boolean> {
 
 export type InviteCameraStatus = "checking" | "missing" | "off" | "on";
 
-/** The camera beside the keyboard. It starts by itself only when that asks nothing of anyone. */
+/** The camera beside the keypad. It starts by itself only when that asks nothing of anyone. */
 export function useInviteCamera() {
   const router = useRouter();
   const hasCamera = useHasCamera();

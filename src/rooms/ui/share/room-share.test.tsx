@@ -67,35 +67,26 @@ describe("RoomShare", () => {
     expect(screen.getByText(/R\$\s*198,00/)).toBeInTheDocument();
   });
 
-  it("shows the code and the two words together, and swaps only the words", async () => {
-    const user = userEvent.setup();
-    const onSwap = vi.fn();
-    const words = { first: "pudim", second: "tenso" };
-    render(
-      <RoomShare {...props} words={{ state: { status: "ready", words, swapping: false }, onSwap, onRetry: vi.fn() }} />,
-    );
+  it("shows the code and the number together", async () => {
+    render(<RoomShare {...props} number={{ state: { status: "ready", digits: "4827" }, onRenew: vi.fn() }} />);
 
     expect(await screen.findByRole("img", { name: "QR code do convite" })).toBeInTheDocument();
-    const spoken = within(screen.getByRole("group", { name: "Palavras da sala" }));
-    expect(spoken.getByText("pudim")).toBeInTheDocument();
-    expect(spoken.getByText("tenso")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Trocar palavras" }));
-    expect(onSwap).toHaveBeenCalledOnce();
-    expect(props.onRotate).not.toHaveBeenCalled();
+    expect(within(screen.getByRole("group", { name: "Número da sala" })).getByText("4827")).toBeInTheDocument();
   });
 
-  it("keeps the code usable when the words could not be chosen", async () => {
+  it.each([
+    ["expired", { status: "expired" as const }, "Esse número venceu", "Novo número"],
+    ["could not be made", { status: "failed" as const, message: "Sem conexão." }, "Sem conexão.", "Tentar de novo"],
+  ])("keeps the code usable when the number %s, and offers another", async (_, state, message, action) => {
     const user = userEvent.setup();
-    const onRetry = vi.fn();
-    render(
-      <RoomShare {...props} words={{ state: { status: "failed", message: "Sem conexão." }, onSwap: vi.fn(), onRetry }} />,
-    );
+    const onRenew = vi.fn();
+    render(<RoomShare {...props} number={{ state, onRenew }} />);
 
     expect(await screen.findByRole("img", { name: "QR code do convite" })).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Sem conexão.");
-    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(onRetry).toHaveBeenCalledOnce();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Número da sala" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: action }));
+    expect(onRenew).toHaveBeenCalledOnce();
   });
 
   it("sends the keyed room link through the platform router, never in a WhatsApp text URL", async () => {

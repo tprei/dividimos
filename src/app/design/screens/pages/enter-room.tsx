@@ -23,8 +23,9 @@ function enterScreen(typed: string, camera = true): RenderedScreen {
 }
 
 export const screens: Screens = {
-  filled: enterScreen("PUDTE"),
+  filled: enterScreen("48"),
   empty: enterScreen(""),
-  loading: enterScreen("PUDTEN"),
+  loading: enterScreen("4827"),
+  wrong: { ...enterScreen("4827"), answers: { find_assignment_room_number: { inviteCt: null } } },
   "without-camera": enterScreen("", false),
 };

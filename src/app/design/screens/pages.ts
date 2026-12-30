@@ -62,6 +62,8 @@ export const PAGES: readonly PageScreens[] = [
     states: { filled: "People picking items", empty: "Nobody picked anything yet", loading: "Opening the room" },
     more: {
       invite: "Inviting people right after opening it",
+      "invite-expired": "The number to join ran out after five minutes",
+      "joining-by-number": "Whose bill a typed number opens, before joining",
       review: "Reviewing the split before recording it",
       "units-pair": "Breakfast for two, items with several units",
       "units-pair-guest": "The same breakfast for someone invited",
@@ -258,8 +260,8 @@ export const PAGES: readonly PageScreens[] = [
     slug: "enter-room",
     title: "Enter a room",
     page: "src/app/sala/page.tsx",
-    states: { filled: "One word typed", empty: "Nothing typed", loading: "Looking for the room" },
-    more: { "without-camera": "A device without a camera" },
+    states: { filled: "Two digits typed", empty: "Nothing typed", loading: "Looking for the room" },
+    more: { wrong: "A wrong or expired number", "without-camera": "A device without a camera" },
     load: () => import("./pages/enter-room"),
   },
   {

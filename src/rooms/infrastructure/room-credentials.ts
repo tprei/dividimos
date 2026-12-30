@@ -2,11 +2,12 @@ import { fromBase64Url, toBase64Url } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { JsonObject } from "@/shared/kernel/wire";
 
-export interface StoredRoomWords {
-  text: string;
-  /** The invite these words open. A newer invite needs new words. */
+export interface StoredRoomNumber {
+  digits: string;
+  /** The invite this number opens. A newer invite needs a new number. */
   joinToken: string;
-  expiresAt: string;
+  /** By this device's clock, in milliseconds. */
+  expiresAt: number;
 }
 
 export interface StoredRoomCredentials {
@@ -15,7 +16,7 @@ export interface StoredRoomCredentials {
   roomKey?: string;
   inviteToken?: string;
   inviteKey?: string;
-  words?: StoredRoomWords;
+  number?: StoredRoomNumber;
 }
 
 const CREDENTIAL_PREFIX = "dividimos.assignment-room.";
@@ -24,12 +25,12 @@ export const JOIN_TOKEN = /^armj1_[A-Za-z0-9_-]{43}$/;
 const MEMBER_TOKEN = /^armm1_[A-Za-z0-9_-]{43}$/;
 const ROOM_KEY = /^[A-Za-z0-9_-]{43}$/;
 
-function readStoredWords(value: unknown): StoredRoomWords | undefined {
+function readStoredNumber(value: unknown): StoredRoomNumber | undefined {
   const parsed = JsonObject.safeParse(value);
   if (!parsed.success) return undefined;
-  const { text, joinToken, expiresAt } = parsed.data;
-  if (typeof text !== "string" || typeof joinToken !== "string" || typeof expiresAt !== "string") return undefined;
-  return { text, joinToken, expiresAt };
+  const { digits, joinToken, expiresAt } = parsed.data;
+  if (typeof digits !== "string" || typeof joinToken !== "string" || typeof expiresAt !== "number") return undefined;
+  return { digits, joinToken, expiresAt };
 }
 
 function storage(): Storage {
@@ -71,7 +72,7 @@ export function readCredentials(roomId: string): StoredRoomCredentials {
         ? record.inviteToken : undefined,
       inviteKey: typeof record.inviteKey === "string" && ROOM_KEY.test(record.inviteKey)
         ? record.inviteKey : undefined,
-      words: readStoredWords(record.words),
+      number: readStoredNumber(record.number),
     };
   } catch {
     return {};

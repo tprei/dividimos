@@ -521,25 +521,25 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; rotates the room join credential while the room is open."
     },
-    "guest_credentials.forget_assignment_room_words()": {
+    "guest_credentials.forget_assignment_room_number()": {
       "anon": false,
       "authenticated": false,
-      "note": "Trigger function; deletes a room's words when it stops taking people."
+      "note": "Trigger function; deletes a room's number when it stops taking people."
     },
-    "public.find_assignment_room_words(p_lookup bytea)": {
+    "public.find_assignment_room_number(p_lookup bytea)": {
       "anon": true,
       "authenticated": true,
-      "note": "Capability-authenticated lookup of a room by its two spoken words; returns only the invite link sealed under a key made from the same words, and limits wrong guesses per address."
+      "note": "Capability-authenticated lookup of a room by its four-digit number; returns only the invite link sealed under a key made from the same number, and limits wrong guesses per address."
     },
-    "public.live_assignment_room_words(p_lookup bytea)": {
+    "public.live_assignment_room_numbers(p_lookup bytea)": {
       "anon": false,
       "authenticated": false,
-      "note": "Internal filter for room words that still open a room; called only by the RPCs that set and find them."
+      "note": "Internal filter for room numbers that still open a room; called only by the RPCs that set and find them."
     },
-    "public.set_assignment_room_words(p_room_id uuid, p_lookup bytea, p_invite_ct bytea)": {
+    "public.set_assignment_room_number(p_room_id uuid, p_lookup bytea, p_invite_ct bytea)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated host-only RPC; names an open room with two words, stored as a hash and a sealed invite link."
+      "note": "Authenticated host-only RPC; gives an open room a short-lived number, stored as a hash and a sealed invite link."
     },
     "public.reveal_device_approval(p_request_id uuid, p_ephemeral_public_key bytea, p_requester_nonce bytea)": {
       "anon": false,

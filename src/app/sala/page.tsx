@@ -5,7 +5,7 @@ import { EnterRoomPage } from "@/shell/ui/enter-room/enter-room-page";
 
 export const metadata: Metadata = {
   title: "Entrar em sala | Dividimos",
-  description: "Leia o QR code ou digite as duas palavras e marque o que você consumiu.",
+  description: "Leia o QR code ou digite os 4 números e marque o que você consumiu.",
 };
 
 export default function EnterRoomRoute() {
