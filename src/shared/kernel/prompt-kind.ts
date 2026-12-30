@@ -1,3 +1,4 @@
-export type PromptKind = "notify" | "install";
-
-export type ClosedPrompts = Partial<Record<PromptKind, number>>;
+export interface ClosedPrompts {
+  notify?: number;
+  install?: number;
+}

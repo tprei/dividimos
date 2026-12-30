@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { toHex, fromPgBytea } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";
-import { hmacSha256, hkdfSha256, randomBytes, sha256 } from "./hash";
+import { hmacSha256, hkdfSha256, pbkdf2Sha256, randomBytes, sha256 } from "./hash";
 
 async function expectMalformedCode(promise: Promise<unknown>): Promise<void> {
   try {
@@ -94,5 +94,20 @@ describe("randomBytes", () => {
     expect(randomBytes(32)).toHaveLength(32);
     expect(randomBytes(0)).toHaveLength(0);
     expect(toHex(randomBytes(32))).not.toBe(toHex(randomBytes(32)));
+  });
+});
+
+describe("pbkdf2Sha256", () => {
+  it.each([
+    [1, "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"],
+    [4096, "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a"],
+  ])("matches the published vector for %i iterations", async (iterations, expected) => {
+    const bytes = await pbkdf2Sha256({
+      secret: new TextEncoder().encode("password"),
+      salt: new TextEncoder().encode("salt"),
+      iterations,
+      length: 32,
+    });
+    expect(toHex(bytes)).toBe(expected);
   });
 });

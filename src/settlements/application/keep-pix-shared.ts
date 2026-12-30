@@ -1,9 +1,16 @@
 import { equalBytes } from "@/shared/kernel/bytes";
 import { pixHint } from "@/settlements/infrastructure/pix-key-format";
-import { type PixVaultV1 } from "../domain/pix-key";
+import type { GroupPixCiphertext, PixVaultV1 } from "../domain/pix-key";
 import { useAppStore, type AppState } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { publishGroupPix, loadMyPix, saveMyPix, type OwnPixOutcome, type OwnPixSeal } from "./pix-keys";
+import {
+  publishGroupPix,
+  loadMyPix,
+  loadMyPixCopies,
+  saveMyPix,
+  type OwnPixOutcome,
+  type OwnPixSeal,
+} from "./pix-keys";
 import {
   RequestError,
   isAbandonedRequest,
@@ -22,9 +29,11 @@ type Shared = {
   userId: string;
   seal: OwnPixSeal;
   epochs: Map<string, number>;
+  /** The copies the groups already held, or null until this session has a reason to ask. A save leaves none. */
+  held: ReadonlyMap<string, GroupPixCiphertext> | null;
 };
 
-type OpenedSeal = Omit<Shared, "epochs"> & { ticket: number };
+type OpenedSeal = Omit<Shared, "epochs" | "held"> & { ticket: number };
 
 type KeyringMark = { epoch: number | undefined; openedEpochs: number };
 
@@ -97,7 +106,7 @@ export async function loadOwnPix(): Promise<void> {
       type: outcome.pix.type,
       hint: outcome.hint,
     });
-    adoptSeal(session, me.id, seal);
+    adoptSeal(session, me.id, seal, null);
     return;
   }
   if (!isCurrent()) return;
@@ -154,7 +163,7 @@ export async function saveVaultProfilePix(expectedUserId: string, pix: PixVaultV
   statusTicket += 1;
   useAppStore.getState().setOwnPix({ kind: "ready", type: pix.type, hint: pixHint(pix) });
   rememberOpened({ session, userId: expectedUserId, seal, ticket: statusTicket });
-  adoptSeal(session, expectedUserId, seal);
+  adoptSeal(session, expectedUserId, seal, new Map());
   ownReadDue = false;
   await runReconcile();
 }
@@ -213,15 +222,14 @@ async function reconcile(): Promise<void> {
   }
   const current = shared;
   if (current === null) return;
-  for (const groupId of acceptedGroupIds(useAppStore.getState())) {
-    if (shared !== current || !session.isCurrent()) return;
-    const { groupEpochs, openedEpochs } = useKeyStore.getState();
-    const epoch = groupEpochs[groupId];
-    if (epoch !== undefined && current.epochs.get(groupId) === epoch) continue;
-    const mark = { epoch, openedEpochs };
-    if (!retryDue(groupId, mark)) continue;
+  const due = acceptedGroupIds(useAppStore.getState()).filter((groupId) => isDue(groupId, current));
+  // Asking what the groups hold costs as much as sending one of them a copy.
+  if (current.held === null && due.length > 1) current.held = await loadHeldCopies();
+  if (shared !== current || !session.isCurrent()) return;
+  await Promise.all(due.map(async (groupId) => {
+    const mark = keyringMark(groupId);
     try {
-      const publishedEpoch = await publishGroupPix(groupId, current.seal);
+      const publishedEpoch = await publishGroupPix(groupId, current.seal, current.held?.get(groupId));
       refusals.delete(groupId);
       current.epochs.set(groupId, publishedEpoch);
     } catch (error) {
@@ -235,10 +243,31 @@ async function reconcile(): Promise<void> {
       if (error.code !== "group_locked") {
         logSyncFailure("[pix] sharing the key with a group failed:", error);
       }
-      recordRefusal(groupId, mark, error);
-      if (error.code === "keys_rate_limited") return;
+      // A key saved meanwhile starts over, and this refusal was about the one before it.
+      if (shared === current) recordRefusal(groupId, mark, error);
     }
+  }));
+}
+
+/** Without an answer every group is sent a copy, which is never wrong and only costs requests. */
+async function loadHeldCopies(): Promise<Shared["held"]> {
+  try {
+    return await loadMyPixCopies();
+  } catch (error) {
+    logSyncFailure("[pix] reading the copies the groups hold failed:", error);
+    return null;
   }
+}
+
+function keyringMark(groupId: string): KeyringMark {
+  const { groupEpochs, openedEpochs } = useKeyStore.getState();
+  return { epoch: groupEpochs[groupId], openedEpochs };
+}
+
+function isDue(groupId: string, { epochs }: Shared): boolean {
+  const mark = keyringMark(groupId);
+  const isShared = mark.epoch !== undefined && epochs.get(groupId) === mark.epoch;
+  return !isShared && retryDue(groupId, mark);
 }
 
 function retryDue(groupId: string, { epoch, openedEpochs }: KeyringMark): boolean {
@@ -273,17 +302,17 @@ function scheduleNextRetry(): void {
 }
 
 /**
- * Group posts bind to one exact ciphertext, so epochs carry over only while the
- * account, the session and the ciphertext are all unchanged.
+ * Group posts bind to one exact ciphertext, so epochs and held copies carry over
+ * only while the account, the session and the ciphertext are all unchanged.
  */
-function adoptSeal(session: Session, userId: string, seal: OwnPixSeal): void {
+function adoptSeal(session: Session, userId: string, seal: OwnPixSeal, held: Shared["held"]): void {
   const previous = shared;
   const sameSeal =
     previous !== null &&
     previous.session === session &&
     previous.userId === userId &&
     equalBytes(previous.seal.ct, seal.ct);
-  shared = { session, userId, seal, epochs: sameSeal ? previous.epochs : new Map<string, number>() };
+  shared = sameSeal ? { ...previous, seal } : { session, userId, seal, epochs: new Map<string, number>(), held };
   if (!sameSeal) refusals = new Map<string, GroupRefusal>();
 }
 

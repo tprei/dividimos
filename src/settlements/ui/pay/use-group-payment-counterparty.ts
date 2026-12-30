@@ -8,14 +8,20 @@ interface GroupPaymentCounterpartyOptions {
   counterparties: GroupPaymentCounterparty[];
   guest: boolean;
   initialPayerIsSelf: boolean;
+  /** The person already said who paid, so no debt changes it. */
+  payerKnown: boolean;
 }
 
-export function useGroupPaymentCounterparty({ counterparties, guest, initialPayerIsSelf }: GroupPaymentCounterpartyOptions) {
+export function useGroupPaymentCounterparty({
+  counterparties, guest, initialPayerIsSelf, payerKnown,
+}: GroupPaymentCounterpartyOptions) {
   const [selectedId, setSelectedId] = useState(() => largestBalanceId(counterparties));
   const counterparty = counterparties.find((member) => member.id === selectedId) ?? counterparties[0] ?? null;
-  const [payerIsSelf, setPayerIsSelf] = useState(() => !guest && directionWithDebt(counterparty, initialPayerIsSelf));
+  const [payerIsSelf, setPayerIsSelf] = useState(
+    () => !guest && (payerKnown ? initialPayerIsSelf : directionWithDebt(counterparty, initialPayerIsSelf)),
+  );
   // Debt-derived direction only applies until the user picks one themselves.
-  const [directionTouched, setDirectionTouched] = useState(false);
+  const [directionTouched, setDirectionTouched] = useState(payerKnown);
 
   const pickCounterparty = (member: GroupPaymentCounterparty) => {
     setSelectedId(member.id);

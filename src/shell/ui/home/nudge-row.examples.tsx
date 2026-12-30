@@ -1,4 +1,4 @@
-import { Bell, Download } from "lucide-react";
+import { Bell } from "lucide-react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { NudgeRow } from "@/shell/ui/home/nudge-row";
 import { UserAvatar } from "@/people/ui/user-avatar";
@@ -32,7 +32,7 @@ export const nudgeRowExamples: ExampleSet = {
       id: "busy",
       title: "Two lines, while it works",
       render: () => (
-        <NudgeRow icon={<Download />} title="Abra o Dividimos direto da tela inicial, sem o navegador" action="Instalar" onAction={noop} onDismiss={noop} busy />
+        <NudgeRow icon={<Bell />} title="Saiba na hora quando entrar conta nova" action="Me avise" onAction={noop} onDismiss={noop} busy />
       ),
     },
   ],

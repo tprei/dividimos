@@ -17,13 +17,14 @@ import {
   publishGroupPix,
   loadGroupPix,
   loadMyPix,
+  loadMyPixCopies,
   saveMyPix,
   PixRequestError,
 } from "@/settlements/application/pix-keys";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { RequestError } from "@/shared/kernel/request-error";
-import { saveVaultProfilePix } from "@/settlements/application/keep-pix-shared";
+import { refreshOwnPix, saveVaultProfilePix } from "@/settlements/application/keep-pix-shared";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
@@ -138,6 +139,13 @@ async function sharedPixCount(userId: string): Promise<number> {
   return Number(rows.rows[0]?.count ?? "0");
 }
 
+async function storedCopies(userId: string): Promise<Map<string, { epoch: number; updated_at: string }>> {
+  const { rows } = await withPg((db) => db.query<{ group_id: string; epoch: number; updated_at: string }>(
+    "select group_id, epoch, updated_at::text from public.group_member_pix where user_id = $1", [userId],
+  ));
+  return new Map(rows.map(({ group_id, ...copy }) => [group_id, copy]));
+}
+
 describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
   it("stores the own ciphertext and reads it back through the actor", async () => {
     const [ana] = await createTestUsers(1);
@@ -193,6 +201,52 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect(await loadGroupPix(trip, ana.id)).toEqual(READY_PIX);
   });
 
+  it("lists the copies the caller's groups can use now, and no one else's", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const weekend = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const trip = await createKeyedGroup({ owner: bruno, accepted: [ana] });
+    const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const listed = async () => [...(await loadMyPixCopies()).keys()].sort();
+    await signIn(anaActor);
+    expect(await listed()).toEqual([]);
+
+    await saveVaultProfilePix(ana.id, PIX);
+    expect(await listed()).toEqual([trip, weekend].sort());
+    expect((await brunoActor.client.rpc("get_my_pix_copies")).data).toEqual([]);
+
+    await requireGroupRotation(weekend);
+    expect(await listed()).toEqual([trip]);
+    await anaActor.rotate(weekend);
+    expect(await listed()).toEqual([trip]);
+
+    await saveMyPix(OTHER_PIX);
+    expect(await listed()).toEqual([]);
+  });
+
+  it("sends copies when the app opens again only to a group that lost its own and to one waiting for a new epoch", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const kept = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const lost = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const waiting = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const anaActor = await createE2eeActor(ana);
+    await signIn(anaActor);
+    await saveVaultProfilePix(ana.id, PIX);
+    const before = await storedCopies(ana.id);
+    await withPg((db) => db.query("delete from public.group_member_pix where group_id = $1", [lost]));
+    await requireGroupRotation(waiting);
+
+    await signIn(anaActor);
+    // Renewing a group's key reads the account from the auth session.
+    browser.client = await browserSession(ana);
+    await refreshOwnPix();
+
+    await vi.waitFor(async () => {
+      const copies = await storedCopies(ana.id);
+      expect([copies.get(lost)?.epoch, copies.get(waiting)?.epoch]).toEqual([1, 2]);
+    }, { timeout: 15_000, interval: 200 });
+    expect((await storedCopies(ana.id)).get(kept)).toEqual(before.get(kept));
+  });
+
   it("drops every sharing row when the own ciphertext changes, and keeps them when it does not", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
@@ -240,6 +294,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     expect(await rawRpcError(anon, "put_my_pix", { p_ct: BLOB(100), p_account_generation: 1 })).toMatch(/permission denied for function put_my_pix/);
     expect(await rawRpcError(anon, "get_my_pix", {})).toMatch(/permission denied for function get_my_pix/);
+    expect(await rawRpcError(anon, "get_my_pix_copies", {})).toMatch(/permission denied for function get_my_pix_copies/);
     expect(await rawRpcError(anon, "put_group_pix", {
       p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
     })).toMatch(/permission denied for function put_group_pix/);
@@ -352,6 +407,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
       expect((await client.rpc("get_my_pix")).error).toBeNull();
     }
     expect(await rawRpcError(client, "get_my_pix", {})).toBe("pix_rate_limited");
+    expect(await rawRpcError(client, "get_my_pix_copies", {})).toBe("pix_rate_limited");
   });
 
   it("completes keyed onboarding with the own ciphertext and never clears a saved key on skip", async () => {
