@@ -5,11 +5,15 @@ import { useAppStore } from "@/store/app-store";
 
 type PaymentPair = { groupId: string; fromId: string; toUserId: string; billId?: string };
 
-export type MemberPayment = PaymentPair & { operationId: string };
+type PaymentAmount = { amountCents: number; allowOverpay: boolean };
 
-export type LandedPayment = MemberPayment & { amountCents: number };
+export type MemberPayment = PaymentPair & PaymentAmount & { operationId: string };
 
-type SentPayment = PaymentPair & { id: string; authorId: string | undefined; counted: boolean };
+export type UnansweredPayment = PaymentAmount & { operationId: string };
+
+export type LandedPayment = PaymentPair & { operationId: string; amountCents: number };
+
+type SentPayment = PaymentPair & PaymentAmount & { id: string; authorId: string | undefined; counted: boolean };
 
 const payments = createUnansweredWrites<SentPayment>(ENDING_CODES);
 const landedListeners = new Set<(payment: LandedPayment) => void>();
@@ -23,22 +27,28 @@ export function onMemberPaymentLanded(listener: (payment: LandedPayment) => void
 
 /**
  * The payment between these two that may have been stored without an answer. Trying again from any screen has to
- * resend it, or both could be stored. One still being sent, or that a read showed meanwhile, is not it: the balance on
- * screen already counts that one. Nor is one sent from another bill's page: each bill is its own payment.
+ * resend it with its own amount, or both could be stored, or the wrong one. One still being sent, or that a read showed
+ * meanwhile, is not it: the balance on screen already counts that one. Nor is one sent from another bill's page: each
+ * bill is its own payment.
  */
-export function unansweredPaymentId({ groupId, fromId, toUserId, billId }: PaymentPair): string | null {
+export function unansweredPayment({ groupId, fromId, toUserId, billId }: PaymentPair): UnansweredPayment | null {
   const meId = useAppStore.getState().me?.id;
   const unanswered = payments.find((sent) =>
     !sent.counted && sent.authorId === meId &&
     sent.groupId === groupId && sent.fromId === fromId && sent.toUserId === toUserId &&
     (billId === undefined || sent.billId === undefined || sent.billId === billId));
-  return unanswered?.id ?? null;
+  if (unanswered === undefined) return null;
+  const { id, amountCents, allowOverpay } = unanswered;
+  return { operationId: id, amountCents, allowOverpay };
 }
 
 export async function sendMemberPayment<T>(payment: MemberPayment, send: () => Promise<T>): Promise<T> {
-  const { operationId, ...pair } = payment;
+  const { operationId, amountCents, allowOverpay, ...pair } = payment;
   const authorId = useAppStore.getState().me?.id;
-  const ack = await payments.send({ ...pair, id: operationId, authorId, counted: false }, send);
+  const held = payments.all().find(({ write }) => write.id === operationId)?.write;
+  // A retry can change the amount, and the next screen starts from the last one sent.
+  const sent = Object.assign(held ?? { ...pair, id: operationId, authorId, counted: false }, { amountCents, allowOverpay });
+  const ack = await payments.send(sent, send);
   // The group sheet may have started this payment and another screen finished it.
   if (authorId !== undefined) forgetAttemptId("group-payment", attemptScope(authorId, pair.groupId), operationId);
   return ack;

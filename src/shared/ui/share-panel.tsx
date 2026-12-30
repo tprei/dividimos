@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Link2, Link2Off, RefreshCw, Share2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import { copyText } from "@/shared/device/clipboard";
 import { haptics } from "@/shared/device/haptics";
@@ -178,11 +178,24 @@ export interface SharePanelProps {
   detail: ReactNode;
   message: string;
   onWhatsApp: (link: { message: string; url: string }) => void;
+  /** Another way in, on the same card as the code. */
+  alternative?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
 }
 
-export function SharePanel({ link, codeLabel, face, name, detail, message, onWhatsApp, children, footer }: SharePanelProps) {
+export function SharePanel({
+  link,
+  codeLabel,
+  face,
+  name,
+  detail,
+  message,
+  onWhatsApp,
+  alternative,
+  children,
+  footer,
+}: SharePanelProps) {
   const url = link.status === "ready" && !link.replacing && !link.disabling ? link.url : null;
   let blank: string | undefined;
   if (link.status === "missing" && !link.creating) blank = link.note;
@@ -190,7 +203,15 @@ export function SharePanel({ link, codeLabel, face, name, detail, message, onWha
 
   return (
     <div className="grid gap-3 compact:sm:grid-cols-[15.5rem_minmax(0,1fr)]">
-      <QrCard value={url} label={codeLabel} face={face} title={name} detail={detail} blank={blank} />
+      <QrCard
+        value={url}
+        label={codeLabel}
+        face={face}
+        title={name}
+        detail={detail}
+        blank={blank}
+        alternative={alternative}
+      />
       <div className="@container flex min-w-0 flex-col gap-3">
         {link.status !== "missing" && <ShareActions url={url} message={message} onWhatsApp={onWhatsApp} />}
         {link.status === "missing" && link.onCreate && (
@@ -214,10 +235,11 @@ export function SharePanel({ link, codeLabel, face, name, detail, message, onWha
 }
 
 export function ShareDialogContent({ title, children }: { title: string; children: ReactNode }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
   return (
-    <DialogContent className="bg-linear-to-b from-whatsapp/14 via-whatsapp/4 to-transparent compact:sm:max-w-2xl">
+    <DialogContent initialFocus={titleRef} className="bg-linear-to-b from-whatsapp/14 via-whatsapp/4 to-transparent compact:sm:max-w-2xl">
       <DialogHeader className="-mt-2 min-h-11 justify-center">
-        <DialogTitle className="wrap-break-word">{title}</DialogTitle>
+        <DialogTitle ref={titleRef} tabIndex={-1} className="wrap-break-word outline-none">{title}</DialogTitle>
       </DialogHeader>
       {children}
     </DialogContent>
