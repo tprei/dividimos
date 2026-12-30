@@ -11,7 +11,7 @@ import { MAX_GROUP_NAME_SCALARS } from "@/shared/kernel/group-name";
 
 /**
  * What a guest reads on `/claim` before deciding: sealed under the claim link's fragment key.
- * The title and share are of the bill that changed last, and say it all while it is the only one.
+ * The title and share are of the bill that changed last, for a guest who is on no other.
  */
 export type GuestClaimPreview = {
   v: 3;
@@ -19,24 +19,22 @@ export type GuestClaimPreview = {
   expenseTitle: string;
   shareCents: number;
   groupName: string;
-  billCount: number;
   /** What the guest still has to pay in the group. */
   owedCents: number;
-  /** The day the numbers were taken, because a link is opened up to 30 days later. */
-  countedOn: string;
+  /** The last ledger fact the numbers count. The server says whether something of the guest's changed after it. */
+  countedAtSeq: number;
 };
 
 const PREVIEW_LABEL = "guest-claim-preview";
-const PREVIEW_KEYS = ["v", "displayName", "expenseTitle", "shareCents", "groupName", "billCount", "owedCents", "countedOn"] as const;
+const PREVIEW_KEYS = ["v", "displayName", "expenseTitle", "shareCents", "groupName", "owedCents", "countedAtSeq"] as const;
 
 const ClaimPreviewFields = z.object({
   shareCents: WireInt.check(z.gte(0), z.lte(MAX_EXPENSE_CENTS)),
   displayName: WireString,
   expenseTitle: WireString,
   groupName: WireString,
-  billCount: WireInt.check(z.gte(1)),
   owedCents: WireInt.check(z.gte(0)),
-  countedOn: WireString.check(z.regex(/^\d{4}-\d{2}-\d{2}$/)),
+  countedAtSeq: WireInt.check(z.gte(1)),
 });
 
 type PreviewScope = { groupId: string; guestId: string; versionNo: number };
@@ -69,9 +67,8 @@ function decodePreviewJson(bytes: Uint8Array): GuestClaimPreview {
     expenseTitle: requireBoundedText(fields.expenseTitle, "expenseTitle", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
     shareCents: fields.shareCents,
     groupName: requireBoundedText(fields.groupName, "groupName", MAX_GROUP_NAME_SCALARS),
-    billCount: fields.billCount,
     owedCents: fields.owedCents,
-    countedOn: fields.countedOn,
+    countedAtSeq: fields.countedAtSeq,
   };
 }
 
@@ -82,9 +79,8 @@ export function encodeGuestClaimPreview(preview: GuestClaimPreview): Uint8Array 
     expenseTitle: preview.expenseTitle,
     shareCents: preview.shareCents,
     groupName: preview.groupName,
-    billCount: preview.billCount,
     owedCents: preview.owedCents,
-    countedOn: preview.countedOn,
+    countedAtSeq: preview.countedAtSeq,
   }));
   decodePreviewJson(canonical);
   return canonical;
