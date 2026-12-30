@@ -94,6 +94,21 @@ export default function PrivacyPage() {
             </li>
             <li>Aplicar bloqueios, analisar denúncias e proteger o app contra abuso.</li>
           </ul>
+          <p className="mt-2">Podemos usar esses dados por três motivos:</p>
+          <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
+            <li>
+              <strong className="text-foreground">Para o app funcionar:</strong> sem os dados de conta,
+              grupos, despesas, pagamentos e conversas, não dá para entregar o serviço que você pediu.
+            </li>
+            <li>
+              <strong className="text-foreground">Porque você permitiu:</strong> vale para os recursos de
+              IA e para as notificações. Você pode mudar de ideia quando quiser.
+            </li>
+            <li>
+              <strong className="text-foreground">Para manter o app seguro:</strong> temos interesse
+              legítimo em impedir abuso e analisar denúncias.
+            </li>
+          </ul>
           <p className="mt-2">
             Antes do primeiro uso de um recurso de IA, o app pede uma permissão específica,
             separada da aceitação destes termos e desta política. A resposta fica guardada no
@@ -185,6 +200,11 @@ export default function PrivacyPage() {
             Esses serviços têm regras próprias de tratamento e retenção. Não conseguimos apagar,
             pelo Dividimos, dados que Google, Apple, Telegram ou outros serviços já tenham
             recebido.
+          </p>
+          <p className="mt-2">
+            Nosso banco de dados fica em São Paulo, no Brasil. A União Europeia reconhece que a lei
+            brasileira protege dados pessoais tão bem quanto a dela. Google, Apple, Vercel e Telegram
+            podem tratar dados em outros países, inclusive nos Estados Unidos.
           </p>
         </section>
 
@@ -391,12 +411,18 @@ export default function PrivacyPage() {
         </section>
 
         <section>
-          <h2 className="text-base font-semibold">9. Seus direitos pela LGPD</h2>
+          <h2 className="text-base font-semibold">9. Seus direitos</h2>
           <p className="mt-2">
             Pela LGPD (Lei 13.709/2018), você pode pedir confirmação do tratamento e acesso aos seus
             dados, correção de dados incompletos ou errados, informações sobre compartilhamento e,
             nos casos previstos em lei, anonimização, bloqueio, eliminação ou portabilidade. Também
             pode revogar seu consentimento e se opor a tratamentos nas hipóteses da lei.
+          </p>
+          <p className="mt-2">
+            Se você mora na União Europeia ou no Reino Unido, pode pedir acesso, correção, exclusão,
+            limitação do uso ou uma cópia dos seus dados para levar a outro serviço, e pode se opor ao
+            uso. Também pode reclamar com a autoridade do seu país, como a Data Protection Commission
+            (Irlanda), a CNPD (Portugal) ou o ICO (Reino Unido).
           </p>
           <p className="mt-2">
             Para exercer esses direitos, escreva para o contato abaixo. Podemos precisar confirmar
@@ -407,6 +433,9 @@ export default function PrivacyPage() {
 
         <section>
           <h2 className="text-base font-semibold">10. Contato</h2>
+          <p className="mt-2">
+            O Dividimos é um projeto pessoal, e quem responde pelos seus dados atende neste contato.
+          </p>
           <p className="mt-2">
             Para dúvidas sobre privacidade, pedidos sobre seus dados, ajuda com a exclusão da conta
             ou suporte:{" "}
