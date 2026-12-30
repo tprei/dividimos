@@ -12,6 +12,7 @@ export interface StoredRoomCredentials {
 
 const CREDENTIAL_PREFIX = "dividimos.assignment-room.";
 const HOST_KEY_PREFIX = "dividimos.room-host-key.";
+const SEALED_GENERATION_KEY = "dividimos.room-host-keys-generation";
 export const JOIN_TOKEN = /^armj1_[A-Za-z0-9_-]{43}$/;
 const MEMBER_TOKEN = /^armm1_[A-Za-z0-9_-]{43}$/;
 const ROOM_KEY = /^[A-Za-z0-9_-]{43}$/;
@@ -124,15 +125,45 @@ export function roomInviteToken(
   return credentials.inviteToken ?? null;
 }
 
+function storedRoomKeys(roomStorage: Storage): { key: string; roomId: string }[] {
+  return Array.from({ length: roomStorage.length }, (_, index) => roomStorage.key(index) ?? "").flatMap((key) => {
+    const prefix = [CREDENTIAL_PREFIX, HOST_KEY_PREFIX].find((candidate) => key.startsWith(candidate));
+    return prefix === undefined ? [] : [{ key, roomId: key.slice(prefix.length) }];
+  });
+}
+
+/** The rooms this person hosts whose key this device holds. */
+export function heldHostRoomIds(): string[] {
+  try {
+    const roomIds = new Set(storedRoomKeys(storage()).map(({ roomId }) => roomId));
+    return [...roomIds].filter((roomId) => getHostRoomKey(roomId) !== null);
+  } catch {
+    return [];
+  }
+}
+
+/** Whether the server's copies of those keys are known to be sealed under this generation of the account keys. */
+export function hostKeysSealedUnder(generation: number): boolean {
+  try {
+    return storage().getItem(SEALED_GENERATION_KEY) === String(generation);
+  } catch {
+    return false;
+  }
+}
+
+export function markHostKeysSealed(generation: number): void {
+  try {
+    storage().setItem(SEALED_GENERATION_KEY, String(generation));
+  } catch {
+    // Without the mark the copies are only checked again next time.
+  }
+}
+
 export function clearAllRoomCredentials(): void {
   try {
     const roomStorage = storage();
-    const keys: string[] = [];
-    for (let index = 0; index < roomStorage.length; index += 1) {
-      const key = roomStorage.key(index);
-      if (key?.startsWith(CREDENTIAL_PREFIX) || key?.startsWith(HOST_KEY_PREFIX)) keys.push(key);
-    }
-    for (const key of keys) roomStorage.removeItem(key);
+    for (const { key } of storedRoomKeys(roomStorage)) roomStorage.removeItem(key);
+    roomStorage.removeItem(SEALED_GENERATION_KEY);
   } catch {
     // Credential cleanup is best effort when browser storage is unavailable.
   }

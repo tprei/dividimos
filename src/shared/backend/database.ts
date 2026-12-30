@@ -1321,6 +1321,9 @@ isOneToOne: false
 "purge_realtime_message":
 { Args: { "p_message_id": string }; Returns: undefined
                            },
+"put_assignment_room_owner_key":
+{ Args: { "p_account_generation": number,"p_ct": string,"p_expected_ct": string,"p_room_id": string }; Returns: undefined
+                           },
 "put_group_pix":
 { Args: { "p_ct": string,"p_epoch": number,"p_group_id": string,"p_own_ct": string }; Returns: undefined
                            },

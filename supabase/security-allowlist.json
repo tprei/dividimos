@@ -906,6 +906,11 @@
       "authenticated": true,
       "note": "Authenticated actor reads only their own ciphertext; rate limited per caller."
     },
+    "public.put_assignment_room_owner_key(p_room_id uuid, p_ct bytea, p_account_generation integer, p_expected_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host-only RPC; replaces the sealed copy of their own room's key under their active account generation, and only over the copy they name."
+    },
     "public.put_group_pix(p_group_id uuid, p_epoch integer, p_ct bytea, p_own_ct bytea)": {
       "anon": false,
       "authenticated": true,

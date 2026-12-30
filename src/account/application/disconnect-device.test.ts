@@ -4,15 +4,21 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { disconnectDeviceKeepingPixAndRooms } from "./disconnect-device";
 
 const steps: string[] = [];
-const { refreshOwnPixMock, keepHostedRoomKeysMock, disconnectDeviceMock, settleAccountKeysMock } = vi.hoisted(() => ({
+const {
+  refreshOwnPixMock, keepHostedRoomKeysMock, resealHostedRoomKeysMock, disconnectDeviceMock, settleAccountKeysMock,
+} = vi.hoisted(() => ({
   refreshOwnPixMock: vi.fn(),
   keepHostedRoomKeysMock: vi.fn(),
+  resealHostedRoomKeysMock: vi.fn(),
   disconnectDeviceMock: vi.fn(),
   settleAccountKeysMock: vi.fn(),
 }));
 
 vi.mock("@/settlements/application/keep-pix-shared", () => ({ refreshOwnPix: refreshOwnPixMock }));
-vi.mock("@/rooms/application/keep-hosted-room-keys", () => ({ keepHostedRoomKeys: keepHostedRoomKeysMock }));
+vi.mock("@/rooms/application/keep-hosted-room-keys", () => ({
+  keepHostedRoomKeys: keepHostedRoomKeysMock,
+  resealHostedRoomKeys: resealHostedRoomKeysMock,
+}));
 vi.mock("@/keys/application/connected-devices", () => ({ disconnectDevice: disconnectDeviceMock }));
 vi.mock("@/keys/application/unlock-account", () => ({ settleAccountKeys: settleAccountKeysMock }));
 
@@ -26,6 +32,9 @@ beforeEach(() => {
   keepHostedRoomKeysMock.mockImplementation(async () => {
     steps.push("keep the room keys");
   });
+  resealHostedRoomKeysMock.mockImplementation(async () => {
+    steps.push("seal the room keys again");
+  });
   disconnectDeviceMock.mockImplementation(async (id: string) => {
     steps.push(`disconnect ${id}`);
   });
@@ -37,7 +46,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("disconnectDeviceKeepingPixAndRooms", () => {
-  it("reads the Pix key and keeps the room keys before the account keys change, and reads the Pix key again after", async () => {
+  it("reads the Pix key and keeps the room keys before the account keys change, and seals them all again after", async () => {
     await disconnectDeviceKeepingPixAndRooms("d-2");
 
     expect(steps).toEqual([
@@ -46,6 +55,7 @@ describe("disconnectDeviceKeepingPixAndRooms", () => {
       "disconnect d-2",
       "settle the account keys",
       "read the Pix key",
+      "seal the room keys again",
     ]);
   });
 
@@ -95,6 +105,15 @@ describe("disconnectDeviceKeepingPixAndRooms", () => {
     await expect(done).resolves.toBeUndefined();
   });
 
+  it("does not stay on screen while sealing the room keys again hangs", async () => {
+    vi.useFakeTimers();
+    resealHostedRoomKeysMock.mockReturnValue(new Promise(() => {}));
+
+    const done = disconnectDeviceKeepingPixAndRooms("d-2");
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(done).resolves.toBeUndefined();
+  });
+
   it("reports why the disconnect failed even when the account keys stay unresolved", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     disconnectDeviceMock.mockRejectedValue(new RequestError("network"));
@@ -110,7 +129,9 @@ describe("disconnectDeviceKeepingPixAndRooms", () => {
 
     await expect(disconnectDeviceKeepingPixAndRooms("d-2")).rejects.toMatchObject({ code: "network" });
 
-    expect(steps).toEqual(["read the Pix key", "keep the room keys", "settle the account keys", "read the Pix key"]);
+    expect(steps).toEqual([
+      "read the Pix key", "keep the room keys", "settle the account keys", "read the Pix key", "seal the room keys again",
+    ]);
   });
 
   it("disconnects nothing when the session changed while the Pix key was read", async () => {

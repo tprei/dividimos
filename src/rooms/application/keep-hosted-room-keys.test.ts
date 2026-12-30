@@ -1,5 +1,5 @@
 import { authState, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { validateAccountBundle } from "@/keys/infrastructure/key-storage";
 import { accountBundleBytes } from "@/keys/infrastructure/labels";
@@ -17,14 +17,14 @@ import {
   writeCredentials,
 } from "@/rooms/infrastructure/room-credentials";
 import { sealRoomOwnerKey } from "@/rooms/infrastructure/room-key";
-import { rpc } from "@/shared/backend/rpc";
+import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { startNewSession } from "@/shared/backend/session";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { G1, G2, makeKeys, ME, OTHER, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { member, snapshot } from "@/test/store-fixtures";
-import { keepHostedRoomKeys } from "./keep-hosted-room-keys";
+import { keepHostedRoomKeys, resealHostedRoomKeys } from "./keep-hosted-room-keys";
 
 vi.mock("@/ledger/application/load-ledger", () => ({ loadLedger: vi.fn() }));
 
@@ -66,10 +66,10 @@ async function sealedRoomKeys(): Promise<Record<string, string>> {
   return { [OPEN_ROOM]: await seal(OPEN_ROOM, OPEN_KEY), [RECORDED_ROOM]: await seal(RECORDED_ROOM, RECORDED_KEY) };
 }
 
-async function replaceAccountKeys(): Promise<void> {
+async function replaceAccountKeys(generation = 2): Promise<void> {
   const keys = await makeKeys();
   useKeyStore.getState().setAccount(await validateAccountBundle(
-    accountBundleBytes(ME, 2, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
+    accountBundleBytes(ME, generation, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
   ));
 }
 
@@ -236,4 +236,125 @@ it("lists a room this phone cannot open as protected instead of failing the whol
 
   expect(await openListedRoomSummary(SUMMARY)).toMatchObject({ id: OPEN_ROOM, locked: true, itemCount: 2 });
   await expect(readRoomKey(OPEN_ROOM, "host")).rejects.toMatchObject({ code: "room_key_replaced" });
+});
+
+describe("after the account keys were replaced", () => {
+  type OwnerKeyArgs = { p_room_id: string; p_ct: string; p_account_generation: number; p_expected_ct: string };
+  let sealed: Record<string, string>;
+  let refusals: RequestError[];
+
+  const callsOf = (name: string) => vi.mocked(rpc).mock.calls.filter(([called]) => called === name).length;
+  const savedRooms = () => vi.mocked(rpcVoid).mock.calls.map(([, args]) => (args as OwnerKeyArgs).p_room_id).sort();
+  const signOut = () => {
+    clearAllRoomCredentials();
+    startNewSession();
+  };
+
+  beforeEach(async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sealed = await sealedRoomKeys();
+    refusals = [];
+    respondWith({
+      list_hosted_assignment_rooms: hostedList,
+      get_assignment_room_key: () => ({ kind: "owner", ct: sealed[askedRoomId()] }),
+    });
+    vi.mocked(rpcVoid).mockImplementation(async (name, args) => {
+      expect(name).toBe("put_assignment_room_owner_key");
+      const { p_room_id, p_ct, p_account_generation, p_expected_ct } = args as OwnerKeyArgs;
+      const refusal = refusals.shift();
+      if (refusal) throw refusal;
+      expect(p_account_generation).toBe(useKeyStore.getState().account?.generation);
+      if (sealed[p_room_id] !== p_expected_ct) throw new RequestError("stale_version");
+      sealed[p_room_id] = p_ct;
+    });
+    await keepHostedRoomKeys();
+    await replaceAccountKeys();
+    vi.mocked(rpc).mockClear();
+  });
+
+  it("opens every hosted room again once the person signed out and in", async () => {
+    await resealHostedRoomKeys();
+    signOut();
+
+    expect(await readRoomKey(OPEN_ROOM, "host")).toEqual(new Uint8Array(32).fill(3));
+    expect(await readRoomKey(RECORDED_ROOM, "host")).toEqual(new Uint8Array(32).fill(4));
+  });
+
+  it("seals the key that sits beside the invite code this phone made", async () => {
+    clearAllRoomCredentials();
+    writeCredentials(OPEN_ROOM, { joinToken: JOIN_TOKEN, roomKey: toBase64Url(OPEN_KEY) });
+
+    await resealHostedRoomKeys();
+    signOut();
+
+    expect(savedRooms()).toEqual([OPEN_ROOM]);
+    expect(await readRoomKey(OPEN_ROOM, "host")).toEqual(new Uint8Array(32).fill(3));
+  });
+
+  it("asks nothing more until the account keys change again", async () => {
+    await resealHostedRoomKeys();
+    expect(callsOf("get_assignment_room_key")).toBe(2);
+    await resealHostedRoomKeys();
+    expect(callsOf("get_assignment_room_key")).toBe(2);
+
+    await replaceAccountKeys(3);
+    await resealHostedRoomKeys();
+    expect(savedRooms()).toEqual([OPEN_ROOM, OPEN_ROOM, RECORDED_ROOM, RECORDED_ROOM]);
+  });
+
+  it("saves only what another phone has not sealed yet", async () => {
+    const { [RECORDED_ROOM]: resealedElsewhere } = await sealedRoomKeys();
+    sealed[RECORDED_ROOM] = resealedElsewhere;
+
+    await resealHostedRoomKeys();
+
+    expect(savedRooms()).toEqual([OPEN_ROOM]);
+    expect(sealed[RECORDED_ROOM]).toBe(resealedElsewhere);
+  });
+
+  it.each(["network", "stale_account_key"] as const)(
+    "tries the rooms that failed with %s again the next time",
+    async (code) => {
+      refusals = [new RequestError(code)];
+      await resealHostedRoomKeys();
+      expect(savedRooms()).toHaveLength(2);
+
+      await resealHostedRoomKeys();
+      expect(savedRooms()).toHaveLength(3);
+      signOut();
+      expect(await readRoomKey(OPEN_ROOM, "host")).toEqual(new Uint8Array(32).fill(3));
+      expect(await readRoomKey(RECORDED_ROOM, "host")).toEqual(new Uint8Array(32).fill(4));
+    },
+  );
+
+  it.each(["room_cancelled", "room_not_found", "stale_version"] as const)(
+    "does not keep asking about a room answered with %s",
+    async (code) => {
+      refusals = [new RequestError(code), new RequestError(code)];
+      await resealHostedRoomKeys();
+      await resealHostedRoomKeys();
+
+      expect(savedRooms()).toHaveLength(2);
+      expect(console.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("saves nothing for the account that signed in meanwhile", async () => {
+    const answer = Promise.withResolvers<void>();
+    respondWith({
+      get_assignment_room_key: async () => {
+        const ct = sealed[askedRoomId()];
+        await answer.promise;
+        return { kind: "owner", ct };
+      },
+    });
+    vi.mocked(rpcVoid).mockClear();
+
+    const resealing = resealHostedRoomKeys();
+    startNewSession();
+    answer.resolve();
+    await resealing;
+
+    expect(rpcVoid).not.toHaveBeenCalled();
+  });
 });
