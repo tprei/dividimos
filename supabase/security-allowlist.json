@@ -891,6 +891,11 @@
       "authenticated": true,
       "note": "Authenticated actor reads only their own ciphertext; rate limited per caller."
     },
+    "public.get_my_pix_copies()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated actor reads only the copies of their own ciphertext that their accepted groups hold; rate limited per caller."
+    },
     "public.put_group_pix(p_group_id uuid, p_epoch integer, p_ct bytea, p_own_ct bytea)": {
       "anon": false,
       "authenticated": true,
