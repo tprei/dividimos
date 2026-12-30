@@ -57,7 +57,7 @@ const bar = group("bar", "Bar de quinta", {
 });
 const trip = group("trip", "Viagem", {
   members: [mine, namedMember("nina", "accepted", "Nina Teles"), namedMember("bia", "accepted", "Bia Ferraz")],
-  guests: [{ id: "leo", displayName: "Leo", expenseId: "e1" }],
+  guests: [{ id: "leo", displayName: "Leo", expenseId: "e1", billCount: 1 }],
   balances: [balance(me.id, 11_000), balance("nina", -8_000), { kind: "guest", participantId: "leo", netCents: -3_000 }],
 });
 

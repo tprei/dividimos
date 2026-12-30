@@ -99,7 +99,7 @@ describe("registering a payment from a comprovante", () => {
       ledgerRead: { "group-1": { kind: "ready", lastSeq: 1 } },
       groups: {
         "group-1": snapshot("group-1", {
-          guests: [{ id: "guest-1", displayName: "Ana", expenseId: "e1" }],
+          guests: [{ id: "guest-1", displayName: "Ana", expenseId: "e1", billCount: 1 }],
           balances: [
             { kind: "guest", participantId: "guest-1", netCents: -3_000 },
             { kind: "user", participantId: ME.id, netCents: 3_000 },
