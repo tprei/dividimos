@@ -36,6 +36,25 @@ function blockPopups() {
   window.open = () => null;
 }
 
+// Bombadil pauses the page in the debugger to read it. A pause during a page change makes Chromium refuse Web Locks
+// callbacks, and auth-js waits for one before every request. Without the API it takes no lock, which one tab doesn't need.
+function hideWebLocks() {
+  Object.defineProperty(navigator, "locks", { value: undefined });
+}
+
+// Bombadil prints an error's message but not its cause, which is where RequestError keeps why the request failed.
+function printErrorCauses() {
+  const logError = console.error;
+  console.error = (...args: unknown[]) => {
+    const causes = args.flatMap((arg) => {
+      if (!(arg instanceof Error) || arg.cause === undefined) return [];
+      const { cause } = arg;
+      return [`caused by: ${cause instanceof Error ? cause.message : JSON.stringify(cause)}`];
+    });
+    logError(...args, ...causes);
+  };
+}
+
 test("Bombadil explores the seeded app", async () => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!supabaseUrl) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
@@ -71,6 +90,8 @@ test("Bombadil explores the seeded app", async () => {
       serviceWorkers: "block",
     });
     await context.addInitScript(blockPopups);
+    await context.addInitScript(hideWebLocks);
+    await context.addInitScript(printErrorCauses);
     // Chromium lets a page call localhost only if the page itself came from there, or with this permission. Bombadil serves
     // every page again to instrument it, so without the permission every call to the local Supabase is refused.
     await context.grantPermissions(["local-network-access"]);

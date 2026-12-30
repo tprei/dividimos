@@ -77,6 +77,14 @@ jobs:
           echo "service_role_key=$(echo "$STATUS" | jq -r '.SERVICE_ROLE_KEY')" >> "$GITHUB_OUTPUT"
           echo "jwt_secret=$(echo "$STATUS" | jq -r '.JWT_SECRET')" >> "$GITHUB_OUTPUT"
 
+      # Bombadil acts about 15 times a second. The per-person limits would refuse it and leave the app half working.
+      - name: Lift rate limits in the local database
+        run: |
+          psql "$(supabase status --output json | jq -r '.DB_URL')" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE OR REPLACE FUNCTION public.increment_rate_limit(p_bucket text, p_subject text, p_limit integer, p_window_seconds integer)
+          RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO '' AS 'SELECT true';
+          SQL
+
       - name: Build app
         run: npm run build
         env:

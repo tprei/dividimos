@@ -234,6 +234,10 @@ Bombadil accepts JS dialogs, such as the unsaved-changes warning, by itself. The
 
 The explored context also has the `local-network-access` permission. Chromium lets a page call `localhost` only if the page itself came from there, and it stops counting a page as local once Bombadil has instrumented it. Without the permission, every call to the local Supabase is refused after the first reload, and the app reports each one as `Não deu para falar com o servidor`.
 
+It has no `navigator.locks`. Bombadil pauses the page in the debugger to read it, and a pause during a page change makes Chromium refuse lock callbacks with `The provided callback is no longer runnable`. `@supabase/auth-js` waits for that lock before every request. The synthetic suite runs with the real lock.
+
+The CI job lifts the per-person rate limits in its local database, because Bombadil acts about 15 times a second. A local run against a database with limits reports errors such as `Você consultou muitas chaves Pix em pouco tempo`.
+
 Run it against a running app:
 
 ```bash
