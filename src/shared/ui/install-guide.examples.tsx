@@ -12,7 +12,7 @@ export const installGuideExamples: ExampleSet = {
   examples: [
     {
       id: "ios",
-      title: "iPhone",
+      title: "iPad",
       frame: "screen",
       render: () => <InstallGuide browser="ios" open onOpenChange={noop} />,
     },
@@ -24,7 +24,7 @@ export const installGuideExamples: ExampleSet = {
     },
     {
       id: "ios-in-app",
-      title: "Inside another app on iPhone",
+      title: "Inside another app on iPad",
       frame: "screen",
       render: () => <InstallGuide browser="ios-in-app" open onOpenChange={noop} />,
     },

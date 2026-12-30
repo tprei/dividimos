@@ -2,12 +2,12 @@
 
 import { Ellipsis, EllipsisVertical, ExternalLink, MonitorDown, Share, SquarePlus, ToggleRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { InstallBrowser } from "@/shared/device/install";
+import type { GuideBrowser } from "@/shared/device/install";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Logo } from "@/shared/ui/logo";
 
 export interface InstallGuideProps {
-  browser: InstallBrowser;
+  browser: GuideBrowser;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -26,9 +26,9 @@ interface Guide {
 
 const OPEN_HERE_AGAIN: Step = { id: "install", text: <>Por lá, toque em <b>Instalar</b></> };
 
-const GUIDES: Record<InstallBrowser, Guide> = {
+const GUIDES: Record<GuideBrowser, Guide> = {
   ios: {
-    title: "Instalar no iPhone",
+    title: "Instalar no iPad",
     steps: [
       {
         id: "share",

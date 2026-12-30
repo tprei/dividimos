@@ -2,6 +2,7 @@ export const BRAND = {
   name: "Dividimos",
   tagline: "Quem divide, multiplica",
   logoWords: ["Dividimos", "ai"] as const,
+  appStoreUrl: "https://apps.apple.com/br/app/id6819034896",
   domain: "dividimos.ai",
   localDomain: "dividimos.local",
   testDomain: "test.dividimos.local",

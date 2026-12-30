@@ -16,7 +16,7 @@ export function InstallPrompt() {
         <Smartphone aria-hidden="true" />
         Instalar no celular
       </Button>
-      <InstallGuide browser={browser} open={guideOpen} onOpenChange={setGuideOpen} />
+      {browser !== "iphone" && <InstallGuide browser={browser} open={guideOpen} onOpenChange={setGuideOpen} />}
     </>
   );
 }

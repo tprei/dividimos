@@ -7,7 +7,7 @@ const QUESTIONS = [
   { question: "É de graça?", answer: "É. Sem assinatura, sem anúncio e sem taxa no seu Pix." },
   {
     question: "Preciso baixar alguma coisa?",
-    answer: "Não. Funciona no navegador, e dá pra instalar na tela inicial se quiser.",
+    answer: "Não. Funciona no navegador. Se preferir o app, no iPhone ele tá na App Store e no Android dá pra instalar por aqui.",
     action: <InstallPrompt />,
   },
   {
