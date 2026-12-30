@@ -54,7 +54,12 @@ function useBillDraft() {
  * The bill as it is being filled in: the draft, how it is divided, who paid and what still
  * keeps it from being saved. It stays mounted across the screens, so going back loses nothing.
  */
-export function useBillForm({ meId, outsideReason }: { meId: string; outsideReason: string | null }) {
+export function useBillForm({ meId, outsideReason, awaitsGuests }: {
+  meId: string;
+  outsideReason: string | null;
+  /** The group's guests are not known yet, so neither is how many people there are. */
+  awaitsGuests: boolean;
+}) {
   const store = useBillDraft();
   const itemized = store.expense?.expenseType === "itemized";
   const amountValid = !hasUnreadTotal(store.expense);
@@ -99,10 +104,11 @@ export function useBillForm({ meId, outsideReason }: { meId: string; outsideReas
     mineCents,
     involvedIds,
     unassignedCount,
+    awaitsGuests,
     /** Above zero when I get money back, below when I owe. */
     netCents: paidBy(meId) - mineCents,
     blocker: billBlocker({
-      outsideReason,
+      outsideReason: outsideReason ?? (awaitsGuests ? "Vendo quem estava na última conta…" : null),
       title,
       amountValid,
       totalCents,

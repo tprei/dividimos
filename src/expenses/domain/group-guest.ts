@@ -1,4 +1,4 @@
-import type { Guest } from "@/expenses/domain/expense-draft";
+import type { DraftChange, ExpenseDraft, Guest } from "@/expenses/domain/expense-draft";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import { foldForSearch } from "@/people/domain/person-search";
 
@@ -26,6 +26,21 @@ export function guestsForNextBill(groupGuests: readonly GroupGuest[], guests: re
     ...groupGuests.filter(({ id, onLastBill }) => onLastBill || named.has(id)).map(fromGroup),
     ...typed.filter(({ known }) => known === undefined).map(({ guest }) => guest),
   ];
+}
+
+/** A bill taken to a group before its guests were known, with the ones it should have had from the start. */
+export function withGroupGuests({ guests, splits, billSplits }: ExpenseDraft, groupGuests: readonly GroupGuest[]): DraftChange {
+  const knownIds = new Map(guests.filter(isNewGuest).flatMap(({ id, name }) => {
+    const known = guestNamed(groupGuests, name);
+    return known ? [[id, known.id] as const] : [];
+  }));
+  const asKnown = <Split extends { userId: string }>(split: Split): Split => ({ ...split, userId: knownIds.get(split.userId) ?? split.userId });
+  return {
+    guests: guestsForNextBill(groupGuests, guests),
+    awaitsGroupGuests: false,
+    splits: splits.map(asKnown),
+    billSplits: billSplits.map(asKnown),
+  };
 }
 
 /** The group's guests who are not on the bill, each one tap away from it. */

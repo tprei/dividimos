@@ -13,6 +13,7 @@ import { splitPeopleOf } from "@/expenses/ui/wizard/use-bill-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { formatBRL } from "@/shared/kernel/cents";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 export interface DivisionLineProps {
   form: BillForm;
@@ -43,7 +44,7 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
     <CheckLine
       label="Divide"
       value={value}
-      note={note}
+      note={form.awaitsGuests && !itemized ? <Skeleton className="h-5 w-32" /> : note}
       action="Mudar"
       open={open}
       onAct={() => onOpenChange(!open)}

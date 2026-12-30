@@ -32,6 +32,8 @@ export interface BillFormProps {
   pendingSave: boolean;
   /** Why nothing can be saved for now, when the reason is outside the form. */
   blockedReason: string | null;
+  /** The guests of the bill's group are still being read. */
+  awaitsGuests: boolean;
   hasContactPicker: boolean;
   /** Tells whether somebody came in. */
   onPickContacts: () => Promise<boolean>;
@@ -49,10 +51,10 @@ export interface BillFormProps {
 /** With whom, and the bill to check. It stays mounted, so moving between screens loses nothing. */
 export function BillForm({
   me, view, openLine, onOpenLine, groups, groupsPending, billGroup, isEditing, submitting, pendingSave,
-  blockedReason, hasContactPicker, onPickContacts, onGo, onAnswered, onFindPerson, onPersonFound,
+  blockedReason, awaitsGuests, hasContactPicker, onPickContacts, onGo, onAnswered, onFindPerson, onPersonFound,
   onRestartDivision, onSwitchType, onDiscardRequest, onSave,
 }: BillFormProps) {
-  const form = useBillForm({ meId: me.id, outsideReason: blockedReason });
+  const form = useBillForm({ meId: me.id, outsideReason: blockedReason, awaitsGuests });
   const whom = useWithWhom({ me, billGroup, onRestartDivision, onAnswered });
   const company = billCompany(form, me.id, billGroup);
 

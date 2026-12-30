@@ -318,6 +318,23 @@ describe("leaving the shared image", () => {
     await waitFor(() => expect(device.kept()).toBe(false));
   });
 
+  it("starts over when another image takes its place", async () => {
+    window.history.replaceState(null, "", "/app/share?at=1");
+    shareImage(pngFile("pedido.png"));
+    const user = userEvent.setup();
+    render(<SharePage />);
+    const first = (await screen.findByRole("img", { name: "Imagem que você compartilhou" })).getAttribute("src");
+    await user.click(await button(/^Eu mandei um Pix para/));
+
+    shareImage(pngFile("comprovante.png"));
+    act(() => window.history.replaceState(null, "", "/app/share?at=2"));
+
+    const second = await screen.findByRole("img", { name: "Imagem que você compartilhou" });
+    expect(second).toHaveAttribute("src", expect.stringMatching(/^blob:/));
+    expect(second).not.toHaveAttribute("src", first);
+    expect(await button(/^Uma conta/)).toBeEnabled();
+  });
+
   it("goes home when the image is no longer there", async () => {
     shareImage(null);
     render(<SharePage />);
