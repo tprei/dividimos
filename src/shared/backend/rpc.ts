@@ -70,17 +70,28 @@ type SealedChargesDayArgs = Omit<ChargesDayArgs, ChargesDayFloor> & {
   [Field in ChargesDayFloor]: ChargesDayArgs[Field] | null;
 };
 
-type VersionedRead = "get_ledger_since" | "get_ledger_portfolio_since";
+/** Functions that keep an older version for installed apps, and an argument only the version used here takes. */
+type VersionedArg = {
+  get_ledger_since: "p_fact_version";
+  get_ledger_portfolio_since: "p_fact_version";
+  put_my_pix: "p_owner_id";
+};
+type CurrentArgs<Fn extends keyof VersionedArg> =
+  Extract<Functions[Fn], { Args: Record<VersionedArg[Fn], unknown> }>["Args"];
 
-type FunctionArgs<Fn extends keyof Functions> = Fn extends VersionedRead
-  ? Extract<Functions[Fn], { Args: { p_fact_version: number } }>["Args"]
-  : [Functions[Fn]["Args"]] extends [never]
-    ? Record<string, never> | undefined
-    : Functions[Fn]["Args"]
-      | (Fn extends "get_ledger_conversation" ? SealedConversationArgs : never)
-      | (Fn extends "complete_onboarding" ? OnboardingArgs : never)
-      | (Fn extends "get_vendor_charges" ? SealedChargesArgs : never)
-      | (Fn extends "get_vendor_charges_today" ? SealedChargesDayArgs : never);
+type SealedPixArgs = Omit<CurrentArgs<"put_my_pix">, "p_expected_ct"> & { p_expected_ct: string | null };
+
+type FunctionArgs<Fn extends keyof Functions> = Fn extends "put_my_pix"
+  ? SealedPixArgs
+  : Fn extends keyof VersionedArg
+    ? CurrentArgs<Fn>
+    : [Functions[Fn]["Args"]] extends [never]
+      ? Record<string, never> | undefined
+      : Functions[Fn]["Args"]
+        | (Fn extends "get_ledger_conversation" ? SealedConversationArgs : never)
+        | (Fn extends "complete_onboarding" ? OnboardingArgs : never)
+        | (Fn extends "get_vendor_charges" ? SealedChargesArgs : never)
+        | (Fn extends "get_vendor_charges_today" ? SealedChargesDayArgs : never);
 
 let clientInstance: SupabaseClient<Database> | null = null;
 export function getSupabase(): SupabaseClient<Database> {

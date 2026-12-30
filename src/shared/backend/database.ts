@@ -1323,6 +1323,8 @@ isOneToOne: false
                            },
 "put_my_pix":
 { Args: { "p_account_generation": number,"p_ct": string }; Returns: undefined
+                           } |
+{ Args: { "p_account_generation": number,"p_ct": string,"p_expected_ct": string,"p_owner_id": string }; Returns: undefined
                            },
 "read_apple_credential_for_revocation":
 { Args: { "p_user_id": string }; Returns: Json

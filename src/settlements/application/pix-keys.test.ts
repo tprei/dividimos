@@ -696,19 +696,23 @@ describe("loadMyPix", () => {
 });
 
 describe("saveMyPix", () => {
-  it("posts only the own ciphertext, never group rows", async () => {
-    const sealed = await saveMyPix(PIX);
+  it("posts only the own ciphertext, its owner and the copy it replaces, never group rows", async () => {
+    const first = await saveMyPix(PIX, null);
+    const second = await saveMyPix(PIX, first.ct);
 
-    expect(sealed.pix).toEqual(PIX);
-    expect(rpcMock).toHaveBeenCalledTimes(1);
-    expect(rpcMock).toHaveBeenCalledWith("put_my_pix", { p_ct: toPgBytea(sealed.ct), p_account_generation: 1 });
+    expect(first.pix).toEqual(PIX);
+    const owned = { p_account_generation: 1, p_owner_id: ME_ID };
+    expect(rpcMock.mock.calls).toEqual([
+      ["put_my_pix", { ...owned, p_ct: toPgBytea(first.ct), p_expected_ct: null }],
+      ["put_my_pix", { ...owned, p_ct: toPgBytea(second.ct), p_expected_ct: toPgBytea(first.ct) }],
+    ]);
   });
 
   it("refuses to seal while the held account is withheld, before any request", async () => {
     useKeyStore.getState().setAccount(null);
     useKeyStore.getState().setStatus("unknown");
 
-    await expect(saveMyPix(PIX)).rejects.toMatchObject({ code: "account_locked" });
+    await expect(saveMyPix(PIX, null)).rejects.toMatchObject({ code: "account_locked" });
 
     expect(rpcMock).not.toHaveBeenCalled();
   });
@@ -716,7 +720,7 @@ describe("saveMyPix", () => {
   it("marks the held account superseded when the server refuses its generation", async () => {
     rpcMock.mockRejectedValueOnce(new RequestError("stale_account_key"));
 
-    await expect(saveMyPix(PIX)).rejects.toMatchObject({ code: "stale_account_key" });
+    await expect(saveMyPix(PIX, null)).rejects.toMatchObject({ code: "stale_account_key" });
 
     expect(supersedeHeldAccountMock).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ userId: ME_ID, generation: 1 }),
@@ -727,7 +731,7 @@ describe("saveMyPix", () => {
   it("leaves the held account alone when the server refuses for another reason", async () => {
     rpcMock.mockRejectedValueOnce(new RequestError("invalid_argument"));
 
-    await expect(saveMyPix(PIX)).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(saveMyPix(PIX, null)).rejects.toMatchObject({ code: "invalid_argument" });
 
     expect(supersedeHeldAccountMock).not.toHaveBeenCalled();
   });

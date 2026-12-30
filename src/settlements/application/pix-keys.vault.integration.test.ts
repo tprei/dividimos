@@ -145,7 +145,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     await signIn(actor);
 
     expect(await loadMyPix()).toEqual({ kind: "missing" });
-    await saveMyPix(PIX);
+    await saveMyPix(PIX, null);
 
     const stored = await storedOwnPix(ana.id);
     expect(stored).toMatch(/^\\x[0-9a-f]+$/);
@@ -164,7 +164,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
 
     await signIn(anaActor);
-    await saveMyPix(PIX);
+    await saveMyPix(PIX, null);
     await publishGroupPix(groupId, await savedOwnSeal());
 
     await signIn(brunoActor);
@@ -199,7 +199,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const anaActor = await createE2eeActor(ana);
 
     await signIn(anaActor);
-    await saveMyPix(PIX);
+    await saveMyPix(PIX, null);
     await publishGroupPix(groupId, await savedOwnSeal());
     expect(await sharedPixCount(ana.id)).toBe(1);
 
@@ -220,7 +220,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
 
     await signIn(anaActor);
-    await saveMyPix(PIX);
+    await saveMyPix(PIX, null);
     await requireGroupRotation(groupId);
     expect(await anaActor.rotate(groupId)).toBe(2);
 
@@ -275,7 +275,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
 
     await signIn(anaActor);
-    await saveMyPix(PIX);
+    await saveMyPix(PIX, null);
     await publishGroupPix(groupId, await savedOwnSeal());
     await withPg((db) =>
       db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]));
@@ -432,7 +432,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const brunoActor = await createE2eeActor(bruno);
 
     await signIn(brunoActor);
-    await saveMyPix(OTHER_PIX);
+    await saveMyPix(OTHER_PIX, null);
     await publishGroupPix(groupId, await savedOwnSeal());
 
     await signIn(anaActor);
@@ -584,6 +584,107 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
   });
 });
 
+describe.skipIf(!isIntegrationTestReady)("replacing the own key", () => {
+  async function keyedAccount(user: TestUser) {
+    const client = authenticateAs(user);
+    const generation = await registerTestKeys(user);
+    const put = async (ct: string, expected: string | null, owner = user.id) => rawRpc(client, "put_my_pix", {
+      p_ct: ct, p_account_generation: generation, p_owner_id: owner, p_expected_ct: expected,
+    });
+    return { client, generation, put };
+  }
+
+  it("stores a key only over the copy it names", async () => {
+    const [ana] = await createTestUsers(1);
+    const { put } = await keyedAccount(ana);
+
+    expect(await expectRpcError(put(BLOB(100), BLOB(90)))).toBe("pix_changed");
+    expect(await storedOwnPix(ana.id)).toBeNull();
+    expect((await put(BLOB(100), null)).error).toBeNull();
+
+    expect(await expectRpcError(put(BLOB(120), null))).toBe("pix_changed");
+    expect(await expectRpcError(put(BLOB(120), BLOB(90)))).toBe("pix_changed");
+    expect(await storedOwnPix(ana.id)).toBe(BLOB(100));
+    expect((await put(BLOB(120), BLOB(100))).error).toBeNull();
+    expect(await storedOwnPix(ana.id)).toBe(BLOB(120));
+  });
+
+  it("drops what was shared when the key changes, and keeps it when the stored copy is sent again", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const { client, put } = await keyedAccount(ana);
+    expect((await put(BLOB(100), null)).error).toBeNull();
+    expect((await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100) })).error)
+      .toBeNull();
+
+    expect((await put(BLOB(100), null)).error).toBeNull();
+    expect(await sharedPixCount(ana.id)).toBe(1);
+    expect((await put(BLOB(120), BLOB(100))).error).toBeNull();
+    expect(await sharedPixCount(ana.id)).toBe(0);
+  });
+
+  it("refuses a key sealed for an account that is not the one signed in", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const { put } = await keyedAccount(ana);
+
+    expect(await expectRpcError(put(BLOB(100), null, bruno.id))).toBe("unauthenticated");
+    expect(await storedOwnPix(ana.id)).toBeNull();
+    expect(await storedOwnPix(bruno.id)).toBeNull();
+  });
+
+  it("never stores this page's key in the account another tab signed in to", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    await signIn(anaActor);
+    browser.client = brunoActor.client;
+
+    await expect(saveMyPix(PIX, null)).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(await storedOwnPix(ana.id)).toBeNull();
+    expect(await storedOwnPix(bruno.id)).toBeNull();
+  });
+
+  it("refuses the same bounds, generations and callers as before", async () => {
+    const [ana] = await createTestUsers(1);
+    const { client, generation, put } = await keyedAccount(ana);
+    const args = { p_ct: BLOB(100), p_account_generation: generation, p_owner_id: ana.id, p_expected_ct: null };
+
+    expect(await expectRpcError(put(BLOB(0), null))).toBe("invalid_argument");
+    expect(await expectRpcError(put(BLOB(1025), null))).toBe("invalid_argument");
+    expect(await rawRpcError(client, "put_my_pix", { ...args, p_owner_id: null })).toBe("invalid_argument");
+    expect(await rawRpcError(client, "put_my_pix", { ...args, p_account_generation: null })).toBe("invalid_argument");
+    expect(await rawRpcError(client, "put_my_pix", { ...args, p_account_generation: generation + 1 })).toBe("stale_account_key");
+    expect(await rawRpcError(anonClient(), "put_my_pix", args)).toMatch(/permission denied for function put_my_pix/);
+    expect(await storedOwnPix(ana.id)).toBeNull();
+  });
+
+  it("lets only the first of two saves over the same copy through", async () => {
+    const [ana] = await createTestUsers(1);
+    const { put } = await keyedAccount(ana);
+    expect((await put(BLOB(100), null)).error).toBeNull();
+    const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
+
+    const { result, contention } = await forceLockContentionRace(databaseUrl, {
+      lockSql: "select id from public.users where id = $1 for update",
+      lockParams: [ana.id],
+      queryContains: ["put_my_pix"],
+      expectedRacers: 2,
+      expectedLockWaiters: 2,
+    }, () => dispatchInOrder({
+      databaseUrl,
+      queryContains: "put_my_pix",
+      first: () => put(BLOB(120), BLOB(100)),
+      second: () => put(BLOB(140), BLOB(100)),
+    }));
+
+    expect(contention.observed).toBe(true);
+    expect(result).toMatchObject([
+      { status: "fulfilled", value: { error: null } },
+      { status: "fulfilled", value: { error: { message: "pix_changed" } } },
+    ]);
+    expect(await storedOwnPix(ana.id)).toBe(BLOB(120));
+  });
+});
+
 async function payableEdgeFixture(): Promise<{
   groupId: string;
   ana: TestUser;
@@ -596,7 +697,7 @@ async function payableEdgeFixture(): Promise<{
   const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
   await anaActor.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
   await signIn(anaActor);
-  await saveMyPix(PIX);
+  await saveMyPix(PIX, null);
   await publishGroupPix(groupId, await savedOwnSeal());
   await signIn(brunoActor);
   await readGroup(groupId);
@@ -688,7 +789,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     const brunoActor = await createE2eeActor(bruno);
 
     await signIn(brunoActor);
-    await saveMyPix(OTHER_PIX);
+    await saveMyPix(OTHER_PIX, null);
 
     const name = useAppStore.getState().me?.name;
     if (name === undefined) throw new Error("the browser has no profile");

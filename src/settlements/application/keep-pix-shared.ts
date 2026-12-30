@@ -122,8 +122,13 @@ function inOwnWriteOrder<T>(session: Session, write: () => Promise<T>): Promise<
   return written;
 }
 
+function isPixChanged(error: unknown): boolean {
+  return error instanceof RequestError && error.code === "pix_changed";
+}
+
 /**
  * Reads the stored copy again because a save may have replaced it while this write waited its turn.
+ * One that another tab saves after that read stays: this only repeats a key that was already there.
  */
 async function resealOwnPix(
   session: Session,
@@ -137,7 +142,33 @@ async function resealOwnPix(
   if (stored.kind !== "invalid") return stored;
   const pix = pixOpenedFrom(stored.ct, session, userId);
   if (pix === null) return stored;
-  return { kind: "ready", hint: pixHint(pix), ...(await saveMyPix(pix)) };
+  try {
+    return { kind: "ready", hint: pixHint(pix), ...(await saveMyPix(pix, stored.ct)) };
+  } catch (error) {
+    if (isPixChanged(error)) return loadMyPix();
+    throw error;
+  }
+}
+
+/** The copy the server held when this session last looked, or undefined when it has to be read. */
+function lastSeenCopy(session: Session, userId: string): Uint8Array | null | undefined {
+  if (useAppStore.getState().ownPix.kind === "missing") return null;
+  return lastOpened?.session === session && lastOpened.userId === userId ? lastOpened.seal.ct : undefined;
+}
+
+/** The person typed this key, so it replaces whatever their account holds by now, also a copy this device never saw. */
+async function saveTypedPix(session: Session, userId: string, pix: PixVaultV1): Promise<OwnPixSeal> {
+  const seen = lastSeenCopy(session, userId);
+  if (seen !== undefined) {
+    try {
+      return await saveMyPix(pix, seen);
+    } catch (error) {
+      if (!isPixChanged(error)) throw error;
+    }
+  }
+  const stored = await loadMyPix();
+  if (stored.kind === "locked") throw new RequestError("account_locked");
+  return saveMyPix(pix, stored.kind === "missing" ? null : stored.ct);
 }
 
 export async function saveVaultProfilePix(expectedUserId: string, pix: PixVaultV1): Promise<void> {
@@ -148,7 +179,7 @@ export async function saveVaultProfilePix(expectedUserId: string, pix: PixVaultV
     if (useKeyStore.getState().account?.userId !== expectedUserId) {
       throw new RequestError("account_locked");
     }
-    return saveMyPix(pix);
+    return saveTypedPix(session, expectedUserId, pix);
   });
   if (!isSignedIn()) throw new RequestError("unauthenticated");
   statusTicket += 1;
@@ -226,7 +257,7 @@ async function reconcile(): Promise<void> {
       current.epochs.set(groupId, publishedEpoch);
     } catch (error) {
       if (!(error instanceof RequestError)) throw error;
-      if (error.code === "pix_changed") {
+      if (isPixChanged(error)) {
         ownReadDue = true;
         // Awaiting the queued follow-up from inside this run would wait on itself.
         void runReconcile();

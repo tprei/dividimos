@@ -172,8 +172,21 @@ describe("loadOwnPix", () => {
     vaultSealedUnderReplacedKeys(CT_A);
     await loadOwnPix();
 
-    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX, CT_A);
     expect(useAppStore.getState().ownPix).toEqual(READY);
+  });
+
+  it("keeps a key another tab saved while the previous one was being sealed again", async () => {
+    await loadOwnPix();
+    const vault = vaultSealedUnderReplacedKeys(CT_A);
+    saveMyPixMock.mockImplementationOnce(async () => {
+      vault.stored = { kind: "ready", pix: NEW_PIX, hint: pixHint(NEW_PIX), ct: CT_C };
+      throw new RequestError("pix_changed");
+    });
+    await loadOwnPix();
+
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX, CT_A);
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
   });
 
   it("seals the key once when two reads find it unreadable together", async () => {
@@ -182,7 +195,7 @@ describe("loadOwnPix", () => {
     vaultSealedUnderReplacedKeys(CT_A);
     await Promise.all([loadOwnPix(), loadOwnPix()]);
 
-    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX, CT_A);
     expect(useAppStore.getState().ownPix).toEqual(READY);
   });
 
@@ -197,7 +210,7 @@ describe("loadOwnPix", () => {
     vaultSealedUnderReplacedKeys(CT_A);
     await loadOwnPix();
 
-    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX, CT_A);
     expect(useAppStore.getState().ownPix).toEqual(READY);
   });
 
@@ -297,7 +310,7 @@ describe("saveVaultProfilePix", () => {
     put.resolve();
     await Promise.all([save, reload]);
 
-    expect(saveMyPixMock.mock.calls).toEqual([[NEW_PIX]]);
+    expect(saveMyPixMock.mock.calls).toEqual([[NEW_PIX, CT_A]]);
     expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
   });
 
@@ -312,7 +325,7 @@ describe("saveVaultProfilePix", () => {
     vaultSealedUnderReplacedKeys(CT_B);
     await loadOwnPix();
 
-    expect(saveMyPixMock).toHaveBeenLastCalledWith(NEW_PIX);
+    expect(saveMyPixMock).toHaveBeenLastCalledWith(NEW_PIX, CT_B);
     expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
   });
 
@@ -334,7 +347,7 @@ describe("saveVaultProfilePix", () => {
     await expect(save).rejects.toMatchObject({ code: "network" });
     await reload;
 
-    expect(saveMyPixMock.mock.calls).toEqual([[NEW_PIX]]);
+    expect(saveMyPixMock.mock.calls).toEqual([[NEW_PIX, CT_A]]);
     expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
   });
 
@@ -351,12 +364,12 @@ describe("saveVaultProfilePix", () => {
     await vi.waitFor(() => expect(saveMyPixMock).toHaveBeenCalledTimes(1));
     const save = saveVaultProfilePix(ME_ID, NEW_PIX);
     await Promise.resolve();
-    expect(saveMyPixMock.mock.calls).toEqual([[PIX]]);
+    expect(saveMyPixMock.mock.calls).toEqual([[PIX, CT_A]]);
 
     reseal.resolve();
     await Promise.all([reload, save]);
 
-    expect(saveMyPixMock.mock.calls).toEqual([[PIX], [NEW_PIX]]);
+    expect(saveMyPixMock.mock.calls).toEqual([[PIX, CT_A], [NEW_PIX, CT_B]]);
     expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
   });
 
@@ -368,7 +381,40 @@ describe("saveVaultProfilePix", () => {
 
     await saveVaultProfilePix(ME_ID, NEW_PIX);
 
-    expect(saveMyPixMock).toHaveBeenLastCalledWith(NEW_PIX);
+    expect(saveMyPixMock).toHaveBeenLastCalledWith(NEW_PIX, CT_A);
+  });
+
+  it("names the copy the last read found, without reading again", async () => {
+    readMyPixMock.mockResolvedValueOnce({ kind: "missing" });
+    await loadOwnPix();
+    await saveVaultProfilePix(ME_ID, PIX);
+    await saveVaultProfilePix(ME_ID, NEW_PIX);
+
+    expect(saveMyPixMock.mock.calls).toEqual([[PIX, null], [NEW_PIX, CT_B]]);
+    expect(readMyPixMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, OwnPixOutcome, Uint8Array | null]>([
+    ["a key saved on another device", { kind: "ready", pix: PIX, hint: HINT, ct: CT_C }, CT_C],
+    ["a copy that cannot be opened", { kind: "invalid", ct: CT_C }, CT_C],
+    ["no key at all", { kind: "missing" }, null],
+  ])("replaces what the server holds by now: %s", async (_what, stored, replaced) => {
+    await loadOwnPix();
+    readMyPixMock.mockResolvedValue(stored);
+    saveMyPixMock.mockRejectedValueOnce(new RequestError("pix_changed"));
+
+    await saveVaultProfilePix(ME_ID, NEW_PIX);
+
+    expect(saveMyPixMock.mock.calls).toEqual([[NEW_PIX, CT_A], [NEW_PIX, replaced]]);
+    expect(useAppStore.getState().ownPix).toEqual({ kind: "ready", type: "email", hint: "n**a@exemplo.com" });
+  });
+
+  it("does not save again when the first try failed for another reason", async () => {
+    await loadOwnPix();
+    saveMyPixMock.mockRejectedValueOnce(new RequestError("network"));
+
+    await expect(saveVaultProfilePix(ME_ID, NEW_PIX)).rejects.toMatchObject({ code: "network" });
+    expect(saveMyPixMock).toHaveBeenCalledTimes(1);
   });
 
   it("refuses another user's save without a request", async () => {
@@ -469,7 +515,7 @@ describe("attachPixVaultSync", () => {
     await vi.waitFor(() =>
       expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_B }),
     );
-    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX);
+    expect(saveMyPixMock).toHaveBeenCalledExactlyOnceWith(PIX, CT_A);
     expect(useAppStore.getState().ownPix).toEqual(READY);
   });
 

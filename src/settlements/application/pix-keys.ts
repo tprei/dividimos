@@ -203,17 +203,22 @@ function requireAccount(): UnlockedAccount {
 }
 
 /**
- * Seals and stores the key. A changed key drops every sharing row server-side,
- * so callers re-share the returned seal, the exact ciphertext group posts bind to.
- * A generation the server has superseded marks the held account superseded.
+ * Seals and stores the key over the exact copy named, or null when there is none; `pix_changed` means the server holds
+ * another one by now. A changed key drops every sharing row server-side, so callers re-share the returned seal, the
+ * exact ciphertext group posts bind to. A generation the server has superseded marks the held account superseded.
  */
-export async function saveMyPix(pix: PixVaultV1): Promise<OwnPixSeal> {
+export async function saveMyPix(pix: PixVaultV1, replacedCt: Uint8Array | null): Promise<OwnPixSeal> {
   const account = requireAccount();
   const session = currentSession();
   const ct = await sealOwnPix(account, pix);
   session.assertCurrent();
   try {
-    await rpcVoid("put_my_pix", { p_ct: toPgBytea(ct), p_account_generation: account.generation });
+    await rpcVoid("put_my_pix", {
+      p_ct: toPgBytea(ct),
+      p_account_generation: account.generation,
+      p_owner_id: account.userId,
+      p_expected_ct: replacedCt === null ? null : toPgBytea(replacedCt),
+    });
   } catch (error) {
     if (error instanceof RequestError && error.code === "stale_account_key") await supersedeHeldAccount(account, session);
     throw error;

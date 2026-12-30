@@ -886,6 +886,11 @@
       "authenticated": true,
       "note": "Authenticated actor stores only their own ciphertext under their active account generation; a changed key clears their sharing rows in the same transaction."
     },
+    "public.put_my_pix(p_ct bytea, p_account_generation integer, p_owner_id uuid, p_expected_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated actor stores only their own ciphertext under their active account generation, and only over the copy they name; a changed key clears their sharing rows in the same transaction."
+    },
     "public.get_my_pix()": {
       "anon": false,
       "authenticated": true,
