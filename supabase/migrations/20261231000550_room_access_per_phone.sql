@@ -461,6 +461,11 @@ BEGIN
   END IF;
   v_member_digest := extensions.digest(convert_to(p_member_token, 'UTF8'), 'sha256');
 
+  IF v_actor IS NOT NULL THEN
+    -- Disconnecting a phone takes this lock before ending its access, so it cannot miss the sign-in set below.
+    PERFORM pg_advisory_xact_lock(hashtextextended(v_actor::text, 73110922));
+  END IF;
+
   SELECT * INTO v_room
   FROM public.assignment_rooms
   WHERE id = p_room_id
@@ -489,8 +494,8 @@ BEGIN
   WHERE token_digest = v_member_digest;
 
   -- The phone that opens the room holds this access: one given before phones were told apart, or one it kept
-  -- while the person signed in again.
-  IF v_other_sign_in AND v_session_id IS NOT NULL THEN
+  -- while the person signed in again. A sign-in that has ended takes over nothing.
+  IF v_other_sign_in AND EXISTS (SELECT 1 FROM auth.sessions s WHERE s.id = v_session_id) THEN
     UPDATE guest_credentials.assignment_room_members
     SET session_id = v_session_id
     WHERE token_digest = v_member_digest

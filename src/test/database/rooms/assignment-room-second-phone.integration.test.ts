@@ -225,6 +225,19 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
     ]);
   });
 
+  it("cannot take over another phone's access, which would then end with the next disconnect", async () => {
+    const { user, first, second } = await personOnTwoPhones();
+    const third = await registered(await signInSecondSession(user), "Tablet");
+    const room = await openRoom();
+    const here = await room.join(first.client);
+    await disconnect(user, second, first);
+
+    await reopen(second.client, room, here);
+    await disconnect(user, third, first);
+
+    expect(await read(first.client, room, here)).toBe("open");
+  });
+
   it("still counts the person as having entered, so recording the bill puts them in the group", async () => {
     const { user, first, second } = await personOnTwoPhones();
     const room = await openRoom();
@@ -257,6 +270,32 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
 
       expect(await read(anonymousVisitor(), room, there)).toBe("invalid_token");
       expect(await read(first.client, room, here)).toBe("open");
+    });
+
+    it("closes on a phone that opens the room while it is being disconnected", async () => {
+      const { user, first, second } = await personOnTwoPhones();
+      const room = await openRoom();
+      const there = await room.join(second.client);
+      const again = await registered(await signInSecondSession(user), "Celular novo");
+      const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
+
+      // Holding the seat stops the phone after it has read which sign-in the access belongs to.
+      const { result, contention } = await forceLockContentionRace(databaseUrl, {
+        lockSql: "select id from public.assignment_room_participants where room_id = $1 and id = $2 for update",
+        lockParams: [room.roomId, there.participantId],
+        queryContains: ["refresh_assignment_room_member", "revoke_device"],
+        expectedRacers: 2,
+        expectedLockWaiters: 2,
+      }, () => dispatchInOrder({
+        databaseUrl,
+        queryContains: "refresh_assignment_room_member",
+        first: () => reopen(again.client, room, there),
+        second: () => disconnect(user, again, first),
+      }));
+
+      expect(result).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
+      expect(await read(anonymousVisitor(), room, there)).toBe("invalid_token");
+      expect(contention.observed).toBe(true);
     });
 
     it("closes on a phone that had not opened the room since", async () => {
