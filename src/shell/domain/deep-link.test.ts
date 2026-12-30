@@ -112,8 +112,7 @@ describe("resolveDeepLinkTarget", () => {
       );
     });
 
-    it("opens a short invite link", () => {
-      const path = "/join/a1B2c3D4#AAECAwQFBgcICQoLDA0ODw";
+    it.each(["/join/a1B2c3D4#AAECAwQFBgcICQoLDA0ODw", "/claim#AAECAwQFBgcICQoLDA0ODw"])("opens the short link %s", (path) => {
       expect(resolveDeepLinkTarget(`https://www.dividimos.ai${path}`)).toBe(path);
     });
 

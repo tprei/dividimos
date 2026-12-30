@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateSymmetricKeyBytes } from "@/keys/infrastructure/encryption";
+import { credentialsFromGuestSecret } from "@/keys/infrastructure/invite-secret";
 import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import {
   openGuestClaimPreview,
@@ -158,15 +159,20 @@ describe("previewGuestClaim", () => {
 });
 
 describe("issueGuestClaim", () => {
-  it("seals the preview under a fresh link key and stamps the sealing epoch", async () => {
+  it("seals the preview under the key its secret makes, stamps the sealing epoch and never sends the secret", async () => {
     vi.mocked(inviteLinkKeyring).mockResolvedValue({ linkKey, sealed: new Uint8Array([7, 7]), epoch: 2 });
-    rpcMock.mockResolvedValueOnce({ token: TOKEN, expiresAt: "2026-12-04T00:00:00.000Z" });
+    rpcMock.mockImplementationOnce(async (_name: string, sent: { p_token: string }) => (
+      { token: sent.p_token, expiresAt: "2026-12-04T00:00:00.000Z" }
+    ));
 
     const issued = await issueGuestClaim({ groupId: GROUP, guestId: GUEST, versionNo: 3, preview: PREVIEW });
 
+    const { token, key } = await credentialsFromGuestSecret(issued.linkKey);
+    expect(inviteLinkKeyring).toHaveBeenCalledExactlyOnceWith(GROUP, key);
+    expect(JSON.stringify(rpcMock.mock.calls)).not.toContain(issued.linkKey);
     expect(issued).toEqual({
-      token: TOKEN,
-      linkKey: toBase64Url(linkKey),
+      token,
+      linkKey: expect.stringMatching(/^[\w-]{22}$/),
       expiresAt: "2026-12-04T00:00:00.000Z",
       sealedAt: { groupId: GROUP, epoch: 2 },
       versionNo: 3,
@@ -179,7 +185,7 @@ describe("issueGuestClaim", () => {
     expect(args.p_preview_schema).toBe(2);
     expect(args.p_sealed_keyring).toBe(toPgBytea(new Uint8Array([7, 7])));
     expect(await openGuestClaimPreview({
-      linkKey,
+      linkKey: key,
       scope: { groupId: GROUP, guestId: GUEST, versionNo: 3 },
       sealed: fromPgBytea(String(args.p_sealed_preview)),
     })).toEqual(PREVIEW);
@@ -240,7 +246,7 @@ describe("createGuestClaimToken", () => {
       vi.mocked(inviteLinkKeyring).mockResolvedValue({ linkKey, sealed: new Uint8Array([7, 7]), epoch: 2 });
       rpcMock.mockResolvedValueOnce({ token: TOKEN, expiresAt: "2026-12-04T00:00:00.000Z" });
 
-      await createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
+      const issued = await createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
 
       expect(requireReadyLedger).toHaveBeenCalledWith(GROUP);
       expect(loadContentVersions).toHaveBeenCalledExactlyOnceWith(GROUP, [{ expenseId, versionNo: 2 }]);
@@ -248,7 +254,7 @@ describe("createGuestClaimToken", () => {
         p_guest_id: GUEST, p_expected_version_no: 2, p_preview_schema: 2, p_sealed_preview: expect.any(String),
       }), expect.any(Function));
       await expect(openGuestClaimPreview({
-        linkKey,
+        linkKey: (await credentialsFromGuestSecret(issued.linkKey)).key,
         scope: { groupId: GROUP, guestId: GUEST, versionNo: 2 },
         sealed: fromPgBytea(String(rpcMock.mock.calls[0][1].p_sealed_preview)),
       })).resolves.toEqual({
@@ -262,7 +268,9 @@ describe("createGuestClaimToken", () => {
 
   it("renews a link with every active bill of the guest and what is left to pay, and the link stays the same", async () => {
     vi.mocked(inviteLinkKeyring).mockResolvedValue({ linkKey, sealed: new Uint8Array([7, 7]), epoch: 1 });
-    rpcMock.mockResolvedValueOnce({ token: TOKEN, expiresAt: "2027-01-31T00:00:00.000Z" });
+    rpcMock.mockImplementationOnce(async (_name: string, sent: { p_token: string }) => (
+      { token: sent.p_token, expiresAt: "2027-01-31T00:00:00.000Z" }
+    ));
     const link = await createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
 
     const boat = { ...version(1, "Bia", 300), seq: 5, expenseId: OTHER_BILL };
@@ -351,6 +359,25 @@ describe("revokeGuestClaimToken", () => {
 
     expect(rpcMock.mock.calls[0][0]).toBe("revoke_ledger_guest_claim");
     expect(rpcMock.mock.calls[0][1]).toEqual({ p_guest_id: GUEST });
+  });
+});
+
+describe("a short link", () => {
+  it("opens and claims with the token and the key its secret makes, and never sends the secret", async () => {
+    const secret = "AAECAwQFBgcICQoLDA0ODw";
+    const { token, key } = await credentialsFromGuestSecret(secret);
+    const capability = await readyCapability({ key });
+    rpcMock.mockResolvedValueOnce(capability).mockResolvedValueOnce(capability).mockResolvedValueOnce(ACK);
+
+    await expect(previewGuestClaim(secret)).resolves.toMatchObject({ kind: "ready", numbers: { shareCents: 800 } });
+    await expect(claimGuest({ token: null, linkKey: secret })).resolves.toEqual(ACK);
+
+    expect(rpcMock.mock.calls.map(([name, args]) => [name, args])).toEqual([
+      ["resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }],
+      ["resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }],
+      ["redeem_ledger_guest_claim", { p_token: token }],
+    ]);
+    expect(adoptInviteKeyring).toHaveBeenCalledWith(expect.objectContaining({ groupId: GROUP, linkKey: key }));
   });
 });
 
