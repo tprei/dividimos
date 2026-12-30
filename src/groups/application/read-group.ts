@@ -45,8 +45,8 @@ import {
   coalescedRead,
   currentReadAttempt,
   fenceRead,
+  inFlightRead,
   isCurrentRead,
-  readInFlight,
   trackedRead,
 } from "@/store/read-status";
 import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
@@ -304,7 +304,11 @@ export function readGroup(requested: string): Promise<void> {
 export async function readGroupFrom(requested: string, prefetched: PrefetchedGroupRead): Promise<void> {
   const groupId = requested.toLowerCase();
   const key = groupReadKey(groupId);
-  if (readInFlight(key)) return;
+  const session = currentSession();
+  for (let older = inFlightRead(key); older !== undefined; older = inFlightRead(key)) {
+    await older.catch(() => undefined);
+    if (!session.isCurrent() || moneyCaughtUp(groupId)) return;
+  }
   await coalescedRead(key, () => readLedgerProjection(groupId, prefetched));
 }
 

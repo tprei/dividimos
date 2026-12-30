@@ -33,6 +33,7 @@ import { allGroupsRequestMark, catchUpGroup, type EarlyReads, loadAllGroups, loa
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
 import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
+import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
 
 const GROUPS = [1, 2, 3].map(groupId);
 const ACTIVITIES = GROUPS.map((_, index) => `2026-11-02T1${index}:00:00.000Z`);
@@ -730,6 +731,35 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
     await bootstrapAnswers(early);
 
     expect(portfolioReads()).toBe(4);
+  });
+
+  it("opens a group whose name a second bootstrap brought while the first one's answer was still opening", async () => {
+    const [id] = GROUPS;
+    const [group] = BATCH.groups;
+    const named = metadata(id, { lastActivityAt: ACTIVITIES[0] });
+    const unopened = { ...named, unreadCount: 3, group: { ...named.group, name: UNOPENED_GROUP_NAME } };
+    useAppStore.getState().applyLedgerBootstrap({ me, groups: [unopened], serverTime: AT });
+    rpcMock.mockImplementation(async (name, args) => name === RPC ? { groups: [group] } : ledgerRpc(name, args));
+    const opening = Promise.withResolvers<void>();
+    const ledger = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(loadLedgerFrom).mockImplementationOnce(async () => {
+      opening.resolve();
+      return ledger.promise;
+    });
+
+    const first = bootstrapAnswers(startEarlyReads());
+    await opening.promise;
+    const early = startEarlyReads();
+    await early.ask;
+    useAppStore.getState().applyLedgerBootstrap({ me, groups: [{ ...named, unreadCount: 3 }], serverTime: AT });
+    const second = bootstrapAnswers(early);
+    await vi.waitFor(() => expect(requestGroupKeys).toHaveBeenCalledTimes(2));
+    ledger.resolve(ledgerOf(id));
+    await Promise.all([first, second]);
+
+    expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready");
+    expect(useAppStore.getState().groups[id].group.name).toBe("Viagem");
+    expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, RPC]);
   });
 
   it("sends no second request beside a read already under way", async () => {

@@ -50,6 +50,10 @@ export function readInFlight(key: string): boolean {
   return inFlightReads.has(key);
 }
 
+export function inFlightRead(key: string): Promise<void> | undefined {
+  return inFlightReads.get(key);
+}
+
 export async function trackedRead<T>(
   key: string,
   attempt: ReadAttempt,
