@@ -140,6 +140,52 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
   await expect(otherPhone.getByRole("heading", { name: "Ivo encerrou a sala" })).toBeVisible({ timeout: 20_000 });
 });
 
+test("records somebody who comes into the room without an account as the guest the group already has", async ({ context, loginAs, openContext, page, seed }) => {
+  test.setTimeout(120_000);
+  const host = await seed.createUser({ name: "Cauê Brandão" });
+  const group = await seed.createGroup(host.id, [], "Pescaria no Pantanal");
+  const bait = await seed.createExpense(group.id, host.id, [host.id], {
+    title: "Isca",
+    totalCents: 2_000,
+    participants: [
+      { kind: "user", userId: host.id },
+      { kind: "guest", guestId: null, displayName: "Tião" },
+    ],
+  });
+  const guestOn = async (expenseId: string) =>
+    (await seed.getExpense(host.id, expenseId)).current.payload.participants.find(({ kind }) => kind === "guest");
+  await context.addInitScript(() => {
+    const writeText = async (text: string) => { window.__copiedText = text; };
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  });
+  await loginAs(host, { navigate: false });
+  await readReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Pescaria no Pantanal");
+  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
+  await invite.getByRole("button", { name: "Copiar link" }).click({ timeout: 20_000 });
+  await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
+  const link = new URL(await page.evaluate<string>("window.__copiedText ?? ''"));
+  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
+
+  const guestPage = await (await openContext()).newPage();
+  await guestPage.goto(`${link.pathname}${link.hash}`);
+  await guestPage.getByRole("textbox", { name: "Seu nome" }).fill("tiao");
+  await guestPage.getByRole("button", { name: "Entrar na sala" }).click();
+  await guestPage.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });
+  await expect(guestPage.getByRole("button", { name: "Tirar Torresmo", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
+  const known = page.getByRole("list", { name: "Quem entrou sem conta" }).getByRole("listitem");
+  await expect(known).toContainText(/tiao.*já está no grupo/, { timeout: 15_000 });
+  await page.getByRole("button", { name: /^Registrar conta/ }).click();
+  await expect(page.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
+
+  const recorded = (await seed.expenseIds(group.id)).find((id) => id !== bait.id) ?? "";
+  expect(await guestOn(recorded)).toEqual(await guestOn(bait.id));
+  expect(await seed.getBalances(host.id, group.id)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ netCents: 4_708 }), expect.objectContaining({ netCents: -4_708 }),
+  ]));
+});
+
 test("records a room opened from a receipt with a voucher and a delivery fee", async ({ loginAs, newSession, page, seed }) => {
   test.setTimeout(120_000);
   const [host, member] = await Promise.all([
