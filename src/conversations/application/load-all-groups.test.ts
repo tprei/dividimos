@@ -33,6 +33,10 @@ import { allGroupsRequestMark, catchUpGroup, type EarlyReads, loadAllGroups, loa
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
 import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
+import { mergeChatBroadcast } from "@/conversations/application/live-chat";
+import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
+import { groupReadKey } from "@/store/read-keys";
+import { readInFlight } from "@/store/read-status";
 
 const GROUPS = [1, 2, 3].map(groupId);
 const ACTIVITIES = GROUPS.map((_, index) => `2026-11-02T1${index}:00:00.000Z`);
@@ -730,6 +734,81 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
     await bootstrapAnswers(early);
 
     expect(portfolioReads()).toBe(4);
+  });
+
+  it("sends nothing else once a normal opening has shown every group", async () => {
+    await bootstrapAnswers(startEarlyReads());
+
+    expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
+    expect(GROUPS.filter((id) => readInFlight(groupReadKey(id)))).toEqual([]);
+    expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
+  });
+
+  describe("when the group moves on while the first answer is opening", () => {
+    const [id] = GROUPS;
+    const [group] = BATCH.groups;
+    const bootstrap = (name: string, unreadCount = 3) => {
+      const shown = metadata(id, { lastActivityAt: ACTIVITIES[0] });
+      useAppStore.getState().applyLedgerBootstrap({
+        me, groups: [{ ...shown, unreadCount, group: { ...shown.group, name } }], serverTime: AT,
+      });
+    };
+
+    async function openFirst() {
+      bootstrap(UNOPENED_GROUP_NAME);
+      rpcMock.mockImplementation(async (name, args) => name === RPC ? { groups: [group] } : ledgerRpc(name, args));
+      const opening = Promise.withResolvers<void>();
+      const ledger = Promise.withResolvers<CachedGroupLedger>();
+      vi.mocked(loadLedgerFrom).mockImplementationOnce(async () => {
+        opening.resolve();
+        return ledger.promise;
+      });
+      const load = bootstrapAnswers(startEarlyReads());
+      await opening.promise;
+      return { load, finish: () => ledger.resolve(ledgerOf(id)) };
+    }
+
+    async function expectOneMoreRead(portfolios: number): Promise<void> {
+      await vi.waitFor(() => expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready"));
+      expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([
+        ...Array.from({ length: portfolios }, () => RPC), "get_group_ledger_metadata",
+      ]);
+    }
+
+    it("reads it once more after a second load skipped it", async () => {
+      const first = await openFirst();
+      bootstrap("Viagem");
+      await loadVisibleGroups(null);
+      first.finish();
+      await first.load;
+
+      await expectOneMoreRead(2);
+      expect(useAppStore.getState().groups[id].group.name).toBe("Viagem");
+    });
+
+    it("reads it once more after a second and a third load skipped it", async () => {
+      const first = await openFirst();
+      bootstrap("Viagem");
+      await loadVisibleGroups(null);
+      bootstrap("Viagem", 4);
+      await loadVisibleGroups(null);
+      first.finish();
+      await first.load;
+
+      await expectOneMoreRead(3);
+    });
+
+    it("reads it once more after a message arrived", async () => {
+      const first = await openFirst();
+      useAppStore.getState().patch((state) => mergeChatBroadcast(state, id, {
+        id: groupId(5), clientId: groupId(6), groupId: id, senderId: PEER, sender: null,
+        createdAt: AT, erased: false, content: "Cheguei",
+      }));
+      first.finish();
+      await first.load;
+
+      await expectOneMoreRead(1);
+    });
   });
 
   it("sends no second request beside a read already under way", async () => {

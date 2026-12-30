@@ -136,7 +136,19 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
       await readGroupFrom(groupId, group).catch(() => undefined);
     }
   });
-  if (session.isCurrent()) lastAnswered = { session, sentAt };
+  if (!session.isCurrent()) return;
+  lastAnswered = { session, sentAt };
+  readGroupsLeftBehind(viewerId);
+}
+
+/** An answer dropped because its group moved on, or because another read of it was under way, may have been the last one. */
+function readGroupsLeftBehind(viewerId: string): void {
+  const { ledgerRead } = useAppStore.getState();
+  for (const groupId of acceptedGroupIds(viewerId)) {
+    const kind = ledgerRead[groupId]?.kind;
+    if (kind === "locked" || kind === "error" || moneyCaughtUp(groupId) || readInFlight(groupReadKey(groupId))) continue;
+    void readGroup(groupId).catch(() => undefined);
+  }
 }
 
 async function askAllGroups(session: Session, groupIds: readonly string[]): Promise<AllGroupsAsk | null> {
