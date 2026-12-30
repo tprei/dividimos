@@ -42,7 +42,7 @@ let pixWrite: Promise<void> | null;
 let sent: string[];
 
 type OnboardingArgs = { p_name: string; p_handle: string; p_pix_ct: string | null };
-type Args = OnboardingArgs & { p_ct: string };
+type Args = OnboardingArgs & { p_ct: string; p_owner_id: string; p_expected_ct: string | null };
 type ProfileArgs = { p_name?: string; p_handle?: string };
 
 function serve(name: string, args: Args): unknown {
@@ -65,6 +65,8 @@ function serve(name: string, args: Args): unknown {
     case "get_my_pix":
       return { ct: stored.pixCt };
     case "put_my_pix":
+      if (args.p_owner_id !== ME) throw new RequestError("unauthenticated");
+      if (args.p_expected_ct !== stored.pixCt) throw new RequestError("pix_changed");
       stored = { ...stored, pixCt: args.p_ct };
       return null;
     default:
@@ -191,6 +193,32 @@ describe("signing up from an invite after a save was stored but its answer was l
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5521998765432" });
     expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
       "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
+    );
+  });
+
+  it.each([
+    ["one saved on another device stays, and the form says so", "+5521998765432", "+5521998765432", true],
+    ["one this sign-up sent before is corrected", "+5511981234576", "+5511981234567", false],
+  ])("judges a key that lands between the check and the save: %s", async (_what, landing, kept, isToldSo) => {
+    const write = Promise.withResolvers<void>();
+    pixWrite = write.promise;
+    const user = await openPixStep();
+    await typePhone(user, "11981234576");
+    await user.click(start());
+    await screen.findByText(SAVE_FAILED);
+
+    await typePhone(user, "11981234567");
+    await user.click(start());
+    await waitFor(() => expect(vi.mocked(rpcVoid)).toHaveBeenCalledTimes(1));
+    const { account } = useKeyStore.getState();
+    if (account === null) throw new Error("the account is locked");
+    stored = { ...stored, pixCt: toPgBytea(await sealOwnPix(account, { v: 1, type: "phone", key: landing })) };
+    write.resolve();
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    expect(await storedPix()).toEqual({ v: 1, type: "phone", key: kept });
+    expect(mocks.toastError.mock.calls).toEqual(
+      isToldSo ? [["Sua chave Pix mudou em outro aparelho. Confira no seu perfil."]] : [],
     );
   });
 

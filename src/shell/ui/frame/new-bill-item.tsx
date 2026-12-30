@@ -19,7 +19,7 @@ const HOLD_HINT = "Segure para mais opções";
 const SHORTCUTS = [
   { href: `${WIZARD_PREFIX}?scan=true`, icon: ScanLine, label: "Escanear nota" },
   { href: `${WIZARD_PREFIX}?room=true`, icon: DoorOpen, label: "Criar sala" },
-  { href: "/app/scan-invite", icon: QrCode, label: "Entrar em sala" },
+  { href: "/sala", icon: QrCode, label: "Entrar em sala" },
 ];
 const NEAREST_TO_THE_THUMB_LAST = [...SHORTCUTS].reverse();
 
