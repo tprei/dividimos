@@ -3,6 +3,9 @@
 import type { ReactElement, ReactNode, RefObject, UIEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { OnboardingTour } from "@/account/ui/onboarding/onboarding-tour";
+import { InstallContext, useInstall } from "@/shared/device/install";
+import { InstallGuide } from "@/shared/ui/install-guide";
+import { InstallMomentContext, useInstallVisit, type InstallMoment } from "@/shell/ui/home/use-install-hint";
 import { PULL_THRESHOLD } from "@/shared/device/use-pull-gesture";
 import { springs } from "@/shared/ui/animations";
 import { cn } from "@/shared/ui/cn";
@@ -10,7 +13,7 @@ import { PullToRefreshIndicator } from "@/shared/ui/pull-to-refresh-indicator";
 import { ScreenBackContext, ScreenHeaderActionsContext, ScreenRefreshContext } from "@/shared/ui/screen-header-actions";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { DeviceApprovalInbox } from "@/shell/ui/activity/device-approval-inbox";
-import { isWizardRoute } from "@/shell/domain/shell-routes";
+import { isWizardRoute, offersInstall } from "@/shell/domain/shell-routes";
 import { NavBar } from "./nav-bar";
 import { routeSkeletonFor } from "./route-skeleton";
 import { SavedDataBanner, type SavedDataBannerProps } from "./saved-data-banner";
@@ -58,6 +61,14 @@ export function ShellFrame({
   const onHome = screen.path === "/app" && !screen.leaving && !inbox.open;
   const tourClear = onHome && inbox.bellCount === 0;
   const holdHint = useHoldHint({ userId: readyMeId, ready: bootstrapStatus === "ready", clear: onHome });
+  const install = useInstall();
+  const installable = install.browser !== null;
+  const visit = useInstallVisit(ready && installable);
+  const installMoment: InstallMoment | null = installable && visit !== null ? {
+    visit,
+    settled: bootstrapStatus === "ready" || bootstrapStatus === "error",
+    free: bootstrapStatus === "ready" && tourClear && !holdHint.showing && !install.pending,
+  } : null;
 
   return (
     <div className="group/shell relative flex h-full min-h-0 flex-col overflow-hidden bg-background md:flex-row compact:md:flex-col">
@@ -83,26 +94,31 @@ export function ShellFrame({
               transition={pull.pullDistance > 0 ? { duration: 0 } : springs.snappy}
               className="mx-auto min-h-0 w-full max-w-lg flex-1 md:max-w-2xl"
             >
-              <ScreenSlide pathname={screen.path} className="h-full md:[&>*>*]:max-w-none">
-                {ready && (
-                  <div
-                    hidden={routeSkeleton !== null}
-                    className={cn("h-full", !navHidden && [CLEAR_OF_NAV, "has-[[data-slot=chat-composer]]:pb-0"])}
-                  >
-                    {children}
-                  </div>
-                )}
-                {routeSkeleton && (
-                  <ScreenBackContext.Provider value={screen.leaving ? screen.stay : null}>
-                    <div className={cn("h-full", !navHidden && CLEAR_OF_NAV)}>{routeSkeleton}</div>
-                  </ScreenBackContext.Provider>
-                )}
-              </ScreenSlide>
+              <InstallContext value={installable && offersInstall(screen.path) ? install : null}>
+                <ScreenSlide pathname={screen.path} className="h-full md:[&>*>*]:max-w-none">
+                  {ready && (
+                    <div
+                      hidden={routeSkeleton !== null}
+                      className={cn("h-full", !navHidden && [CLEAR_OF_NAV, "has-[[data-slot=chat-composer]]:pb-0"])}
+                    >
+                      <InstallMomentContext value={installMoment}>{children}</InstallMomentContext>
+                    </div>
+                  )}
+                  {routeSkeleton && (
+                    <ScreenBackContext.Provider value={screen.leaving ? screen.stay : null}>
+                      <div className={cn("h-full", !navHidden && CLEAR_OF_NAV)}>{routeSkeleton}</div>
+                    </ScreenBackContext.Provider>
+                  )}
+                </ScreenSlide>
+              </InstallContext>
             </motion.div>
           </ScreenRefreshContext.Provider>
         </ScreenHeaderActionsContext.Provider>
       </main>
 
+      {install.browser !== null && (
+        <InstallGuide browser={install.browser} open={install.guideOpen} onOpenChange={install.setGuideOpen} />
+      )}
       {readyMeId !== null && (
         <>
           <OnboardingTour userId={readyMeId} ready={bootstrapStatus === "ready"} clear={tourClear} />

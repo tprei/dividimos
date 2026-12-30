@@ -18,6 +18,18 @@ const PULL_TO_REFRESH_PATHS: Record<string, true> = {
   "/app/activity": true,
 };
 
+const INSTALL_PATHS: Record<string, true> = {
+  "/app": true,
+  "/app/conversations": true,
+  "/app/groups": true,
+  "/app/profile": true,
+  "/app/settings": true,
+};
+
+export function offersInstall(pathname: string): boolean {
+  return INSTALL_PATHS[pathname] === true;
+}
+
 export function allowsPullToRefresh(pathname: string): boolean {
   return PULL_TO_REFRESH_PATHS[pathname] === true;
 }
