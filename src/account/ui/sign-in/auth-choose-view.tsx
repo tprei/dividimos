@@ -5,6 +5,7 @@ import { GoogleSignInButton } from "@/account/ui/sign-in/google-sign-in-button";
 import { AUTH_LINK_BUTTON_CLASS } from "@/account/ui/sign-in/auth-panel-styles";
 import type { AuthPanelState } from "@/account/ui/sign-in/use-auth-panel";
 import { Button } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button-variants";
 import { cn } from "@/shared/ui/cn";
 import styles from "./auth-panel.module.css";
 
@@ -29,7 +30,7 @@ function InviteQrIcon() {
 }
 
 export function AuthChooseView({ auth }: { auth: AuthPanelState }) {
-  const { appleRef, googleRef, inviteRef } = auth;
+  const { appleRef, googleRef } = auth;
 
   return (
     <div>
@@ -99,10 +100,10 @@ export function AuthChooseView({ auth }: { auth: AuthPanelState }) {
           ou
         </div>
 
-        <Button ref={inviteRef} variant="link" onClick={auth.openScanner} className={AUTH_LINK_BUTTON_CLASS}>
+        <Link href="/sala" prefetch={false} className={cn(buttonVariants({ variant: "link" }), AUTH_LINK_BUTTON_CLASS)}>
           <InviteQrIcon />
-          Ler um convite
-        </Button>
+          Entrar em sala
+        </Link>
       </div>
       <p className={cn(styles.note, "mt-3.5 text-center text-auth-note text-obj-ink-soft select-text intro-tiny:mt-2.5")}>
         Você pode exercer seus direitos pela LGPD (Lei 13.709/2018). Para excluir sua conta do

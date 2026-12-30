@@ -5,11 +5,11 @@ import { useEffect, useState } from "react";
 import { useLinkRecipient } from "@/account/ui/links/use-link-recipient";
 import { openInviteCapsule } from "@/groups/application/group-profile";
 import { joinByLink } from "@/groups/application/join-by-link";
+import { inviteLinkCredentials } from "@/groups/infrastructure/invite-credentials";
 import type { InviteProfileV1 } from "@/groups/domain/group-profile";
 import type { InvitePreview } from "@/groups/domain/invitation";
 import { GroupAvatar, GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import { haptics } from "@/shared/device/haptics";
-import { fromBase64Url } from "@/shared/kernel/bytes";
 import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { Button } from "@/shared/ui/button";
 import { InviteExit, InviteFace, InviteScreen, InviteScreenSkeleton } from "@/shared/ui/invite-screen";
@@ -66,17 +66,16 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
   const linkKey = view !== null && view !== "reopen" && view.link?.kind === "invite" ? view.link.linkKey : null;
   useEffect(() => {
     if (view === null || view === "reopen" || linkKey === null || !preview?.valid || preview.groupId === null || preview.profilePreview === null) return;
+    const { groupId, profilePreview: wire } = preview;
     let active = true;
     const accept = (profile: InviteProfileV1 | null) => {
       if (active && matches(view)) setOpened({ id: view.id, preview, profile });
     };
-    void openInviteCapsule({
-      groupId: preview.groupId,
-      linkKey: fromBase64Url(linkKey),
-      wire: preview.profilePreview,
-    }).then(accept, () => accept(null));
+    void inviteLinkCredentials(token, linkKey)
+      .then(({ key }) => openInviteCapsule({ groupId, linkKey: key, wire }))
+      .then(accept, () => accept(null));
     return () => { active = false; };
-  }, [view, linkKey, preview, matches]);
+  }, [view, token, linkKey, preview, matches]);
 
   const signedIn = userId !== null;
   const onBack = signedIn ? () => router.push("/app") : undefined;
