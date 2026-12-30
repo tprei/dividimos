@@ -4,8 +4,13 @@ export function isWizardRoute(pathname: string): boolean {
   return pathname.startsWith(WIZARD_PREFIX);
 }
 
+/** The screen asks for one thing and has its own way out, so the tabs and the bell stay away. */
+export function takesWholeScreen(pathname: string): boolean {
+  return isWizardRoute(pathname) || pathname === "/app/share";
+}
+
 export function isNavBarHidden(pathname: string, keyboardOpen: boolean): boolean {
-  return keyboardOpen || isWizardRoute(pathname);
+  return keyboardOpen || takesWholeScreen(pathname);
 }
 
 /** Routes where a top-edge pull means "reload this list". */
