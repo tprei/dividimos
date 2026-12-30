@@ -23,7 +23,7 @@ export type ClaimCredential = { token: string; linkKey: string | null } | { toke
 
 export type ClaimQrResult = ClaimCredential & { url: string };
 
-/** Exact credential shape: `gst1_` + 43 base64url chars (48 bytes total). */
+/** The token in a link the server made: `gst1_` + 43 base64url chars (48 bytes total). The app's never shows in a link. */
 export const CLAIM_TOKEN_RE = /^gst1_[A-Za-z0-9_-]{43}$/;
 
 // ASCII + Unicode whitespace. QR payloads with any whitespace are rejected

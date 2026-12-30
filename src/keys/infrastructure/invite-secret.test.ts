@@ -17,7 +17,7 @@ describe("invite secret", () => {
   it("gives a guest's link its own token and key from the same secret", async () => {
     const credentials = await credentialsFromGuestSecret("AAECAwQFBgcICQoLDA0ODw");
 
-    expect(credentials.token).toBe("gst1_zWMrvFwZcanQw6EG-Yw0eAQP8aquJGTtzth8w6EYw4A");
+    expect(credentials.token).toBe("gst2_zWMrvFwZcanQw6EG-Yw0eAQP8aquJGTtzth8w6EYw4A");
     expect(toHex(credentials.key)).toBe("6ee5b32b179f2cc81775a51bf5bd5cf7f9b013705a10967f09ca1878001e5f25");
   });
 

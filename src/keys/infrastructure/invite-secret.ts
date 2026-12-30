@@ -32,11 +32,11 @@ export async function credentialsFromInviteSecret(secret: string): Promise<LinkC
   return { token: toBase64Url(token), key };
 }
 
-/** The same for a guest's short link. */
+/** The same for a guest's short link. The server's own claim tokens start with `gst1_`, the app's with `gst2_`. */
 export async function credentialsFromGuestSecret(secret: string): Promise<LinkCredentials> {
   const [token, key] = await Promise.all([
     derive(secret, GUEST_LINK_TOKEN_INFO, GUEST_TOKEN_BYTES),
     derive(secret, GUEST_LINK_KEY_INFO, KEY_BYTES),
   ]);
-  return { token: `gst1_${toBase64Url(token)}`, key };
+  return { token: `gst2_${toBase64Url(token)}`, key };
 }

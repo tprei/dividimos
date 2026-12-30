@@ -59,7 +59,7 @@ const KEYED_ENTRY = {
   token: "gst1_cachedtoken", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1, generation: 1,
 };
 const ISSUED = {
-  token: "gst1_newtoken", linkKey: SECRET, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1,
+  token: "gst2_newtoken", linkKey: SECRET, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1,
 };
 
 /** The bill as read again after a link was issued, with the server's generation for it. */
@@ -238,7 +238,7 @@ describe("GuestInviteDialog", () => {
     await waitFor(() => {
       expect(loadExpense).toHaveBeenCalledWith("e1");
     });
-    expect(readClaimTokenEntry(guest.id, OWNER)).toMatchObject({ token: "gst1_newtoken", linkKey: SECRET });
+    expect(readClaimTokenEntry(guest.id, OWNER)).toMatchObject({ token: "gst2_newtoken", linkKey: SECRET });
   });
 
   it("an outside dismiss tap only closes and never revokes the link", async () => {
@@ -540,7 +540,7 @@ describe("GuestInviteDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
     useAppStore.setState({ me: { ...ME, id: "user-b" } });
-    pending.resolve({ ...ISSUED, token: "gst1_late" });
+    pending.resolve({ ...ISSUED, token: "gst2_late" });
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Gerar link" })).toBeInTheDocument();
