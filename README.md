@@ -32,7 +32,7 @@ https://www.dividimos.ai
 ## Features
 
 - Leitura da nota por foto, com itens, preços, taxas e descontos
-- Menu de compartilhar do Android: um print do pedido vira uma conta e um comprovante de Pix vira um pagamento
+- Menu de compartilhar do celular: um print do pedido vira uma conta e um comprovante de Pix vira um pagamento (no iPhone, só no app nativo)
 - Registro de contas por voz ou texto, por exemplo "Uber com João, 25 reais"
 - Salas de até 50 pessoas, onde cada um entra pelo link e marca o que consumiu (não precisa ter conta no app)
 - Divisão de um mesmo item entre várias pessoas, sem perder centavos no arredondamento
