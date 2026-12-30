@@ -831,6 +831,11 @@
       "authenticated": true,
       "note": "Accepted members issue a capability for a current unclaimed guest; only sealed previews and keyrings are stored."
     },
+    "public.issue_ledger_guest_claim(p_guest_id uuid, p_sealed_keyring bytea, p_sealed_preview bytea, p_expected_version_no integer, p_current_epoch integer, p_preview_schema smallint, p_token text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "The same RPC for short links: the token comes from the app, which derives it from the secret in the link's fragment. Only its digest is stored, and a malformed token is refused."
+    },
     "public.resolve_ledger_guest_claim(p_token text, p_preview_version smallint)": {
       "anon": true,
       "authenticated": true,
