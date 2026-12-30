@@ -15,6 +15,8 @@ npm run test:watch      # watch mode
 
 **What NOT to test here:** database queries, RLS policies, auth flows, multi-user interactions.
 
+A unit test also fails, even when all its assertions pass, if a component crashes while it runs or the app calls something a mock left out (`src/test/swallowed-errors.ts`). Give a mock its values through `vi.mocked(fn)`, so TypeScript checks their shape, and assert on what the person sees after the call instead of on the call alone.
+
 ## Integration Tests
 
 Test the signed ledger RPC layer against a real local Supabase instance. Verify membership and epoch authorization, optimistic concurrency, signature and sequence enforcement, and the verified per-viewer fold. The suites that test the database live in `src/test/database/`, one folder per context: `ledger`, `groups`, `keys`, `rooms`, `conversations`, `expenses`, `settlements`, `account`, `people`, and `notifications`. The suites that run client code against the database sit beside that code. SQL behavior is covered entirely by these TypeScript suites.
