@@ -232,7 +232,7 @@ The explored context makes `window.open` return `null`, as a popup blocker does,
 
 Bombadil accepts JS dialogs, such as the unsaved-changes warning, by itself. The empty `dialog` listener in `run.spec.ts` stops Playwright from dismissing the same dialog. Without it, the run fails with `No dialog is showing` and Bombadil reports `page target was destroyed` when the browser closes.
 
-The explored context has no `navigator.locks`. Bombadil pauses the page in the debugger to read it, and Chromium can refuse a lock callback during a pause. `@supabase/auth-js` waits for that lock before every request, so the app would log network failures that no user sees. The synthetic suite runs with the real lock.
+The explored context also has the `local-network-access` permission. Chromium lets a page call `localhost` only if the page itself came from there, and it stops counting a page as local once Bombadil has instrumented it. Without the permission, every call to the local Supabase is refused after the first reload, and the app reports each one as `Não deu para falar com o servidor`.
 
 Run it against a running app:
 

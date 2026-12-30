@@ -104,7 +104,7 @@ jobs:
           npx playwright test -c e2e/bombadil/playwright.config.ts 2>&1 | tee test-results/bombadil/console.log
         env:
           CI: "true"
-          BOMBADIL_TIME_LIMIT: 3m
+          BOMBADIL_TIME_LIMIT: 10m
           E2E_BASE_URL: http://localhost:3000
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
