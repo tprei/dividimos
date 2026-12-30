@@ -33,8 +33,8 @@ const receipt: ScannedReceipt = {
     { description: "Torresmo", quantity: 1, unitPriceCents: 3_890, totalCents: 3_890 },
     { description: "Chope", quantity: 3, unitPriceCents: 1_290, totalCents: 3_870 },
   ],
-  serviceFeeBasisPoints: 1_000,
-  fixedFeesCents: 0,
+  printedSubtotalCents: 7_760,
+  adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 776, percentBasisPoints: 1_000 }],
   totalCents: 8_536,
 };
 

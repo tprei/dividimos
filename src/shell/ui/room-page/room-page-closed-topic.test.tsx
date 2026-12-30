@@ -56,7 +56,7 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Quintal da Odete" },
-      header: { title: "Quintal da Odete", occurredOn: "2026-12-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      header: { title: "Quintal da Odete", occurredOn: "2026-12-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: [
         { description: "Caldo de sururu", quantityMilliunits: 1_000, unitPriceCents: 2_146, totalPriceCents: 2_146, splitMode: "shared" },
         { description: "Torresmo", quantityMilliunits: 1_000, unitPriceCents: 1_628, totalPriceCents: 1_628, splitMode: "shared" },

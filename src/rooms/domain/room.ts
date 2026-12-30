@@ -101,6 +101,7 @@ export interface AssignmentBillBreakdown {
   totalCents: number;
   serviceFeeBasisPoints: number;
   fixedFeeCents: number;
+  discountCents: number;
 }
 
 export type RoomCompletionAction =
@@ -149,6 +150,7 @@ export interface RoomSnapshot {
   occurredOn: string;
   serviceFeeBasisPoints: number;
   fixedFeeCents: number;
+  discountCents: number;
   totalCents: number;
   selfParticipantId: string;
   items: RoomItem[];
@@ -277,6 +279,7 @@ export interface CreateRoomInput {
     occurredOn: string;
     serviceFeeBasisPoints: number;
     fixedFeeCents: number;
+    discountCents: number;
   };
   items: Array<ExpenseItemPayload & { splitMode: ClaimMode }>;
   participants: Array<{

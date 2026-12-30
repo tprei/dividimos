@@ -86,7 +86,7 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Boteco do Tonho" },
-      header: { title: "Boteco do Tonho", occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0 },
+      header: { title: "Boteco do Tonho", occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 0, discountCents: 0 },
       items: [
         { description: "Caldinho de feijão", quantityMilliunits: 1_000, unitPriceCents: 2_390, totalPriceCents: 2_390, splitMode: "shared" },
       ],

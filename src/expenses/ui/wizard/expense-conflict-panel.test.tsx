@@ -30,6 +30,7 @@ function makeDetail(overrides: Partial<ExpenseDetail["current"]> = {}): ExpenseD
       totalCents: 23690,
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
       changeSummary: {
         title: ["Churrasco", "Churrasco atualizado"],
         totalCents: [20000, 23690],

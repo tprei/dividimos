@@ -18,6 +18,7 @@ function singleAmount(total: number): CompleteExpenseMoney {
     expenseType: "single_amount",
     serviceFeeBasisPoints: ZERO_SERVICE_FEE_BASIS_POINTS,
     fixedFeesCents: ZERO_EXPENSE_CENTS,
+    discountCents: ZERO_EXPENSE_CENTS,
     items: [],
     outcome: "complete",
     totalAmountCents: totalCents,
@@ -25,6 +26,7 @@ function singleAmount(total: number): CompleteExpenseMoney {
       itemsSubtotalCents: totalCents,
       serviceFeeCents: ZERO_EXPENSE_CENTS,
       fixedFeesCents: ZERO_EXPENSE_CENTS,
+      discountCents: ZERO_EXPENSE_CENTS,
       totalAmountCents: totalCents,
     },
   };
@@ -197,6 +199,7 @@ describe("summarizeExpenseAllocations — detailed item assignment", () => {
         totalAmountCents: 100,
         serviceFeeBasisPoints: 0,
         fixedFeesCents: 0,
+        discountCents: 0,
         items: [
           { description: "x", quantity: 1, unitPriceCents: 100, totalPriceCents: 100 },
         ],

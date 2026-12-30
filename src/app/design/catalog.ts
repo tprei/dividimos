@@ -36,6 +36,7 @@ import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
 import { heroChromeButtonExamples } from "@/shared/ui/hero-chrome-button.examples";
 import { identityWatermarkExamples } from "@/shared/ui/identity-watermark.examples";
 import { inviteAnswerExamples } from "@/shared/ui/invite-answer.examples";
+import { inviteButtonExamples } from "@/shared/ui/invite-button.examples";
 import { inviteScreenExamples } from "@/shared/ui/invite-screen.examples";
 import { inviteUnavailableExamples } from "@/shared/ui/invite-unavailable.examples";
 import { itemIconExamples } from "@/expenses/ui/item-icon.examples";
@@ -58,6 +59,7 @@ import { autosaveFieldExamples } from "@/shared/ui/autosave-field.examples";
 import { installGuideExamples } from "@/shared/ui/install-guide.examples";
 import { settingRowExamples } from "@/shared/ui/setting-row.examples";
 import { billPaymentBlockExamples } from "@/settlements/ui/pay/bill-payment-block.examples";
+import { pixPayFooterExamples } from "@/settlements/ui/pay/pix-pay-footer.examples";
 import { pixKeyFormExamples } from "@/settlements/ui/pix-key/pix-key-form.examples";
 import { openAppSettingsButtonExamples } from "@/shared/ui/open-app-settings-button.examples";
 import { personLabelExamples } from "@/people/ui/person-label.examples";
@@ -69,6 +71,7 @@ import { screenHeaderExamples } from "@/shared/ui/screen-header.examples";
 import { sectionHeadingExamples } from "@/shared/ui/section-heading.examples";
 import { sharePanelExamples } from "@/shared/ui/share-panel.examples";
 import { skeletonExamples } from "@/shared/ui/skeleton.examples";
+import { swipeTabsExamples } from "@/shared/ui/swipe-tabs.examples";
 import { swipeableArchiveRowExamples } from "@/shared/ui/swipeable-archive-row.examples";
 import { syncErrorStateExamples } from "@/shared/ui/sync-error-state.examples";
 import { timelineCardExamples } from "@/conversations/ui/thread/timeline-card.examples";
@@ -122,6 +125,7 @@ export const CATALOG: readonly ExampleSet[] = [
   heroChromeButtonExamples,
   identityWatermarkExamples,
   inviteAnswerExamples,
+  inviteButtonExamples,
   inviteScreenExamples,
   inviteUnavailableExamples,
   itemIconExamples,
@@ -137,6 +141,7 @@ export const CATALOG: readonly ExampleSet[] = [
   autosaveFieldExamples,
   settingRowExamples,
   pixKeyFormExamples,
+  pixPayFooterExamples,
   openAppSettingsButtonExamples,
   peopleRailExamples,
   personLabelExamples,
@@ -155,6 +160,7 @@ export const CATALOG: readonly ExampleSet[] = [
   sharePanelExamples,
   skeletonExamples,
   splitPanelExamples,
+  swipeTabsExamples,
   swipeableArchiveRowExamples,
   syncErrorStateExamples,
   timelineCardExamples,

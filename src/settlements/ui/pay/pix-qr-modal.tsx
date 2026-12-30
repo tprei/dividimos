@@ -7,6 +7,7 @@ import { firstNameOf } from "@/people/domain/display-name";
 import type { BillScope } from "@/settlements/domain/bill-payment";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
 import { haptics } from "@/shared/device/haptics";
+import { isPhone } from "@/shared/device/phone";
 import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
 import { preloadCelebration } from "@/shared/ui/celebration";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
@@ -17,6 +18,7 @@ import { rememberCopiedPix } from "./remember-copied-pix";
 import { BillChanged, NothingPending, PaymentRegistered } from "./payment-outcome";
 import { PixFormBody } from "./pix-form-body";
 import { PixPayFooter } from "./pix-pay-footer";
+import { useBankOpening } from "./use-bank-opening";
 import { usePixAmount } from "./use-pix-amount";
 import { usePixCode } from "./use-pix-code";
 import { usePixCopy } from "./use-pix-copy";
@@ -86,7 +88,7 @@ function OpenPixQrModal({
   const [amountValid, setAmountValid] = useState(true);
   const [openedBillCents] = useState(bill?.copiedCents ?? bill?.cents);
   const [view, setView] = useState<"amount" | "qr">(collecting ? "qr" : "amount");
-  const { copy, copyCode, resetCopy } = usePixCopy(resume !== undefined);
+  const { bankOpening, resetOpened } = useBankOpening(useAppStore((state) => state.me?.id));
 
   // Derived, never clamped into state: a debt that shrinks and grows back
   // while the dialog is open must not eat the amount the person chose.
@@ -97,6 +99,8 @@ function OpenPixQrModal({
   const liveCents = unresolvedCents > 0 ? unresolvedCents : Math.min(requestedCents, payableCents);
   const live = usePixCode({ groupId, recipientUserId, amountCents: blocked ? 0 : liveCents, forBill: bill !== undefined });
   const { cents, maxCents, pix } = sending ?? { cents: liveCents, maxCents: payableCents, pix: live.pix };
+  const code = pix.status === "ready" ? pix.code : null;
+  const { copy, copiedEarlier, copyCode, resetCopy } = usePixCopy(resume, { code, cents });
 
   const billChanged = idle && bill !== undefined && bill.cents + ownCents < (openedBillCents ?? 0);
   const nothingPending = idle && !blocked && !billChanged && debt.capCents + ownCents === 0;
@@ -128,8 +132,11 @@ function OpenPixQrModal({
   };
 
   const handleCopy = async () => {
-    if (outcomeShown.current || pix.status !== "ready") return;
-    if ((await copyCode(pix.code)) && !collecting) {
+    if (outcomeShown.current || code === null) return;
+    resetOpened();
+    const reached = await copyCode(code, cents);
+    // The payment can be registered while the phone is still copying, and then there is nothing left to ask.
+    if (reached && !collecting && !outcomeShown.current) {
       void rememberCopiedPix({
         groupId, counterpartyId, cents, copiedAt: new Date().toISOString(), billExpenseId: bill?.expenseId,
         countedIds: bill?.counted.map(({ id }) => id),
@@ -185,13 +192,15 @@ function OpenPixQrModal({
                 otherName={firstNameOf(recipientName)}
                 amountCents={cents}
                 copy={copy}
-                code={pix.status === "ready" ? pix.code : null}
+                code={code}
                 preparing={pix.status === "loading" && cents > 0}
                 hasFailure={failure !== null}
                 showsQr={showsQr}
                 busy={busy}
                 amountValid={amountValid}
                 cannotRegister={busy || blocked || cents <= 0 || !amountValid || copy === "just-copied"}
+                copiedEarlier={copiedEarlier}
+                bankOpening={collecting || !isPhone() ? null : bankOpening}
                 onToggleView={() => setView(showsQr ? "amount" : "qr")}
                 onCopy={handleCopy}
                 onRegister={handleRegister}

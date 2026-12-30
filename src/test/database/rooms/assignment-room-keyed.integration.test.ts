@@ -31,6 +31,7 @@ const header = {
   occurredOn: "2026-11-27",
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
+  discountCents: 0,
 };
 
 const items: CreateRoomInput["items"] = [
@@ -60,6 +61,7 @@ const BILL: AssignmentBillBreakdown = {
   totalCents: 2_600,
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
+  discountCents: 0,
 };
 
 describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {

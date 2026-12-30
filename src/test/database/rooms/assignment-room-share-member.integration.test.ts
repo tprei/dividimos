@@ -21,6 +21,7 @@ const HEADER = {
   occurredOn: "2026-09-19",
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
+  discountCents: 0,
 };
 const PIZZA: CreateRoomInput["items"][number] = {
   description: "Pizza",

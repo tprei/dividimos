@@ -2,7 +2,7 @@
 
 import { monthAndYear } from "@/shared/kernel/dates";
 import { motion, useReducedMotion } from "framer-motion";
-import { Archive, ChevronRight, MessageSquare, UserPlus } from "lucide-react";
+import { Archive, ChevronRight, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { GroupAvatarEditor } from "@/groups/ui/profile/group-avatar-editor";
@@ -13,8 +13,9 @@ import { GroupSpendingSection } from "@/groups/ui/members/group-spending-section
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { haptics } from "@/shared/device/haptics";
 import { springs } from "@/shared/ui/animations";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
+import { InviteButton } from "@/shared/ui/invite-button";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { isGroupArchived } from "@/groups/domain/group-policy";
 import { acceptedMembers, membersInOrder } from "@/groups/domain/membership";
@@ -80,15 +81,11 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
               Conversa
             </Link>
           )}
-          <Button
-            variant="outline"
-            className="gap-2 bg-card"
+          <InviteButton
+            className="bg-card"
             onClick={() => { haptics.tap(); setInviteOpen(true); }}
             disabled={!isAcceptedMember}
-          >
-            <UserPlus className="size-4" aria-hidden="true" />
-            Convidar
-          </Button>
+          />
         </div>
         <GroupInviteModal
           open={inviteOpen}

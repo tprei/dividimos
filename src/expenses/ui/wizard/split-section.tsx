@@ -20,6 +20,7 @@ export interface SplitSectionProps {
   splits: DraftItemSplit[];
   serviceFeeCents: number;
   fixedFees: number;
+  discountCents: number;
   expandedId: string | null;
   onToggleItem: (itemId: string) => void;
   onSaveDivision: (itemId: string, value: ItemDivisionValue) => void;
@@ -35,6 +36,7 @@ export function SplitSection({
   splits,
   serviceFeeCents,
   fixedFees,
+  discountCents,
   expandedId,
   onToggleItem,
   onSaveDivision,
@@ -105,10 +107,11 @@ export function SplitSection({
           />
         ))}
       </ul>
-      {(serviceFeeCents > 0 || fixedFees > 0) && (
+      {(serviceFeeCents > 0 || fixedFees > 0 || discountCents > 0) && (
         <div className="space-y-1 border-t border-border pt-2">
           {serviceFeeCents > 0 && <AmountLine label="Taxa de serviço" cents={serviceFeeCents} />}
           {fixedFees > 0 && <AmountLine label="Taxas fixas" cents={fixedFees} />}
+          {discountCents > 0 && <AmountLine label="Desconto" cents={-discountCents} />}
         </div>
       )}
       {onAddPerson && (

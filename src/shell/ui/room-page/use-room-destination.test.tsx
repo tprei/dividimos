@@ -32,6 +32,7 @@ const view: Extract<RoomView, { role: "host" }> = {
     occurredOn: "2026-12-18",
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     totalCents: 1_000,
     selfParticipantId: "p-me",
     items: [],

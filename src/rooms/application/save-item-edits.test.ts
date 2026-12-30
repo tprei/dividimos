@@ -72,6 +72,7 @@ function seed(items: RoomItem[], claims: RoomClaim[] = [], role: "host" | "parti
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     totalCents: 100,
     selfParticipantId: ANA,
     items,

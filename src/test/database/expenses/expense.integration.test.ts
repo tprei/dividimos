@@ -24,7 +24,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/ledger/domain/fact-codec";
+import { decodeContent, decodeMoneyV1, encodeContent } from "@/ledger/domain/fact-codec";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import type { MoneyV1 } from "@/ledger/domain/facts";
 import type { Database } from "@/shared/backend/database";
@@ -689,9 +689,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     await aliceActor.createExpense(input);
     const content = (await brunoActor.history(input.expenseId)).contents.get(1);
     if (!content) throw new Error("Verified content missing");
-    const canonical = encodeContentV1(content);
-    expect(decodeContentV1(canonical).ok).toBe(true);
-    expect(decodeContentV1(canonical.replace('"quantityMilliunits":1000', '"quantityMilliunits":1000.0')).ok).toBe(false);
+    const canonical = encodeContent(content);
+    expect(decodeContent(canonical).ok).toBe(true);
+    expect(decodeContent(canonical.replace('"quantityMilliunits":1000', '"quantityMilliunits":1000.0')).ok).toBe(false);
   });
 
   it("refuses more than 5000 itemAssignments before append", async () => {
@@ -805,8 +805,8 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       const itemsWith = (icon: unknown) => JSON.stringify({
         ...content, items: [{ ...first, icon }, ...content.items.slice(1)],
       });
-      expect(decodeContentV1(itemsWith(null)).ok).toBe(true);
-      expect(decodeContentV1(itemsWith(3))).toMatchObject({ ok: false, issue: { path: ["items", 0, "icon"] } });
+      expect(decodeContent(itemsWith(null)).ok).toBe(true);
+      expect(decodeContent(itemsWith(3))).toMatchObject({ ok: false, issue: { path: ["items", 0, "icon"] } });
       await expectNets([aliceActor, brunoActor], groupId, []);
     });
   });
@@ -895,7 +895,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       await aliceActor.createExpense(input);
       const content = (await brunoActor.history(input.expenseId)).contents.get(1);
       if (!content) throw new Error("Verified content missing");
-      expect(decodeContentV1(JSON.stringify({ ...content, splitMethod: "weighted" })))
+      expect(decodeContent(JSON.stringify({ ...content, splitMethod: "weighted" })))
         .toMatchObject({ ok: false, issue: { path: ["splitMethod"] } });
       await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 500], [bruno.id, -500]]);
     });

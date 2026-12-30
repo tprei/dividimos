@@ -1,15 +1,14 @@
 "use client";
 
-import { Plus, TriangleAlert } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRef } from "react";
 import { isItemIcon } from "@/expenses/domain/item-icons";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import { BillTotals } from "@/expenses/ui/bill-totals";
 import { ReceiptItemRow } from "@/expenses/ui/receipt/receipt-item-row";
 import { ReceiptReviewActions } from "@/expenses/ui/receipt/receipt-review-actions";
 import { ReceiptScreen } from "@/expenses/ui/receipt/receipt-screen";
+import { ReceiptTotals } from "@/expenses/ui/receipt/receipt-totals";
 import { ADD_ITEM_ID, useReceiptReview, type ReceiptReview } from "@/expenses/ui/receipt/use-receipt-review";
-import { formatBRL } from "@/shared/kernel/cents";
 import { Button } from "@/shared/ui/button";
 import { DateField } from "@/shared/ui/date-field";
 import { Input } from "@/shared/ui/input";
@@ -31,7 +30,7 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
   const cardRef = useRef<HTMLDivElement>(null);
   const review = useReceiptReview(result, initialOccurredOn, cardRef);
   const { confirm, confirmation } = useConfirmation();
-  const { rows, totals } = review;
+  const { rows } = review;
 
   async function leave() {
     if (actions.sharePending) return;
@@ -62,22 +61,12 @@ export function ScannedItemsReview({ result, initialOccurredOn, onCancel, ...act
             type="button"
             variant="ghost"
             className="h-11 w-full rounded-none text-primary-text focus-visible:ring-inset"
-            onClick={review.addRow}
+            onClick={() => review.addRow()}
           >
             <Plus aria-hidden="true" />
             Adicionar item
           </Button>
-          <BillTotals
-            subtotalCents={totals.subtotalCents}
-            serviceFeeText={review.serviceFee}
-            serviceFeeInvalid={totals.serviceFeeBasisPoints === null}
-            serviceFeeCents={totals.serviceFeeCents}
-            fixedFeesCents={result.fixedFeesCents}
-            totalCents={totals.totalCents}
-            onServiceFeeChange={review.setServiceFee}
-            note={<TotalNote printedCents={result.totalCents} totals={totals} />}
-            className="border-t border-border px-4"
-          />
+          <ReceiptTotals receipt={result} review={review} />
         </SectionCard>
         <ReceiptReviewActions review={review} {...actions} />
       </div>
@@ -113,22 +102,5 @@ function ReviewRows({ receipt, review }: { receipt: ScannedReceipt; review: Rece
         );
       })}
     </div>
-  );
-}
-
-function TotalNote({ printedCents, totals }: { printedCents: number; totals: ReceiptReview["totals"] }) {
-  if (!totals.withinCap) {
-    return (
-      <p role="alert" className="py-1 leading-5 text-destructive-text">
-        O total passa do limite de R$ 999.999,99.
-      </p>
-    );
-  }
-  if (printedCents <= 0 || printedCents === totals.totalCents) return null;
-  return (
-    <p className="flex items-start gap-1.5 py-1 leading-5 text-foreground">
-      <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
-      <span className="text-balance">{`Na nota o total é ${formatBRL(printedCents)}. Confira os itens.`}</span>
-    </p>
   );
 }

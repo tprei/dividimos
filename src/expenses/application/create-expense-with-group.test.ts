@@ -38,7 +38,7 @@ const draft: FirstExpenseDraft = {
 
 const header: ExpenseHeader = {
   occurredOn: "2026-11-26", title: "Almoço", merchantName: null, expenseType: "single_amount", totalCents: 1000,
-  serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+  serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
 };
 
 const payload: ExpensePayload = {

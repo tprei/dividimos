@@ -33,7 +33,7 @@ function sheetHtml(shots: readonly { entry: ScreenEntry; image: Buffer }[], widt
     ({ entry, image }) =>
       `<figure><figcaption><b>${entry.ref}</b><br>${entry.title}</figcaption><img width="${width}" src="data:image/png;base64,${image.toString("base64")}"></figure>`,
   );
-  return `<style>body{margin:0;padding:${GAP}px;display:flex;flex-wrap:wrap;gap:${GAP}px;background:#d4d4d8;font:16px/1.4 sans-serif}figure{margin:0;width:${width}px}figcaption{padding-bottom:8px}img{display:block}</style>${figures.join("")}`;
+  return `<meta name="viewport" content="width=device-width"><style>body{margin:0;padding:${GAP}px;display:flex;flex-wrap:wrap;gap:${GAP}px;background:#d4d4d8;font:16px/1.4 sans-serif}figure{margin:0;width:${width}px}figcaption{padding-bottom:8px}img{display:block}</style>${figures.join("")}`;
 }
 
 for (const { id, width, height, isMobile, colorScheme } of SCREEN_SETTINGS) {

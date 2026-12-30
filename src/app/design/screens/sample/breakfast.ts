@@ -59,6 +59,7 @@ function breakfastRoom({ people, receipt, takers = [] }: BreakfastRoom): HostVie
       occurredOn: dateDaysAgo(0),
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
       totalCents: items.reduce((sum, item) => sum + item.totalPriceCents, 0),
       selfParticipantId: marina.id,
       items,

@@ -1,5 +1,5 @@
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import type { ContentV1 } from "@/ledger/domain/facts";
+import type { ExpenseContent } from "@/ledger/domain/facts";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
@@ -16,14 +16,14 @@ export async function currentViewerId(): Promise<string> {
 export async function contentsFor(
   groupId: string,
   refs: readonly ExpenseVersionRef[],
-): Promise<Map<string, Map<number, ContentV1>>> {
+): Promise<Map<string, Map<number, ExpenseContent>>> {
   const session = currentSession();
   const contents = await readCachedContents(refs.map(({ expenseId }) => expenseId));
   const missing = refs.filter(({ expenseId, versionNo }) => contents.get(expenseId)?.has(versionNo) !== true);
   if (missing.length === 0) return contents;
   session.assertCurrent();
   for (const row of await loadContentVersions(groupId, missing)) {
-    const versions = contents.get(row.expenseId) ?? new Map<number, ContentV1>();
+    const versions = contents.get(row.expenseId) ?? new Map<number, ExpenseContent>();
     versions.set(row.versionNo, row.content);
     contents.set(row.expenseId, versions);
   }

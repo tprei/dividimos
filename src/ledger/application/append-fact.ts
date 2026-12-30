@@ -1,4 +1,4 @@
-import type { ContentV1, DecryptedFact } from "@/ledger/domain/facts";
+import type { ExpenseContent, DecryptedFact } from "@/ledger/domain/facts";
 import type { FactInvalidReason, FactValidation } from "@/ledger/domain/fact-rules";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
@@ -29,7 +29,7 @@ export async function appendStaged<T>(input: {
   session: Session;
   groupId: string;
   fact: DecryptedFact;
-  content?: ContentV1;
+  content?: ExpenseContent;
   append: () => Promise<T>;
 }): Promise<T> {
   const unstage = stageLedgerFact(input.groupId, input.fact, input.content);

@@ -35,6 +35,7 @@ function renderSplitSection(props: Partial<SplitSectionProps> = {}) {
       splits={[]}
       serviceFeeCents={0}
       fixedFees={0}
+      discountCents={0}
       expandedId={null}
       onToggleItem={vi.fn()}
       onSaveDivision={onSaveDivision}
@@ -100,17 +101,23 @@ describe("SplitSection", () => {
     expect(screen.getAllByText("Pendente")).toHaveLength(1);
   });
 
+  it("shows the discount as a subtraction, even without fees", () => {
+    renderSplitSection({ items: [item("a", "Pizza", 9000)], people: [YOU, BRUNO], discountCents: 2500 });
+
+    expect(screen.getByText("Desconto").nextElementSibling).toHaveTextContent(/^−R\$\s25,00$/);
+  });
+
   it("disables the bulk action without people or without items", () => {
     const { rerender } = render(
       <SplitSection
-        items={[item("a", "Pizza", 1000)]} people={[]} splits={[]} serviceFeeCents={0} fixedFees={0} expandedId={null}
+        items={[item("a", "Pizza", 1000)]} people={[]} splits={[]} serviceFeeCents={0} fixedFees={0} discountCents={0} expandedId={null}
         onToggleItem={vi.fn()} onSaveDivision={vi.fn()} onUnassign={vi.fn()} onAssignSelected={vi.fn()} onAddPerson={null}
       />,
     );
     expect(splitAll()).toBeDisabled();
     rerender(
       <SplitSection
-        items={[]} people={[YOU]} splits={[]} serviceFeeCents={0} fixedFees={0} expandedId={null}
+        items={[]} people={[YOU]} splits={[]} serviceFeeCents={0} fixedFees={0} discountCents={0} expandedId={null}
         onToggleItem={vi.fn()} onSaveDivision={vi.fn()} onUnassign={vi.fn()} onAssignSelected={vi.fn()} onAddPerson={null}
       />,
     );

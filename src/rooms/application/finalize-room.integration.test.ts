@@ -95,7 +95,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       : { kind, groupId: await createKeyedGroup({ owner: ana, accepted: [bruno] }) };
     const host = await signIn(ana);
     const draft = await createRoom({ groupTarget,
-      header: { title: "Pizza", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 2 },
+      header: { title: "Pizza", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 2, discountCents: 0 },
       items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     }, "receipt-1");
@@ -190,7 +190,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       : { kind, groupId: await createKeyedGroup({ owner: ana, accepted: [] }) };
     const host = await signIn(ana);
     const draft = await createRoom({ groupTarget,
-      header: { title: "Hot pot", occurredOn: "2026-12-21", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      header: { title: "Hot pot", occurredOn: "2026-12-21", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: [{ description: "Hot pot", quantityMilliunits: 1_000, unitPriceCents: 15_352, totalPriceCents: 15_352, splitMode: "shared" }],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     }, "receipt-1");
@@ -244,7 +244,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     }
     const host = await signIn(ana);
     const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "existing", groupId },
-      header: { title: "Pizza", occurredOn: "2026-12-25", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      header: { title: "Pizza", occurredOn: "2026-12-25", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
     });
     const joined = await room.join(joiner.client, bruno.name);

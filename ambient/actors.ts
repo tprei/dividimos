@@ -85,7 +85,7 @@ export function botExpense(input: {
     groupId, expenseId, clientId: expenseId, assignmentRoomId: null, receiptAccessKey: null,
     header: {
       title, totalCents, occurredOn: new Date().toISOString().slice(0, 10),
-      expenseType: "single_amount", merchantName: null, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+      expenseType: "single_amount", merchantName: null, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0,
     },
     payload: {
       items: [], itemAssignments: null, shares: [...shares.value],

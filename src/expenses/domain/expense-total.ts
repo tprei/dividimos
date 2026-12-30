@@ -10,11 +10,11 @@ export function serviceFeeCentsOf(itemsCents: number, basisPoints: number): numb
   return fee.ok ? fee.value : 0;
 }
 
-export function totalWithFeesCents(
+export function itemizedTotalCents(
   itemsCents: number,
-  fees: Pick<DraftHeader, "serviceFeeBasisPoints" | "fixedFees">,
+  { serviceFeeBasisPoints, fixedFees, discountCents }: Pick<DraftHeader, "serviceFeeBasisPoints" | "fixedFees" | "discountCents">,
 ): number {
-  return itemsCents + serviceFeeCentsOf(itemsCents, fees.serviceFeeBasisPoints) + fees.fixedFees;
+  return Math.max(0, itemsCents + serviceFeeCentsOf(itemsCents, serviceFeeBasisPoints) + fixedFees - discountCents);
 }
 
 export function draftTotalCents(
@@ -23,5 +23,5 @@ export function draftTotalCents(
   const { expense, items, totalAmountInput } = draft;
   if (!expense) return 0;
   if (expense.expenseType === "single_amount") return totalAmountInput;
-  return totalWithFeesCents(itemsTotalCents(items), expense);
+  return itemizedTotalCents(itemsTotalCents(items), expense);
 }

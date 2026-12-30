@@ -99,6 +99,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   return (
     <PullReveal
       ref={screenRef}
+      className="flex min-h-full flex-1 flex-col"
       enabled={gestureEnabled}
       hint={view === "profile" ? PROFILE_HINT : MAIN_HINT}
       onPull={view === "profile" ? closeProfile : openProfile}
@@ -124,7 +125,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="mx-auto max-w-lg px-4 pb-6 md:max-w-2xl [&>header]:px-0 [&>header_h1]:line-clamp-2"
+              className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pb-6 md:max-w-2xl [&>header]:px-0 [&>header_h1]:line-clamp-2"
             >
               <GroupDetailMain
                 groupId={groupId}

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import { buildExpensePayload } from "./draft-to-expense";
+import { buildExpensePayload, withoutBystanders } from "./draft-to-expense";
 import {
   makeExpenseDetail,
   makeExpenseVersion,
@@ -96,6 +96,7 @@ describe("buildExpensePayload", () => {
       totalCents: 8800,
       serviceFeeBasisPoints: 1000,
       fixedFeeCents: 0,
+      discountCents: 0,
       receiptAccessKey: null,
     });
 
@@ -338,6 +339,37 @@ describe("buildExpensePayload", () => {
     expect(payload.payers).toEqual([
       { participantIndex: 1, amountCents: 5000 },
     ]);
+  });
+
+  it("keeps somebody whose items came entirely out of the discount", () => {
+    const store = useDraftStore.getState();
+    store.createExpense("Almoço", "itemized");
+    store.updateExpense({ serviceFeeBasisPoints: 0, fixedFees: 1, discountCents: 2000 });
+    [userAlice, userBob, userCarol].forEach(store.addParticipant);
+    store.addItem({ description: "Prato feito", quantity: 1000, unitPriceCents: 1000, totalPriceCents: 1000 });
+    store.addItem({ description: "Feijoada", quantity: 1000, unitPriceCents: 1000, totalPriceCents: 1000 });
+    const [plate, feijoada] = useDraftStore.getState().items;
+    store.assignItemsEqually([plate.id], [userAlice.id]);
+    store.assignItemsEqually([feijoada.id], [userBob.id]);
+    store.setPayerFull(userAlice.id);
+
+    const result = buildExpensePayload(withoutBystanders(useDraftStore.getState()), "2026-09-05");
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        header: { totalCents: 1, fixedFeeCents: 1, discountCents: 2000 },
+        payload: {
+          participants: [{ kind: "user", userId: "user-alice" }, { kind: "user", userId: "user-bob" }],
+          shares: [1, 0],
+          payers: [{ participantIndex: 0, amountCents: 1 }],
+          itemAssignments: [
+            { itemIndex: 0, participantIndex: 0, amountCents: 1000 },
+            { itemIndex: 1, participantIndex: 1, amountCents: 1000 },
+          ],
+        },
+      },
+    });
   });
 
   it("rejects payer total mismatch with payer_total_mismatch code", () => {

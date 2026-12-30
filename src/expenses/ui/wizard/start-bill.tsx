@@ -80,6 +80,7 @@ export function StartBill({
                     store.expense?.serviceFeeBasisPoints ?? 0,
                   ),
                   fixedFees: store.expense?.fixedFees ?? 0,
+                  discountCents: store.expense?.discountCents ?? 0,
                   grandTotal: totalCents,
                 })
               : null

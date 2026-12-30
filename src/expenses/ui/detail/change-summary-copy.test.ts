@@ -18,6 +18,7 @@ function version(overrides: Partial<ExpenseVersion> = {}): ExpenseVersion {
     totalCents: 12000,
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     payload: {
       items: [],
       participants: [],

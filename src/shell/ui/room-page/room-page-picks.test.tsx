@@ -81,6 +81,7 @@ function room(options: { role?: RoomView["role"]; self?: string; items?: RoomIte
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
     totalCents: items.reduce((sum, entry) => sum + entry.totalPriceCents, 0),
     selfParticipantId: self,
     items,

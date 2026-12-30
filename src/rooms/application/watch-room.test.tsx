@@ -76,6 +76,7 @@ function view(revision: number): RoomView {
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
+      discountCents: 0,
       totalCents: 100,
       selfParticipantId: "participant-1",
       items: [],

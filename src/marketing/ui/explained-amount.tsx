@@ -6,7 +6,7 @@ import { Money, type MoneyProps } from "@/shared/ui/money";
 import styles from "./explained-amount.module.css";
 import { useCountUp } from "./use-count-up";
 
-const SIGNS: Record<AmountOperand["op"], string> = { start: "", add: "+", divide: "÷", multiply: "×" };
+const SIGNS: Record<AmountOperand["op"], string> = { start: "", add: "+", subtract: "−", divide: "÷", multiply: "×" };
 
 interface ExplainedAmountProps {
   label: string;

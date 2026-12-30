@@ -128,8 +128,8 @@ describe("POST /api/receipt/ocr", () => {
           totalCents: 1000,
         },
       ],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 1000,
     };
     mockParseReceiptImage.mockResolvedValue(ocrResult);
@@ -151,8 +151,8 @@ describe("POST /api/receipt/ocr", () => {
     mockParseReceiptImage.mockResolvedValue({
       merchant: null,
       items: [],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 0,
     });
 
@@ -172,8 +172,8 @@ describe("POST /api/receipt/ocr", () => {
     mockParseReceiptImage.mockResolvedValue({
       merchant: null,
       items: [],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 0,
     });
 
@@ -191,8 +191,8 @@ describe("POST /api/receipt/ocr", () => {
     const ocrResult = {
       merchant: "Restaurante",
       items: [],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 0,
     };
     mockParseReceiptImage.mockResolvedValue(ocrResult);
@@ -381,8 +381,8 @@ describe("POST /api/receipt/ocr", () => {
     mockParseReceiptImage.mockResolvedValue({
       merchant: null,
       items: [],
-      serviceFeeBasisPoints: 0,
-      fixedFeesCents: 0,
+      printedSubtotalCents: 0,
+      adjustments: [],
       totalCents: 0,
     });
 

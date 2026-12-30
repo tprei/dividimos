@@ -1,6 +1,5 @@
 "use client";
 
-import { UserPlus } from "lucide-react";
 import Link from "next/link";
 import { haptics } from "@/shared/device/haptics";
 import { Chip } from "@/shared/ui/chip";
@@ -12,6 +11,7 @@ import {
   PopoverTitle,
 } from "@/shared/ui/popover";
 import { Button, buttonVariants } from "@/shared/ui/button";
+import { InviteButton } from "@/shared/ui/invite-button";
 import { Money } from "@/shared/ui/money";
 import { selectGuestReceiptCents } from "@/settlements/application/amount-owed";
 import { useAppStore } from "@/store/app-store";
@@ -133,17 +133,11 @@ export function CounterpartyDialog({
               </Button>
             )}
             {guestExpense && !frozenGuest && (
-              <Button
-                variant="outline"
+              <InviteButton
                 className="w-full"
-                type="button"
                 pending={invitingGuestId !== null}
-                pendingLabel="Convidando…"
                 onClick={() => void openInvite(row.counterpartyId, guestExpense.expenseId)}
-              >
-                <UserPlus className="size-4" aria-hidden="true" />
-                Convidar
-              </Button>
+              />
             )}
             {isUserCounterparty && (
               <CounterpartyActions

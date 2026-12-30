@@ -69,6 +69,7 @@ const HEADER: ExpenseHeader = {
   totalCents: 1000,
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
+  discountCents: 0,
 };
 
 const PAYLOAD: ExpensePayload = {

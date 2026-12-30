@@ -131,6 +131,63 @@ describe("Edit Expense Flow", () => {
     expect(state.occurredOn).toBe("2026-09-02");
   });
 
+  describe("of a bill with a discount", () => {
+    const dishes = [4500, 4500, 3999, 4999];
+    const people = ["Alice", "Bob", "Carla", "Davi"].map((name, index) => ({
+      id: `user-${index}`, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false,
+    }));
+    const payload = {
+      items: dishes.map((cents, index) => ({
+        description: `Prato ${index}`, quantityMilliunits: 1000, unitPriceCents: cents, totalPriceCents: cents,
+      })),
+      participants: people.map(({ id }) => ({ kind: "user" as const, userId: id })),
+      shares: [3925, 3925, 3493, 4354],
+      payers: [{ participantIndex: 0, amountCents: 15697 }],
+      itemAssignments: dishes.map((amountCents, index) => ({ itemIndex: index, participantIndex: index, amountCents })),
+      splitMethod: null,
+    };
+
+    beforeEach(() =>
+      useDraftStore.getState().hydrateFromDetail(
+        makeExpenseDetail({
+          expense: { creatorId: "user-0" },
+          current: { totalCents: 15697, serviceFeeBasisPoints: 0, fixedFeeCents: 199, discountCents: 2500, payload },
+          participants: people.map((person, index) =>
+            makeUserParticipant(index, payload.shares[index], index === 0 ? 15697 : 0, person),
+          ),
+        }),
+        [],
+      ),
+    );
+
+    it("keeps every cent when only the title changes", () => {
+      useDraftStore.getState().updateExpense({ title: "Almoço de sexta" });
+
+      const built = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
+
+      expect(built).toMatchObject({
+        ok: true,
+        value: { header: { title: "Almoço de sexta", totalCents: 15697, fixedFeeCents: 199, discountCents: 2500 } },
+      });
+      expect(built.ok && built.value.payload).toEqual(payload);
+    });
+
+    it("divides the discount again when a dish leaves the bill", () => {
+      const { items, removeItem, getGrandTotal, getParticipantTotal } = useDraftStore.getState();
+      removeItem(items[3].id);
+
+      expect(getGrandTotal()).toBe(10698);
+      expect(people.map(({ id }) => getParticipantTotal(id))).toEqual([3701, 3701, 3296, 0]);
+    });
+
+    it("leaves the discount out of a bill with one total", () => {
+      useDraftStore.getState().setExpenseType("single_amount");
+
+      expect(useDraftStore.getState().expense?.discountCents).toBe(0);
+      expect(useDraftStore.getState().getGrandTotal()).toBe(15697);
+    });
+  });
+
   it("allows updating expense metadata after restoring", () => {
     useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
 

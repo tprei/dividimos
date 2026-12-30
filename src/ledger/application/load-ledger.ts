@@ -8,7 +8,7 @@ import {
 } from "@/ledger/infrastructure/fact-envelope";
 import { applyFacts, emptyGroupLedgerState } from "@/ledger/domain/fold";
 import type {
-  ContentV1,
+  ExpenseContent,
   DecryptedExpenseVersion,
   DecryptedFact,
 } from "@/ledger/domain/facts";
@@ -50,7 +50,7 @@ export type ExpenseVersionRef = { expenseId: string; versionNo: number };
 
 export type ExpenseHistory = {
   versions: DecryptedExpenseVersion[];
-  contents: Map<number, ContentV1>;
+  contents: Map<number, ExpenseContent>;
   contentHashes: Map<number, Uint8Array>;
   chainValid: boolean;
 };
@@ -324,7 +324,7 @@ export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHist
   session.assertCurrent();
   if (useKeyStore.getState().account === null) throw new RequestError("group_locked");
   const versions: DecryptedExpenseVersion[] = [];
-  const contents = new Map<number, ContentV1>();
+  const contents = new Map<number, ExpenseContent>();
   const contentHashes = new Map<number, Uint8Array>();
   for (const entry of entries) {
     const { envelope } = entry;

@@ -17,6 +17,7 @@ export function dmExpenseHeader(
     totalCents,
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
+    discountCents: 0,
   };
 }
 

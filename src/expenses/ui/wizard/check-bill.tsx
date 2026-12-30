@@ -120,7 +120,7 @@ function WhatLine({ form, open, onOpen, onDone, typeSwitch }: {
   onDone: () => void;
   typeSwitch: ReactNode;
 }) {
-  const { store, title, occurredOn, totalCents, itemized, itemInputs, serviceFeeCents, fixedFees } = form;
+  const { store, title, occurredOn, totalCents, itemized, itemInputs, serviceFeeCents, fixedFees, discountCents } = form;
   if (!open) {
     return (
       <BillHead
@@ -157,7 +157,7 @@ function WhatLine({ form, open, onOpen, onDone, typeSwitch }: {
         aside={typeSwitch}
         items={
           itemized
-            ? itemsAnswer(store, itemInputs, { serviceFeeCents, fixedFees, grandTotal: totalCents })
+            ? itemsAnswer(store, itemInputs, { serviceFeeCents, fixedFees, discountCents, grandTotal: totalCents })
             : null
         }
       />

@@ -20,6 +20,7 @@ function newHeader(
     id: newDraftId(),
     serviceFeeBasisPoints: 0,
     fixedFees: 0,
+    discountCents: 0,
     createdAt: new Date().toISOString(),
     ...input,
   };
@@ -104,6 +105,7 @@ export function withExpenseType(draft: ExpenseDraft, expenseType: ExpenseType): 
       serviceFeeBasisPoints: feeBasisPoints,
       unreadServiceFee: undefined,
       fixedFees: 0,
+      discountCents: 0,
     },
     totalAmountInput: keepsItemsTotal ? draftTotalCents(draft) : draft.totalAmountInput,
     items: [],

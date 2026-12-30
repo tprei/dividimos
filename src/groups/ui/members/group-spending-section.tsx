@@ -7,8 +7,8 @@ import { UserAvatar } from "@/people/ui/user-avatar";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { Money } from "@/shared/ui/money";
 import { SectionCard } from "@/shared/ui/section-card";
-import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { SwipeTabs } from "@/shared/ui/swipe-tabs";
 import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupSpending, GroupSpendingRow } from "@/ledger/domain/spending";
 
@@ -99,8 +99,7 @@ export function GroupSpendingSection({
         </div>
       </dl>
       {spending.expenseCount > 0 && (
-        <>
-          <SegmentedControl aria-label="Ver por" className="mt-4" value={view} onChange={setView} options={VIEWS} />
+        <SwipeTabs aria-label="Ver por" className="mt-4" value={view} onChange={setView} options={VIEWS}>
           <ul className="mt-2">
             {rows.map(({ row, cents }) => (
               <li
@@ -124,7 +123,7 @@ export function GroupSpendingSection({
               </li>
             ))}
           </ul>
-        </>
+        </SwipeTabs>
       )}
     </SectionCard>
   );

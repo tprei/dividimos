@@ -43,6 +43,14 @@ export type ContentV1 = {
   splitMethod: DivisionMethod | null;
 };
 
+export type ContentV2 = Omit<ContentV1, "v"> & { v: 2; discountCents: number };
+
+export type ExpenseContent = ContentV1 | ContentV2;
+
+export function discountCentsOf(content: ExpenseContent): number {
+  return content.v === 2 ? content.discountCents : 0;
+}
+
 export type SettlementMoneyV1 = {
   v: 1;
   amountCents: number;

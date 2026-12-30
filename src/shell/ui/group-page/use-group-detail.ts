@@ -46,7 +46,9 @@ export function useGroupDetail(groupId: string) {
   const [loadError, setLoadError] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [tab, setTab] = useState(requestedTab !== null && TABS[requestedTab] ? requestedTab : "saldos");
-  const [showInvitePanel, setShowInvitePanel] = useState(false);
+  const [showInvitePanel, setShowInvitePanel] = useState(
+    () => requestedTab === "membros" && searchParams.get("convidar") === "1",
+  );
   const [showInviteModal, setShowInviteModal] = useState(false);
   const departedRef = useRef(false);
   const screenRef = useRef<HTMLDivElement | null>(null);

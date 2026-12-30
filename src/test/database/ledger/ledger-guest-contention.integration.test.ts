@@ -97,7 +97,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     const edit = await owner.prepareEdit({
       groupId, expenseId, expectedVersionNo: 1,
       header: { title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
-        totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+        totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       payload: equalSplitPayload([owner.userId], 1600),
     });
 
@@ -298,7 +298,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     const edit = await owner.prepareEdit({
       groupId, expenseId, expectedVersionNo: 1,
       header: { title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
-        totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+        totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       payload: equalSplitPayload([owner.userId], 1600),
     });
     const args = edit.args;

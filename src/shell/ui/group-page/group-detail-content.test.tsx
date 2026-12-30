@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { GroupDetailContent } from "./group-detail-content";
+import { panHandlersOf } from "@/test/pan-handlers";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
@@ -637,13 +638,13 @@ describe("GroupDetailContent", () => {
     expect(window.history.replaceState).not.toHaveBeenCalled();
   });
 
-  it("still opens the profile by pulling on the tabs after the @handle panel was left open on Membros", async () => {
+  it("still opens the profile by pulling on the tabs after the invite panel was left open on Membros", async () => {
     seedLoaded();
     const user = userEvent.setup();
     render(<GroupDetailContent groupId={groupId} />);
 
     await user.click(screen.getByRole("radio", { name: "Membros" }));
-    await user.click(screen.getByRole("button", { name: "Convidar por @handle" }));
+    await user.click(screen.getByRole("button", { name: "Convidar" }));
     await user.click(screen.getByRole("radio", { name: "Saldos" }));
 
     pullDown(screen.getByRole("radio", { name: "Saldos" }), 320);
@@ -793,6 +794,29 @@ describe("GroupDetailContent", () => {
     expect(screen.getByText("Jantar")).toBeInTheDocument();
   });
 
+  it("swipes between Saldos, Contas and Membros", () => {
+    seedLoaded();
+    const { container } = render(<GroupDetailContent groupId={groupId} />);
+    const swipe = (x: number) => {
+      const pan = panHandlersOf(container);
+      act(() => {
+        pan.start(pan.container);
+        pan.end({ x, y: 4 });
+      });
+    };
+
+    swipe(-80);
+    expect(screen.getByRole("radio", { name: "Contas" })).toBeChecked();
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
+
+    swipe(-80);
+    expect(screen.getByRole("radio", { name: "Membros" })).toBeChecked();
+    expect(screen.queryByText("Jantar")).not.toBeInTheDocument();
+
+    swipe(80);
+    expect(screen.getByRole("radio", { name: "Contas" })).toBeChecked();
+  });
+
   it("reveals the members panel when the Membros tab is selected", async () => {
     seedLoaded();
 
@@ -857,8 +881,8 @@ describe("GroupDetailContent", () => {
     );
     expect(screen.getByTestId("invite-modal-stub")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Convidar por @handle" }));
-    expect(screen.getByText("Convidar por @handle")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Convidar" }));
+    expect(screen.getByRole("region", { name: "Convidar pro grupo" })).toBeInTheDocument();
   });
 
   it("hides the invite controls from a pending invitee", () => {
@@ -882,7 +906,7 @@ describe("GroupDetailContent", () => {
       screen.queryByRole("button", { name: "Compartilhar link e QR code do grupo" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Convidar por @handle" }),
+      screen.queryByRole("button", { name: "Convidar" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Membros" })).not.toBeInTheDocument();
   });
