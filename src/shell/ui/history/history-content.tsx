@@ -4,8 +4,9 @@ import { Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { selectMyExpenseRows } from "@/expenses/application/expense-rows";
-import { loadMyExpenses, refreshMyExpenses } from "@/expenses/application/load-expenses";
+import { loadMyExpenses } from "@/expenses/application/load-expenses";
 import { selectLedgerPositions } from "@/groups/application/money-read";
 import { foldForSearch } from "@/people/domain/person-search";
 import { useMe } from "@/people/ui/use-me";
@@ -53,13 +54,15 @@ export function HistoryContent({ initialTab = "contas" }: { initialTab?: History
 
   useEffect(() => {
     load();
+    // One request for every group; the list below follows the ledgers it moves.
+    void loadAllGroups().catch(() => undefined);
   }, [load]);
 
   const listed = useRef({ ledgers, startedUpAt });
   useEffect(() => {
     if (listed.current.ledgers === ledgers && listed.current.startedUpAt === startedUpAt) return;
     listed.current = { ledgers, startedUpAt };
-    void refreshMyExpenses().catch(() => {
+    void loadMyExpenses().catch(() => {
       // Recorded as a failed read; the bills already listed stay.
     });
   }, [ledgers, startedUpAt]);

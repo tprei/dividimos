@@ -33,7 +33,9 @@ export function useAppListeners({
     const stopWatchingKeys = useKeyStore.subscribe((state, previous) => {
       if (state.status === "ready" && (previous.status !== "ready" || previous.userId !== state.userId)) {
         refreshApprovals();
-        void loadLockedGroups().catch(() => undefined);
+        // A start-up that has not answered yet reads every group itself, with these keys.
+        const { bootstrapStatus } = useAppStore.getState();
+        if (bootstrapStatus !== "idle" && bootstrapStatus !== "loading") void loadLockedGroups().catch(() => undefined);
       }
     });
     const onVisible = () => {

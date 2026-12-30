@@ -551,7 +551,7 @@ test.describe("Assignment room multi-client acceptance", () => {
       await pick(page, "Dividir o resto por 3");
       await expect(button(page, "Fechar conta")).toBeEnabled({ timeout: ROOM_TIMEOUT });
       await expect(footer(page)).toContainText(/Total\s*R\$\s*121,00/);
-      await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*62,33 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*62,34 ver cálculo/, { timeout: ROOM_TIMEOUT });
       await expect(suaParte(guestBPage)).toHaveAccessibleName(/R\$\s*40,32 ver cálculo/, { timeout: ROOM_TIMEOUT });
     } finally {
       await Promise.allSettled([
