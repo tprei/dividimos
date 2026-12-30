@@ -10,6 +10,7 @@ import { bia, caio, marina, rafa } from "../sample/people";
 import { discountedReceipt, leftOverReceipt, missingItemReceipt, receipt } from "../sample/receipts";
 import { oneOfTwoGuestsOnLastBill } from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
+import { Tapped } from "../tapped";
 
 const path = "/app/bill/new";
 const nothing = () => undefined;
@@ -63,6 +64,17 @@ function reviewReceipt(result: ScannedReceipt): RenderedScreen {
   };
 }
 
+const billWithGuests: RenderedScreen = {
+  path,
+  search: "resume=1",
+  shell: "app",
+  state: groupsState(oneOfTwoGuestsOnLastBill),
+  prepare: shareBillWithGuests,
+  render: () => <NewBillPage />,
+};
+
+const FIND_TAPS = ["Outra pessoa"];
+
 export const screens: Screens = {
   filled: {
     path,
@@ -79,13 +91,14 @@ export const screens: Screens = {
   "receipt-missing-item": reviewReceipt(missingItemReceipt),
   "receipt-left-over": reviewReceipt(leftOverReceipt),
   discount: { path, search: "resume=1", shell: "app", prepare: shareDiscountedBill, render: () => <NewBillPage /> },
-  guests: {
-    path,
-    search: "resume=1",
-    shell: "app",
-    state: groupsState(oneOfTwoGuestsOnLastBill),
-    prepare: shareBillWithGuests,
-    render: () => <NewBillPage />,
+  guests: billWithGuests,
+  "find-guest": {
+    ...billWithGuests,
+    render: () => (
+      <Tapped buttons={FIND_TAPS}>
+        <NewBillPage />
+      </Tapped>
+    ),
   },
   "with-whom": { path, search: "resume=1", shell: "app", prepare: startBill, render: () => <NewBillPage /> },
   "room-with-whom": { path, search: "room=true", shell: "app", render: () => <NewBillPage /> },

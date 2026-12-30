@@ -735,18 +735,19 @@ describe("guestsOf", () => {
 
   it("tells who was on the bill recorded last, whatever changed on older ones since", () => {
     const [breakfast, boat] = [expense(1), expense(2)];
-    const withGuest = (guestId: string) => money([{ u: A }, { g: guestId }], [500, 500], [[0, 1000]]);
+    const forBoth = money([{ u: A }, { g: G1 }, { g: G2 }], [500, 500, 500], [[0, 1500]]);
+    const forOne = money([{ u: A }, { g: G2 }], [500, 500], [[0, 1000]]);
     const facts = [
       member(A, "accepted"),
-      version(breakfast, 1, A, withGuest(G1)),
-      version(boat, 1, A, withGuest(G2)),
-      version(breakfast, 2, A, withGuest(G1)),
+      version(breakfast, 1, A, forBoth),
+      version(boat, 1, A, forOne),
+      version(breakfast, 2, A, forBoth),
     ];
     const onLastBill = (ledger: DecryptedFact[]) =>
       guestsOf(foldGroupLedger(GROUP, ledger)).filter((guest) => guest.onLastBill).map(({ id }) => id);
 
     expect(onLastBill(facts)).toEqual([G2]);
-    expect(onLastBill([...facts, version(boat, 2, A, withGuest(G2), { lifecycle: "deleted" })])).toEqual([G1]);
+    expect(onLastBill([...facts, version(boat, 2, A, forOne, { lifecycle: "deleted" })])).toEqual([G1, G2]);
   });
 });
 

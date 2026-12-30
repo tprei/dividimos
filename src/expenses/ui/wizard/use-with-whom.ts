@@ -9,6 +9,7 @@ import {
 } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { billPeople } from "@/expenses/domain/bill-people";
+import { isNewGuest } from "@/expenses/domain/group-guest";
 import { splitPeopleOf } from "@/expenses/ui/wizard/use-bill-people";
 import { rankKnownPeople } from "@/groups/application/known-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -48,7 +49,7 @@ export function useWithWhom({ me, billGroup, onRestartDivision, onAnswered }: Wi
   const picked = participants.filter(
     (person) => person.id !== me.id && (itemized || memberOf(members, person.id)?.status !== "accepted"),
   );
-  const pickedGuests = guests.filter(({ id }) => itemized || !group?.guests.some((guest) => guest.id === id));
+  const pickedGuests = guests.filter((guest) => itemized || isNewGuest(guest));
   const pickedIds = new Set([...picked, ...pickedGuests].map((person) => person.id));
   const invited = members?.filter((member) => member.status === "invited").map((member) => member.user) ?? [];
   const tiles = tilePeople(known, invited, picked, pickedIds);

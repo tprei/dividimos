@@ -59,6 +59,7 @@ export const PAGES: readonly PageScreens[] = [
       "receipt-left-over": "Receipt with a discount and a fee the scan did not read",
       discount: "Handing out the dishes of a bill with a discount",
       guests: "Handing out the dishes with a guest from the last bill, and another left out",
+      "find-guest": "Looking for somebody else, with the guest left out on top",
       "with-whom": "Choosing who splits it",
       "room-with-whom": "Choosing the group before opening a room",
     },

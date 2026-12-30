@@ -107,6 +107,21 @@ describe("a new bill in a group with guests", () => {
     expect(participants.slice(2)).toEqual([{ kind: "guest", guestId: BIA, displayName: "Bia" }]);
   });
 
+  it("asks with whom without telling the group's guests apart from the group", async () => {
+    const user = userEvent.setup();
+    await openBill(user, "90");
+    await user.click(button(/^Com Viagem/));
+
+    const picks = within(screen.getByRole("list", { name: "Pessoas" }));
+    expect(picks.queryByRole("button", { name: /João|Bia/ })).not.toBeInTheDocument();
+    expect(button("Continuar com Viagem")).toBeInTheDocument();
+    await user.click(picks.getByRole("button", { name: "Outra pessoa" }));
+    await user.type(screen.getByRole("textbox", { name: "Adicionar pessoas" }), "Mari");
+    await user.click(button("Adicionar Mari como convidado"));
+    expect(within(screen.getByRole("list", { name: "Pessoas" })).getByRole("button", { name: "Mari" })).toBeInTheDocument();
+    expect(button("Continuar com Viagem, mais Mari")).toBeInTheDocument();
+  });
+
   it("lets each guest of the group in and out of a bill by items", async () => {
     const user = userEvent.setup();
     render(<NewBillPage />);
