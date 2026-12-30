@@ -20,6 +20,11 @@ import type {
 } from "@/settlements/ui/pay/group-register-payment-sheet";
 import { useLandedPayment } from "@/settlements/ui/pay/use-landed-payment";
 
+/** Call when the sheet opens, so what it sends is a new payment unless the last one is still unanswered. */
+export function beginGroupPayment(meId: string, groupId: string): void {
+  beginAttempt("group-payment", attemptScope(meId, groupId));
+}
+
 interface GroupPaymentOptions {
   groupId: string;
   me: Me | null;
@@ -34,11 +39,11 @@ export function useGroupPayment({ groupId, me, onRegistered }: GroupPaymentOptio
   const paymentScope = me ? attemptScope(me.id, groupId) : null;
   const openPayment = useCallback(() => {
     if (paymentStatus === "confirming") return;
-    if (paymentScope !== null) beginAttempt("group-payment", paymentScope);
+    if (me) beginGroupPayment(me.id, groupId);
     setPaymentStatus("idle");
     setPaymentError(undefined);
     setPaymentOpen(true);
-  }, [paymentScope, paymentStatus, setPaymentError, setPaymentOpen, setPaymentStatus]);
+  }, [me, groupId, paymentStatus, setPaymentError, setPaymentOpen, setPaymentStatus]);
   useLandedPayment(({ operationId }) => {
     if (paymentScope === null || !forgetAttemptId("group-payment", paymentScope, operationId)) return;
     setPaymentStatus("idle");
