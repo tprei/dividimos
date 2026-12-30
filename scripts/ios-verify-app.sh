@@ -13,6 +13,7 @@ fi
 APP="$1"
 INFO="$APP/Info.plist"
 CAP_CONFIG="$APP/capacitor.config.json"
+SHARE_INFO="$APP/PlugIns/ShareExtension.appex/Info.plist"
 failures=0
 
 fail() {
@@ -23,7 +24,7 @@ fail() {
 # A missing key prints nothing and returns success, so the comparison that
 # follows reports it as a mismatch instead of aborting the whole check.
 plist_value() {
-  plutil -extract "$1" raw -o - "$INFO" 2>/dev/null || return 0
+  plutil -extract "$1" raw -o - "${2:-$INFO}" 2>/dev/null || return 0
 }
 
 [ "$(plist_value CFBundleIdentifier)" = "ai.dividimos.app" ] \
@@ -34,6 +35,25 @@ for key in CFBundleDisplayName CFBundleName; do
   [ "$(plist_value "$key")" = "Dividimos" ] \
     || fail "$key is '$(plist_value "$key")', expected Dividimos."
 done
+
+# The share extension puts the app in the share menu. App Store Connect rejects
+# a build whose extension has other version numbers.
+if [ ! -f "$SHARE_INFO" ]; then
+  fail "PlugIns/ShareExtension.appex is missing; Dividimos would not be in the share menu."
+else
+  [ "$(plist_value CFBundleIdentifier "$SHARE_INFO")" = "ai.dividimos.app.share" ] \
+    || fail "the share extension's CFBundleIdentifier is '$(plist_value CFBundleIdentifier "$SHARE_INFO")', expected ai.dividimos.app.share."
+  [ "$(plist_value CFBundleDisplayName "$SHARE_INFO")" = "Dividimos" ] \
+    || fail "the share menu would show '$(plist_value CFBundleDisplayName "$SHARE_INFO")', expected Dividimos."
+  [ "$(plist_value NSExtension.NSExtensionPointIdentifier "$SHARE_INFO")" = "com.apple.share-services" ] \
+    || fail "ShareExtension.appex is not a share extension."
+  [ "$(plist_value NSExtension.NSExtensionPrincipalClass "$SHARE_INFO")" = "ShareExtension.ShareViewController" ] \
+    || fail "the share extension opens '$(plist_value NSExtension.NSExtensionPrincipalClass "$SHARE_INFO")', expected ShareExtension.ShareViewController."
+  for key in CFBundleShortVersionString CFBundleVersion; do
+    [ "$(plist_value "$key" "$SHARE_INFO")" = "$(plist_value "$key")" ] \
+      || fail "$key is '$(plist_value "$key" "$SHARE_INFO")' in the share extension and '$(plist_value "$key")' in the app."
+  done
+fi
 
 if plutil -extract NSAppTransportSecurity xml1 -o - "$INFO" >/dev/null 2>&1; then
   fail "Info.plist declares NSAppTransportSecurity; the app only loads https://www.dividimos.ai."
