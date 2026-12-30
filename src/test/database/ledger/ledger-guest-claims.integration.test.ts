@@ -133,7 +133,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
   it("issues a claim under the token the app made, and refuses a malformed one", async () => {
     const { owner, claimant, issue } = await guestExpense();
     const { args } = await prepareActorClaim(owner, issue);
-    const newToken = () => `gst1_${toBase64Url(randomBytes(32))}`;
+    const newToken = () => `gst2_${toBase64Url(randomBytes(32))}`;
     const issueUnder = async (client: ClaimClient, token: string) =>
       client.rpc("issue_ledger_guest_claim", { ...args, p_token: token });
 
