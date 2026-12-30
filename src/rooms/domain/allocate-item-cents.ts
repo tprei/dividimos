@@ -6,14 +6,15 @@ import type { ValidationResult } from "@/shared/kernel/result";
 /**
  * Allocate one item's cents across its claims with the largest-remainder
  * algorithm: `base_i = floor(totalCents * ticks_i / sum(ticks))` in `bigint`,
- * leftover cents one each by descending exact remainder. Ties go round the
- * table: they start at the ordinal that `centsBefore`, the sum of the lines
- * above, stops at, so people who share many lines end within a cent of each
- * other and nobody's amount moves when someone else takes another line. Rows
- * return in ascending ordinal order (then input order — the comparator is
- * explicit because the ES2017 target does not guarantee sort stability), one
- * per claim. Ticks one apart are an even split of a line they do not divide,
- * so they weigh the same.
+ * leftover cents one each by descending exact remainder, ties broken by
+ * ascending ordinal (then input order — the comparator is explicit because the
+ * ES2017 target does not guarantee sort stability). Rows return in ascending
+ * ordinal order, one per claim.
+ *
+ * Among ties, the first ordinal to take a cent is the one where `centsBefore`,
+ * the sum of the lines above, stopped, so people who share many lines end
+ * within a cent of each other. Ticks one apart are an even split of a line
+ * they do not divide, so they weigh the same.
  *
  * The weight denominator is the sum of the supplied ticks, so the caller MUST
  * pass a complete claim set — ticks summing to the item capacity

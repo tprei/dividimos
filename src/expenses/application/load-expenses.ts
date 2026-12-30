@@ -36,11 +36,7 @@ const GROUP_PAGE_SIZE = 30;
 const PERSONAL_PAGE_SIZE = 50;
 
 async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseContext; health: ExpenseReadHealth }> {
-  const located = rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
-  // A bill never changes group, so one already on a list is read beside its locator instead of after it.
-  const groupId = useAppStore.getState().expenses[expenseId]?.groupId ?? (await located).groupId;
-  const [locator, meta, state, opened] = await Promise.all([
-    located,
+  const readIn = (groupId: string) => Promise.all([
     readSealedGroupMetadata(groupId)
       .then(openChatMetadata)
       .then((chat) => openGroupMetadata(groupId, chat))
@@ -48,6 +44,14 @@ async function readLedgerExpense(expenseId: string): Promise<{ context: ExpenseC
     completeLedger(groupId),
     loadExpenseHistory(expenseId),
   ]);
+  const located = rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
+  // A listed bill is read beside its locator instead of after it. The locator still decides, because a save the
+  // server refused leaves the bill listed for a moment in a group that does not have it.
+  const listedIn = useAppStore.getState().expenses[expenseId]?.groupId;
+  const early = listedIn === undefined ? null : readIn(listedIn);
+  void early?.catch(() => undefined);
+  const locator = await located;
+  const [meta, state, opened] = await (listedIn === locator.groupId && early !== null ? early : readIn(locator.groupId));
   const folded = new Set(state.expenses.get(expenseId)?.versions.flatMap(({ valid, seq, versionNo }) =>
     valid ? [`${seq}:${versionNo}`] : []));
   const unattested = (candidate: ExpenseHistory): string[] => {

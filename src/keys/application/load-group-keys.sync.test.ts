@@ -131,10 +131,7 @@ describe("keys", () => {
       }),
       get_account_keys: () => {
         if (directoryLimited) throw new RequestError("keys_rate_limited");
-        return [
-          keyRow({ userId: OTHER, generation: 1, keys: theirs }),
-          keyRow({ userId: unpinned.userId, generation: 1, keys: unpinned.keys }),
-        ];
+        return [{ userId: OTHER, keys: theirs }, unpinned].map((person) => keyRow({ ...person, generation: 1 }));
       },
     });
 
@@ -484,9 +481,7 @@ describe("keys", () => {
     respondWith({
       get_my_keyring_state: () => ({
         groups: [G1, G2].map((groupId) => ({ groupId, currentEpoch: 1, rotationRequiredAt: null })),
-        wraps: [],
-        pending: [],
-        epochs: [genuine, forged],
+        wraps: [], pending: [], epochs: [genuine, forged],
       }),
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs })],
     });

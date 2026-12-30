@@ -171,11 +171,15 @@ describe("loadExpense", () => {
     ], blockedAtSeq);
   }
 
-  it("projects the detail from the locator, the fold and only the history rows that verified", async () => {
+  it.each([
+    ["no list", null], ["its group's list", G1], ["the list of a group that refused it", G2],
+  ])("projects a bill on %s from the locator, the fold and only the history rows that verified", async (_list, listedIn) => {
     const ledger = edited();
+    const [row] = expenseSummariesOf({ state: ledger.state, contents: new Map(), viewerId: ME });
+    if (listedIn !== null) useAppStore.setState({ expenses: { [E1]: { ...row, groupId: listedIn } } });
     const [first, second] = [...ledger.state.expenses.get(E1)?.versions ?? []];
     wire.get_ledger_expense_context = { groupId: G1, assignmentRoom: null, claimLinks: [] };
-    vi.mocked(loadLedger).mockResolvedValue(ledger);
+    vi.mocked(loadLedger).mockImplementation(async (id) => id === G1 ? ledger : ledgerOf(id, members(id)));
     vi.mocked(loadExpenseHistory).mockResolvedValue({
       versions: [
         { ...version({ groupId: G1, expenseId: E1, versionNo: 1, money: pair, minute: 1 }), seq: first.seq, money: null, signatureValid: false },
@@ -197,13 +201,12 @@ describe("loadExpense", () => {
     expect(useAppStore.getState().expenses[E1]).toMatchObject({ title: "Almoço e café", versionNo: 2 });
   });
 
-  it("reads a listed bill's group and history beside its locator instead of after it", async () => {
+  it("reads a listed bill's group and history beside its locator, whose refusal is the one that counts", async () => {
     const [row] = expenseSummariesOf({ state: edited().state, contents: new Map(), viewerId: ME });
     useAppStore.setState({ expenses: { [E1]: row } });
     const locator = Promise.withResolvers<never>();
     vi.mocked(rpc).mockReturnValueOnce(locator.promise);
-    vi.mocked(loadLedger).mockResolvedValue(edited());
-    vi.mocked(loadExpenseHistory).mockResolvedValue({ versions: [], contents: new Map(), contentHashes: new Map(), chainValid: true });
+    vi.mocked(loadExpenseHistory).mockRejectedValue(new RequestError("network"));
 
     const read = loadExpense(E1);
     await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(G1));

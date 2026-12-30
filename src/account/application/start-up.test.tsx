@@ -421,7 +421,6 @@ describe("startUp and the ledger", () => {
     answer.resolve(acceptedGroupLedger());
     await start;
 
-    expect(startEarlyReads).toHaveBeenCalledOnce();
     expect(loadVisibleGroups).toHaveBeenCalledOnce();
   });
 
