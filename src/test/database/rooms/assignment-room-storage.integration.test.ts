@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
@@ -372,6 +373,90 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
         })
       )
     ).toContain("room_closed");
+  });
+
+  describe("a new code for a room", () => {
+    const codeInForce = async (roomId: string) => {
+      const { rows } = await withPg((db) => db.query<{ digest: string; revision: string }>(
+        "select encode(a.join_digest, 'hex') as digest, r.revision from guest_credentials.assignment_room_access a " +
+          "join public.assignment_rooms r on r.id = a.room_id where a.room_id = $1",
+        [roomId],
+      ));
+      return rows[0];
+    };
+    const digestOf = (token: string) => createHash("sha256").update(token).digest("hex");
+    /** The room's revision after the change, or why it was refused. */
+    const rotate = async (client: Client, roomId: string, token: string, known: number) => {
+      const { data, error } = await client.rpc("rotate_assignment_room_join", {
+        p_room_id: roomId, p_join_token: token, p_known_revision: known,
+      });
+      if (error) return error.message;
+      return decodeRpcData("rotate_assignment_room_join", data, decodeSealedRoomView).room.revision;
+    };
+    const openRoom = async (extra: Participants = []) => {
+      const { roomId, send } = await prepareRoom(hostActor, host, { participants: participants(host, extra) });
+      const { view } = await send();
+      return { roomId, seen: view.room.revision };
+    };
+
+    it("is refused when the request had not seen the one in force", async () => {
+      const { roomId, seen } = await openRoom();
+
+      expect(await rotate(hostClient, roomId, joinToken("B"), seen)).toBe(seen + 1);
+      expect(await rotate(hostClient, roomId, joinToken("C"), seen)).toBe("stale_version");
+      expect((await codeInForce(roomId))?.digest).toBe(digestOf(joinToken("B")));
+
+      expect(await rotate(hostClient, roomId, joinToken("C"), seen + 1)).toBe(seen + 2);
+      expect(await rotate(hostClient, roomId, joinToken("B"), seen)).toBe("stale_version");
+      expect(await codeInForce(roomId)).toEqual({ digest: digestOf(joinToken("C")), revision: String(seen + 2) });
+    });
+
+    it("changes nothing when the one in force is sent again", async () => {
+      const { roomId, seen } = await openRoom();
+
+      expect(await rotate(hostClient, roomId, joinToken("B"), seen)).toBe(seen + 1);
+      expect(await rotate(hostClient, roomId, joinToken("B"), seen)).toBe(seen + 1);
+    });
+
+    it("goes through while people keep tapping in the room", async () => {
+      const { roomId, seen } = await openRoom();
+      await withPg((db) => db.query("update public.assignment_rooms set revision = revision + 9 where id = $1", [roomId]));
+
+      expect(await rotate(hostClient, roomId, joinToken("B"), seen)).toBe(seen + 10);
+    });
+
+    it("is refused when it was asked for before a removal that changed the code", async () => {
+      const guest = { id: crypto.randomUUID(), displayName: "Bia", userId: null };
+      const { roomId, seen } = await openRoom([guest]);
+      const removed = await hostClient.rpc("remove_assignment_room_participant", {
+        p_room_id: roomId, p_participant_id: guest.id, p_expected_revision: seen, p_join_token: joinToken("D"),
+      });
+      expect(removed.error).toBeNull();
+
+      expect(await rotate(hostClient, roomId, joinToken("B"), seen)).toBe("stale_version");
+      expect((await codeInForce(roomId))?.digest).toBe(digestOf(joinToken("D")));
+    });
+
+    it("still replaces any code when an installed app asks, and an older request loses to it", async () => {
+      const { roomId, seen } = await openRoom();
+      expect(await rotate(hostClient, roomId, joinToken("B"), seen)).toBe(seen + 1);
+
+      const installed = await hostClient.rpc("rotate_assignment_room_join", {
+        p_room_id: roomId, p_join_token: joinToken("E"),
+      });
+      expect(installed.error).toBeNull();
+      expect(await rotate(hostClient, roomId, joinToken("C"), seen + 1)).toBe("stale_version");
+      expect((await codeInForce(roomId))?.digest).toBe(digestOf(joinToken("E")));
+    });
+
+    it("belongs to the host", async () => {
+      const { roomId, seen } = await openRoom();
+
+      expect(await rotate(outsiderClient, roomId, joinToken("B"), seen)).toBe("not_room_host");
+      expect(await rotate(hostClient, roomId, joinToken("B"), 0)).toBe("invalid_argument");
+      expect(await rotate(hostClient, crypto.randomUUID(), joinToken("B"), seen)).toBe("room_not_found");
+      expect((await codeInForce(roomId))?.revision).toBe(String(seen));
+    });
   });
 
   it("keeps reviewed receipt fields, ordinals, and the host immutable", async () => {

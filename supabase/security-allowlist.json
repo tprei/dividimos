@@ -521,6 +521,11 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; rotates the room join credential while the room is open."
     },
+    "public.rotate_assignment_room_join(p_room_id uuid, p_join_token text, p_known_revision bigint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host-only RPC; rotates the room join credential while the room is open, and refuses a request sent before the current one was set."
+    },
     "public.reveal_device_approval(p_request_id uuid, p_ephemeral_public_key bytea, p_requester_nonce bytea)": {
       "anon": false,
       "authenticated": true,

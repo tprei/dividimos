@@ -18,11 +18,13 @@ const FIRST_TOKEN = `armj1_${"T".repeat(43)}`;
 const ROOM_KEY = new Uint8Array(32).fill(27);
 const NO_SIGNAL = { data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 };
 
-type Fate = "request_lost" | "answer_lost";
+type Fate = "request_lost" | "answer_lost" | "request_late";
 
 const server = {
   revision: 0,
   joinToken: "",
+  joinRevision: 1,
+  late: new Array<Record<string, unknown>>(),
   removed: new Set<unknown>(),
   fates: new Array<Fate>(),
   held: Promise.resolve(),
@@ -30,17 +32,28 @@ const server = {
   view: (): unknown => null,
 };
 
+/** What the two functions that replace the code do with a request, whenever it gets there. */
+function storeToken(args: Record<string, unknown>) {
+  const isStale = "p_expected_revision" in args
+    ? args.p_expected_revision !== server.revision
+    : args.p_join_token !== server.joinToken && Number(args.p_known_revision) < server.joinRevision;
+  if (isStale) return { data: null, error: { message: "stale_version" }, status: 400 };
+  if ("p_participant_id" in args) server.removed.add(args.p_participant_id);
+  if (args.p_join_token !== server.joinToken) {
+    server.joinToken = String(args.p_join_token);
+    server.revision += 1;
+    server.joinRevision = server.revision;
+  }
+  return { data: server.view(), error: null, status: 200 };
+}
+
 async function replaceToken(args: Record<string, unknown>) {
   const fate = server.fates.shift();
   await server.held;
-  if (fate === "request_lost") return NO_SIGNAL;
-  if ("p_expected_revision" in args && args.p_expected_revision !== server.revision) {
-    return { data: null, error: { message: "stale_version" }, status: 400 };
-  }
-  if ("p_participant_id" in args) server.removed.add(args.p_participant_id);
-  server.joinToken = String(args.p_join_token);
-  server.revision += 1;
-  return fate === "answer_lost" ? NO_SIGNAL : { data: server.view(), error: null, status: 200 };
+  if (fate === "request_late") server.late.push(args);
+  if (fate === "request_late" || fate === "request_lost") return NO_SIGNAL;
+  const stored = storeToken(args);
+  return fate === "answer_lost" ? NO_SIGNAL : stored;
 }
 
 async function answer(name: string, args: Record<string, unknown>) {
@@ -188,6 +201,8 @@ describe("the room invite on a bad signal", () => {
     Object.assign(server, {
       revision: 7,
       joinToken: FIRST_TOKEN,
+      joinRevision: 1,
+      late: [],
       removed: new Set(),
       fates: [],
       held: Promise.resolve(),
@@ -315,6 +330,40 @@ describe("the room invite on a bad signal", () => {
     const token = await sharedToken(user);
     expect(token).toBe(server.joinToken);
     expect(token).not.toBe(FIRST_TOKEN);
+  });
+
+  it("keeps the link on screen working when the request for an older one arrives late", async () => {
+    const user = await openRoom();
+    server.fates = ["request_late"];
+
+    await openInvite(user);
+    await askForNewLink(user);
+    const first = await sharedToken(user);
+    await askForNewLink(user);
+    await vi.waitFor(() => expect(server.joinToken).not.toBe(first));
+    const second = server.joinToken;
+    server.late.forEach(storeToken);
+
+    expect(server.late).toHaveLength(1);
+    expect(server.joinToken).toBe(second);
+    expect(await sharedToken(user)).toBe(second);
+  });
+
+  it("makes the link the person asked for when an unanswered one got there first", async () => {
+    const user = await openRoom();
+    server.fates = ["request_late", "request_late"];
+
+    const invite = await openInvite(user);
+    await askForNewLink(user);
+    await invite.findByRole("button", { name: "Gerar link" });
+    storeToken(server.late[0]);
+    const unanswered = server.joinToken;
+    await user.click(invite.getByRole("button", { name: "Gerar link" }));
+
+    const token = await sharedToken(user);
+    expect(token).not.toBe(unanswered);
+    expect(token).toBe(server.joinToken);
+    expect(invite.queryByRole("alert")).toBeNull();
   });
 
   it.each<Fate>(["request_lost", "answer_lost"])(

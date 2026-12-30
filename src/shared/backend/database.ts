@@ -1398,6 +1398,8 @@ isOneToOne: false
                            },
 "rotate_assignment_room_join":
 { Args: { "p_join_token": string,"p_room_id": string }; Returns: Json
+                           } |
+{ Args: { "p_join_token": string,"p_known_revision": number,"p_room_id": string }; Returns: Json
                            },
 "rotate_group_epoch":
 { Args: { "p_commitment": string,"p_creator_generation": number,"p_expected_epoch": number,"p_group_id": string,"p_signature": string,"p_wraps": Json }; Returns: Json
