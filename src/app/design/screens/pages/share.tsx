@@ -33,6 +33,7 @@ export const screens: Screens = {
   broken: page("", () => shareSample(new Blob(["not a picture"], { type: "image/heic" }))),
   paid: page("pix=pay", sent),
   received: page("pix=collect", received),
+  "someone-else": page("pix=pay&who=other", sent),
   settled: { ...page("pix=pay", sent), state: groupsState() },
   "check-paid": tapped("pix=pay", sent, CAIO),
   "check-received": tapped("pix=collect", received, NINA),

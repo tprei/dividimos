@@ -163,6 +163,7 @@ jobs:
           IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 }}
           IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_SHARE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROVISIONING_PROFILE_BASE64 }}
           IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
@@ -172,7 +173,8 @@ jobs:
           missing=0
           for name in IOS_TEAM_ID APPLE_APP_ID_PREFIX IOS_GOOGLE_URL_SCHEME \
             IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 IOS_DISTRIBUTION_CERTIFICATE_PASSWORD \
-            IOS_PROVISIONING_PROFILE_BASE64 IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64 \
+            IOS_PROVISIONING_PROFILE_BASE64 IOS_SHARE_PROVISIONING_PROFILE_BASE64 \
+            IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64 \
             APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_API_ISSUER_ID APP_STORE_CONNECT_API_KEY_P8_BASE64; do
             if [ -z "${!name}" ]; then
               echo "::error::$name is empty; a release cannot ship without it."
@@ -192,7 +194,8 @@ jobs:
           }
           # The project must still read the variables this job sets; if they
           # moved, the archive would silently use development values.
-          for setting in DIVIDIMOS_TEAM_ID DIVIDIMOS_PROVISIONING_PROFILE GOOGLE_IOS_URL_SCHEME; do
+          for setting in DIVIDIMOS_TEAM_ID DIVIDIMOS_PROVISIONING_PROFILE \
+            DIVIDIMOS_SHARE_PROVISIONING_PROFILE GOOGLE_IOS_URL_SCHEME; do
             grep -q "$setting" ios/App/App.xcodeproj/project.pbxproj || {
               echo "::error::project.pbxproj no longer reads $setting."
               exit 1
@@ -240,12 +243,12 @@ jobs:
           IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64 }}
           IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_SHARE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROVISIONING_PROFILE_BASE64 }}
         run: |
           set -euo pipefail
           KEYCHAIN="$RUNNER_TEMP/dividimos-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
           CERTIFICATE="$RUNNER_TEMP/distribution.p12"
-          PROFILE_PLIST="$RUNNER_TEMP/profile.plist"
           PROFILE_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 
           printf '%s' "$IOS_DISTRIBUTION_CERTIFICATE_P12_BASE64" | base64 -D > "$CERTIFICATE"
@@ -258,29 +261,35 @@ jobs:
           rm -f "$CERTIFICATE"
 
           mkdir -p "$PROFILE_DIR"
-          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 -D > "$RUNNER_TEMP/profile.mobileprovision"
-          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$PROFILE_PLIST"
-          PROFILE_UUID="$(plutil -extract UUID raw -o - "$PROFILE_PLIST")"
-          PROFILE_TEAM="$(plutil -extract TeamIdentifier.0 raw -o - "$PROFILE_PLIST")"
-          [ "$PROFILE_TEAM" = "$IOS_TEAM_ID" ] || {
-            echo "::error::the provisioning profile belongs to team $PROFILE_TEAM, not IOS_TEAM_ID."
-            exit 1
+          # The app and its share extension each need their own profile.
+          install_profile() {
+            local name="$1" encoded="$2" file="$RUNNER_TEMP/$1.mobileprovision" plist="$RUNNER_TEMP/$1.plist"
+            local uuid team
+            printf '%s' "$encoded" | base64 -D > "$file"
+            security cms -D -i "$file" > "$plist"
+            uuid="$(plutil -extract UUID raw -o - "$plist")"
+            team="$(plutil -extract TeamIdentifier.0 raw -o - "$plist")"
+            [ "$team" = "$IOS_TEAM_ID" ] || {
+              echo "::error::the $name belongs to team $team, not IOS_TEAM_ID."
+              exit 1
+            }
+            # Development and ad hoc profiles list devices; enterprise profiles
+            # provision all devices. Only an App Store profile carries neither.
+            if plutil -extract ProvisionedDevices xml1 -o - "$plist" >/dev/null 2>&1 \
+              || plutil -extract ProvisionsAllDevices xml1 -o - "$plist" >/dev/null 2>&1; then
+              echo "::error::the $name is not an App Store distribution profile."
+              exit 1
+            fi
+            mv "$file" "$PROFILE_DIR/$uuid.mobileprovision"
+            rm -f "$plist"
+            {
+              echo "${name}_uuid=$uuid"
+              echo "${name}_path=$PROFILE_DIR/$uuid.mobileprovision"
+            } >> "$GITHUB_OUTPUT"
           }
-          # Development and ad hoc profiles list devices; enterprise profiles
-          # provision all devices. Only an App Store profile carries neither.
-          if plutil -extract ProvisionedDevices xml1 -o - "$PROFILE_PLIST" >/dev/null 2>&1 \
-            || plutil -extract ProvisionsAllDevices xml1 -o - "$PROFILE_PLIST" >/dev/null 2>&1; then
-            echo "::error::the provisioning profile is not an App Store distribution profile."
-            exit 1
-          fi
-          mv "$RUNNER_TEMP/profile.mobileprovision" "$PROFILE_DIR/$PROFILE_UUID.mobileprovision"
-          rm -f "$PROFILE_PLIST"
-
-          {
-            echo "keychain=$KEYCHAIN"
-            echo "profile_uuid=$PROFILE_UUID"
-            echo "profile_path=$PROFILE_DIR/$PROFILE_UUID.mobileprovision"
-          } >> "$GITHUB_OUTPUT"
+          echo "keychain=$KEYCHAIN" >> "$GITHUB_OUTPUT"
+          install_profile profile "$IOS_PROVISIONING_PROFILE_BASE64"
+          install_profile share_profile "$IOS_SHARE_PROVISIONING_PROFILE_BASE64"
 
       - name: Archive
         env:
@@ -288,6 +297,7 @@ jobs:
           IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
           IOS_GOOGLE_URL_SCHEME: ${{ vars.IOS_GOOGLE_URL_SCHEME }}
           PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
+          SHARE_PROFILE_UUID: ${{ steps.signing.outputs.share_profile_uuid }}
           KEYCHAIN: ${{ steps.signing.outputs.keychain }}
         run: |
           set -euo pipefail
@@ -299,6 +309,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/Dividimos.xcarchive" \
             DIVIDIMOS_TEAM_ID="$IOS_TEAM_ID" \
             DIVIDIMOS_PROVISIONING_PROFILE="$PROFILE_UUID" \
+            DIVIDIMOS_SHARE_PROVISIONING_PROFILE="$SHARE_PROFILE_UUID" \
             DIVIDIMOS_REQUIRE_FIREBASE=YES \
             GOOGLE_IOS_URL_SCHEME="$IOS_GOOGLE_URL_SCHEME" \
             MARKETING_VERSION="$MARKETING_VERSION" \
@@ -310,6 +321,7 @@ jobs:
         env:
           IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
           PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
+          SHARE_PROFILE_UUID: ${{ steps.signing.outputs.share_profile_uuid }}
         run: |
           set -euo pipefail
           OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
@@ -323,6 +335,7 @@ jobs:
           plutil -insert uploadSymbols -bool YES "$OPTIONS"
           plutil -insert provisioningProfiles -dictionary "$OPTIONS"
           /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:ai.dividimos.app string $PROFILE_UUID" "$OPTIONS"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:ai.dividimos.app.share string $SHARE_PROFILE_UUID" "$OPTIONS"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Dividimos.xcarchive" \
             -exportOptionsPlist "$OPTIONS" \
@@ -368,6 +381,7 @@ jobs:
         if: always()
         env:
           PROFILE_PATH: ${{ steps.signing.outputs.profile_path }}
+          SHARE_PROFILE_PATH: ${{ steps.signing.outputs.share_profile_path }}
         run: |
           # The keychain path is fixed rather than read from the signing step's
           # outputs, so a failure halfway through that step still deletes it.
@@ -375,7 +389,9 @@ jobs:
           if [ -f "$KEYCHAIN" ]; then
             security delete-keychain "$KEYCHAIN"
           fi
-          if [ -n "$PROFILE_PATH" ]; then
-            rm -f "$PROFILE_PATH"
-          fi
-          rm -f "$RUNNER_TEMP/distribution.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP"/AuthKey_*.p8 ios/App/App/GoogleService-Info.plist
+          for profile in "$PROFILE_PATH" "$SHARE_PROFILE_PATH"; do
+            if [ -n "$profile" ]; then
+              rm -f "$profile"
+            fi
+          done
+          rm -f "$RUNNER_TEMP/distribution.p12" "$RUNNER_TEMP"/*profile.mobileprovision "$RUNNER_TEMP"/*profile.plist "$RUNNER_TEMP"/AuthKey_*.p8 ios/App/App/GoogleService-Info.plist

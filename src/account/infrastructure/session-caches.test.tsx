@@ -7,7 +7,7 @@ describe("clearSessionCaches", () => {
     vi.restoreAllMocks();
   });
 
-  it("deletes the avatar and app shell caches and keeps the offline page", async () => {
+  it("deletes the avatar and app shell caches and a shared image, and keeps the offline page", async () => {
     const deleted: string[] = [];
     vi.stubGlobal("caches", {
       keys: async () => [
@@ -26,7 +26,9 @@ describe("clearSessionCaches", () => {
     clearSessionCaches();
 
     await vi.waitFor(() => {
-      expect(deleted).toEqual(["dividimos-avatars-v8", "dividimos-shell-v8", "dividimos-shell-v7"]);
+      expect(deleted).toEqual([
+        "dividimos-shared-image", "dividimos-avatars-v8", "dividimos-shell-v8", "dividimos-shell-v7",
+      ]);
     });
   });
 

@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/claim",
   "/join",
   "/room",
+  "/sala",
   "/.well-known",
   "/u",
   "/manutencao",

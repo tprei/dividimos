@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, UserPlus } from "lucide-react";
 import type { DebtRow } from "@/groups/domain/debts";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
@@ -64,5 +64,25 @@ export function PixBubbleSkeleton({ mode }: { mode: PaymentMode }) {
       </span>
       <Skeleton className="size-11 rounded-full" />
     </div>
+  );
+}
+
+export function SomeoneElse({ mode, onPick }: { mode: PaymentMode; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      className={cn(
+        "flex min-h-14 w-fit items-center gap-3 rounded-2xl px-3.5 text-base font-semibold",
+        mode === "pay" ? "ml-auto" : "mr-auto flex-row-reverse",
+        FOCUS,
+        PRESS,
+      )}
+    >
+      Outra pessoa
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/60 text-primary-text">
+        <UserPlus aria-hidden="true" className="size-4.5" />
+      </span>
+    </button>
   );
 }

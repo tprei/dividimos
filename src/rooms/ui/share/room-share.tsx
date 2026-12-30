@@ -4,6 +4,7 @@ import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-sha
 import { GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import { RoomActivity } from "@/rooms/ui/board/room-activity";
+import { RoomNumberCard, type RoomNumberCardProps } from "@/rooms/ui/share/room-number-card";
 import { InviteButton } from "@/shared/ui/invite-button";
 import { Dialog, DialogTrigger } from "@/shared/ui/dialog";
 import { Money } from "@/shared/ui/money";
@@ -11,6 +12,7 @@ import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState 
 
 interface RoomShareProps {
   url: string | null;
+  number?: RoomNumberCardProps;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   roomTitle?: string;
@@ -29,6 +31,7 @@ interface RoomShareProps {
 
 export function RoomShare({
   url,
+  number,
   open,
   onOpenChange,
   roomTitle,
@@ -69,6 +72,7 @@ export function RoomShare({
           detail={totalCents === undefined ? "Cada um marca o seu" : <Money cents={totalCents} size="sm" />}
           message={roomTitle === undefined ? "Marca o que você consumiu:" : `Marca o que você consumiu em "${roomTitle}":`}
           onWhatsApp={(share) => void shareKeyed(share)}
+          alternative={url !== null && number && <RoomNumberCard {...number} />}
           footer={url !== null && <ShareLinkControls onReplace={onRotate} replacing={rotating} disabled={rotationDisabled} />}
         >
           {errorMessage && (

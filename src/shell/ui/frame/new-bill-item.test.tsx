@@ -88,7 +88,7 @@ describe("the plus button of the nav bar", () => {
     expect(visited).toEqual([]);
     expect(screen.getByRole("link", { name: "Escanear nota" })).toHaveAttribute("href", "/app/bill/new?scan=true");
     expect(screen.getByRole("link", { name: "Criar sala" })).toHaveAttribute("href", "/app/bill/new?room=true");
-    expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute("href", "/app/scan-invite");
+    expect(screen.getByRole("link", { name: "Entrar em sala" })).toHaveAttribute("href", "/sala");
   });
 
   it.each([

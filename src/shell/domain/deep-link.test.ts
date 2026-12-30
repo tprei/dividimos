@@ -112,6 +112,10 @@ describe("resolveDeepLinkTarget", () => {
       );
     });
 
+    it.each(["/join/a1B2c3D4#AAECAwQFBgcICQoLDA0ODw", "/claim#AAECAwQFBgcICQoLDA0ODw"])("opens the short link %s", (path) => {
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai${path}`)).toBe(path);
+    });
+
     it("rejects an invite link whose token is not an invite token", () => {
       expect(resolveDeepLinkTarget("https://www.dividimos.ai/join/tok?from=email")).toBeNull();
       expect(resolveDeepLinkTarget("https://www.dividimos.ai/join/")).toBeNull();
