@@ -124,24 +124,55 @@ describe("a guest receipt tried again after its answer was lost", () => {
     },
   );
 
-  it("ends when the retry finds that the debt no longer holds it", async () => {
-    await refuse(receive("guest-smaller-debt"), "network");
-    await refuse(receive("guest-smaller-debt"), "amount_exceeds_debt");
-    receive("guest-smaller-debt");
-    expect(sentIds()).toHaveLength(3);
-    expect(sentIds()[1]).toBe(sentIds()[0]);
+  it.each(["amount_exceeds_debt", "guest_not_receivable"] as const)(
+    "lets another amount take its place after a retry refused with %s, under the same id",
+    async (code) => {
+      const guestId = `guest-refused-${code}`;
+      await refuse(receive(guestId), "network");
+      await refuse(receive(guestId), code);
+      const [operationId] = sentIds();
+      // A new bill makes the debt cover the first receipt again, and its request may still be on its way.
+      endLandedReceipts(ledgerWithGuestDebt(GROUP, guestId, me.id, 9000));
+
+      const other = receive(guestId, { amountCents: 9000 });
+      expect(sentIds()).toEqual([operationId, operationId, operationId]);
+      expect(vi.mocked(recordSettlement).mock.calls[2][0]).toMatchObject({ amountCents: 9000 });
+      other.answer.resolve(ACK);
+      await other.result;
+
+      receive(guestId, { amountCents: 9000 });
+      expect(sentIds()[3]).not.toBe(operationId);
+    },
+  );
+
+  it("is announced with the amount the ledger holds when the first request lands after another amount took its place", async () => {
+    await refuse(receive("guest-first-lands"), "network");
+    await refuse(receive("guest-first-lands"), "amount_exceeds_debt");
+    await refuse(receive("guest-first-lands", { amountCents: 9000 }), "network");
+    publish(sentIds()[0]);
+
+    expect(announced).toHaveBeenCalledExactlyOnceWith(
+      { groupId: GROUP, guestId: "guest-first-lands", creditorId: me.id, amountCents: 3115 },
+    );
+  });
+
+  it("is over once the guest was claimed, because the server never stores one for them again", async () => {
+    await refuse(receive("guest-claimed-since"), "network");
+    await refuse(receive("guest-claimed-since"), "guest_claimed");
+    receive("guest-claimed-since");
     expect(sentIds()[2]).not.toBe(sentIds()[0]);
   });
 });
 
 describe("another amount from a guest whose last receipt got no answer", () => {
-  it("is a new receipt once the guest owes less than the first one and the ledger does not hold it", async () => {
+  it("takes its place, under the same id, once the guest owes less than the first one", async () => {
     await refuse(receive("guest-owes-less"), "network");
     endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-owes-less", me.id, 2790));
 
     receive("guest-owes-less", { amountCents: 2790 });
     expect(sentIds()).toHaveLength(2);
-    expect(sentIds()[1]).not.toBe(sentIds()[0]);
+    expect(sentIds()[1]).toBe(sentIds()[0]);
+    expect(vi.mocked(recordSettlement).mock.calls[1][0]).toMatchObject({ amountCents: 2790 });
     expect(announced).not.toHaveBeenCalled();
   });
 

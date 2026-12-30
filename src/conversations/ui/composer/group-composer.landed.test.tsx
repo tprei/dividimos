@@ -48,6 +48,13 @@ async function loseHalf(): Promise<string> {
   return sentIds()[0];
 }
 
+async function losePayment(sent: { operationId: string; amountCents: number; allowOverpay?: boolean }): Promise<void> {
+  await sendMemberPayment(
+    { groupId: GROUP, fromId: me.id, toUserId: "user-taina", allowOverpay: false, ...sent },
+    () => Promise.reject(new RequestError("network")),
+  ).catch(() => undefined);
+}
+
 function showLanded(operationId: string) {
   const read = ledgerWithPayment(GROUP, { operationId, authorId: me.id, toUserId: "user-taina", amountCents: 3100 });
   act(() => {
@@ -118,7 +125,8 @@ describe("a group payment whose answer was lost", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(sheet()).not.toBeInTheDocument());
     await sendMemberPayment(
-      { operationId: lost, groupId: GROUP, fromId: me.id, toUserId: "user-taina" }, () => Promise.resolve("ack"),
+      { operationId: lost, groupId: GROUP, fromId: me.id, toUserId: "user-taina", amountCents: 3100, allowOverpay: false },
+      () => Promise.resolve("ack"),
     );
 
     vi.mocked(appendSettlement).mockResolvedValueOnce({ settlementId: "second", ledgerVersion: 4, eventId: null });
@@ -130,25 +138,45 @@ describe("a group payment whose answer was lost", () => {
     expect(sentIds()[1]).not.toBe(lost);
   });
 
-  it("redoes a payment lost on another screen as the same payment", async () => {
-    await sendMemberPayment(
-      { operationId: "lost-in-pix", groupId: GROUP, fromId: me.id, toUserId: "user-taina" },
-      () => Promise.reject(new RequestError("network")),
-    ).catch(() => undefined);
+  it("redoes a payment lost on another screen as the same payment, with its own amount", async () => {
+    await losePayment({ operationId: "lost-in-pix", amountCents: 2045 });
     render(composerOwing(6200));
     vi.mocked(appendSettlement).mockResolvedValueOnce({ settlementId: "lost-in-pix", ledgerVersion: 3, eventId: null });
     openPayment();
-    fireEvent.click(screen.getByRole("button", { name: /^Metade/ }));
+    expect(screen.getByRole("button", { name: /^Outro valor, R\$\s20,45$/ })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
     await waitFor(() => expect(sheet()).not.toBeInTheDocument());
-    expect(sentIds()).toEqual(["lost-in-pix"]);
+    expect(vi.mocked(appendSettlement).mock.calls).toMatchObject([[{ operationId: "lost-in-pix", amountCents: 2045 }]]);
+  });
+
+  it("redoes a lost payment of more than the debt as it was sent", async () => {
+    await losePayment({ operationId: "lost-extra", amountCents: 8000, allowOverpay: true });
+    render(composerOwing(6200));
+    vi.mocked(appendSettlement).mockResolvedValueOnce({ settlementId: "lost-extra", ledgerVersion: 3, eventId: null });
+    openPayment();
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    expect(vi.mocked(appendSettlement).mock.calls).toMatchObject([
+      [{ operationId: "lost-extra", amountCents: 8000, allowOverpay: true }],
+    ]);
+  });
+
+  it("offers a lost payment only to the person it was for", async () => {
+    await losePayment({ operationId: "lost-to-taina", amountCents: 2045 });
+    render(composerOwing(6200));
+    openPayment();
+    fireEvent.click(screen.getByRole("radio", { name: /Olívia/ }));
+    expect(screen.getByRole("button", { name: /^Tudo/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("keeps the sheet open when the same people's payment lands in another group", async () => {
     render(composerOwing(6200));
     await loseHalf();
     await sendMemberPayment(
-      { operationId: "elsewhere", groupId: "group-2", fromId: me.id, toUserId: "user-taina" },
+      {
+        operationId: "elsewhere", groupId: "group-2", fromId: me.id, toUserId: "user-taina",
+        amountCents: 3100, allowOverpay: false,
+      },
       () => Promise.reject(new RequestError("network")),
     ).catch(() => undefined);
     act(() => endLandedMemberPayments(ledgerWithPayment("group-2", {
