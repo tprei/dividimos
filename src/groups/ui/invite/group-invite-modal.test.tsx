@@ -9,6 +9,7 @@ import { GroupInviteModal } from "./group-invite-modal";
 import {
   createInviteLink,
   deactivateInviteLink,
+  savedInviteLink,
   type CreatedInviteLink,
 } from "@/groups/application/share-invite-link";
 import { useAppStore } from "@/store/app-store";
@@ -33,6 +34,7 @@ vi.mock("react-hot-toast", () => ({
 vi.mock("@/groups/application/share-invite-link", () => ({
   createInviteLink: vi.fn(),
   deactivateInviteLink: vi.fn(),
+  savedInviteLink: vi.fn(async () => null),
 }));
 
 vi.mock("@/people/infrastructure/phone-contacts", () => ({
@@ -70,6 +72,10 @@ const LINK_KEY = "A".repeat(43);
 const keyedLink = {
   groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: LINK_KEY, sealedAt: { groupId, epoch: 1 },
 };
+const savedLink = {
+  token: "tokSaved", linkKey: LINK_KEY, expiresAt: "2027-01-05T15:00:00.000Z", sealedAt: { groupId, epoch: 1 },
+};
+const SAVED_URL = `http://localhost:3000/join/tokSaved#${LINK_KEY}`;
 const ME: Me = {
   id: "user-me",
   handle: "me_user",
@@ -150,9 +156,49 @@ describe("GroupInviteModal", () => {
         expect.any(Function),
       );
       const [, expiresAt] = vi.mocked(createInviteLink).mock.calls[0];
-      expect(Date.parse(expiresAt as string)).toBeGreaterThan(Date.now());
+      const days = (Date.parse(expiresAt as string) - Date.now()) / (24 * 60 * 60 * 1000);
+      expect(days).toBeCloseTo(7, 2);
       expect(qrShape).toHaveBeenCalledWith(`${window.location.origin}/join/tok123#${LINK_KEY}`);
     });
+  });
+
+  it("shows the link already sent instead of making one that would turn it off", async () => {
+    const pending = Promise.withResolvers<typeof savedLink>();
+    vi.mocked(savedInviteLink).mockReturnValueOnce(pending.promise);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+
+    expect(screen.getByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mandar no WhatsApp" })).toBeDisabled();
+    expect(screen.queryByText(/^Expira em/)).not.toBeInTheDocument();
+
+    pending.resolve(savedLink);
+    await linkReady();
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(SAVED_URL));
+    expect(screen.getByText("Expira em 5 de janeiro de 2027")).toBeInTheDocument();
+    expect(createInviteLink).not.toHaveBeenCalled();
+  });
+
+  it("asks about the sent link again, and never replaces it, after the server could not be reached", async () => {
+    vi.mocked(savedInviteLink).mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce(savedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Gerar link" }));
+
+    await linkReady();
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(SAVED_URL));
+    expect(createInviteLink).not.toHaveBeenCalled();
+  });
+
+  it("makes another link when asked for a new one, even with one already sent", async () => {
+    vi.mocked(savedInviteLink).mockResolvedValueOnce(savedLink);
+    vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+    await linkReady();
+
+    await changeLink("Novo link");
+
+    await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/join/tok123#${LINK_KEY}`));
+    expect(savedInviteLink).toHaveBeenCalledTimes(1);
   });
 
   it("shows a QR skeleton until the invite QR is drawn", async () => {
