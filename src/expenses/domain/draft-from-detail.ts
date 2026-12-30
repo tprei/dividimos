@@ -123,6 +123,7 @@ export function draftFromDetail(detail: ExpenseDetail, members: readonly GroupMe
     totalAmountInput: current.expenseType === "single_amount" ? current.totalCents : 0,
     participants,
     guests,
+    awaitsGroupGuests: false,
     items,
     payers,
     splits,

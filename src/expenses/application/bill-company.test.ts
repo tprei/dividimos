@@ -1,9 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import { dmSnapshotWith, me, namedMember, snapshot } from "@/test/store-fixtures";
+import { dmSnapshotWith, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import { useAppStore } from "@/store/app-store";
-import { addGuestToBill, addPersonToBill, joinEntryGroup, leaveGroup, takeBillToGroup } from "./bill-company";
+import {
+  addGuestToBill, addPersonToBill, bringAwaitedGuests, joinEntryGroup, leaveGroup, readAwaitedGuests, takeBillToGroup,
+} from "./bill-company";
+
+const mocks = vi.hoisted(() => ({ loadGroup: vi.fn(async () => undefined) }));
+vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const bob = namedMember("user-2", "accepted", "Bob Reis");
@@ -28,6 +33,7 @@ beforeEach(() => {
       dm1: dmSnapshotWith("dm1", [alice, bob]),
     },
     groupOrder: ["g1", "trip", "dm1"],
+    ledgerRead: readyReads("g1", "trip", "dm1"),
   });
   draft().setCurrentUser(me);
   draft().createExpense("Churrasco", "single_amount");
@@ -73,6 +79,66 @@ describe("taking a bill to a group", () => {
     joinEntryGroup({ dm: null, entryGroupId: "g1" }, me);
     expect(draft().expense?.groupId).toBe("");
     expect(peopleIds()).toEqual([me.id, "user-4"]);
+  });
+});
+
+describe("a group whose bills were not read yet", () => {
+  const trip = snapshot("trip", { members: [alice, bob], guests: [joao, bia] });
+  const read = () => useAppStore.setState({ groups: { trip }, ledgerRead: readyReads("trip") });
+
+  beforeEach(() => {
+    useAppStore.setState({ groups: { trip: { ...trip, guests: [] } }, ledgerRead: { trip: { kind: "stale", lastSeq: 1 } } });
+    mocks.loadGroup.mockReset();
+  });
+
+  it("brings its last guests once they are known, and only then", () => {
+    takeBillToGroup("trip", me);
+    bringAwaitedGuests();
+    expect(draft()).toMatchObject({ guests: [], awaitsGroupGuests: true });
+
+    read();
+    bringAwaitedGuests();
+    expect(guests()).toEqual([["João", joao.id]]);
+
+    draft().removeGuest(joao.id);
+    bringAwaitedGuests();
+    expect(guests()).toEqual([]);
+  });
+
+  it("turns a name typed in the meantime into the guest who has it, with their part and their dishes", () => {
+    takeBillToGroup("trip", me);
+    addGuestToBill("bia");
+    draft().addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 6000, totalPriceCents: 6000 });
+    const typed = draft().guests[0].id;
+    draft().assignItemsEqually([draft().items[0].id], [typed]);
+    draft().splitBillByFixed([{ userId: me.id, amountCents: 11600 }, { userId: typed, amountCents: 7000 }]);
+
+    read();
+    bringAwaitedGuests();
+
+    expect(guests()).toEqual([["João", joao.id], ["Bia", bia.id]]);
+    expect(draft().splits.map(({ userId }) => userId)).toEqual([bia.id]);
+    expect(draft().billSplits.map(({ userId, computedAmountCents }) => [userId, computedAmountCents]))
+      .toEqual([[me.id, 11600], [bia.id, 7000]]);
+  });
+
+  it("stops waiting once the bill leaves the group", () => {
+    takeBillToGroup("trip", me);
+    draft().setGroupSelection(null);
+    expect(draft().awaitsGroupGuests).toBe(false);
+  });
+
+  it("asks for the group again when the read it joined was thrown away", async () => {
+    mocks.loadGroup.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
+      read();
+      return undefined;
+    });
+    await readAwaitedGuests("trip");
+    expect(mocks.loadGroup).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails when the bills are still unread after asking", async () => {
+    await expect(readAwaitedGuests("trip")).rejects.toMatchObject({ code: "group_locked" });
   });
 });
 

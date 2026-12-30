@@ -66,6 +66,7 @@ export const PAGES: readonly PageScreens[] = [
       discount: "Handing out the dishes of a bill with a discount",
       guests: "Handing out the dishes with a guest from the last bill, and another left out",
       "find-guest": "Looking for somebody else, with the guest left out on top",
+      "guests-unread": "Waiting to know who was on the group's last bill",
       "guest-paid": "Lowering a saved bill that a guest already paid",
       "shared-reading": "Reading an image shared by another app",
       "with-whom": "Choosing who splits it",

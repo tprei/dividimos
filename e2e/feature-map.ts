@@ -429,10 +429,15 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [{ route: "/app/share", controls: ["Uma conta", "Ver a imagem inteira", "Fechar"] }],
     proofs: [
+      synthetic("shared-image", "reads the bill of a screenshot shared by another app"),
+      vitest("src/shell/ui/frame/share-target.test.ts", "waits on the device for the page, without reaching the server"),
+      vitest("src/shared/device/native-shared-image.test.tsx", "is read from the app that has it"),
+      vitest("src/shell/infrastructure/native-start.test.tsx", "opens its page, a new one for each image"),
       vitest("src/app/app/share/page.test.tsx", "is asked about before anything is done with it"),
       vitest("src/app/app/bill/new/shared-image.test.tsx", "is only sent to be read after the person allows it"),
       vitest("src/app/app/bill/new/shared-image.test.tsx", "is read right away, without the camera, and the image is dropped when the bill has its items"),
       vitest("src/shared/device/compress-image.test.tsx", "keeps the short side readable in $image"),
+      acceptance("Scenario 7: Image Shared from Another App"),
     ],
   },
   {
@@ -792,10 +797,12 @@ export const features: Feature[] = [
       { route: "/app/share", controls: ["Eu mandei um Pix para…", "Não, eu recebi"] },
     ],
     proofs: [
+      synthetic("shared-image", "registers the Pix of a comprovante shared by the bank's app"),
       vitest("src/app/app/share/page.test.tsx", "registers a Pix I sent, says so and leaves the device"),
       vitest("src/app/app/share/page.test.tsx", "registers a Pix I got, from someone in the group or from a guest"),
       vitest("src/app/app/share/page.test.tsx", "goes to the other side in one tap, and back to the question from there"),
       vitest("src/settlements/domain/pix-people.test.ts", "puts first who I just copied a Pix from, once, and only for a Pix I sent"),
+      acceptance("Scenario 7: Image Shared from Another App"),
     ],
   },
   {

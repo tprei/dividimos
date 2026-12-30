@@ -13,6 +13,7 @@ import { attachPixVaultSync } from "@/settlements/application/keep-pix-shared";
 import { onMemberPaymentLanded } from "@/settlements/application/landed-payments";
 import { onReceiptLanded } from "@/settlements/application/receive-from-guest";
 import { haptics } from "@/shared/device/haptics";
+import { dropForgottenSharedImage } from "@/shared/device/shared-image";
 import { formatBRL } from "@/shared/kernel/cents";
 import { useAppStore } from "@/store/app-store";
 
@@ -27,6 +28,7 @@ export function useAppListeners({
 
   useEffect(() => {
     void useAppStore.persist.rehydrate();
+    void dropForgottenSharedImage();
 
     const refreshApprovals = () => { void loadDeviceApprovals().catch(() => {}); };
     const stopRealtime = startLiveUpdates(refreshApprovals);
