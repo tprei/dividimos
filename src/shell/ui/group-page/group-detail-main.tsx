@@ -1,14 +1,12 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Share2 } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { motion } from "framer-motion";
+import type { ReactNode } from "react";
 import { KeyringRotationNotice } from "@/keys/ui/keyring-rotation-notice";
 import { LockedGroupNotice } from "@/keys/ui/locked-group-notice";
 import { useAskForAccess } from "@/keys/ui/use-ask-for-access";
 import { GroupExpensesSection } from "@/expenses/ui/list/group-expenses-section";
 import { GroupInviteModal } from "@/groups/ui/invite/group-invite-modal";
-import { GroupInvitePanel } from "@/groups/ui/invite/group-invite-panel";
 import { ArchivedGroupBanner } from "@/groups/ui/archived-group-banner";
 import { debtRowsForGroup } from "@/groups/domain/debts";
 import { groupSizeLabel } from "@/groups/domain/event-names";
@@ -18,18 +16,20 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { firstNameOf } from "@/people/domain/display-name";
 import { OpenRoomsCard } from "@/rooms/ui/list/group-open-rooms-card";
-import { GroupMembers } from "@/shell/ui/group-page/group-members";
 import { GroupSettlementView } from "@/settlements/ui/balances/group-settlement-view";
-import { haptics } from "@/shared/device/haptics";
-import { Button } from "@/shared/ui/button";
-import { InviteButton } from "@/shared/ui/invite-button";
-import { SegmentedControl } from "@/shared/ui/segmented-control";
-import { cn } from "@/shared/ui/cn";
+import { SwipeTabs } from "@/shared/ui/swipe-tabs";
 import { fade, springs } from "@/shared/ui/animations";
 import type { GroupDetailScreen } from "@/shell/ui/group-page/use-group-detail";
 import { GroupDetailHeader } from "@/shell/ui/group-page/group-detail-header";
+import { GroupMembersTab } from "@/shell/ui/group-page/group-members-tab";
 import { PromptRow } from "@/shell/ui/home/prompt-row";
 import { rotationBlockerMemberName } from "@/shell/domain/group-detail";
+
+const SECTIONS = [
+  { value: "saldos", label: "Saldos" },
+  { value: "contas", label: "Contas" },
+  { value: "membros", label: "Membros" },
+];
 
 const mainContentVariants = {
   hidden: { opacity: 0, y: 12 },
@@ -68,18 +68,10 @@ export function GroupDetailMain({
     retry,
     retrying,
     paintedExpenseCount,
-    showInvitePanel,
-    setShowInvitePanel,
     showInviteModal,
     setShowInviteModal,
-    departedRef,
   } = screen;
   const askForAccess = useAskForAccess();
-  const inviteOpenerRef = useRef<HTMLButtonElement>(null);
-  const closeInvitePanel = () => {
-    setShowInvitePanel(false);
-    inviteOpenerRef.current?.focus();
-  };
   const members = snapshot.members;
   const blockedMemberName = rotationBlockerMemberName(members, rotationBlocker);
   const hasSharedBills = isAcceptedMember && snapshot.expenseCount > 0 && otherAcceptedMembers(members, meId).length > 0;
@@ -92,6 +84,8 @@ export function GroupDetailMain({
       onRetry={() => retry(null)}
     />
   );
+
+  const membersTab = <GroupMembersTab groupId={groupId} screen={screen} snapshot={snapshot} canInvite={canInvite} />;
 
   return (
     <>
@@ -117,59 +111,35 @@ export function GroupDetailMain({
         />
       )}
 
-      <motion.div variants={reduced ? fade : mainContentVariants} className="mt-5">
-        {locked && <LockedGroupNotice onAsk={askForAccess} />}
-        {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
-        {!locked && tab === "saldos" && <div className="mt-4">
-          <GroupSettlementView groupId={groupId} snapshot={snapshot} meId={meId ?? ""} unread={unreadBalances} />
-        </div>}
-        {!locked && tab === "contas" && <div className="mt-4 space-y-4">
-          {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (
-            <GroupExpensesSection groupId={groupId} members={members} />
-          ) : unreadBalances}
-        </div>}
-        {(locked || tab === "membros") && <div className="mt-4 space-y-4">
-          {canInvite && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                className="flex-1 gap-1.5"
-                onClick={() => { haptics.tap(); setShowInviteModal(true); }}
-                aria-label="Compartilhar link e QR code do grupo"
-              >
-                <Share2 className="size-4" />
-                Link e QR
-              </Button>
-              <InviteButton
-                ref={inviteOpenerRef}
-                className="flex-1"
-                onClick={() => { haptics.tap(); setShowInvitePanel(!showInvitePanel); }}
-                aria-expanded={showInvitePanel}
-              >
-                Convidar
-                <ChevronDown className={cn("size-4 motion-safe:transition-transform", showInvitePanel && "rotate-180")} />
-              </InviteButton>
-            </div>
-          )}
-          <AnimatePresence>
-            {showInvitePanel && canInvite && (
-              <GroupInvitePanel
-                groupId={groupId}
-                members={members}
-                onClose={closeInvitePanel}
-                onInvited={closeInvitePanel}
-              />
+      <motion.div variants={reduced ? fade : mainContentVariants} className="mt-5 flex flex-1 flex-col">
+        {locked ? (
+          <>
+            <LockedGroupNotice onAsk={askForAccess} />
+            {membersTab}
+          </>
+        ) : (
+          <SwipeTabs
+            aria-label="Seções do grupo"
+            className="flex-1"
+            value={tab}
+            onChange={setTab}
+            options={SECTIONS}
+            footer={moneyRead === "ready" && hasSharedBills && (
+              <PromptRow className="mt-6" debtorName={debtor && firstNameOf(debtor.counterpartyName)} />
             )}
-          </AnimatePresence>
-          <GroupMembers
-            snapshot={snapshot}
-            meId={meId ?? ""}
-            onDepart={() => { departedRef.current = true; }}
-            onShowBalances={() => setTab("saldos")}
-          />
-        </div>}
+          >
+            {tab === "saldos" && <div className="mt-4">
+              <GroupSettlementView groupId={groupId} snapshot={snapshot} meId={meId ?? ""} unread={unreadBalances} />
+            </div>}
+            {tab === "contas" && <div className="mt-4 space-y-4">
+              {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (
+                <GroupExpensesSection groupId={groupId} members={members} />
+              ) : unreadBalances}
+            </div>}
+            {tab === "membros" && membersTab}
+          </SwipeTabs>
+        )}
       </motion.div>
-      {!locked && moneyRead === "ready" && hasSharedBills && <PromptRow className="mt-6" debtorName={debtor && firstNameOf(debtor.counterpartyName)} />}
 
       <GroupInviteModal
         open={showInviteModal}

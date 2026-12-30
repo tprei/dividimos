@@ -1,12 +1,18 @@
 import type { PayerAttribution } from "@/expenses/domain/expense-attribution";
 import type { ExpenseDetail, RoomExpenseMetadata } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { SwipeTabs } from "@/shared/ui/swipe-tabs";
 import { ExpenseHistory } from "./expense-history";
 import { ExpenseItems } from "./expense-items";
 import { ExpensePayers } from "./expense-payers";
 import { ExpenseParticipantList } from "./expense-participant-list";
 import type { ExpensePeople } from "./use-expense-people";
+
+const ROOM_SECTIONS = [
+  { value: "items", label: "Por item" },
+  { value: "people", label: "Por pessoa" },
+  { value: "history", label: "Histórico" },
+];
 
 export function ExpenseDetailBody({
   detail,
@@ -82,14 +88,15 @@ export function ExpenseDetailBody({
       )}
 
       {assignmentRoom ? (
-        <section className="mt-5 px-4" aria-label="Sala de itens">
+        <section className="mt-5 flex flex-1 flex-col px-4" aria-label="Sala de itens">
           <h2 className="text-sm font-semibold">Sala de itens</h2>
-          <div className="mt-3 space-y-4">
-            <SegmentedControl aria-label="Sala de itens" value={activeRoomSection} onChange={onRoomSectionChange} options={[{ value: "items", label: "Por item" }, { value: "people", label: "Por pessoa" }, { value: "history", label: "Histórico" }]} />
-            {activeRoomSection === "items" && items}
-            {activeRoomSection === "people" && participantList}
-            {activeRoomSection === "history" && history}
-          </div>
+          <SwipeTabs aria-label="Sala de itens" className="mt-3 flex-1" value={activeRoomSection} onChange={onRoomSectionChange} options={ROOM_SECTIONS}>
+            <div className="mt-4">
+              {activeRoomSection === "items" && items}
+              {activeRoomSection === "people" && participantList}
+              {activeRoomSection === "history" && history}
+            </div>
+          </SwipeTabs>
         </section>
       ) : (
         <>

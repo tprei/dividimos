@@ -330,6 +330,20 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "groups.swipe-sections",
+    name: "Deslizar entre as abas do grupo e de Minhas contas",
+    area: "groups",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Contas", "Membros"] },
+      { route: "/app/bills", controls: ["Perfil", "Minhas contas", "Contas", "Cobranças"] },
+    ],
+    proofs: [
+      vitest("src/shared/ui/swipe-tabs.test.tsx", "goes to the next tab on a swipe left and back on a swipe right, from anywhere in the box"),
+      vitest("src/shell/ui/group-page/group-detail-content.test.tsx", "swipes between Saldos, Contas and Membros"),
+      vitest("src/shell/ui/history/history-content.test.tsx", "swipes to Cobranças, except from a row whose swipe opens its delete action"),
+    ],
+  },
+  {
     id: "groups.edit",
     name: "Mudar o nome e a foto do grupo",
     area: "groups",

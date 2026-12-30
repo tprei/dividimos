@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
@@ -8,6 +8,7 @@ import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { HistoryContent } from "./history-content";
+import { panHandlersOf } from "@/test/pan-handlers";
 
 const mutations = vi.hoisted(() => ({
   deleteExpense: vi.fn(),
@@ -330,6 +331,24 @@ describe("HistoryContent", () => {
     render(<HistoryContent />);
 
     expect(screen.getByText("Excluída")).toBeInTheDocument();
+  });
+
+  it("swipes to Cobranças, except from a row whose swipe opens its delete action", () => {
+    seedStore(seededExpenses);
+    const { container } = render(<HistoryContent />);
+    const pan = panHandlersOf(container);
+
+    act(() => {
+      pan.start(container.querySelector("[data-swipe-row]") as Element);
+      pan.end({ x: -80, y: 4 });
+    });
+    expect(screen.getByRole("radio", { name: "Contas" })).toBeChecked();
+
+    act(() => {
+      pan.start(pan.container);
+      pan.end({ x: -80, y: 4 });
+    });
+    expect(screen.getByRole("radio", { name: "Cobranças" })).toBeChecked();
   });
 
   it("deletes the row expense after swipe delete and confirmation", async () => {

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { GroupDetailContent } from "./group-detail-content";
+import { panHandlersOf } from "@/test/pan-handlers";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
@@ -791,6 +792,29 @@ describe("GroupDetailContent", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Contas" }));
 
     expect(screen.getByText("Jantar")).toBeInTheDocument();
+  });
+
+  it("swipes between Saldos, Contas and Membros", () => {
+    seedLoaded();
+    const { container } = render(<GroupDetailContent groupId={groupId} />);
+    const swipe = (x: number) => {
+      const pan = panHandlersOf(container);
+      act(() => {
+        pan.start(pan.container);
+        pan.end({ x, y: 4 });
+      });
+    };
+
+    swipe(-80);
+    expect(screen.getByRole("radio", { name: "Contas" })).toBeChecked();
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
+
+    swipe(-80);
+    expect(screen.getByRole("radio", { name: "Membros" })).toBeChecked();
+    expect(screen.queryByText("Jantar")).not.toBeInTheDocument();
+
+    swipe(80);
+    expect(screen.getByRole("radio", { name: "Contas" })).toBeChecked();
   });
 
   it("reveals the members panel when the Membros tab is selected", async () => {
