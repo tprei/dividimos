@@ -11,6 +11,7 @@ import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { discountedBill } from "../sample/bills";
 import { completionOf, endedBill, endedRoom } from "../sample/ended-room";
 import { groupsState } from "../sample/groups";
+import { answerGroupKey } from "../sample/keys";
 import { marina } from "../sample/people";
 import { busyRoom, closedRoom, deliveryRoom, newRoom, openSampleRoom, ROOM_ID } from "../sample/rooms";
 import { roomOwed, roomSettled } from "../sample/truco-balances";
@@ -47,6 +48,7 @@ function endedScreen(group: GroupSnapshot, bill: ExpenseDetail = endedBill): Ren
     ...address,
     shell: "none",
     state: { ...groupsState(group), expenseDetails: { [bill.expense.id]: bill } },
+    prepare: () => answerGroupKey(bill.group.id),
     render: () => (
       <RoomLayout>
         <RoomFinished

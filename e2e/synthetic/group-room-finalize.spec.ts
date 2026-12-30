@@ -101,6 +101,41 @@ test("a room on a new phone without a backup opens by itself once the host opens
   await expect(memberPage.getByRole("button", { name: "Tirar Torresmo", exact: true })).toBeVisible({ timeout: 15_000 });
 });
 
+test("lets someone who already uses the app pay from the closed room of a new conversation", async ({ context, loginAs, newSession, page, seed }) => {
+  test.setTimeout(120_000);
+  const [host, member] = await Promise.all([
+    seed.createUser({ name: "Ivo Sampaio" }),
+    seed.createUser({ name: "Nádia Couto" }),
+  ]);
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (text: string) => { window.__copiedText = text; return Promise.resolve(); }, readText: () => Promise.resolve("") },
+    });
+  });
+  await loginAs(host, { navigate: false });
+  await readReceipt(page, "/app/bill/new?scan=true");
+  await page.waitForURL(/\/room\//, { timeout: 20_000 });
+  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
+  await invite.getByRole("button", { name: "Copiar link" }).click();
+  await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
+  const link = new URL(await page.evaluate<string>("window.__copiedText ?? ''"));
+  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
+
+  const { page: memberPage } = await newSession(member);
+  await memberPage.goto("/app");
+  await expect(memberPage.getByRole("heading", { name: "Início" })).toBeVisible({ timeout: 20_000 });
+  await memberPage.goto(`${link.pathname}${link.hash}`);
+  await memberPage.getByRole("button", { name: "Entrar na sala" }).click({ timeout: 20_000 });
+  await memberPage.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });
+  await expect(memberPage.getByRole("button", { name: "Tirar Torresmo", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Fechar conta", exact: true }).click({ timeout: 20_000 });
+  await page.getByRole("button", { name: /^Registrar conta/ }).click({ timeout: 15_000 });
+  await expect(page.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
+  await expect(memberPage.getByRole("button", { name: /^Pagar R\$\s37,08 pra Ivo/ })).toBeVisible({ timeout: 20_000 });
+});
+
 test("records a room opened in an existing group", async ({ loginAs, newSession, page, seed }) => {
   test.setTimeout(120_000);
   const [host, member] = await Promise.all([
@@ -125,6 +160,7 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
   await page.getByRole("button", { name: /^Registrar conta/ }).click();
 
   await expect(page.getByText("Conta registrada").first()).toBeVisible({ timeout: 20_000 });
+  await expect(memberPage.getByRole("button", { name: /^Pagar R\$\s37,08 pra Ivo/ })).toBeVisible({ timeout: 20_000 });
   await memberPage.getByRole("button", { name: "Ver conta" }).click();
   await memberPage.waitForURL(/\/app\/bill\//);
   expect(await seed.getBalances(member.id, group.id)).toEqual(expect.arrayContaining([
