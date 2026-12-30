@@ -184,8 +184,8 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   const { selectPairEdgeCents } = await import("@/settlements/application/amount-owed");
   const { optimisticLedgerState } = await import("@/ledger/application/pending-facts");
   const { readCachedEnvelopes, readCachedLedger } = await import("@/ledger/infrastructure/ledger-cache");
-  const { readGroup: refreshOffline, showCachedGroups } =
-    await import("@/groups/application/read-group");
+  const { readGroup: refreshOffline } = await import("@/groups/application/read-group");
+  const { showCachedGroups } = await import("@/groups/application/show-cached-groups");
   await reloaded.persist.rehydrate();
 
   const after = reloaded.getState();

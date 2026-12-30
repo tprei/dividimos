@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { isDeletionSession } from "@/account/application/sign-in-listener";
 import { startUp, startUpWhenVisible } from "@/account/application/start-up";
 import { openAccountDraft } from "@/expenses/application/draft-owner";
-import { showCachedGroups } from "@/groups/application/read-group";
+import { showCachedGroups } from "@/groups/application/show-cached-groups";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
 import { registerNativePushToken } from "@/notifications/application/native-push";

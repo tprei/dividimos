@@ -5,7 +5,9 @@ import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-me
 import { rpc } from "@/shared/backend/rpc";
 import {
   drainGroups,
+  groupRequestMark,
   moneyCaughtUp,
+  nextGroupRequest,
   publishReadFailure,
   readyMetadataDigest,
   readGroup,
@@ -28,7 +30,7 @@ import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { isAcceptedMember } from "@/groups/domain/membership";
 import { lockedChat } from "@/groups/domain/message";
-import { coalescedRead, currentReadAttempt, readAttemptsNow, readInFlight } from "@/store/read-status";
+import { coalescedRead, readInFlight } from "@/store/read-status";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 const PORTFOLIO_FACT_LIMIT = 100;
@@ -45,7 +47,6 @@ type BootstrapReads = EarlyReads & {
   shown: Readonly<Record<string, GroupSnapshot>>;
 };
 
-let portfolioRequestsSent = 0;
 let runInFlight: { run: AllGroupsRun; done: Promise<void> } | null = null;
 let lastAnswered: { session: Session; sentAt: number } | null = null;
 
@@ -77,7 +78,6 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
   if (viewerId === undefined) return;
   const groupIds = acceptedGroupIds(viewerId);
   if (groupIds.length === 0) return;
-  const perGroupAtStart = readAttemptsNow();
   const ask = early ?? await askAllGroups(session, groupIds);
   if (ask === null) return;
   const { known, sentAt } = ask;
@@ -95,19 +95,18 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
   const prefetched = new Map<string, PrefetchedGroupRead>();
   const { groups } = useAppStore.getState();
   for (const { groupId, afterSeq } of known) {
-    const snapshot = groups[groupId];
-    if (!isAcceptedMember(snapshot?.members, viewerId) || !sameGroupMetadata(snapshot, groupsAtStart[groupId])) continue;
+    if (!isAcceptedMember(groups[groupId]?.members, viewerId)) continue;
     const entry = answered.get(groupId);
     if (entry === undefined) {
       needsGroupRead.push(groupId);
       continue;
     }
     const { change, digest } = entry;
-    const key = groupReadKey(groupId);
-    if (change === null || currentReadAttempt(key) !== perGroupAtStart.get(key)) continue;
+    if (change === null) continue;
     changed.push(entry);
     prefetched.set(groupId, {
-      snapshot,
+      sentAt,
+      snapshot: groupsAtStart[groupId],
       digest,
       metadata: change.metadata,
       ledger: { afterSeq, page: change.ledger },
@@ -124,17 +123,9 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
     if (!session.isCurrent()) return;
   }
   await drainGroups([...prefetched.keys(), ...needsGroupRead], async (groupId) => {
-    if (!session.isCurrent() || !sameGroupMetadata(useAppStore.getState().groups[groupId], groupsAtStart[groupId])) {
-      return;
-    }
+    if (!session.isCurrent() || !isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId)) return;
     const group = prefetched.get(groupId);
-    if (group === undefined) {
-      await readGroup(groupId).catch(() => undefined);
-    } else {
-      const key = groupReadKey(groupId);
-      if (currentReadAttempt(key) !== perGroupAtStart.get(key)) return;
-      await readGroupFrom(groupId, group).catch(() => undefined);
-    }
+    await (group === undefined ? readGroup(groupId) : readGroupFrom(groupId, group)).catch(() => undefined);
   });
   if (session.isCurrent()) lastAnswered = { session, sentAt };
 }
@@ -146,7 +137,7 @@ async function askAllGroups(session: Session, groupIds: readonly string[]): Prom
     digest: readyMetadataDigest(groupId),
   })));
   if (!session.isCurrent()) return null;
-  const sentAt = ++portfolioRequestsSent;
+  const sentAt = nextGroupRequest();
   const answer = rpc("get_ledger_portfolio_since", {
     p_known: known,
     p_fact_limit: PORTFOLIO_FACT_LIMIT,
@@ -156,9 +147,9 @@ async function askAllGroups(session: Session, groupIds: readonly string[]): Prom
   return { sentAt, known, answer };
 }
 
-/** How many portfolio requests have left so far; a request that leaves later counts above it. */
+/** The mark a request for every group has to count above to have left after this call. */
 export function allGroupsRequestMark(): number {
-  return portfolioRequestsSent;
+  return groupRequestMark();
 }
 
 function runAllGroups(early: AllGroupsAsk | null): Promise<void> {

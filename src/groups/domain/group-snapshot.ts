@@ -162,6 +162,26 @@ export function sameGroupMetadata(left: GroupSnapshot | undefined, right: GroupS
     && sameMetadataValue(metadataOfSnapshot(left), metadataOfSnapshot(right));
 }
 
+/**
+ * The metadata to publish when an answer arrives for a group that was `asked` about. A message or an archive patched in
+ * since then stays. Metadata replaced since then stays whole, and `null` means it already belongs to a later ledger.
+ */
+export function metadataFromAnswer(
+  answered: OpenedGroupMetadata,
+  asked: GroupSnapshot,
+  shown: GroupSnapshot | undefined,
+): OpenedGroupMetadata | null {
+  if (sameGroupMetadata(shown, asked)) return answered;
+  if (shown === undefined || answered.group.ledgerVersion < shown.group.ledgerVersion) return null;
+  if (shown.group !== asked.group) return metadataOfSnapshot(shown);
+  return {
+    ...answered,
+    archivedAt: shown.archivedAt === asked.archivedAt ? answered.archivedAt : shown.archivedAt,
+    unreadCount: shown.unreadCount === asked.unreadCount ? answered.unreadCount : shown.unreadCount,
+    lastMessage: sameMetadataValue(shown.lastMessage, asked.lastMessage) ? answered.lastMessage : shown.lastMessage,
+  };
+}
+
 export function computeGroupOrder(groups: Record<string, GroupSnapshot>): string[] {
   return Object.keys(groups).sort((a, b) => {
     const at = groups[a]?.lastActivityAt ?? "";

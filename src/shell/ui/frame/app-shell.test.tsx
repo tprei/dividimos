@@ -153,10 +153,7 @@ const mockRefreshLockedLedgers = vi.fn(async () => {});
 const mockPaintCachedLedgers = vi.fn(async () => {});
 const mockDetachPixVaultSync = vi.fn();
 const mockAttachPixVaultSync = vi.fn(() => mockDetachPixVaultSync);
-vi.mock("@/groups/application/read-group", async (importOriginal) => ({
-  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
-  showCachedGroups: () => mockPaintCachedLedgers(),
-}));
+vi.mock("@/groups/application/show-cached-groups", () => ({ showCachedGroups: () => mockPaintCachedLedgers() }));
 vi.mock("@/conversations/application/load-locked-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   loadLockedGroups: () => mockRefreshLockedLedgers(),

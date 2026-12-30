@@ -136,6 +136,14 @@ async function signerIsKnown(fact: DecryptedFact): Promise<boolean> {
 
 export type PrefetchedLedgerPage = { afterSeq: number; page: LedgerSincePage };
 
+/** What a page asked for at an earlier position still says about the facts after this one, if it reaches that far. */
+function pageAfter({ afterSeq: askedAfter, page }: PrefetchedLedgerPage, afterSeq: number): LedgerSincePage | null {
+  if (askedAfter === afterSeq) return page;
+  if (askedAfter > afterSeq || page.ledgerVersion < afterSeq) return null;
+  const facts = page.facts.filter((fact) => (fact.kind === "expense_version" ? fact.wire.seq : factSeq(fact)) > afterSeq);
+  return facts.length === 0 && page.hasMore ? null : { ...page, facts };
+}
+
 async function runGroupSync(
   groupId: string,
   minSeq: number | null,
@@ -155,9 +163,7 @@ async function runGroupSync(
     }, decodeLedgerSince);
   };
   let afterSeq = ledgerCursor(cached);
-  let page = prefetched !== null && prefetched.afterSeq === afterSeq
-    ? prefetched.page
-    : await readPage(afterSeq);
+  let page = (prefetched === null ? null : pageAfter(prefetched, afterSeq)) ?? await readPage(afterSeq);
   if (!session.isCurrent()) return entry;
   // Watermarks only grow, so a lower page means the group was rolled back. A single read can lag another tab's
   // cache write, so the cache is dropped only when a second read at the same cursor agrees.

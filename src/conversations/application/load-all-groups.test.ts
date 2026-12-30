@@ -8,6 +8,7 @@ import {
   ledgerRpc,
   me,
   metadata,
+  paymentFact,
   PEER,
   resetLedgerRefreshTest,
   sealedMetadata,
@@ -17,7 +18,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import { useAppStore } from "@/store/app-store";
 import { rpc } from "@/shared/backend/rpc";
-import { showCachedGroups, readGroup } from "@/groups/application/read-group";
+import { readGroup } from "@/groups/application/read-group";
+import { showCachedGroups } from "@/groups/application/show-cached-groups";
 import { RequestError } from "@/shared/kernel/request-error";
 import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { knownCurrentEpoch } from "@/keys/application/epoch-keys";
@@ -31,7 +33,8 @@ import { stageLedgerFact } from "@/ledger/application/pending-facts";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { allGroupsRequestMark, catchUpGroup, type EarlyReads, loadAllGroups, loadVisibleGroups, startEarlyReads } from "./load-all-groups";
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
-import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
+import { mergeChatBroadcast } from "@/conversations/application/live-chat";
+import { loadContentVersions, loadLedger, loadLedgerFrom, resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
 import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
 
@@ -263,37 +266,66 @@ describe("loadAllGroups", () => {
     for (const id of GROUPS) expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");
   });
 
-  it("does not undo an archive patch made while the batch is in flight", async () => {
+  describe("when the group is patched on this phone during the read", () => {
     const [id] = GROUPS;
-    const batch = holdBatch();
-    const sync = loadAllGroups();
-    await batch.started;
-    useAppStore.getState().setGroupArchivedAt(id, AT);
-    batch.resolve(BATCH);
+    const settled = ledgerOf(id, null, [
+      { ...paymentFact(), money: { v: 1, amountCents: 500, allowOverpay: false } },
+    ]);
+    const shown = () => useAppStore.getState().groups[id];
+    const archive = () => useAppStore.getState().setGroupArchivedAt(id, AT);
+    const sendFromAnotherPhone = () => useAppStore.getState().patch((state) => mergeChatBroadcast(state, id, {
+      id: groupId(5), clientId: groupId(6), groupId: id, senderId: me.id, sender: null,
+      createdAt: AT, erased: false, content: "Cheguei",
+    }));
 
-    await sync;
-
-    expect(useAppStore.getState().groups[id].archivedAt).toBe(AT);
-    expect(vi.mocked(loadLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
-  });
-
-  it("does not undo an archive patch made while a prefetched group is opening", async () => {
-    const [id] = GROUPS;
-    const started = Promise.withResolvers<void>();
-    const ledger = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(loadLedgerFrom).mockImplementation(async (groupId) => {
-      if (groupId !== id) return ledgerOf(groupId);
-      started.resolve();
-      return ledger.promise;
+    beforeEach(() => {
+      const unnamed = metadata(id, { lastActivityAt: ACTIVITIES[0] });
+      useAppStore.getState().applyLedgerMetadata([
+        { ...unnamed, group: { ...unnamed.group, name: UNOPENED_GROUP_NAME } },
+      ]);
     });
-    const sync = loadAllGroups();
-    await started.promise;
-    useAppStore.getState().setGroupArchivedAt(id, AT);
-    ledger.resolve(ledgerOf(id));
 
-    await sync;
+    async function patchWhileRequested(patch: () => void): Promise<void> {
+      vi.mocked(loadLedgerFrom).mockImplementation(async (group) => group === id ? settled : ledgerOf(group));
+      const batch = holdBatch();
+      const sync = loadAllGroups();
+      await batch.started;
+      patch();
+      batch.resolve(BATCH);
+      await sync;
+    }
 
-    expect(useAppStore.getState().groups[id].archivedAt).toBe(AT);
+    async function patchWhileOpening(patch: () => void): Promise<void> {
+      const opening = Promise.withResolvers<void>();
+      const ledger = Promise.withResolvers<CachedGroupLedger>();
+      vi.mocked(loadLedgerFrom).mockImplementation(async (group) => {
+        if (group !== id) return ledgerOf(group);
+        opening.resolve();
+        return ledger.promise;
+      });
+      const sync = loadAllGroups();
+      await opening.promise;
+      patch();
+      ledger.resolve(settled);
+      await sync;
+    }
+
+    it.each([
+      ["a message while the request is out", patchWhileRequested, sendFromAnotherPhone, { content: "Cheguei" }, null],
+      ["a message while the answer is opening", patchWhileOpening, sendFromAnotherPhone, { content: "Cheguei" }, null],
+      ["an archive while the request is out", patchWhileRequested, archive, null, AT],
+      ["an archive while the answer is opening", patchWhileOpening, archive, null, AT],
+    ])("keeps %s and opens the money with no other request", async (_what, during, patch, lastMessage, archivedAt) => {
+      await during(patch);
+
+      expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready");
+      expect(shown().archivedAt).toBe(archivedAt);
+      if (lastMessage === null) expect(shown().lastMessage).toBeNull();
+      else expect(shown().lastMessage).toMatchObject(lastMessage);
+      expect(shown().unreadCount).toBe(3);
+      expect(shown().group.name).toBe("Viagem");
+      expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
+    });
   });
 
   it("drops an answer that arrives after the account changes", async () => {
@@ -760,6 +792,57 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
     expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready");
     expect(useAppStore.getState().groups[id].group.name).toBe("Viagem");
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, RPC]);
+  });
+
+  it.each([
+    ["the same ledger", [5, 5, 5]],
+    ["a longer ledger each time", [5, 6, 7]],
+  ])("opens a group that three bootstraps show in a row, each with its own load, with %s", async (_why, versions) => {
+    const [id] = GROUPS;
+    const answers = versions.map((ledgerVersion, unreadCount) => {
+      const sealed = sealedMetadata(id, { lastActivityAt: ACTIVITIES[0] });
+      const shared = { ...sealed, unreadCount, group: { ...sealed.group, ledgerVersion } };
+      const change = { metadata: shared, ledger: { facts: [], ledgerVersion, hasMore: false }, contents: [] };
+      return { groupId: id, digest: String(unreadCount).repeat(32), currentEpoch: 1, change } satisfies AllGroupsEntry;
+    });
+    const bootstrap = (unreadCount: number) => {
+      const named = metadata(id, { lastActivityAt: ACTIVITIES[0] });
+      const group = { ...named.group, ledgerVersion: versions[unreadCount] };
+      useAppStore.getState().applyLedgerBootstrap({ me, groups: [{ ...named, unreadCount, group }], serverTime: AT });
+    };
+    bootstrap(0);
+    const thirdAnswer = Promise.withResolvers<AllGroups>();
+    rpcMock
+      .mockResolvedValueOnce({ groups: [answers[0]] })
+      .mockResolvedValueOnce({ groups: [answers[1]] })
+      .mockReturnValueOnce(thirdAnswer.promise);
+    const opening = Promise.withResolvers<void>();
+    const ledger = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(loadLedgerFrom).mockImplementationOnce(async () => {
+      opening.resolve();
+      return ledger.promise;
+    });
+
+    const first = bootstrapAnswers(startEarlyReads(), [answers[0].change.metadata]);
+    await opening.promise;
+    const early = startEarlyReads();
+    await early.ask;
+    bootstrap(1);
+    const second = bootstrapAnswers(early, [answers[1].change.metadata]);
+    await vi.waitFor(() => expect(resolveAuthorKeys).toHaveBeenCalledTimes(2));
+    bootstrap(2);
+    const third = loadVisibleGroups(null);
+    await vi.waitFor(() => expect(portfolioReads()).toBe(3));
+    ledger.resolve(ledgerOf(id));
+    await Promise.all([first, second]);
+    thirdAnswer.resolve({ groups: [answers[2]] });
+    await third;
+
+    const { groups } = useAppStore.getState();
+    expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready");
+    expect(groups[id].unreadCount).toBe(2);
+    expect(groups[id].group.ledgerVersion).toBe(versions[2]);
+    expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, RPC, RPC]);
   });
 
   it("sends no second request beside a read already under way", async () => {

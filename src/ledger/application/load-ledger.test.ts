@@ -420,20 +420,51 @@ describe("ledger read", () => {
     expect(result.state.expenses.get(EXPENSE_A)?.current?.versionNo).toBe(1);
   });
 
-  it("ignores a stale prefetched cursor and reads from the latest cached cursor", async () => {
-    await unlockEpoch();
-    wireFacts = await buildMembershipFacts();
-    await loadLedger(GROUP);
-    ledgerAfterSeqs.length = 0;
-    wireFacts.push(await buildExpenseAFact());
+  describe("with a page asked for before another read moved the phone's position to 4", () => {
+    async function readFrom(prefetched: { afterSeq: number; facts: WireFactFixture[]; ledgerVersion: number; hasMore: boolean }) {
+      await unlockEpoch();
+      wireFacts = await buildMembershipFacts();
+      await loadLedger(GROUP);
+      ledgerAfterSeqs.length = 0;
+      wireFacts.push(await buildExpenseAFact());
+      const { afterSeq, ...raw } = prefetched;
+      const page = decodeLedgerSince(raw);
+      if (!page.ok) throw new Error("invalid ledger fixture");
+      return loadLedgerFrom(GROUP, { afterSeq, page: page.value });
+    }
 
-    const result = await loadLedgerFrom(GROUP, {
-      afterSeq: 0,
-      page: { facts: [], ledgerVersion: 4, hasMore: false },
+    it("folds only the facts after that position, without a request", async () => {
+      const facts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
+
+      const result = await readFrom({ afterSeq: 0, facts, ledgerVersion: 5, hasMore: false });
+
+      expect(ledgerAfterSeqs).toEqual([]);
+      expect(result.lastSeq).toBe(5);
+      expect(result.state.expenses.get(EXPENSE_A)?.current?.versionNo).toBe(1);
+      expect(stateJson((await readCachedLedger(GROUP))!.state)).toEqual(stateJson(result.state));
     });
 
-    expect(ledgerAfterSeqs).toEqual([4]);
-    expect(result.lastSeq).toBe(5);
+    it("sends no request when the page ends at that position", async () => {
+      const facts = await buildMembershipFacts();
+
+      const result = await readFrom({ afterSeq: 0, facts, ledgerVersion: 4, hasMore: false });
+
+      expect(ledgerAfterSeqs).toEqual([]);
+      expect(result.lastSeq).toBe(4);
+    });
+
+    it.each([
+      ["it ends before that position", { afterSeq: 0, kept: 2, ledgerVersion: 2, hasMore: false }],
+      ["it stops short of that position with more to come", { afterSeq: 0, kept: 2, ledgerVersion: 5, hasMore: true }],
+      ["it starts after that position", { afterSeq: 5, kept: 0, ledgerVersion: 5, hasMore: false }],
+    ])("reads from that position when %s", async (_why, { kept, ...page }) => {
+      const facts = (await buildMembershipFacts()).slice(0, kept);
+
+      const result = await readFrom({ ...page, facts });
+
+      expect(ledgerAfterSeqs).toEqual([4]);
+      expect(result.lastSeq).toBe(5);
+    });
   });
 
   it("caches prefetched content only when the matching envelope can open it", async () => {

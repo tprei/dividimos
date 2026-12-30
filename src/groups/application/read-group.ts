@@ -10,7 +10,7 @@ import {
   settlementReadKey,
 } from "@/store/read-keys";
 import {
-  metadataOfSnapshot,
+  metadataFromAnswer,
   sameGroupMetadata,
   type OpenedGroupMetadata,
 } from "@/groups/domain/group-snapshot";
@@ -18,18 +18,13 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ExpenseReadHealth, ExpenseSummary } from "@/ledger/domain/expense-record";
 import { forgetLandedAttemptIds } from "@/ledger/infrastructure/attempt-storage";
-import { getSupabase } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
-import {
-  deleteCachedLedger,
-  readCachedContents,
-  readCachedLedger,
-} from "@/ledger/infrastructure/ledger-cache";
+import { deleteCachedLedger, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { groupHasNewEvents, groupMoneyPublished } from "@/groups/application/group-read-connections";
 import { openGroupMetadata } from "./open-group-metadata";
 import { hasStagedFacts, optimisticContents, optimisticLedgerState } from "@/ledger/application/pending-facts";
-import { projectGroup, RECENT_EXPENSES, type GroupProjection } from "@/groups/domain/group-view";
+import { projectGroup, RECENT_EXPENSES } from "@/groups/domain/group-view";
 import {
   savePrefetchedContents,
   loadLedger,
@@ -43,7 +38,6 @@ import { openChatMetadata } from "./open-messages";
 import {
   beginRead,
   coalescedRead,
-  currentReadAttempt,
   fenceRead,
   inFlightRead,
   isCurrentRead,
@@ -59,18 +53,21 @@ type ReadyStatus = Extract<LedgerReadStatus, { kind: "ready" }>;
 type LockedStatus = Extract<LedgerReadStatus, { kind: "locked" }>;
 
 type ReadyView = {
-  confirmed: GroupLedgerState;
+  ledger: CachedGroupLedger;
   state: GroupLedgerState;
+  contents: ContentVersions;
   pending: boolean;
-  projection: GroupProjection;
+  viewerId: string;
 };
 
-type GroupLedgerRead =
-  | { kind: "invited"; meta: OpenedGroupMetadata }
-  | { kind: "locked"; meta: OpenedGroupMetadata; status: LockedStatus }
-  | { kind: "ready"; meta: OpenedGroupMetadata; status: ReadyStatus; view: ReadyView };
+type GroupLedgerRead = { meta: OpenedGroupMetadata; sentAt: number } & (
+  | { kind: "invited" }
+  | { kind: "locked"; status: LockedStatus }
+  | { kind: "ready"; status: ReadyStatus; view: ReadyView }
+);
 
 export type PrefetchedGroupRead = {
+  sentAt: number;
   snapshot: GroupSnapshot;
   digest: string;
   metadata: SealedGroupLedgerMetadata;
@@ -81,11 +78,24 @@ export type PrefetchedGroupRead = {
 type ReadyMetadata = {
   session: Session;
   meta: OpenedGroupMetadata;
+  sentAt: number;
+  ledgerVersion: number;
   digest: { value: string; snapshot: GroupSnapshot } | null;
 };
 
 const readyMetadata = new Map<string, ReadyMetadata>();
 const overlayPublishes = new Map<string, number>();
+let groupRequestsSent = 0;
+
+/** Numbers a request for groups as it leaves; one that leaves later counts above it. */
+export function nextGroupRequest(): number {
+  groupRequestsSent += 1;
+  return groupRequestsSent;
+}
+
+export function groupRequestMark(): number {
+  return groupRequestsSent;
+}
 
 /**
  * Call in the same tick as the drop: a read fetched before the removal must not resurrect the group.
@@ -144,6 +154,7 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
   const session = currentSession();
   const viewerId = await currentViewerId();
   if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
+  const sentAt = prefetched?.sentAt ?? nextGroupRequest();
   const sealedMetadata = prefetched === null
     ? readSealedGroupMetadata(groupId)
     : Promise.resolve(prefetched.metadata);
@@ -157,7 +168,7 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
   }
   const { meta, profileOpened } = await metadataRead;
   if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
-  if (!isAcceptedMember(meta.members, viewerId)) return { kind: "invited", meta };
+  if (!isAcceptedMember(meta.members, viewerId)) return { kind: "invited", meta, sentAt };
   // Without an opened profile the group stays locked, whatever the ledger folds to.
   const ledger = await (ledgerRead ?? (
     prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger)
@@ -169,18 +180,17 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
   const status: ReadyStatus | LockedStatus = profileOpened
     ? await ledgerStatus(groupId, ledger)
     : { kind: "locked", blockedAtSeq: ledger.blockedAtSeq };
-  if (status.kind === "locked") return { kind: "locked", meta, status };
-  return { kind: "ready", meta, status, view: await readyView({ groupId, meta, ledger, viewerId }) };
+  if (status.kind === "locked") return { kind: "locked", meta, sentAt, status };
+  return { kind: "ready", meta, sentAt, status, view: await readyView({ groupId, ledger, viewerId }) };
 }
 
 /** The confirmed fold with this device's pending facts on top, and the newest heads' content opened. */
 async function readyView(input: {
   groupId: string;
-  meta: OpenedGroupMetadata;
   ledger: CachedGroupLedger;
   viewerId: string;
 }): Promise<ReadyView> {
-  const { groupId, meta, ledger, viewerId } = input;
+  const { groupId, ledger, viewerId } = input;
   const state = optimisticLedgerState(ledger.state);
   const pending = optimisticContents(ledger.state);
   const heads = expenseSummariesOf({ state, contents: new Map(), viewerId })
@@ -190,8 +200,7 @@ async function readyView(input: {
   for (const [expenseId, versions] of pending) {
     contents.set(expenseId, new Map([...contents.get(expenseId) ?? [], ...versions]));
   }
-  const projection = projectGroup({ meta, ledger, shown: state, contents, viewerId, moneyConfirmed: true });
-  return { confirmed: ledger.state, state, pending: hasStagedFacts(ledger.state), projection };
+  return { ledger, state, contents, pending: hasStagedFacts(ledger.state), viewerId };
 }
 
 /**
@@ -216,13 +225,16 @@ function dropRefusedCreates(input: { groupId: string; shown: readonly ExpenseSum
   });
 }
 
-function publishReady(view: ReadyView, status: ReadyStatus): GroupSnapshot | undefined {
-  const groupId = view.projection.snapshot.group.id;
+function publishReady(meta: OpenedGroupMetadata, view: ReadyView, status: ReadyStatus): GroupSnapshot | undefined {
+  const groupId = meta.group.id;
   const viewerId = useAppStore.getState().me?.id;
-  if (viewerId !== undefined) forgetLandedAttemptIds(viewerId, groupId, view.confirmed);
+  if (viewerId !== undefined) forgetLandedAttemptIds(viewerId, groupId, view.ledger.state);
   const shown = useAppStore.getState().groups[groupId]?.recentExpenses ?? [];
   const marked: ReadyStatus = view.pending ? { ...status, pending: true } : status;
-  const committed = useAppStore.getState().applyLedgerProjection({ ...view.projection, status: marked });
+  const projection = projectGroup({
+    meta, ledger: view.ledger, shown: view.state, contents: view.contents, viewerId: view.viewerId, moneyConfirmed: true,
+  });
+  const committed = useAppStore.getState().applyLedgerProjection({ ...projection, status: marked });
   if (committed !== undefined) dropRefusedCreates({ groupId, shown, state: view.state });
   return committed;
 }
@@ -236,16 +248,25 @@ export function publishReadFailure(groupId: string, error: unknown): void {
   publishStatus(groupId, { kind: "error", code: error instanceof RequestError ? error.code : "unknown" });
 }
 
-function publishGroupLedger(read: GroupLedgerRead, digest: string | null): GroupSnapshot | undefined {
+function publishGroupLedger(read: GroupLedgerRead, prefetched: PrefetchedGroupRead | null): GroupSnapshot | undefined {
+  const groupId = read.meta.group.id;
+  const meta = prefetched === null
+    ? read.meta
+    : metadataFromAnswer(read.meta, prefetched.snapshot, useAppStore.getState().groups[groupId]);
+  if (meta === null) return undefined;
   if (read.kind === "ready") {
-    const entry: ReadyMetadata = { session: currentSession(), meta: read.meta, digest: null };
-    readyMetadata.set(read.meta.group.id, entry);
-    const committed = publishReady(read.view, read.status);
-    if (digest !== null && committed !== undefined) entry.digest = { value: digest, snapshot: committed };
+    const entry: ReadyMetadata = {
+      session: currentSession(), meta, sentAt: read.sentAt, ledgerVersion: read.meta.group.ledgerVersion, digest: null,
+    };
+    readyMetadata.set(groupId, entry);
+    const committed = publishReady(meta, read.view, read.status);
+    if (prefetched !== null && meta === read.meta && committed !== undefined) {
+      entry.digest = { value: prefetched.digest, snapshot: committed };
+    }
     return committed;
   }
-  useAppStore.getState().applyLedgerMetadata([read.meta]);
-  if (read.kind === "locked") publishStatus(read.meta.group.id, read.status);
+  if (meta === read.meta) useAppStore.getState().applyLedgerMetadata([meta]);
+  if (read.kind === "locked") publishStatus(groupId, read.status);
   return undefined;
 }
 
@@ -259,11 +280,10 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
   let committed: GroupSnapshot | undefined;
   try {
     read = await trackedRead(key, attempt, () => readGroupLedger(groupId, prefetched), (value) => {
-      if (prefetched !== null && !sameGroupMetadata(useAppStore.getState().groups[groupId], prefetched.snapshot)) return;
       // Group summaries can advance recorded health without refreshing an open expense's history.
       if (value.kind === "ready") previousHealth = useAppStore.getState().expenseHealth;
       if (value.kind === "invited") dropGroupInvitedAgain(value.meta, atRequest);
-      committed = publishGroupLedger(value, prefetched?.digest ?? null);
+      committed = publishGroupLedger(value, prefetched);
     });
   } catch (error) {
     if (error instanceof RequestError && error.code === "not_a_member") {
@@ -284,7 +304,7 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
     && state.groups[groupId] === committed
     && isCurrentRead(key, attempt)
   ) {
-    groupMoneyPublished.call({ groupId, state: read.view.confirmed, previousHealth });
+    groupMoneyPublished.call({ groupId, state: read.view.ledger.state, previousHealth });
   }
   const lastEventId = state.groups[groupId]?.lastEventId ?? null;
   if (prefetched === null && previousEventId !== null && lastEventId !== null && lastEventId > previousEventId) {
@@ -301,14 +321,28 @@ export function readGroup(requested: string): Promise<void> {
   return coalescedRead(groupReadKey(groupId), () => readLedgerProjection(groupId, null));
 }
 
+/** Whether this answer would leave the group as it is shown, or belongs to an older ledger than the one shown. */
+function bringsNothing(groupId: string, { sentAt, snapshot, digest, metadata }: PrefetchedGroupRead): boolean {
+  const { groups, me } = useAppStore.getState();
+  const shown = groups[groupId];
+  if (!isAcceptedMember(shown?.members, me?.id)) return true;
+  const { ledgerVersion } = metadata.group;
+  if (ledgerVersion < shown.group.ledgerVersion || readyMetadataDigest(groupId) === digest) return true;
+  if (!moneyCaughtUp(groupId, ledgerVersion)) return false;
+  const answeredLater = (readyMetadata.get(groupId)?.sentAt ?? 0) > sentAt;
+  return answeredLater || (shown.group !== snapshot.group && !sameGroupMetadata(shown, snapshot));
+}
+
+/** Waits for the group's reads under way instead of asking again: this answer may be the only one left to publish. */
 export async function readGroupFrom(requested: string, prefetched: PrefetchedGroupRead): Promise<void> {
   const groupId = requested.toLowerCase();
   const key = groupReadKey(groupId);
   const session = currentSession();
   for (let older = inFlightRead(key); older !== undefined; older = inFlightRead(key)) {
     await older.catch(() => undefined);
-    if (!session.isCurrent() || moneyCaughtUp(groupId)) return;
+    if (!session.isCurrent()) return;
   }
+  if (bringsNothing(groupId, prefetched)) return;
   await coalescedRead(key, () => readLedgerProjection(groupId, prefetched));
 }
 
@@ -325,14 +359,17 @@ export function readyMetadataDigest(groupId: string): string | null {
   return entry.digest.value;
 }
 
-/** Whether the money shown was read as ready no earlier than the group's metadata, which a bootstrap can move ahead. */
-export function moneyCaughtUp(groupId: string): boolean {
+/**
+ * Whether the money shown was read as ready no earlier than the group's metadata, which a bootstrap can move ahead, and
+ * no earlier than `answeredVersion`.
+ */
+export function moneyCaughtUp(groupId: string, answeredVersion = 0): boolean {
   const read = readyMetadata.get(groupId);
   const { groups, ledgerRead } = useAppStore.getState();
   const shown = groups[groupId];
   const money = ledgerRead[groupId];
   return read !== undefined && read.session.isCurrent() && shown !== undefined && money?.kind === "ready"
-    && shown.group.ledgerVersion <= Math.max(money.lastSeq, read.meta.group.ledgerVersion);
+    && Math.max(shown.group.ledgerVersion, answeredVersion) <= Math.max(money.lastSeq, read.ledgerVersion);
 }
 
 /** What the group shows now, with the archive flag, dm state, and overview its last ready read reported. */
@@ -361,9 +398,9 @@ export async function showPendingFacts(groupId: string, session: Session): Promi
   if (!session.isCurrent()) return;
   const shown = useAppStore.getState().groups[groupId];
   if (ledger === null || ledger.blockedAtSeq !== null || shown === undefined) return;
-  const view = await readyView({ groupId, meta: shownMetadata(shown, read.meta), ledger, viewerId });
+  const view = await readyView({ groupId, ledger, viewerId });
   if (overlayPublishes.get(groupId) !== ticket || !session.isCurrent()) return;
-  publishReady(view, { kind: "ready", lastSeq: ledger.lastSeq });
+  publishReady(shownMetadata(shown, read.meta), view, { kind: "ready", lastSeq: ledger.lastSeq });
 }
 
 export async function drainGroups(queue: string[], run: (groupId: string) => Promise<void>): Promise<void> {
@@ -374,68 +411,3 @@ export async function drainGroups(queue: string[], run: (groupId: string) => Pro
   };
   await Promise.all(Array.from({ length: Math.min(VISIBLE_SYNC_CONCURRENCY, queue.length) }, drain));
 }
-
-/**
- * Paints each accepted group from its cached confirmed fold as a stale read before any network read answers, so money
- * shows as loading until a read confirms it. Pending facts stay out, and a group a read already published is left alone.
- */
-export async function showCachedGroups(): Promise<void> {
-  const session = currentSession();
-  const sessionViewerId = await getSupabase().auth.getSession().then(
-    ({ data }) => data.session?.user.id,
-    () => undefined,
-  );
-  const { groupOrder, groups, ledgerRead, lastBootstrappedAccountId, me } = useAppStore.getState();
-  const viewerId = me?.id;
-  if (
-    !session.isCurrent() || viewerId === undefined || lastBootstrappedAccountId !== viewerId ||
-    sessionViewerId !== viewerId
-  ) {
-    return;
-  }
-  const queue = groupOrder.filter(
-    (groupId) => ledgerRead[groupId] === undefined && isAcceptedMember(groups[groupId]?.members, viewerId),
-  );
-  // A cache that cannot be read leaves that group to the network read.
-  await drainGroups(queue, (groupId) => showCachedGroup(groupId, session, viewerId).catch(() => undefined));
-}
-
-async function showCachedGroup(groupId: string, session: Session, viewerId: string): Promise<void> {
-  const attempt = currentReadAttempt(groupReadKey(groupId));
-  const ledger = await readCachedLedger(groupId);
-  if (!session.isCurrent() || ledger === null || ledger.blockedAtSeq !== null) return;
-  const heads = expenseSummariesOf({ state: ledger.state, contents: new Map(), viewerId })
-    .slice(0, RECENT_EXPENSES)
-    .map(({ id }) => id);
-  const contents = await readCachedContents(heads);
-  const { groups, ledgerRead } = useAppStore.getState();
-  const current = groups[groupId];
-  if (
-    !session.isCurrent() ||
-    current === undefined ||
-    !isAcceptedMember(current.members, viewerId) ||
-    ledgerRead[groupId] !== undefined ||
-    currentReadAttempt(groupReadKey(groupId)) !== attempt
-  ) {
-    return;
-  }
-  const projection = projectGroup({
-    meta: metadataOfSnapshot(current), ledger, shown: ledger.state, contents, viewerId, moneyConfirmed: false,
-  });
-  useAppStore.getState().applyLedgerProjection({
-    ...withCachedContent(projection, contents),
-    status: { kind: "stale", lastSeq: ledger.lastSeq },
-  });
-}
-
-function withCachedContent(projection: GroupProjection, contents: ContentVersions): GroupProjection {
-  const recentExpenses = projection.snapshot.recentExpenses.filter(
-    ({ id, versionNo }) => contents.get(id)?.has(versionNo) === true,
-  );
-  const kept = new Set(recentExpenses.map(({ id }) => id));
-  return {
-    snapshot: { ...projection.snapshot, recentExpenses },
-    health: Object.fromEntries(Object.entries(projection.health).filter(([id]) => kept.has(id))),
-  };
-}
-
