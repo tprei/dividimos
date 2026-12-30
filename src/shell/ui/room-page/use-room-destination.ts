@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { loadGroup } from "@/groups/application/load-group";
 import { acceptedMembers } from "@/groups/domain/membership";
+import { loadRoomGroup } from "@/rooms/application/load-room-group";
 import type { RoomFinalizationParticipant, RoomView } from "@/rooms/domain/room";
 import { joinedByRecording } from "@/rooms/domain/room-joiners";
 import type { RoomDestination } from "@/rooms/ui/review/room-review";
@@ -32,7 +32,7 @@ export function useRoomDestination(
   useEffect(() => {
     if (groupId === null) return;
     let active = true;
-    void loadGroup(groupId).then(
+    void loadRoomGroup(groupId).then(
       () => {
         if (active) setLastRead({ groupId, attempt, error: null });
       },

@@ -6,8 +6,8 @@ import { useAppStore } from "@/store/app-store";
 import { dmSnapshot, me, namedMember, snapshot } from "@/test/store-fixtures";
 import { useRoomDestination } from "./use-room-destination";
 
-const mocks = vi.hoisted(() => ({ loadGroup: vi.fn() }));
-vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
+const mocks = vi.hoisted(() => ({ loadRoomGroup: vi.fn() }));
+vi.mock("@/rooms/application/load-room-group", () => ({ loadRoomGroup: mocks.loadRoomGroup }));
 
 const participant = (id: string, ordinal: number, displayName: string) => ({
   id,
@@ -71,7 +71,7 @@ describe("useRoomDestination", () => {
   it("waits for the group's real name instead of the one kept on the device", async () => {
     useAppStore.setState({ groups: { g1: withoutOpenedIdentity(group) } });
     let arrive = () => undefined as void;
-    mocks.loadGroup.mockImplementation(() => new Promise<void>((resolve) => { arrive = resolve; }));
+    mocks.loadRoomGroup.mockImplementation(() => new Promise<void>((resolve) => { arrive = resolve; }));
     const { result } = renderHook(() => useRoomDestination(view, routes));
     expect(result.current).toEqual({ status: "reading" });
 
@@ -91,7 +91,7 @@ describe("useRoomDestination", () => {
       place: { kind: "new", name: "Sexta no bar" },
       joiningIds: ["p-bob", "p-rafa", "p-duda"],
     });
-    expect(mocks.loadGroup).not.toHaveBeenCalled();
+    expect(mocks.loadRoomGroup).not.toHaveBeenCalled();
   });
 
   it("adds nobody to a conversation, even when its read fails", async () => {
@@ -99,7 +99,7 @@ describe("useRoomDestination", () => {
     const bob = namedMember("user-2", "accepted", "Bob Reis").user;
     const conversation = { ...dmSnapshot("g1"), dmCounterparty: bob };
     useAppStore.setState({ groups: { g1: conversation } });
-    mocks.loadGroup.mockRejectedValueOnce(new Error("offline"));
+    mocks.loadRoomGroup.mockRejectedValueOnce(new Error("offline"));
     const { result } = renderHook(() => useRoomDestination(view, routes));
     await act(async () => undefined);
 
@@ -109,11 +109,11 @@ describe("useRoomDestination", () => {
   it("offers another try when the group could not be read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     useAppStore.setState({ groups: { g1: withoutOpenedIdentity(group) } });
-    mocks.loadGroup.mockRejectedValueOnce(new Error("offline"));
+    mocks.loadRoomGroup.mockRejectedValueOnce(new Error("offline"));
     const { result } = renderHook(() => useRoomDestination(view, routes));
     await waitFor(() => expect(result.current).toMatchObject({ status: "failed", retrying: false }));
 
-    mocks.loadGroup.mockImplementation(async () => {
+    mocks.loadRoomGroup.mockImplementation(async () => {
       useAppStore.setState({ groups: { g1: group } });
     });
     await act(async () => {

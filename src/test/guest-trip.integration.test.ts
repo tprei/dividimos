@@ -7,7 +7,8 @@ import { newEditIntent } from "@/ledger/application/write-intent";
 import { guestsOf } from "@/ledger/domain/ledger-views";
 import { transfersFromBalances } from "@/ledger/domain/transfers";
 import type * as Announcements from "@/notifications/application/announce-event";
-import { finalizeRoom } from "@/rooms/application/finalize-room";
+import { finalizeRoom, readRoomFinalizationRoutes } from "@/rooms/application/finalize-room";
+import { loadRoomGroup } from "@/rooms/application/load-room-group";
 import { roomGuestsOf } from "@/rooms/domain/room-guests";
 import { createGuestCorrections } from "@/settlements/application/correct-guest-payment";
 import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
@@ -88,11 +89,13 @@ describe.skipIf(!isIntegrationTestReady)("a trip with somebody who has no accoun
     const room = await closedActorRoom(marina, {
       hostName: marinaUser.name, groupTarget: { kind: "existing", groupId }, accounts: [], guests: ["joao", "Léo"], anon: anonymousVisitor(),
     });
-    const groupGuests = guestsOf(await marina.sync(groupId));
+    // The room is reviewed on a page of its own, which starts without the keys of the groups.
+    startNewSession();
+    await loadRoomGroup(groupId);
     const inRoom = roomGuestsOf({
       participants: room.view.room.participants,
-      routes: room.view.room.participants.map(({ id, isGuest }) => ({ roomParticipantId: id, userId: isGuest ? null : marina.userId })),
-      groupGuests,
+      routes: await readRoomFinalizationRoutes(room.roomId, room.view.room.revision),
+      groupGuests: useAppStore.getState().groups[groupId].guests,
     }, new Map());
     const { payload } = await marina.prepareRoomFinalize({
       view: room.view, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 6_000 }],

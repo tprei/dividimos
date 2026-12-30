@@ -10,10 +10,10 @@ import { RoomReviewing } from "./room-reviewing";
 import type { RoomEntry } from "./use-room-entry";
 import { useRoomReview } from "./use-room-review";
 
-const mocks = vi.hoisted(() => ({ finalizeRoom: vi.fn(), loadGroup: vi.fn(async () => undefined) }));
+const mocks = vi.hoisted(() => ({ finalizeRoom: vi.fn(), loadRoomGroup: vi.fn(async () => undefined) }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
-vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
+vi.mock("@/rooms/application/load-room-group", () => ({ loadRoomGroup: mocks.loadRoomGroup }));
 vi.mock("@/rooms/application/finalize-room", () => ({
   finalizeRoom: mocks.finalizeRoom,
   readRoomFinalizationRoutes: async () => [
