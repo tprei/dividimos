@@ -106,13 +106,15 @@ export function allocateByWeights(
 
 /**
  * Distribute `total` evenly across `count` entities using quotient/remainder
- * in participant order. Equivalent to `allocateByWeights` with equal weights.
+ * in participant order, starting where `centsBefore` left off (see `splitEvenly`).
+ * Equivalent to `allocateByWeights` with equal weights when it is zero.
  * Rejects a non-integer, negative, NaN, Infinity, or above-cap total, so a
  * truncated negative remainder can never silently drop the exact-sum contract.
  */
 export function allocateEvenly(
   total: ExpenseCents | number,
   count: number,
+  centsBefore = 0,
 ): ValidationResult<readonly ExpenseCents[], ExpenseMoneyIssue> {
   if (!Number.isInteger(count) || count < 0) {
     return err({ code: "invalid_allocation_weights", reason: "no_entities" });
@@ -127,24 +129,23 @@ export function allocateEvenly(
   if (!totalResult.ok) {
     return totalResult;
   }
-  const totalBig = BigInt(totalResult.value);
-  const base = totalBig / BigInt(count);
-  const remainder = Number(totalBig - base * BigInt(count));
-  const result: ExpenseCents[] = [];
-  for (let i = 0; i < count; i++) {
-    result.push(brandExpenseCents(Number(base) + (i < remainder ? 1 : 0)));
-  }
-  return { ok: true, value: Object.freeze(result) };
+  return { ok: true, value: Object.freeze(splitEvenly(totalResult.value, count, centsBefore).map(brandExpenseCents)) };
 }
 
 /**
  * An even split without the R$ 999.999,99 cap of `allocateEvenly`. A draft can
  * pass the cap while someone types; saving it is what refuses it.
+ *
+ * `centsBefore` is what the lines above this one add up to. The leftover cents
+ * start at the person that sum stops at, so a bill of many shared lines comes
+ * out within one cent of splitting its total, instead of the first person
+ * paying the leftover cents of every line.
  */
-export function splitEvenly(totalCents: number, count: number): number[] {
+export function splitEvenly(totalCents: number, count: number, centsBefore = 0): number[] {
   const each = Math.floor(totalCents / count);
   const remainder = totalCents - each * count;
-  return Array.from({ length: count }, (_, index) => each + (index < remainder ? 1 : 0));
+  const first = centsBefore % count;
+  return Array.from({ length: count }, (_, index) => each + ((index - first + count) % count < remainder ? 1 : 0));
 }
 
 /**

@@ -6,10 +6,14 @@ import type { ValidationResult } from "@/shared/kernel/result";
 /**
  * Allocate one item's cents across its claims with the largest-remainder
  * algorithm: `base_i = floor(totalCents * ticks_i / sum(ticks))` in `bigint`,
- * leftover cents one each by descending exact remainder, ties broken by
- * ascending ordinal (then input order — the comparator is explicit because the
- * ES2017 target does not guarantee sort stability). Rows return in ascending
- * ordinal order, one per claim.
+ * leftover cents one each by descending exact remainder. Ties go round the
+ * table: they start at the ordinal that `centsBefore`, the sum of the lines
+ * above, stops at, so people who share many lines end within a cent of each
+ * other and nobody's amount moves when someone else takes another line. Rows
+ * return in ascending ordinal order (then input order — the comparator is
+ * explicit because the ES2017 target does not guarantee sort stability), one
+ * per claim. Ticks one apart are an even split of a line they do not divide,
+ * so they weigh the same.
  *
  * The weight denominator is the sum of the supplied ticks, so the caller MUST
  * pass a complete claim set — ticks summing to the item capacity
@@ -23,6 +27,7 @@ import type { ValidationResult } from "@/shared/kernel/result";
 export function allocateAssignmentItemCents(
   totalCents: number,
   claims: readonly { participantId: string; ordinal: number; ticks: number }[],
+  centsBefore = 0,
 ): ValidationResult<readonly { participantId: string; amountCents: number }[], ExpenseMoneyIssue> {
   if (claims.length === 0) {
     return fail({ code: "invalid_allocation_weights", reason: "no_entities" });
@@ -89,30 +94,34 @@ export function allocateAssignmentItemCents(
       ),
     };
   }
-  let ticksSum = BigInt(0);
-  for (const { claim } of ordered) {
-    ticksSum += BigInt(claim.ticks);
-  }
-  if (ticksSum === BigInt(0)) {
+  const held = ordered.flatMap(({ claim }) => (claim.ticks > 0 ? [claim.ticks] : []));
+  if (held.length === 0) {
     return fail({ code: "invalid_allocation_weights", reason: "zero_weight" });
   }
+  const even = Math.max(...held) - Math.min(...held) <= 1;
+  const weights = ordered.map(({ claim }) => BigInt(even ? Math.min(claim.ticks, 1) : claim.ticks));
+  const weightSum = weights.reduce((sum, weight) => sum + weight, BigInt(0));
   const totalBig = BigInt(totalCents);
   const bases: bigint[] = [];
   const remainders: bigint[] = [];
   let baseSum = BigInt(0);
-  for (const { claim } of ordered) {
-    const product = totalBig * BigInt(claim.ticks);
-    const base = product / ticksSum;
+  for (const weight of weights) {
+    const product = totalBig * weight;
+    const base = product / weightSum;
     bases.push(base);
-    remainders.push(product - base * ticksSum);
+    remainders.push(product - base * weightSum);
     baseSum += base;
   }
   const toDistribute = Number(totalBig - baseSum);
   const order = remainders
-    .map((remainder, index) => ({ remainder, index }))
+    .map((remainder, index) => {
+      const tied = remainders.flatMap((other, at) => (other === remainder ? [at] : []));
+      const turn = (tied.indexOf(index) - (centsBefore % tied.length) + tied.length) % tied.length;
+      return { remainder, index, turn };
+    })
     .sort((a, b) =>
       a.remainder === b.remainder
-        ? a.index - b.index
+        ? a.turn - b.turn
         : a.remainder > b.remainder
           ? -1
           : 1,

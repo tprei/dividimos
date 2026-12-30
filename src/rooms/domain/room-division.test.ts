@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildAssignmentDivision, buildAssignmentExpense } from "@/rooms/domain/room-division";
 import { allocateAssignmentItemCents } from "./allocate-item-cents";
-import { claimTicksForFraction, claimTicksForQuantity, ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
+import { claimTicksForFraction, claimTicksForQuantity, ROOM_TICKS_PER_MILLIUNIT, ROOM_TICKS_PER_UNIT } from "./claim-ticks";
+import { splitTicksEvenly } from "./claims";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import type { RoomParticipant, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayerPayload, ExpensePayload } from "@/ledger/domain/expense-record";
@@ -262,6 +263,21 @@ describe("allocateAssignmentItemCents", () => {
     });
   });
 
+  it.each([[0, [334, 333, 333]], [1_000, [333, 334, 333]], [1_001, [333, 333, 334]]])(
+    "starts the leftover cents where %i cents of lines above stopped",
+    (centsBefore, amounts) => {
+      const result = allocateAssignmentItemCents(1_000, oneThirdClaims, centsBefore);
+      expect(result.ok && result.value.map((row) => row.amountCents)).toEqual(amounts);
+    },
+  );
+
+  it("weighs ticks one apart the same, so the seventh person takes leftover cents too", () => {
+    const claims = splitTicksEvenly(ROOM_TICKS_PER_UNIT, ["a", "b", "c", "d", "e", "f", "g"])
+      .map((share, ordinal) => ({ ...share, ordinal }));
+    const result = allocateAssignmentItemCents(1_000, claims, 6);
+    expect(result.ok && result.value.map((row) => row.amountCents)).toEqual([143, 143, 143, 143, 143, 142, 143]);
+  });
+
   it("returns an explicit zero vector for a zero-cent line", () => {
     const result = allocateAssignmentItemCents(0, oneThirdClaims);
     expect(result.ok).toBe(true);
@@ -452,11 +468,11 @@ describe("buildAssignmentExpense", () => {
     ]);
     expect(payload.itemAssignments).toEqual([
       { itemIndex: 0, participantIndex: 2, amountCents: 500 },
-      { itemIndex: 1, participantIndex: 0, amountCents: 34 },
+      { itemIndex: 1, participantIndex: 0, amountCents: 33 },
       { itemIndex: 1, participantIndex: 1, amountCents: 33 },
-      { itemIndex: 1, participantIndex: 2, amountCents: 33 },
+      { itemIndex: 1, participantIndex: 2, amountCents: 34 },
     ]);
-    expect(payload.shares).toEqual([34, 33, 533, 0]);
+    expect(payload.shares).toEqual([33, 33, 534, 0]);
     expect(payload.payers).toEqual([{ participantIndex: 2, amountCents: 600 }]);
   });
 
