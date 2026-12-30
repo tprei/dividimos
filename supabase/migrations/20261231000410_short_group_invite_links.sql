@@ -113,6 +113,7 @@ DECLARE
   v_profile_revision integer;
   v_expires_at timestamptz;
   v_max_uses integer;
+  v_constraint text;
 BEGIN
   v_actor := public.current_user_id();
 
@@ -177,10 +178,8 @@ BEGIN
 
   IF NOT FOUND THEN
     -- The primary key decides between two calls with one token: the second waits for the first, then inserts nothing.
-    -- A link the server made has no row here, so its code is looked up among the links.
     INSERT INTO guest_credentials.used_link_tokens (token_digest)
-    SELECT extensions.digest(convert_to(left(p_token, 8), 'utf8'), 'sha256')
-    WHERE NOT EXISTS (SELECT 1 FROM public.group_invite_links WHERE left(token, 8) = left(p_token, 8))
+    VALUES (extensions.digest(convert_to(left(p_token, 8), 'utf8'), 'sha256'))
     ON CONFLICT DO NOTHING;
     IF NOT FOUND THEN
       RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
@@ -189,13 +188,22 @@ BEGIN
     UPDATE public.group_invite_links SET is_active = false, sealed_keyring = NULL
     WHERE group_id = p_group_id AND (is_active OR sealed_keyring IS NOT NULL);
 
-    INSERT INTO public.group_invite_links (
-      group_id, token, created_by, is_active, expires_at, max_uses, sealed_keyring,
-      profile_preview_ct, profile_preview_epoch, profile_preview_revision
-    )
-    VALUES (p_group_id, p_token, v_actor, true, p_expires_at, p_max_uses, p_sealed_keyring,
-      p_profile_preview_ct, p_profile_epoch, p_profile_revision)
-    RETURNING expires_at, max_uses INTO v_expires_at, v_max_uses;
+    -- A link the server made has no row in used_link_tokens, so only this insert finds out that it has the same code.
+    BEGIN
+      INSERT INTO public.group_invite_links (
+        group_id, token, created_by, is_active, expires_at, max_uses, sealed_keyring,
+        profile_preview_ct, profile_preview_epoch, profile_preview_revision
+      )
+      VALUES (p_group_id, p_token, v_actor, true, p_expires_at, p_max_uses, p_sealed_keyring,
+        p_profile_preview_ct, p_profile_epoch, p_profile_revision)
+      RETURNING expires_at, max_uses INTO v_expires_at, v_max_uses;
+    EXCEPTION WHEN unique_violation THEN
+      GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
+      IF v_constraint = 'group_invite_links_code_key' THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
+      END IF;
+      RAISE;
+    END;
   END IF;
 
   RETURN jsonb_build_object(

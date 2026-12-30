@@ -182,6 +182,23 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(await previewOf(eve, token)).toMatchObject({ valid: true, groupId: mine.groupId });
   });
 
+  it("refuses a code that the server gives another link at the same moment", async () => {
+    const [ana, eve] = await createTestUsers(2);
+    const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
+    await createLink(ana, mine.args);
+    const old = serverGroupToken();
+    const { result, contention } = await forceLockContentionRace(databaseUrl, {
+      lockSql: "UPDATE public.group_invite_links SET token = $2 WHERE group_id = $1",
+      lockParams: [mine.groupId, old],
+      queryContains: ["create_invite_link"],
+      expectedRacers: 1,
+    }, () => linkRefusal(eve, { ...theirs.args, p_token: codeOf(old) + newGroupToken().slice(8) }));
+
+    expect(contention.observed).toBe(true);
+    expect(result).toEqual(UNAVAILABLE);
+    expect(await previewOf(eve, old)).toMatchObject({ valid: true, groupId: mine.groupId });
+  });
+
   it("still opens, joins and claims by the links the server makes", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     const [guest, group] = [await guestOf(ana), await groupOf(ana)];
