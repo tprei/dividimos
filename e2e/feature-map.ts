@@ -302,6 +302,7 @@ export const features: Feature[] = [
       synthetic("invite-link-keyring", "a joiner opens the link's keyring and keeps their own wraps"),
       synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
       synthetic("security-invite-links", "a removed member's invite link stops admitting anyone"),
+      vitest("src/groups/ui/invite/group-invite-modal.test.tsx", "shows the link already sent instead of making one that would turn it off"),
       vitest("src/account/ui/links/join-actions.test.tsx", "joins through the sync mutation and redirects to the joined group"),
       acceptance("Scenario 3: Contacts Permission and WhatsApp Invite Flow"),
     ],
