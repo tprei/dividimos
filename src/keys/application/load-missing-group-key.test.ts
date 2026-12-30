@@ -11,7 +11,9 @@ import { loadMissingGroupKey } from "./load-missing-group-key";
 
 const keyringReads = () => vi.mocked(rpc).mock.calls.filter(([name]) => name === "get_my_keyring_state").length;
 
-async function serverHoldsTheKeyFor(mine: Generated): Promise<{ failNextRead: () => void }> {
+type FirstAnswer = "lost" | "without the key" | "complete";
+
+async function serverHoldsTheKeyFor(mine: Generated, firstAnswer: FirstAnswer): Promise<void> {
   const raw = utf8("0123456789abcdef0123456789abcdef");
   const sealed = toPgBytea(await hpkeSeal({
     recipientPublicRaw: mine.encryption.publicRaw,
@@ -20,29 +22,27 @@ async function serverHoldsTheKeyFor(mine: Generated): Promise<{ failNextRead: ()
     plaintext: raw,
   }));
   const proof = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw });
-  let failing = false;
+  let answer = firstAnswer;
   respondWith({
     get_my_keyring_state: () => {
-      if (failing) {
-        failing = false;
-        throw new RequestError("network");
-      }
+      const current = answer;
+      answer = "complete";
+      if (current === "lost") throw new RequestError("network");
       return {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
-        wraps: [{ groupId: G1, epoch: 1, sealed }],
+        wraps: current === "complete" ? [{ groupId: G1, epoch: 1, sealed }] : [],
         pending: [],
         epochs: [proof],
       };
     },
     get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
   });
-  return { failNextRead: () => { failing = true; } };
 }
 
 beforeEach(resetKeysTest);
 
 it("opens a group key this device does not hold yet, and asks only once", async () => {
-  await serverHoldsTheKeyFor(await useLocalAccount());
+  await serverHoldsTheKeyFor(await useLocalAccount(), "complete");
   await expect(currentEpochKey(G1)).rejects.toMatchObject({ code: "group_locked" });
 
   await loadMissingGroupKey(G1);
@@ -52,9 +52,8 @@ it("opens a group key this device does not hold yet, and asks only once", async 
   expect(keyringReads()).toBe(1);
 });
 
-it("fails when the keys could not be read, and opens the group on the next try", async () => {
-  const server = await serverHoldsTheKeyFor(await useLocalAccount());
-  server.failNextRead();
+it.each(["lost", "without the key"] as const)("fails when the answer is %s, and opens the group on the next try", async (firstAnswer) => {
+  await serverHoldsTheKeyFor(await useLocalAccount(), firstAnswer);
   await expect(loadMissingGroupKey(G1)).rejects.toMatchObject({ code: "group_locked" });
 
   await loadMissingGroupKey(G1);
