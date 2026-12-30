@@ -67,7 +67,7 @@ export function RoomShare({
           face={<GroupAvatarImage name={name} src={null} size="sm" />}
           name={name}
           detail={totalCents === undefined ? "Cada um marca o seu" : <Money cents={totalCents} size="sm" />}
-          message={roomTitle === undefined ? "Marque o que você consumiu no Dividimos!" : `Marque o que você consumiu em "${roomTitle}" no Dividimos!`}
+          message={roomTitle === undefined ? "Marca o que você consumiu:" : `Marca o que você consumiu em "${roomTitle}":`}
           onWhatsApp={(share) => void shareKeyed(share)}
           footer={url !== null && <ShareLinkControls onReplace={onRotate} replacing={rotating} disabled={rotationDisabled} />}
         >

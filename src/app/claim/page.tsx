@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
-  title: "Convite — Dividimos",
-  description: "Confirme sua participação em uma conta.",
+  title: { absolute: "Te colocaram numa conta" },
+  description: "Confirma sua parte e acerta no Pix.",
 };
 
 export default function ClaimPage() {

@@ -1,16 +1,27 @@
 import { GroupIdSchema } from "@/groups/application/create-group";
 import type { InviteLink } from "@/groups/domain/invitation";
-import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
-import type { CachedClaimToken } from "@/keys/infrastructure/claim-link-storage";
+import { decodeInviteLink, decodeInvitePreview } from "@/groups/infrastructure/invite-wire";
+import {
+  clearClaimToken,
+  readClaimTokenEntry,
+  writeClaimToken,
+  type CachedClaimToken,
+} from "@/keys/infrastructure/claim-link-storage";
 import { toPgBytea, toBase64Url } from "@/shared/kernel/bytes";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { inviteLinkKeyring } from "@/keys/application/share-group-key";
+import { unlockedAccount } from "@/keys/application/unlock-account";
 import { withCurrentEpoch } from "@/keys/application/rotate-group-key";
 import { sealInviteCapsule } from "@/groups/application/group-profile";
 import { decodeWire } from "@/shared/kernel/wire";
 import { useAppStore } from "@/store/app-store";
 import { currentSession, type Session } from "@/shared/backend/session";
+
+/** A link with less than this left would expire on whoever gets it now. */
+const LEAST_TIME_LEFT_MS = 24 * 60 * 60 * 1000;
 
 export type CreatedInviteLink = InviteLink & Pick<CachedClaimToken, "linkKey" | "sealedAt">;
 
@@ -28,7 +39,27 @@ function issuerGuard(): () => void {
   };
 }
 
-/** Mints a link whose fragment key opens the group's keyring. */
+/**
+ * The link this device already made for the group, or null when it lets nobody in anymore or is about to stop.
+ * Making another one turns it off in every chat it was sent to, so the invite screen asks for this first.
+ */
+export async function savedInviteLink(groupId: string): Promise<CachedClaimToken | null> {
+  const session = currentSession();
+  const { userId } = await unlockedAccount();
+  const saved = readClaimTokenEntry(groupId, userId);
+  if (saved === null || Date.parse(saved.expiresAt) - Date.now() < LEAST_TIME_LEFT_MS) return null;
+  const epochKnown = useKeyStore.getState().groupEpochs[groupId] !== undefined;
+  const [{ valid }] = await Promise.all([
+    rpc("preview_invite_link", { p_token: saved.token, p_preview_version: 1 }, decodeInvitePreview),
+    epochKnown ? undefined : loadGroupKeys(),
+  ]);
+  assertLinkGeneration(session);
+  if (valid) return saved;
+  clearClaimToken(groupId);
+  return null;
+}
+
+/** Mints a link whose fragment key opens the group's keyring, and keeps it on this device until it expires. */
 export async function createInviteLink(
   groupId: string,
   expiresAt: string | null,
@@ -59,9 +90,19 @@ export async function createInviteLink(
     };
   });
   assertIssuer();
+  const ownerId = useAppStore.getState().me?.id;
+  if (ownerId && issued.expiresAt !== null) {
+    writeClaimToken(groupId, ownerId, {
+      token: issued.token,
+      linkKey: issued.linkKey,
+      expiresAt: issued.expiresAt,
+      sealedAt: issued.sealedAt,
+    });
+  }
   return issued;
 }
 
 export async function deactivateInviteLink(groupId: string): Promise<void> {
   await rpc("deactivate_invite_link", { p_group_id: groupId }, (raw) => decodeWire(GroupIdSchema, raw));
+  clearClaimToken(groupId);
 }

@@ -10,6 +10,12 @@ import {
   type ExpenseDraft,
 } from "@/expenses/domain/expense-draft";
 
+/** What the lines above an item add up to, which decides who takes its leftover cents. */
+export function centsAbove(items: readonly Pick<DraftItem, "id" | "totalPriceCents">[], itemId: string): number {
+  const above = items.slice(0, items.findIndex((item) => item.id === itemId));
+  return above.reduce((sum, item) => sum + item.totalPriceCents, 0);
+}
+
 /** Payers typed against the old total no longer add up once it moves. */
 export function withoutStalePayers(draft: ExpenseDraft, change: DraftChange): DraftChange {
   const before = draftTotalCents(draft);
@@ -43,12 +49,16 @@ export function updateItem(draft: ExpenseDraft, itemId: string, updates: Partial
     splits:
       existing.totalPriceCents === updated.totalPriceCents
         ? draft.splits
-        : splitsForNewPrice(draft.splits, itemId, updated.totalPriceCents),
+        : splitsForNewPrice(draft.splits, updated, centsAbove(items, itemId)),
   });
 }
 
 /** Equal and percent divisions follow the new price. Fixed cents stay as typed. */
-function splitsForNewPrice(splits: DraftItemSplit[], itemId: string, totalPriceCents: number): DraftItemSplit[] {
+function splitsForNewPrice(
+  splits: DraftItemSplit[],
+  { id: itemId, totalPriceCents }: Pick<DraftItem, "id" | "totalPriceCents">,
+  centsBefore: number,
+): DraftItemSplit[] {
   const itemSplits = splits.filter((split) => split.itemId === itemId);
   const mode = itemSplits[0]?.splitType;
   if (!mode || mode === "fixed" || itemSplits.some((split) => split.splitType !== mode)) return splits;
@@ -62,6 +72,7 @@ function splitsForNewPrice(splits: DraftItemSplit[], itemId: string, totalPriceC
       })),
     },
     totalPriceCents,
+    centsBefore,
   );
   return [
     ...splits.filter((split) => split.itemId !== itemId),
@@ -85,8 +96,12 @@ export function removeItem(draft: ExpenseDraft, itemId: string): DraftChange {
   });
 }
 
-export function equalItemSplits(item: Pick<DraftItem, "id" | "totalPriceCents">, personIds: readonly string[]): DraftItemSplit[] {
-  const cents = splitEvenly(item.totalPriceCents, personIds.length);
+export function equalItemSplits(
+  item: Pick<DraftItem, "id" | "totalPriceCents">,
+  personIds: readonly string[],
+  centsBefore: number,
+): DraftItemSplit[] {
+  const cents = splitEvenly(item.totalPriceCents, personIds.length, centsBefore);
   return personIds.map((userId, index) => ({
     id: newDraftId(),
     itemId: item.id,
@@ -108,7 +123,7 @@ export function assignItemsEqually(
   return {
     splits: [
       ...draft.splits.filter((split) => !targeted.has(split.itemId)),
-      ...items.flatMap((item) => equalItemSplits(item, personIds)),
+      ...items.flatMap((item) => equalItemSplits(item, personIds, centsAbove(draft.items, item.id))),
     ],
   };
 }

@@ -52,8 +52,8 @@ const splitAll = () => screen.getByRole("button", { name: "Tudo igual pra todos"
 const consumersOf = (name: string) => within(screen.getByRole("group", { name: `Quem consumiu ${name}` }));
 
 describe("SplitSection", () => {
-  it("assigns an equal split across everyone to every item in one tap", () => {
-    const items = [item("a", "Pizza", 1000), item("b", "Refrigerante", 501)];
+  it("assigns an equal split across everyone to every item in one tap, taking turns on the leftover cents", () => {
+    const items = [item("a", "Pizza", 1001), item("b", "Refrigerante", 501)];
     const { onSaveDivision } = renderSplitSection({ items, people: [YOU, BRUNO] });
 
     fireEvent.click(splitAll());
@@ -61,11 +61,11 @@ describe("SplitSection", () => {
     expect(onSaveDivision).toHaveBeenCalledTimes(2);
     expect(onSaveDivision).toHaveBeenNthCalledWith(1, "a", {
       mode: "equal",
-      shares: [{ participantId: "u1", cents: 500 }, { participantId: "u2", cents: 500 }],
+      shares: [{ participantId: "u1", cents: 501 }, { participantId: "u2", cents: 500 }],
     });
     expect(onSaveDivision).toHaveBeenNthCalledWith(2, "b", {
       mode: "equal",
-      shares: [{ participantId: "u1", cents: 251 }, { participantId: "u2", cents: 250 }],
+      shares: [{ participantId: "u1", cents: 250 }, { participantId: "u2", cents: 251 }],
     });
   });
 
