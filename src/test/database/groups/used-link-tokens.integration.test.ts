@@ -33,7 +33,7 @@ const UNAVAILABLE: Refusal = { code: "P0001", message: "invalid_argument", detai
 const STRANGER: Refusal = { ...UNAVAILABLE, message: "not_a_member" };
 
 const newGuestToken = () => `gst2_${toBase64Url(randomBytes(32))}`;
-const newGroupToken = () => toBase64Url(randomBytes(27));
+const newGroupToken = () => toBase64Url(randomBytes(30));
 const serverGuestToken = () => `gst1_${toBase64Url(randomBytes(32))}`;
 const serverGroupToken = () => toBase64Url(randomBytes(24));
 const codeOf = (token: string) => token.slice(0, 8);
@@ -158,11 +158,14 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(await opens(eve, second)).toMatchObject({ status: "ready", guestId: mine.guestId });
   });
 
-  it("refuses a deleted group's token the server made before used tokens were kept, even under its code", async () => {
+  it.each([
+    { shape: "32 characters", oldToken: serverGroupToken },
+    { shape: "a UUID, as the first links had", oldToken: () => crypto.randomUUID() as string },
+  ])("refuses a deleted group's old token of $shape, even under its code", async ({ oldToken }) => {
     const [ana, eve] = await createTestUsers(2);
     const [mine, theirs] = [await groupOf(ana), await groupOf(eve)];
     await createLink(ana, mine.args);
-    const old = serverGroupToken();
+    const old = oldToken();
     await overwriteGroupToken(mine.groupId, old);
     expect(await previewOf(eve, old)).toMatchObject({ valid: true, groupId: mine.groupId });
     await deleteGroup(ana, mine.groupId);
@@ -270,6 +273,50 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const next = await createLink(ana, { ...args, p_token: newGroupToken() });
     expect(await linkRefusal(ana, request)).toEqual(UNAVAILABLE);
     expect(await previewOf(bruno, next.token)).toMatchObject({ valid: true, groupId });
+  });
+
+  it("answers a repeated group request after the group's profile changed, and no request with another revision", async () => {
+    const [ana] = await createTestUsers(1);
+    const { groupId, args } = await groupOf(ana);
+    const request = { ...args, p_token: newGroupToken() };
+    const created = await createLink(ana, request);
+    await withPg((pg) => pg.query("UPDATE public.groups SET profile_revision = profile_revision + 1 WHERE id = $1", [groupId]));
+
+    expect(await createLink(ana, request)).toEqual(created);
+    expect(await linkRefusal(ana, { ...request, p_profile_revision: args.p_profile_revision + 1 })).toEqual(UNAVAILABLE);
+    expect(await linkRefusal(ana, { ...args, p_token: newGroupToken() })).toEqual({ ...UNAVAILABLE, message: "stale_version" });
+  });
+
+  it("refuses a group link that expires while the call waits for the group", async () => {
+    const [ana] = await createTestUsers(1);
+    const { groupId, args } = await groupOf(ana);
+    const refusal = await withPg(async (pg) => {
+      await pg.query("BEGIN");
+      await pg.query("SELECT id FROM public.groups WHERE id = $1 FOR UPDATE", [groupId]);
+      const { rows: [{ expiry }] } = await pg.query<{ expiry: string }>("SELECT (clock_timestamp() + interval '1 second')::text AS expiry");
+      const waiting = linkRefusal(ana, { ...args, p_token: newGroupToken(), p_expires_at: expiry });
+      waiting.catch(() => undefined);
+      await pg.query("SELECT pg_sleep_until($1::timestamptz + interval '100 milliseconds')", [expiry]);
+      await pg.query("COMMIT");
+      return waiting;
+    });
+    expect(refusal).toEqual(UNAVAILABLE);
+  });
+
+  it("refuses a repeated guest request after the bill changed, because its link stopped opening too", async () => {
+    const [ana] = await createTestUsers(1);
+    const { groupId, guestId, args } = await guestOf(ana);
+    const request = { ...args, p_token: newGuestToken() };
+    const issued = await issueClaim(ana, request);
+    const actor = await createE2eeActor(ana);
+    const { rows: [bill] } = await withPg((pg) => pg.query<{ id: string }>(
+      "SELECT created_in_expense_id AS id FROM public.ledger_guests WHERE id = $1", [guestId],
+    ));
+    const { header, payload } = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
+    await actor.editExpense({ groupId, expenseId: bill.id, header: { ...header, title: "Jantar" }, payload, expectedVersionNo: 1 });
+
+    expect(await opens(ana, issued.token)).toEqual({ status: "not_found" });
+    expect(await claimRefusal(ana, request)).toEqual({ ...UNAVAILABLE, message: "stale_version" });
   });
 
   it("gives a guest token to only one of two calls made at the same moment", async () => {

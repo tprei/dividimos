@@ -99,8 +99,8 @@ REVOKE ALL ON FUNCTION public.preview_invite_link(text, smallint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.preview_invite_link(text, smallint) TO anon, authenticated;
 
 -- Installed apps keep calling the signature without p_token, which makes its own token of 32 characters. The app's
--- has 36, so a link the server made, live or long gone, never opens one the app made. The token is recorded by its
--- code, so neither can be used again.
+-- has 40, so a link the server made, live or long gone, never opens one the app made. It isn't 36, the length of the
+-- UUIDs that the first links had. The token is recorded by its code, so neither can be used again.
 CREATE FUNCTION public.create_invite_link(p_group_id uuid, p_sealed_keyring bytea, p_profile_preview_ct bytea, p_profile_epoch integer, p_profile_revision integer, p_token text, p_expires_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_max_uses integer DEFAULT NULL::integer) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
@@ -131,7 +131,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_operation';
   END IF;
 
-  IF p_token IS NULL OR p_token !~ '^[A-Za-z0-9_-]{36}$' THEN
+  IF p_token IS NULL OR p_token !~ '^[A-Za-z0-9_-]{40}$' THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
   END IF;
 
@@ -139,7 +139,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
   END IF;
 
-  IF p_expires_at IS NOT NULL AND p_expires_at <= now() THEN
+  IF p_expires_at IS NOT NULL AND p_expires_at <= clock_timestamp() THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
   END IF;
 
@@ -166,17 +166,19 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'stale_epoch';
   END IF;
 
-  IF v_profile_revision IS DISTINCT FROM p_profile_revision THEN
-    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'stale_version';
-  END IF;
-
-  -- The same request again, after its answer was lost: the link it made is still the live one.
+  -- The same request again, after its answer was lost: the link it made is still the live one, even if the group's
+  -- profile changed since.
   SELECT expires_at, max_uses INTO v_expires_at, v_max_uses FROM public.group_invite_links
   WHERE group_id = p_group_id AND token = p_token AND created_by = v_actor AND is_active
     AND sealed_keyring = p_sealed_keyring AND profile_preview_ct = p_profile_preview_ct
+    AND profile_preview_epoch = p_profile_epoch AND profile_preview_revision = p_profile_revision
     AND expires_at IS NOT DISTINCT FROM p_expires_at AND max_uses IS NOT DISTINCT FROM p_max_uses;
 
   IF NOT FOUND THEN
+    IF v_profile_revision IS DISTINCT FROM p_profile_revision THEN
+      RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'stale_version';
+    END IF;
+
     -- The primary key decides between two calls with one token: the second waits for the first, then inserts nothing.
     INSERT INTO guest_credentials.used_link_tokens (token_digest)
     VALUES (extensions.digest(convert_to(left(p_token, 8), 'utf8'), 'sha256'))
