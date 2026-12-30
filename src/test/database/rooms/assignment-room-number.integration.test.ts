@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { beforeAll, describe, expect, it } from "vitest";
+import { Client as DatabaseSession } from "pg";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 import { toPgBytea } from "@/shared/kernel/bytes";
@@ -34,6 +35,34 @@ async function openRoom(host: TestUser, client: Client): Promise<string> {
   const { error } = await client.rpc("create_assignment_room", args);
   if (error) throw new Error(error.message);
   return args.p_room_id;
+}
+
+const HOLD_THE_MISS_COUNTER =
+  "insert into public.rate_limit_counters (bucket, subject, window_start, count) values ('room_numbers.wrong', $1, now(), 1)";
+const COUNT_WAITING_SESSIONS =
+  "select count(distinct pid)::int as waiting from pg_locks where not granted and pid = any($1)";
+
+async function anonymousGuesserAt(address: string) {
+  const session = new DatabaseSession(process.env.SUPABASE_DB_URL);
+  await session.connect();
+  const { rows } = await session.query<{ pid: number }>(
+    "select pg_backend_pid() as pid, set_config('request.headers', $1, false)",
+    [JSON.stringify({ "cf-connecting-ip": address })],
+  );
+  await session.query("set role anon");
+  return {
+    pid: rows[0]?.pid,
+    guessWrong: () =>
+      session.query("select public.find_assignment_room_number($1)", [randomBytea(32)]).then(
+        () => "answered",
+        (error: Error) => error.message,
+      ),
+    leave: () => session.end(),
+  };
+}
+
+function randomAddress(): string {
+  return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
 }
 
 describe.skipIf(!isIntegrationTestReady)("the number of a room", () => {
@@ -134,5 +163,30 @@ describe.skipIf(!isIntegrationTestReady)("the number of a room", () => {
 
     await forget();
     expect((await findNumber(guesser, lookup)).error).toBeNull();
+  });
+
+  it("answers twenty of forty wrong guesses sent at once from one address, without holding up another address", async () => {
+    const address = randomAddress();
+    const elsewhere = await anonymousGuesserAt(randomAddress());
+    const guessers = await Promise.all(Array.from({ length: 40 }, () => anonymousGuesserAt(address)));
+    try {
+      const outcomes = await withPg(async (db) => {
+        await db.query("begin");
+        await db.query(HOLD_THE_MISS_COUNTER, [address]);
+        const guesses = guessers.map(({ guessWrong }) => guessWrong());
+        await vi.waitFor(async () => {
+          const { rows } = await db.query<{ waiting: number }>(COUNT_WAITING_SESSIONS, [guessers.map(({ pid }) => pid)]);
+          expect(rows[0]?.waiting).toBe(40);
+        }, 10_000);
+        expect(await elsewhere.guessWrong()).toBe("answered");
+        await db.query("rollback");
+        return Promise.all(guesses);
+      });
+
+      expect(outcomes.filter((outcome) => outcome === "answered")).toHaveLength(20);
+      expect(outcomes.filter((outcome) => outcome === "room_number_rate_limited")).toHaveLength(20);
+    } finally {
+      await Promise.all([elsewhere, ...guessers].map(({ leave }) => leave()));
+    }
   });
 });
