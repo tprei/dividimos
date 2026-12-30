@@ -124,6 +124,19 @@ it("ignores a late claim across an account switch and only accepts a fresh link"
   expect(await screen.findByRole("button", { name: "Confirmar minha parte" })).toBeEnabled();
 });
 
+it("opens and claims through a short link", async () => {
+  const secret = "AAECAwQFBgcICQoLDA0ODw";
+  history.replaceState(null, "", `/claim#${secret}`);
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+
+  await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
+
+  expect(previewGuestClaim).toHaveBeenCalledWith(secret);
+  expect(claimGuest).toHaveBeenCalledExactlyOnceWith({ token: null, linkKey: secret });
+  expect(location.href).toBe(`${location.origin}/claim`);
+});
+
 it("explains an incomplete link and offers neither sign-in nor claim", async () => {
   history.replaceState(null, "", `/claim#${credential.token}`);
   vi.mocked(previewGuestClaim).mockResolvedValue({ kind: "invalid_link" });
