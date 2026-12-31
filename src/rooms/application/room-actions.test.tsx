@@ -1170,6 +1170,10 @@ describe("assignment room sync", () => {
 
     const completion = await loadRoomCompletion(ROOM_ID);
 
+    expect(completion.seats).toEqual([
+      { roomParticipantId: MEMBER_ID, index: 0 },
+      { roomParticipantId: PARTICIPANT_ID, index: 1 },
+    ]);
     expect(completion.bill).toEqual({
       totalCents: 10_000,
       participants: [

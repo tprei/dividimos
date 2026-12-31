@@ -78,14 +78,30 @@ export function guestIdWithLook(look: GuestLook, newId: () => string): string {
  */
 export function distinctAnimals(ids: readonly string[]): ReadonlyMap<string, GuestAnimal> {
   const animals = new Map<string, GuestAnimal>();
-  const taken = new Set<GuestAnimal>();
-  for (const id of ids) {
-    const own = guestLook(id).animal;
-    const start = GUEST_ANIMALS.indexOf(own);
-    const inOrder = [...GUEST_ANIMALS.slice(start), ...GUEST_ANIMALS.slice(0, start)];
-    const animal = inOrder.find((candidate) => !taken.has(candidate)) ?? own;
-    animals.set(id, animal);
-    taken.add(animal);
+  for (const id of ids) animals.set(id, nextFreeAnimal(guestLook(id).animal, new Set(animals.values())));
+  return animals;
+}
+
+/**
+ * The animals the people of a room get once they join a group. Everybody keeps theirs, except who has the one of a
+ * guest already there, so the group can tell them apart too.
+ */
+export function animalsInGroup(
+  ids: readonly string[],
+  groupGuestIds: readonly string[],
+): ReadonlyMap<string, GuestAnimal> {
+  const inRoom = distinctAnimals(ids);
+  const taken = new Set(groupGuestIds.map((id) => guestLook(id).animal));
+  const animals = new Map([...inRoom].filter(([, animal]) => !taken.has(animal)));
+  for (const [id, animal] of inRoom) {
+    if (animals.has(id)) continue;
+    animals.set(id, nextFreeAnimal(animal, new Set([...taken, ...inRoom.values(), ...animals.values()])));
   }
   return animals;
+}
+
+function nextFreeAnimal(own: GuestAnimal, taken: ReadonlySet<GuestAnimal>): GuestAnimal {
+  const start = GUEST_ANIMALS.indexOf(own);
+  const inOrder = [...GUEST_ANIMALS.slice(start), ...GUEST_ANIMALS.slice(0, start)];
+  return inOrder.find((animal) => !taken.has(animal)) ?? own;
 }

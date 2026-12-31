@@ -1,7 +1,15 @@
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
 import { describe, expect, it } from "vitest";
-import { distinctAnimals, draftGuestId, GUEST_ANIMALS, guestIdWithLook, guestLook, newGuestId } from "./guest-look";
+import {
+  animalsInGroup,
+  distinctAnimals,
+  draftGuestId,
+  GUEST_ANIMALS,
+  guestIdWithLook,
+  guestLook,
+  newGuestId,
+} from "./guest-look";
 
 const newId = () => crypto.randomUUID();
 
@@ -50,6 +58,26 @@ describe("the people of a room", () => {
     const everyone = distinctAnimals(ids);
     expect(new Set(everyone.values()).size).toBe(24);
     expect([...distinctAnimals(ids.slice(0, 10))]).toEqual([...everyone].slice(0, 10));
+  });
+
+  it("change only the animals a guest of the group already has, for ones nobody else has", () => {
+    const ids = seats(6);
+    const inRoom = distinctAnimals(ids);
+    const groupGuests = [ids[1], ids[4]].map((id) =>
+      guestIdWithLook({ animal: inRoom.get(id) ?? "bee", tone: 0 }, newId),
+    );
+    const inGroup = animalsInGroup(ids, groupGuests);
+    for (const id of [ids[0], ids[2], ids[3], ids[5]]) expect(inGroup.get(id)).toBe(inRoom.get(id));
+    const everybody = [...inGroup.values(), ...groupGuests.map((id) => guestLook(id).animal)];
+    expect(new Set(everybody).size).toBe(8);
+  });
+
+  it("get different animals when two of them have to change", () => {
+    const withAnimal = (animal: (typeof GUEST_ANIMALS)[number]) => guestIdWithLook({ animal, tone: 0 }, newId);
+    const [first, second] = GUEST_ANIMALS;
+    const ids = [withAnimal(first), withAnimal(second)];
+    const inGroup = animalsInGroup(ids, [withAnimal(first), withAnimal(second)]);
+    expect([...inGroup.values()]).toEqual([GUEST_ANIMALS[2], GUEST_ANIMALS[3]]);
   });
 
   it("repeat an animal only when there are more people than animals", () => {

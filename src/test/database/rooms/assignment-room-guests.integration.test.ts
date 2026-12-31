@@ -674,7 +674,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room guest capabi
       ).toBe(index);
       expect(seen.bill.participants.filter(({ isGuest }) => isGuest).map(({ displayName }) => displayName)).toEqual([
         "Alex",
-        "Alex",
+        "Alex 2",
       ]);
       for (const identifier of [ack.groupId, ...guestIds]) expect(JSON.stringify(seen)).not.toContain(identifier);
     }

@@ -13,6 +13,7 @@ import type {
   RoomSnapshot,
 } from "@/rooms/domain/room";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
+import { guestLook } from "@/people/domain/guest-look";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
 
@@ -137,6 +138,36 @@ function thrownBy(run: () => unknown): unknown {
   throw new Error("expected a throw");
 }
 
+describe("the guests of a room in its bill", () => {
+  it("keep the animal and the color they had in the room, under a new id", () => {
+    const plan = planRoomFinalize(hostView(guestAheadRoom()), GUEST_ROUTES, [
+      { participantIndex: 1, amountCents: 111 },
+    ]);
+    const guestIds = plan.money.participants.flatMap((person) => (person.kind === "guest" ? [person.guestId] : []));
+    expect(guestIds).toHaveLength(1);
+    expect(guestIds[0]).not.toBe(GUEST_ID);
+    expect(guestLook(guestIds[0])).toEqual(guestLook(GUEST_ID));
+  });
+
+  it("get another animal when a guest of the group already has theirs", () => {
+    const { animal } = guestLook(GUEST_ID);
+    const plan = planRoomFinalize(
+      hostView(guestAheadRoom()),
+      GUEST_ROUTES,
+      [{ participantIndex: 1, amountCents: 111 }],
+      {
+        groupGuests: [
+          { id: GUEST_ID, displayName: "Bia" },
+          { id: HOST_ID, displayName: "Zeca" },
+        ],
+      },
+    );
+    const guestIds = plan.money.participants.flatMap((person) => (person.kind === "guest" ? [person.guestId] : []));
+    expect(guestIds).toHaveLength(1);
+    expect([animal, guestLook(HOST_ID).animal]).not.toContain(guestLook(guestIds[0]).animal);
+  });
+});
+
 describe("previewRoomDivision", () => {
   it("divides a users-only room the way the finalize plan does", () => {
     const view = hostView(usersRoom());
@@ -171,6 +202,41 @@ describe("previewRoomDivision", () => {
     const { payload } = previewRoomDivision(view, GUEST_ROUTES);
     expect(payload.participants.map(({ kind }) => kind)).toEqual(["user", "guest"]);
     expect(payload.shares).toEqual(planRoomFinalize(view, GUEST_ROUTES, payers).money.shares);
+  });
+});
+
+describe("planRoomFinalize", () => {
+  it("records a guest of the group as themselves, by the name they have there, also in the finished room", () => {
+    const joao = { id: "7e100000-0000-4000-8000-0000000000aa", displayName: "João Pedro" };
+    const plan = planRoomFinalize(
+      hostView(guestAheadRoom()),
+      GUEST_ROUTES,
+      [{ participantIndex: 1, amountCents: 111 }],
+      {
+        known: new Map([[GUEST_ID, joao]]),
+        groupGuests: [joao],
+      },
+    );
+
+    expect(plan.money.participants[1]).toEqual({ kind: "guest", guestId: joao.id, displayName: "João Pedro" });
+    expect(plan.bindings).toContainEqual({ roomParticipantId: GUEST_ID, kind: "guest", participantId: joao.id });
+    expect(plan.bill.participants[1].displayName).toBe("João Pedro");
+  });
+});
+
+describe("somebody new whose name the group already has", () => {
+  it("is recorded with a number, under an id of their own", () => {
+    const { displayName } = guestAheadRoom().participants.find(({ id }) => id === GUEST_ID) ?? { displayName: "" };
+    const first = { id: "7e100000-0000-4000-8000-0000000000aa", displayName };
+    const plan = planRoomFinalize(
+      hostView(guestAheadRoom()),
+      GUEST_ROUTES,
+      [{ participantIndex: 1, amountCents: 111 }],
+      { groupGuests: [first] },
+    );
+    expect(plan.money.participants[1]).toMatchObject({ kind: "guest", displayName: `${displayName} 2` });
+    expect(plan.bill.participants[1].displayName).toBe(`${displayName} 2`);
+    expect(plan.money.participants[1]).not.toMatchObject({ guestId: first.id });
   });
 });
 
