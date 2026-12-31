@@ -284,7 +284,8 @@ export function guestsOf(state: GroupLedgerState): GroupGuest[] {
     .flatMap(([expenseId, { current, versions }]) => {
       if (current?.lifecycle !== "active") return [];
       const written = versions.findLast(({ versionNo, valid }) => valid && versionNo === current.versionNo);
-      return [{ expenseId, participants: current.money.participants, seq: written?.seq ?? 0 }];
+      const { participants } = current.money;
+      return [{ expenseId, participants, seq: written?.seq ?? 0 }];
     })
     .sort((a, b) => a.seq - b.seq);
   const guests = new Map<string, GroupGuest>();
@@ -292,11 +293,31 @@ export function guestsOf(state: GroupLedgerState): GroupGuest[] {
     for (const participant of participants) {
       if (participant.kind === "user" || state.guestClaims.has(participant.guestId)) continue;
       const { guestId: id, displayName } = participant;
-      const billCount = (guests.get(id)?.billCount ?? 0) + 1;
-      guests.set(id, { id, displayName: state.guestLabels.get(id) ?? displayName, expenseId, billCount });
+      const before = guests.get(id);
+      guests.set(id, {
+        id,
+        displayName: state.guestLabels.get(id) ?? displayName,
+        expenseId,
+        billCount: (before?.billCount ?? 0) + 1,
+      });
     }
   }
   return [...guests.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/** Who shares the active bill recorded last, by account or guest id. The next bill starts from them. */
+export function lastBillPeopleOf(state: GroupLedgerState): string[] {
+  let newest: { recordedSeq: number; money: MoneyV1 } | null = null;
+  for (const { current, versions } of state.expenses.values()) {
+    if (current?.lifecycle !== "active") continue;
+    const recordedSeq = versions[0]?.seq ?? 0;
+    if (newest === null || recordedSeq > newest.recordedSeq) newest = { recordedSeq, money: current.money };
+  }
+  if (newest === null) return [];
+  const { participants, shares } = moneyByAccount(state.guestClaims, newest.money).money;
+  return participants
+    .filter((_, index) => shares[index] > 0)
+    .map((participant) => (participant.kind === "user" ? participant.userId : participant.guestId));
 }
 
 export function formerGuestsOf(state: GroupLedgerState): FormerGuest[] {

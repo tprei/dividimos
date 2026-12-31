@@ -15,6 +15,9 @@ import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace"
 import { divisionForItem } from "@/expenses/domain/item-division";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
+import { guestLook } from "@/people/domain/guest-look";
+import { useAppStore } from "@/store/app-store";
+import { snapshot } from "@/test/store-fixtures";
 
 const DRAFT_STORAGE_KEY = `dividimos-draft:${getSupabaseStorageNamespace()}`;
 function setup() {
@@ -915,7 +918,28 @@ describe("guest management", () => {
     expect(guestId).toMatch(/^guest_/);
     const { guests } = useDraftStore.getState();
     expect(guests).toHaveLength(1);
-    expect(guests[0]).toEqual({ id: guestId, name: "Diana", remoteId: null });
+    expect(guests[0]).toEqual({ id: guestId, name: "Diana", remoteId: null, mintedId: expect.any(String) });
+    expect(guestLook(guestId)).toEqual(guestLook(guests[0].mintedId ?? ""));
+  });
+
+  it("gives each new guest an animal that nobody on the bill or in its group has", () => {
+    const known = Array.from({ length: 12 }, (_, n) => ({
+      id: `known-${n}`,
+      displayName: `Guest ${n}`,
+      expenseId: "e",
+      billCount: 1,
+    }));
+    useAppStore.setState({ groups: { g1: snapshot("g1", { guests: known }) } });
+    setup().createExpense("Test", "itemized");
+    useDraftStore.getState().setGroupSelection("g1");
+    const animalOf = (id: string) => guestLook(id).animal;
+    const taken = new Set(known.map(({ id }) => animalOf(id)));
+    const names = ["Ana", "Bia", "Caio", "Dito", "Eva"];
+    const added = names.map((name) => animalOf(useDraftStore.getState().addGuest(name)));
+    useAppStore.getState().reset();
+
+    expect(new Set(added).size).toBe(names.length);
+    expect(added.filter((animal) => taken.has(animal))).toEqual([]);
   });
 
   it("addGuest allows multiple guests", () => {

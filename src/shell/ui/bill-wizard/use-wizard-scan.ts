@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import toast from "react-hot-toast";
+import { takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { hasOnlyFirstAnswer, nextScreen } from "@/expenses/domain/bill-progress";
 import { draftSummary, hasMeaningfulDraft } from "@/expenses/domain/draft-content";
@@ -9,7 +10,6 @@ import { buildScanDraftCandidate, type ScanDraftCandidate } from "@/expenses/dom
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
-import { otherAcceptedMembers } from "@/groups/domain/membership";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardGroupContext } from "./use-wizard-group-context";
@@ -29,6 +29,7 @@ export function useWizardScan({ me, flow, startGroup, leaveReceipt }: UseWizardS
     (candidate: ScanDraftCandidate) => {
       if (!me || refuseWhileSavePending()) return;
       replaceDraftWithScan(candidate);
+      if (candidate.expense.groupId) takeBillToGroup(candidate.expense.groupId, me);
       leaveReceipt();
       dispatch({ type: "accept-scan" });
       dispatch({ type: "open-bill", ...nextScreen(useDraftStore.getState(), me.id) });
@@ -51,7 +52,7 @@ export function useWizardScan({ me, flow, startGroup, leaveReceipt }: UseWizardS
         result,
         occurredOn,
         groupId: startGroup?.group.id ?? null,
-        participants: [me, ...otherAcceptedMembers(startGroup?.members, me.id).map((member) => member.user)],
+        participants: [me],
         creatorId: me.id,
         nowIso: new Date().toISOString(),
       });

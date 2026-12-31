@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { SplitEditor } from "@/expenses/ui/division/split-editor";
 import { CheckLine } from "@/expenses/ui/wizard/check-line";
 import { ItemParticipants } from "@/expenses/ui/wizard/item-participants";
@@ -10,6 +10,7 @@ import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { formatBRL } from "@/shared/kernel/cents";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 export interface DivisionLineProps {
   form: BillForm;
@@ -28,8 +29,9 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
   const [expandedId, setExpandedId] = useState<string | null>(null);
   useBackHandler(open && expandedId !== null, () => setExpandedId(null));
   const { value, note } = divisionAnswer(form);
+  const details: ReactNode = form.awaitsGuests ? <Skeleton className="h-5 w-32" /> : note;
   return (
-    <CheckLine label="Divide" value={value} note={note} action="Mudar" open={open} onAct={() => onOpenChange(!open)}>
+    <CheckLine label="Divide" value={value} note={details} action="Mudar" open={open} onAct={() => onOpenChange(!open)}>
       {itemized ? (
         <div className="space-y-3">
           {group && <ItemParticipants form={form} meId={meId} group={group} />}

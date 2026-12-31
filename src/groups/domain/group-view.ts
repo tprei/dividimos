@@ -7,6 +7,7 @@ import {
   formerGuestsOf,
   groupSpendingOf,
   guestsOf,
+  lastBillPeopleOf,
   paymentsOf,
   settlementsOf,
   type ContentVersions,
@@ -66,6 +67,7 @@ export function projectGroup(input: {
   const money = {
     balances: balancesOf(state),
     guests: guestsOf(state),
+    lastBillPeople: lastBillPeopleOf(state),
     formerGuests: formerGuestsOf(state),
     settlements: settlements.filter(({ status }) => status === "confirmed").slice(0, RECENT_SETTLEMENTS),
     voidedSettlementIds: settlements.flatMap(({ id, status }) => (status === "voided" ? [id] : [])),

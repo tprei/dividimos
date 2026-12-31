@@ -19,7 +19,6 @@ import { payAmount, payEvenly, type PayersResult } from "@/expenses/domain/edit-
 import {
   emptyDraft,
   isSavedEdit,
-  newDraftId,
   personIdsOf,
   withGroupSelection,
   type DraftChange,
@@ -27,9 +26,11 @@ import {
   type DraftItem,
   type DraftSplit,
   type ExpenseDraft,
+  type Guest,
   type PendingCreate,
 } from "@/expenses/domain/expense-draft";
 import { draftTotalCents } from "@/expenses/domain/expense-total";
+import { withPeople, type BillPeople } from "@/expenses/domain/group-people";
 import type { ItemDivisionValue } from "@/expenses/domain/item-division";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import {
@@ -41,8 +42,10 @@ import {
 } from "@/expenses/domain/start-draft";
 import type { GroupMember } from "@/groups/domain/group";
 import type { ExpenseDetail, ExpenseHeader, ExpenseType } from "@/ledger/domain/expense-record";
+import { draftGuestId, newGuestId } from "@/people/domain/guest-look";
 import type { Person } from "@/people/domain/person";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
+import { useAppStore } from "@/store/app-store";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -64,9 +67,13 @@ export interface DraftState extends ExpenseDraft {
 
   addParticipant: (user: Person) => void;
   removeParticipant: (userId: string) => void;
-  /** Moves the bill to other people at once. Guests stay, and the division starts over. */
-  replacePeople: (groupSelection: string | null, participants: Person[]) => void;
+  /** Moves the bill to other people at once, and the division starts over. */
+  replacePeople: (groupSelection: string | null, people: BillPeople) => void;
+  /** The guests of the bill's group are known now, and the bill was already changed. */
+  stopAwaitingGuests: () => void;
   addGuest: (name: string, phone?: string) => string;
+  /** Brings in a guest the group already has, as the same person. */
+  addGroupGuest: (guest: Guest) => void;
   /** Removes a guest and cascades removal to splits and billSplits. */
   removeGuest: (guestId: string) => void;
   replaceGuest: (guestId: string, person: Person) => void;
@@ -110,6 +117,12 @@ export interface DraftState extends ExpenseDraft {
 function withRecordedGuestIds({ expense, guests }: Pick<ExpenseDraft, "expense" | "guests">): ExpenseDraft["guests"] {
   if (!isSavedEdit(expense)) return guests;
   return guests.map((guest) => ({ ...guest, mintedId: guest.remoteId ?? guest.mintedId ?? crypto.randomUUID() }));
+}
+
+/** Who a new guest is seen next to: the other guests of the bill and of its group. */
+function guestIdsAround({ expense, guests }: Pick<ExpenseDraft, "expense" | "guests">): string[] {
+  const group = useAppStore.getState().groups[expense?.groupId ?? ""];
+  return [...guests, ...(group?.guests ?? [])].map(({ id }) => id);
 }
 
 const NO_DISCOUNT = { discountCents: 0 };
@@ -231,23 +244,21 @@ export const useDraftStore = create<DraftState>()(
                 }
               : {},
           ),
-        replacePeople: (groupSelection, participants) =>
-          edit((state) => ({
-            ...withGroupSelection(state, groupSelection),
-            participants,
-            splits: [],
-            billSplits: [],
-            payers: [],
-          })),
+        replacePeople: (groupSelection, people) => edit((state) => withPeople(state, groupSelection, people)),
+        stopAwaitingGuests: () => edit(() => ({ awaitsGroupGuests: false })),
         addGuest: (name, phone) => {
           let id = "";
           edit((state) => {
-            id = `guest_${newDraftId()}`;
-            const mintedId = isSavedEdit(state.expense) ? crypto.randomUUID() : undefined;
+            const mintedId = newGuestId(guestIdsAround(state), () => crypto.randomUUID());
+            id = draftGuestId(mintedId);
             return { guests: [...state.guests, { id, name, phone, remoteId: null, mintedId }] };
           });
           return id;
         },
+        addGroupGuest: (guest) =>
+          edit((state) =>
+            state.guests.some(({ id }) => id === guest.id) ? null : { guests: [...state.guests, guest] },
+          ),
         removeGuest: (guestId) =>
           edit((state) => ({
             ...withoutPerson(state, guestId),
@@ -306,6 +317,7 @@ export const useDraftStore = create<DraftState>()(
         totalAmountInput: state.totalAmountInput,
         participants: state.participants,
         guests: state.guests,
+        awaitsGroupGuests: state.awaitsGroupGuests,
         items: state.items,
         payers: state.payers,
         splits: state.splits,

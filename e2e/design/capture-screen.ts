@@ -24,7 +24,7 @@ export async function captureScreen(page: Page, entry: ScreenEntry, settingId: s
   await page.goto(screenHref(entry));
   const screen = page.locator(`[data-screen-ready="${ref}"]`);
   await screen.waitFor();
-  if (id !== "loading") {
+  if (!id.endsWith("loading")) {
     await scrollThrough(page);
     await expect.soft(screen.locator(".bg-skeleton, [data-loading]"), `${ref} has everything it shows`).toHaveCount(0);
   }

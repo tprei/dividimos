@@ -7,6 +7,7 @@ import {
   expenseSummariesOf,
   formerGuestsOf,
   guestsOf,
+  lastBillPeopleOf,
   groupSpendingOf,
   paymentsOf,
   settlementsOf,
@@ -826,6 +827,22 @@ describe("guestsOf", () => {
     expect(guestsOf(foldGroupLedger(GROUP, [...facts, withoutBreakfast]))).toEqual([
       { id: G1, displayName: "João Pedro", expenseId: boat, billCount: 1 },
     ]);
+  });
+
+  it("tells who was on the bill recorded last, whatever changed on older ones since", () => {
+    const [breakfast, boat] = [expense(1), expense(2)];
+    const forBoth = money([{ u: A }, { g: G1 }, { g: G2 }], [500, 500, 500], [[0, 1500]]);
+    const forOne = money([{ u: A }, { g: G2 }], [500, 500], [[0, 1000]]);
+    const facts = [
+      member(A, "accepted"),
+      version(breakfast, 1, A, forBoth),
+      version(boat, 1, A, forOne),
+      version(breakfast, 2, A, forBoth),
+    ];
+    const onLastBill = (ledger: DecryptedFact[]) => lastBillPeopleOf(foldGroupLedger(GROUP, ledger));
+
+    expect(onLastBill(facts)).toEqual([A, G2]);
+    expect(onLastBill([...facts, version(boat, 2, A, forOne, { lifecycle: "deleted" })])).toEqual([A, G1, G2]);
   });
 });
 

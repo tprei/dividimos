@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
 
@@ -60,6 +60,7 @@ beforeEach(() => {
       }),
     },
     groupOrder: ["g1"],
+    ledgerRead: readyReads("g1"),
     bootstrapStatus: "ready",
   });
 });
@@ -159,7 +160,7 @@ describe("a new bill", () => {
     draft.setCurrentUser(me);
     draft.createExpense("Churrasco", "single_amount", undefined, "g1");
     draft.updateExpense({ totalAmountInput: 18600 });
-    draft.replacePeople("g1", [me, bob.user, carla.user]);
+    draft.replacePeople("g1", { participants: [me, bob.user, carla.user] });
     mocks.search = new URLSearchParams("resume=1");
     const user = userEvent.setup();
     render(<NewBillPage />);

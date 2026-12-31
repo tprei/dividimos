@@ -18,7 +18,7 @@ export interface BillCompany {
   face: ReactNode;
   value: string;
   note: string | null;
-  action: "Trocar" | "Escolher";
+  action: "Trocar" | "Escolher" | "Mudar";
   /** For "Continuar com …". Null while nobody is in. */
   answer: string | null;
 }
@@ -48,15 +48,17 @@ export function billCompany(
 }
 
 function groupCompany(snapshot: GroupSnapshot, others: SplitPerson[]): BillCompany {
-  const { group, members, overview } = snapshot;
-  const extras = others.filter(({ id }) => memberOf(members, id) === undefined);
+  const { group, members, guests, overview } = snapshot;
+  const extras = others.filter(
+    ({ id }) => memberOf(members, id) === undefined && !guests.some((guest) => guest.id === id),
+  );
   const extraNames = namesInLine(extras.map((person) => person.label));
   return {
     group: snapshot,
     face: <GroupAvatar name={group.name} avatar={overview?.avatar} groupId={group.id} size="sm" />,
     value: group.name,
     note: extras.length > 0 ? `mais ${extraNames}` : null,
-    action: "Trocar",
+    action: "Mudar",
     answer: extras.length > 0 ? `${group.name}, mais ${extraNames}` : group.name,
   };
 }

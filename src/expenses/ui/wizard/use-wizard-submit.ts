@@ -42,7 +42,7 @@ export type GroupPlan =
   | { kind: "none" }
   | { kind: "invalid" };
 
-/** Someone with no account in a bill that was just saved, who still has to get a link. */
+/** Someone with no account who came in on a bill that was just saved, and still has to get their one link. */
 export interface SavedGuest {
   participantIndex: number;
   /** Who they were in the draft, until the saved bill gives them an id. */
@@ -66,21 +66,26 @@ function savedBill(
   draftGuests: readonly Guest[],
 ): SavedBill {
   // Guests go into the payload in draft order, so the n-th one there is the n-th one here.
-  const involved = payload.participants.flatMap((participant, participantIndex) =>
-    participant.kind === "guest" ? [{ participantIndex, name: participant.displayName }] : [],
-  );
+  const involved = payload.participants
+    .flatMap((participant, participantIndex) =>
+      participant.kind === "guest" ? [{ ...participant, participantIndex }] : [],
+    )
+    .map((guest, index) => ({ ...guest, draftGuest: draftGuests[index] }));
   return {
     expenseId,
     title: header.title,
     occurredOn: header.occurredOn,
     totalCents: header.totalCents,
-    guests: involved.map(({ participantIndex, name }, index) => ({
-      participantIndex,
-      draftId: draftGuests[index]?.id ?? name,
-      name,
-      shareCents: payload.shares[participantIndex],
-      phone: draftGuests[index]?.phone || null,
-    })),
+    // Whoever was already a guest of the group keeps the link they have.
+    guests: involved
+      .filter(({ draftGuest }) => !draftGuest?.remoteId)
+      .map(({ participantIndex, displayName, draftGuest }) => ({
+        participantIndex,
+        draftId: draftGuest?.id ?? displayName,
+        name: displayName,
+        shareCents: payload.shares[participantIndex],
+        phone: draftGuest?.phone || null,
+      })),
   };
 }
 
