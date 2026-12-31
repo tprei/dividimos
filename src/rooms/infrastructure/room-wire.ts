@@ -1,4 +1,5 @@
 import {
+  type LedgerRoomKey,
   type RoomFinalizationParticipant,
   type RoomCompletionAction,
   type RoomLedgerCompletion,
@@ -7,7 +8,18 @@ import {
 } from "@/rooms/domain/room";
 import * as z from "zod/mini";
 import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, ok, PgByteaHex, WireBool, WireId, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";
+import {
+  decodeWire,
+  ok,
+  PgByteaBytes,
+  PgByteaHex,
+  WireBool,
+  wireDecoder,
+  WireId,
+  WireInt,
+  type Path,
+  type WireIssue,
+} from "@/shared/kernel/wire";
 import { MutationAckSchema } from "@/ledger/infrastructure/mutation-ack-wire";
 import { SEALED_ROOM_SUMMARY_SHAPE, SealedRoomSummarySchema } from "./sealed-room-wire";
 
@@ -22,15 +34,10 @@ const CompletionActionSchema = z.discriminatedUnion("kind", [
 const RoomFinalizationParticipantSchema = z.strictObject({
   roomParticipantId: WireId,
   userId: z.nullable(WireId),
-});
+}) satisfies z.ZodMiniType<RoomFinalizationParticipant>;
 const RoomFinalizationParticipantsSchema = z.array(RoomFinalizationParticipantSchema);
 
-export function decodeRoomFinalizationParticipants(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<RoomFinalizationParticipant[], WireIssue> {
-  return decodeWire(RoomFinalizationParticipantsSchema, raw, path);
-}
+export const decodeRoomFinalizationParticipants = wireDecoder(RoomFinalizationParticipantsSchema);
 
 const LedgerCompletionSchema = z.strictObject({
   roomId: WireId,
@@ -40,24 +47,14 @@ const LedgerCompletionSchema = z.strictObject({
   action: CompletionActionSchema,
 }) satisfies z.ZodMiniType<RoomLedgerCompletion>;
 
-export function decodeRoomLedgerCompletion(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<RoomLedgerCompletion, WireIssue> {
-  return decodeWire(LedgerCompletionSchema, raw, path);
-}
+export const decodeRoomLedgerCompletion = wireDecoder(LedgerCompletionSchema);
 
 const GuestRedeemSchema = z.strictObject({
   ack: MutationAckSchema,
   keyring: z.nullable(z.strictObject({ groupId: WireId, currentEpoch: WireInt, sealedKeyring: PgByteaHex })),
 }) satisfies z.ZodMiniType<RoomLedgerGuestRedeem>;
 
-export function decodeRoomLedgerGuestRedeem(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<RoomLedgerGuestRedeem, WireIssue> {
-  return decodeWire(GuestRedeemSchema, raw, path);
-}
+export const decodeRoomLedgerGuestRedeem = wireDecoder(GuestRedeemSchema);
 
 const OpenRoomSchema = z.strictObject({ joined: WireBool, ...SEALED_ROOM_SUMMARY_SHAPE });
 export type SealedOpenRoom = z.output<typeof OpenRoomSchema>;
@@ -78,9 +75,27 @@ export function decodeHostedRooms(raw: unknown, path: Path = []): ValidationResu
 const AnnounceResultSchema = z.strictObject({ eventId: WireInt });
 export type AnnounceRoomResult = z.output<typeof AnnounceResultSchema>;
 
-export function decodeAnnounceRoomResult(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<AnnounceRoomResult, WireIssue> {
-  return decodeWire(AnnounceResultSchema, raw, path);
+export const decodeAnnounceRoomResult = wireDecoder(AnnounceResultSchema);
+
+const LedgerRoomKeySchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("owner"), ct: PgByteaHex }),
+  z.strictObject({
+    kind: z.literal("group"),
+    groupId: WireId,
+    epoch: WireInt.check(z.gte(1)),
+    ct: PgByteaHex,
+  }),
+]) satisfies z.ZodMiniType<LedgerRoomKey>;
+
+export const decodeLedgerRoomKey = wireDecoder(LedgerRoomKeySchema);
+
+const RoomNumberSetSchema = z.strictObject({ lifetimeSeconds: WireInt });
+const RoomNumberFoundSchema = z.strictObject({ inviteCt: z.nullable(PgByteaBytes) });
+
+export function decodeRoomNumberSet(raw: unknown): ValidationResult<{ lifetimeSeconds: number }, WireIssue> {
+  return decodeWire(RoomNumberSetSchema, raw, []);
+}
+
+export function decodeRoomNumberFound(raw: unknown): ValidationResult<{ inviteCt: Uint8Array | null }, WireIssue> {
+  return decodeWire(RoomNumberFoundSchema, raw, []);
 }

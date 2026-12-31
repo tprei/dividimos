@@ -1,16 +1,7 @@
 import * as z from "zod/mini";
 import { CHARGE_CT_MAX_BYTES, CHARGE_CT_MIN_BYTES, isCanonicalUuid } from "@/settlements/infrastructure/charge-format";
-import type { ValidationResult } from "@/shared/kernel/result";
 import type { ChargeStatus } from "@/settlements/domain/charge";
-import {
-  decodeWire,
-  pgByteaWithin,
-  rejectAt,
-  WireBool,
-  WireString,
-  type WireIssue,
-  type Path,
-} from "@/shared/kernel/wire";
+import { pgByteaWithin, rejectAt, WireBool, wireDecoder, WireString } from "@/shared/kernel/wire";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
 
 const CHARGE_STATUSES: readonly ChargeStatus[] = ["pending", "received"];
@@ -90,14 +81,8 @@ export type ChargeDayCursor = NonNullable<z.output<typeof ConfirmedCursor>>;
 export type SealedChargePage = z.output<typeof ChargesPageSchema>;
 export type SealedChargeDayPage = z.output<typeof DayPageSchema>;
 
-export function decodeCharge(raw: unknown, path: Path = []): ValidationResult<ChargeWire, WireIssue> {
-  return decodeWire(ChargeSchema, raw, path);
-}
+export const decodeCharge = wireDecoder(ChargeSchema);
 
-export function decodeChargesPage(raw: unknown, path: Path = []): ValidationResult<SealedChargePage, WireIssue> {
-  return decodeWire(ChargesPageSchema, raw, path);
-}
+export const decodeChargesPage = wireDecoder(ChargesPageSchema);
 
-export function decodeVendorDayPage(raw: unknown, path: Path = []): ValidationResult<SealedChargeDayPage, WireIssue> {
-  return decodeWire(DayPageSchema, raw, path);
-}
+export const decodeVendorDayPage = wireDecoder(DayPageSchema);

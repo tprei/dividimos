@@ -6,7 +6,7 @@ import {
   INVITE_PROFILE_CT_MAX_BYTES,
 } from "@/groups/infrastructure/group-profile-format";
 import { type GroupProfileWire } from "../domain/group-profile";
-import { decodeWire, pgByteaWithin, WireInt, type Path, type WireIssue } from "@/shared/kernel/wire";
+import { decodeWire, pgByteaWithin, wireDecoder, WireInt, type WireIssue } from "@/shared/kernel/wire";
 
 const POSTGRES_INTEGER_MAX = 2147483647;
 const ProfileCounter = WireInt.check(z.gte(1), z.lte(POSTGRES_INTEGER_MAX));
@@ -29,20 +29,10 @@ export const InviteProfileWireSchema = z.nullable(
 
 const GroupPhotoCtSchema = z.nullable(pgByteaWithin(1, GROUP_PHOTO_CT_MAX_BYTES));
 
-export function decodeGroupProfileWire(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupProfileWire | null, WireIssue> {
-  return decodeWire(GroupProfileWireSchema, raw, path);
-}
+export const decodeGroupProfileWire = wireDecoder(GroupProfileWireSchema);
 
 /** An invite preview carries the photo inline, so it is bounded like the stored invite capsule. */
-export function decodeInviteProfileWire(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupProfileWire | null, WireIssue> {
-  return decodeWire(InviteProfileWireSchema, raw, path);
-}
+export const decodeInviteProfileWire = wireDecoder(InviteProfileWireSchema);
 
 export function decodeGroupPhotoCt(raw: unknown): ValidationResult<string | null, WireIssue> {
   return decodeWire(GroupPhotoCtSchema, raw, []);

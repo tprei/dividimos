@@ -1,18 +1,7 @@
 import * as z from "zod/mini";
-import type { ValidationResult } from "@/shared/kernel/result";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import { MutationAckSchema } from "@/ledger/infrastructure/mutation-ack-wire";
-import {
-  decodeWire,
-  PgByteaBytes,
-  rejectAt,
-  WireBool,
-  WireId,
-  WireInt,
-  WireString,
-  type Path,
-  type WireIssue,
-} from "@/shared/kernel/wire";
+import { PgByteaBytes, rejectAt, WireBool, wireDecoder, WireId, WireInt, WireString } from "@/shared/kernel/wire";
 import type { RoomStatus, SealedRoomClaimer, SealedRoomSummary } from "@/rooms/domain/room";
 
 const ROOM_STATUSES: readonly RoomStatus[] = ["open", "closed", "finalized", "cancelled"];
@@ -122,17 +111,8 @@ const FinalizeSealedRoomResultSchema = z.strictObject({
 });
 export type FinalizeSealedRoomResult = z.output<typeof FinalizeSealedRoomResultSchema>;
 
-export function decodeSealedRoomView(raw: unknown, path: Path = []): ValidationResult<SealedRoomView, WireIssue> {
-  return decodeWire(SealedRoomViewSchema, raw, path);
-}
+export const decodeSealedRoomView = wireDecoder(SealedRoomViewSchema);
 
-export function decodeSealedRoomSummary(raw: unknown, path: Path = []): ValidationResult<SealedRoomSummary, WireIssue> {
-  return decodeWire(SealedRoomSummarySchema, raw, path);
-}
+export const decodeSealedRoomSummary = wireDecoder(SealedRoomSummarySchema);
 
-export function decodeFinalizeSealedRoomResult(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<FinalizeSealedRoomResult, WireIssue> {
-  return decodeWire(FinalizeSealedRoomResultSchema, raw, path);
-}
+export const decodeFinalizeSealedRoomResult = wireDecoder(FinalizeSealedRoomResultSchema);

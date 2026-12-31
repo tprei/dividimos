@@ -5,7 +5,7 @@ import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import type { RoomView } from "@/rooms/domain/room";
 import { getHostRoomKey, getRoomMemberToken, getRoomKeyBytes } from "@/rooms/infrastructure/room-credentials";
 import { openRoomOwnerKey, openRoomGroupKey } from "@/rooms/infrastructure/room-key";
-import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-wire";
 import { rpc } from "@/shared/backend/rpc";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { CryptoError } from "@/shared/kernel/crypto-error";

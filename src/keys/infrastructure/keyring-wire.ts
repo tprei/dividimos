@@ -1,17 +1,7 @@
 import * as z from "zod/mini";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import type { EpochProof } from "@/keys/infrastructure/epoch-proof";
-import type { ValidationResult } from "@/shared/kernel/result";
-import {
-  decodeWire,
-  PgByteaHex,
-  pgByteaWithin,
-  WireId,
-  WireInt,
-  WireString,
-  type Path,
-  type WireIssue,
-} from "@/shared/kernel/wire";
+import { PgByteaHex, pgByteaWithin, wireDecoder, WireId, WireInt, WireString } from "@/shared/kernel/wire";
 
 const Epoch = WireInt.check(z.gte(1));
 
@@ -69,13 +59,6 @@ const GroupKeyringStateSchema = z.pipe(
   })),
 );
 
-type MyKeyringState = z.output<typeof MyKeyringStateSchema>;
-type GroupKeyringState = z.output<typeof GroupKeyringStateSchema>;
+export const decodeMyKeyringState = wireDecoder(MyKeyringStateSchema);
 
-export function decodeMyKeyringState(raw: unknown, path: Path = []): ValidationResult<MyKeyringState, WireIssue> {
-  return decodeWire(MyKeyringStateSchema, raw, path);
-}
-
-export function decodeGroupKeyringState(raw: unknown, path: Path = []): ValidationResult<GroupKeyringState, WireIssue> {
-  return decodeWire(GroupKeyringStateSchema, raw, path);
-}
+export const decodeGroupKeyringState = wireDecoder(GroupKeyringStateSchema);

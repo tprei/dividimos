@@ -1,15 +1,12 @@
-import { PgByteaHex, type Path, type WireIssue, decodeWire, WireId, WireInt } from "@/shared/kernel/wire";
+import { PgByteaHex, wireDecoder, WireId, WireInt } from "@/shared/kernel/wire";
 import type { MyPixCiphertext, MyPixCopy, GroupPixCiphertext } from "@/settlements/domain/pix-key";
-import type { ValidationResult } from "@/shared/kernel/result";
 import * as z from "zod/mini";
 
 const MyPixSchema = z.strictObject({
   ct: z.nullable(PgByteaHex),
 }) satisfies z.ZodMiniType<MyPixCiphertext>;
 
-export function decodeMyPix(raw: unknown, path: Path = []): ValidationResult<MyPixCiphertext, WireIssue> {
-  return decodeWire(MyPixSchema, raw, path);
-}
+export const decodeMyPix = wireDecoder(MyPixSchema);
 
 const MyPixCopiesSchema = z.array(
   z.strictObject({
@@ -19,9 +16,7 @@ const MyPixCopiesSchema = z.array(
   }),
 ) satisfies z.ZodMiniType<MyPixCopy[]>;
 
-export function decodeMyPixCopies(raw: unknown, path: Path = []): ValidationResult<MyPixCopy[], WireIssue> {
-  return decodeWire(MyPixCopiesSchema, raw, path);
-}
+export const decodeMyPixCopies = wireDecoder(MyPixCopiesSchema);
 
 const GroupPixSchema = z.nullable(
   z.strictObject({
@@ -30,6 +25,4 @@ const GroupPixSchema = z.nullable(
   }),
 ) satisfies z.ZodMiniType<GroupPixCiphertext | null>;
 
-export function decodeGroupPix(raw: unknown, path: Path = []): ValidationResult<GroupPixCiphertext | null, WireIssue> {
-  return decodeWire(GroupPixSchema, raw, path);
-}
+export const decodeGroupPix = wireDecoder(GroupPixSchema);

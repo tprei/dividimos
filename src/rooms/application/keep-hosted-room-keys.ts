@@ -11,8 +11,7 @@ import {
   markHostKeysSealed,
 } from "@/rooms/infrastructure/room-credentials";
 import { sealRoomOwnerKey } from "@/rooms/infrastructure/room-key";
-import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
-import { decodeHostedRooms } from "@/rooms/infrastructure/room-wire";
+import { decodeHostedRooms, decodeLedgerRoomKey } from "@/rooms/infrastructure/room-wire";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { currentSession, type Session } from "@/shared/backend/session";
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";

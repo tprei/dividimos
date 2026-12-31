@@ -6,17 +6,7 @@ import type {
   RevokedLedgerClaim,
 } from "@/groups/domain/invitation";
 import { InviteProfileWireSchema } from "@/groups/infrastructure/group-profile-wire";
-import {
-  WireId,
-  WireString,
-  WireInt,
-  type Path,
-  type WireIssue,
-  decodeWire,
-  WireBool,
-  PgByteaHex,
-} from "@/shared/kernel/wire";
-import type { ValidationResult } from "@/shared/kernel/result";
+import { WireId, WireString, WireInt, wireDecoder, WireBool, PgByteaHex } from "@/shared/kernel/wire";
 import * as z from "zod/mini";
 
 const InviteLinkSchema = z.strictObject({
@@ -26,9 +16,7 @@ const InviteLinkSchema = z.strictObject({
   maxUses: z.nullable(WireInt),
 }) satisfies z.ZodMiniType<InviteLink>;
 
-export function decodeInviteLink(raw: unknown, path: Path = []): ValidationResult<InviteLink, WireIssue> {
-  return decodeWire(InviteLinkSchema, raw, path);
-}
+export const decodeInviteLink = wireDecoder(InviteLinkSchema);
 
 const InvitePreviewSchema = z.strictObject({
   memberCount: z.nullable(WireInt),
@@ -40,9 +28,7 @@ const InvitePreviewSchema = z.strictObject({
   profilePreview: InviteProfileWireSchema,
 }) satisfies z.ZodMiniType<InvitePreview>;
 
-export function decodeInvitePreview(raw: unknown, path: Path = []): ValidationResult<InvitePreview, WireIssue> {
-  return decodeWire(InvitePreviewSchema, raw, path);
-}
+export const decodeInvitePreview = wireDecoder(InvitePreviewSchema);
 
 const LedgerClaimCapabilitySchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("not_found") }),
@@ -60,29 +46,17 @@ const LedgerClaimCapabilitySchema = z.discriminatedUnion("status", [
   }),
 ]) satisfies z.ZodMiniType<LedgerClaimCapability>;
 
-export function decodeLedgerClaimCapability(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<LedgerClaimCapability, WireIssue> {
-  return decodeWire(LedgerClaimCapabilitySchema, raw, path);
-}
+export const decodeLedgerClaimCapability = wireDecoder(LedgerClaimCapabilitySchema);
 
 const IssuedLedgerClaimSchema = z.strictObject({
   token: WireString.check(z.regex(/^gst[12]_[A-Za-z0-9_-]{43}$/)),
   expiresAt: WireString.check(z.refine((value) => Number.isFinite(Date.parse(value)))),
 }) satisfies z.ZodMiniType<IssuedLedgerClaim>;
 
-export function decodeIssuedLedgerClaim(raw: unknown, path: Path = []): ValidationResult<IssuedLedgerClaim, WireIssue> {
-  return decodeWire(IssuedLedgerClaimSchema, raw, path);
-}
+export const decodeIssuedLedgerClaim = wireDecoder(IssuedLedgerClaimSchema);
 
 const RevokedLedgerClaimSchema = z.strictObject({
   guestId: WireId,
 }) satisfies z.ZodMiniType<RevokedLedgerClaim>;
 
-export function decodeRevokedLedgerClaim(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<RevokedLedgerClaim, WireIssue> {
-  return decodeWire(RevokedLedgerClaimSchema, raw, path);
-}
+export const decodeRevokedLedgerClaim = wireDecoder(RevokedLedgerClaimSchema);

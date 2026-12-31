@@ -5,8 +5,7 @@ import type {
   ExpensePayload,
 } from "@/ledger/domain/expense-record";
 import { isItemIconKey } from "../domain/item-icon-key";
-import { WireString, WireInt, WireId, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
-import type { ValidationResult } from "@/shared/kernel/result";
+import { WireString, WireInt, WireId, wireDecoder } from "@/shared/kernel/wire";
 import * as z from "zod/mini";
 
 export const ExpenseItemPayloadSchema = z.pipe(
@@ -56,6 +55,4 @@ export const ExpensePayloadSchema = z.pipe(
   z.transform(({ splitMethod, ...payload }) => ({ ...payload, splitMethod: splitMethod ?? null })),
 ) satisfies z.ZodMiniType<ExpensePayload>;
 
-export function decodeExpensePayload(raw: unknown, path: Path = []): ValidationResult<ExpensePayload, WireIssue> {
-  return decodeWire(ExpensePayloadSchema, raw, path);
-}
+export const decodeExpensePayload = wireDecoder<z.ZodMiniType<ExpensePayload>>(ExpensePayloadSchema);

@@ -4,7 +4,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill, sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import { type RoomBillIndex, type CreateRoomInput, type AssignmentBillBreakdown } from "@/rooms/domain/room";
-import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-wire";
 import { JsonObject } from "@/shared/kernel/wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";

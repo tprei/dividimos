@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
-import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-wire";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { type ActorRoom, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";

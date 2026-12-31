@@ -1,22 +1,7 @@
 import * as z from "zod/mini";
-import {
-  decodeWire,
-  PgByteaBytes,
-  WireBool,
-  WireId,
-  WireInt,
-  WireString,
-  type Path,
-  type WireIssue,
-} from "@/shared/kernel/wire";
-import {
-  expenseVersionHash,
-  type ExpenseEnvelope,
-  type SettlementVoidEnvelope,
-  type StoredSettlementEnvelope,
-} from "@/ledger/infrastructure/fact-envelope";
+import { PgByteaBytes, WireBool, wireDecoder, WireId, WireInt, WireString } from "@/shared/kernel/wire";
+import { expenseVersionHash, type ExpenseEnvelope } from "@/ledger/infrastructure/fact-envelope";
 import type { LedgerExpenseContext } from "@/ledger/domain/expense-record";
-import type { ValidationResult } from "@/shared/kernel/result";
 import type { CachedFact } from "./ledger-cache";
 
 export type WireExpenseVersion = Omit<ExpenseEnvelope, "versionHash">;
@@ -122,43 +107,11 @@ function toWireFact(fact: z.output<typeof RawFactSchema>): LedgerSinceWireFact {
   switch (fact.kind) {
     case "expense_version":
       return { kind: "expense_version", wire: fact };
-    case "settlement": {
-      const envelope: StoredSettlementEnvelope = {
-        kind: "settlement",
-        seq: fact.seq,
-        groupId: fact.groupId,
-        settlementId: fact.settlementId,
-        operationId: fact.operationId,
-        fromKind: fact.fromKind,
-        fromId: fact.fromId,
-        toUserId: fact.toUserId,
-        authorId: fact.authorId,
-        authorGeneration: fact.authorGeneration,
-        epoch: fact.epoch,
-        schemaVersion: fact.schemaVersion,
-        moneyCt: fact.moneyCt,
-        signature: fact.signature,
-        allowOverpay: fact.allowOverpay,
-        bill: fact.bill,
-        createdAt: fact.createdAt,
-      };
-      return { kind: "settlement", envelope };
-    }
-    case "settlement_void": {
-      const envelope: SettlementVoidEnvelope = {
-        kind: "settlement_void",
-        seq: fact.seq,
-        groupId: fact.groupId,
-        settlementId: fact.settlementId,
-        authorId: fact.authorId,
-        authorGeneration: fact.authorGeneration,
-        signature: fact.signature,
-        createdAt: fact.createdAt,
-      };
-      return { kind: "settlement_void", envelope };
-    }
+    case "settlement":
+      return { kind: "settlement", envelope: fact };
+    case "settlement_void":
+      return { kind: "settlement_void", envelope: fact };
     case "membership":
-      return fact;
     case "guest_claim":
       return fact;
   }
@@ -203,44 +156,17 @@ const ExpenseHistoryRowSchema = z.pipe(
   z.transform((row): WireExpenseHistoryRow => ({ kind: "expense_version", ...row })),
 ) satisfies z.ZodMiniType<WireExpenseHistoryRow>;
 
-export function decodeLedgerSince(raw: unknown, path: Path = []): ValidationResult<LedgerSincePage, WireIssue> {
-  return decodeWire(LedgerSincePageSchema, raw, path);
-}
+export const decodeLedgerSince = wireDecoder(LedgerSincePageSchema);
 
-export function decodeGroupExpenseContents(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupExpenseContentRow[], WireIssue> {
-  return decodeWire(z.array(GroupContentRowSchema), raw, path);
-}
+export const decodeGroupExpenseContents = wireDecoder(z.array(GroupContentRowSchema));
 
-export function decodeMyExpenseContents(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<MyExpenseContentRow[], WireIssue> {
-  return decodeWire(z.array(MyContentRowSchema), raw, path);
-}
+export const decodeMyExpenseContents = wireDecoder(z.array(MyContentRowSchema));
 
-export function decodeLedgerExpenseContext(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<LedgerExpenseContext, WireIssue> {
-  return decodeWire(ExpenseContextSchema, raw, path);
-}
+export const decodeLedgerExpenseContext = wireDecoder(ExpenseContextSchema);
 
-export function decodeLedgerSettlementGroup(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<{ groupId: string }, WireIssue> {
-  return decodeWire(SettlementGroupSchema, raw, path);
-}
+export const decodeLedgerSettlementGroup = wireDecoder(SettlementGroupSchema);
 
-export function decodeExpenseHistory(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<WireExpenseHistoryRow[], WireIssue> {
-  return decodeWire(z.array(ExpenseHistoryRowSchema), raw, path);
-}
+export const decodeExpenseHistory = wireDecoder(z.array(ExpenseHistoryRowSchema));
 
 const UNSET_VERSION_HASH = new Uint8Array(32);
 

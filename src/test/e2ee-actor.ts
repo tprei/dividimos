@@ -32,10 +32,10 @@ import { openGroupPix, sealGroupPix, sealOwnPix } from "@/settlements/infrastruc
 import type { PixVaultV1 } from "@/settlements/domain/pix-key";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
-import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
 import { claimLinkCredentials, inviteLinkCredentials } from "@/groups/infrastructure/invite-credentials";
 import { decodeInvitePreview, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import {
+  decodeLedgerRoomKey,
   decodeRoomLedgerCompletion,
   decodeRoomLedgerGuestRedeem,
   decodeRoomFinalizationParticipants,
