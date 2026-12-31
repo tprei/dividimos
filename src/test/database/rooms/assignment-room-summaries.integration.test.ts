@@ -114,16 +114,6 @@ async function sealedPerson(
   return toPgBytea(ct);
 }
 
-async function rpc<T>(
-  client: Client,
-  name: keyof Database["public"]["Functions"],
-  args: Record<string, unknown>,
-): Promise<T> {
-  const { data, error } = await client.rpc(name, args as never);
-  if (error) throw new Error(error.message);
-  return data as T;
-}
-
 async function rpcRoom(
   client: Client,
   name: keyof Database["public"]["Functions"],
@@ -153,21 +143,6 @@ async function claimItem(
     p_expected_item_revision: itemRevision,
     p_ticks: ticks,
   });
-}
-
-async function claimEveryItemAsHost(hostClient: Client, created: RoomView): Promise<RoomView> {
-  let view = created;
-  for (const item of created.room.items) {
-    view = await claimItem(
-      hostClient,
-      created.room.id,
-      item.id,
-      item.revision,
-      created.room.selfParticipantId,
-      120_000,
-    );
-  }
-  return view;
 }
 
 function joinOutcome(channel: RealtimeChannel, timeoutMs = 6_000): Promise<"subscribed" | "denied"> {
@@ -229,18 +204,15 @@ function expectNoRoomBroadcast(channel: RealtimeChannel, timeoutMs = 1_200): Pro
 describe.skipIf(!isIntegrationTestReady)("assignment room summaries", () => {
   let host: TestUser;
   let member: TestUser;
-  let outsider: TestUser;
   let hostClient: Client;
   let memberClient: Client;
-  let outsiderClient: Client;
   let anonClient: Client;
   let groupId: string;
 
   beforeAll(async () => {
-    [host, member, outsider] = await createTestUsers(3);
+    [host, member] = await createTestUsers(2);
     hostClient = authenticateAs(host);
     memberClient = authenticateAs(member);
-    outsiderClient = authenticateAs(outsider);
     anonClient = createClient<Database>(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -422,81 +394,6 @@ describe.skipIf(!isIntegrationTestReady)("assignment room summaries", () => {
     await channel.unsubscribe();
   }, 120_000);
 
-  it("serves the opened event with its live summary through get_ledger_conversation", async () => {
-    const draft = await roomArgs(host, existingTarget(groupId));
-    const created = await createRoom(hostClient, draft.args);
-    await rpc<{ eventId: number }>(hostClient, "announce_assignment_room", {
-      p_room_id: created.room.id,
-    });
-
-    const conversation = await readFixtureConversation(memberClient, groupId);
-
-    const opened = conversation.events.filter((event) => event.kind === "assignment_room_opened");
-    expect(opened).toHaveLength(1);
-    expect(opened[0].payload.roomId).toBe(created.room.id);
-    expect(Object.keys(opened[0]).sort()).toEqual([
-      "actor",
-      "actorId",
-      "assignmentRoom",
-      "assignmentRoomAccess",
-      "createdAt",
-      "expenseId",
-      "groupId",
-      "id",
-      "kind",
-      "ledgerPosition",
-      "payload",
-      "settlementId",
-      "subjectUserId",
-    ]);
-    expect(Object.keys(opened[0].assignmentRoom!).sort()).toEqual(SUMMARY_KEYS);
-    expect(opened[0].assignmentRoom!.id).toBe(created.room.id);
-    expect(opened[0].assignmentRoom!.groupId).toBe(groupId);
-    expect(opened[0].assignmentRoom!.status).toBe("open");
-    const openedRoom = opened[0].assignmentRoom;
-    if (!openedRoom) throw new Error("opened event without an assignment room");
-    const openedSummary = await openSealedRoomSummary(openedRoom, await importAeadKey(draft.roomKey));
-    expect(openedSummary.totalCents).toBe(ROOM_TOTAL_CENTS);
-    expect(opened[0].assignmentRoom!.itemCount).toBe(2);
-    expect(opened[0].assignmentRoom!.ownedItemCount).toBe(0);
-    expect(opened[0].assignmentRoom!.claimers).toEqual([]);
-    expect(opened[0].assignmentRoom!.expenseId).toBeNull();
-    expect(opened[0].assignmentRoomAccess).toBe("none");
-
-    const claimed = await claimEveryItemAsHost(hostClient, created);
-    const closed = await rpcRoom(hostClient, "close_assignment_room", {
-      p_room_id: created.room.id,
-      p_expected_revision: claimed.room.revision,
-    });
-    const actor = await createE2eeActor(host);
-    const roomKey = await actor.openRoomKey(created.room.id);
-    const closedView = await openSealedRoomView(closed, await importAeadKey(roomKey));
-    if (closedView.role !== "host") {
-      throw new Error("expected a host view to build the expense payload");
-    }
-    const prepared = await actor.prepareRoomFinalize({
-      view: closedView,
-      roomKey,
-      payers: [{ participantIndex: 0, amountCents: closedView.room.totalCents }],
-    });
-    await prepared.send();
-
-    const finalizedRead = await readFixtureConversation(memberClient, groupId);
-    const finalizedOpened = finalizedRead.events.find(
-      (event) => event.kind === "assignment_room_opened" && event.payload.roomId === created.room.id,
-    );
-    expect(finalizedOpened).toBeDefined();
-    expect(finalizedOpened?.assignmentRoom?.status).toBe("finalized");
-    expect(finalizedOpened?.assignmentRoom?.expenseId).toBe(created.room.id);
-
-    await expect(expectRpcError(conversationRpc(outsiderClient, conversationArgs(groupId)))).resolves.toContain(
-      "not_a_member",
-    );
-    await expect(expectRpcError(conversationRpc(anonClient, conversationArgs(groupId)))).resolves.toMatch(
-      /permission denied/,
-    );
-  });
-
   it("keeps the summary serializer out of client reach", async () => {
     const created = await createRoom(hostClient, (await roomArgs(host, existingTarget(groupId))).args);
     await expect(
@@ -513,12 +410,10 @@ async function keyedAnnouncedRoom() {
   const [ana, bruno, diego] = await createTestUsers(3);
   const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
   const [host, member, outsider] = await Promise.all([ana, bruno, diego].map(createE2eeActor));
-  const room = await openActorRoom(host, {
-    hostName: ana.name,
-    groupTarget: { kind: "existing", groupId },
-    header: HEADER,
-    items: ITEMS,
-  });
+  const input = { hostName: ana.name, groupTarget: existingTarget(groupId), header: HEADER, items: ITEMS };
+  const unannouncedRoom = await openActorRoom(host, input);
+  await unannouncedRoom.enter(member.client);
+  const room = await openActorRoom(host, input);
   actorRpcValue(
     await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }),
     decodeAnnounceRoomResult,
@@ -528,13 +423,31 @@ async function keyedAnnouncedRoom() {
 
 async function openedEvent(reader: E2eeActor, groupId: string, roomId: string) {
   const { events } = await readFixtureConversation(reader.client, groupId);
-  return events.find((event) => event.kind === "assignment_room_opened" && event.payload.roomId === roomId);
+  const opened = events.filter((event) => event.kind === "assignment_room_opened");
+  expect(opened).toHaveLength(1);
+  expect(opened[0].payload.roomId).toBe(roomId);
+  return opened[0];
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted assignment room summaries", () => {
   it("serves the opened event with its live summary through the ledger conversation", async () => {
     const { host, member, outsider, groupId, room } = await keyedAnnouncedRoom();
     const opened = await openedEvent(member, groupId, room.roomId);
+    expect(Object.keys(opened).sort()).toEqual([
+      "actor",
+      "actorId",
+      "assignmentRoom",
+      "assignmentRoomAccess",
+      "createdAt",
+      "expenseId",
+      "groupId",
+      "id",
+      "kind",
+      "ledgerPosition",
+      "payload",
+      "settlementId",
+      "subjectUserId",
+    ]);
     expect(opened).toMatchObject({
       ledgerPosition: null,
       assignmentRoomAccess: "none",
@@ -548,10 +461,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room summaries", 
         expenseId: null,
       },
     });
-    if (!opened?.assignmentRoom) throw new Error("opened event without an assignment room");
+    if (!opened.assignmentRoom) throw new Error("opened event without an assignment room");
     const openedSummary = await openSealedRoomSummary(opened.assignmentRoom, await importAeadKey(room.roomKey));
     expect(openedSummary.totalCents).toBe(ROOM_TOTAL_CENTS);
-    expect(Object.keys(opened?.assignmentRoom ?? {}).sort()).toEqual(SUMMARY_KEYS);
+    expect(Object.keys(opened.assignmentRoom).sort()).toEqual(SUMMARY_KEYS);
 
     for (const itemIndex of [0, 1])
       await room.claim(itemIndex, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
@@ -562,7 +475,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room summaries", 
         payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
       })
     ).send();
-    expect((await openedEvent(member, groupId, room.roomId))?.assignmentRoom).toMatchObject({
+    expect((await openedEvent(member, groupId, room.roomId)).assignmentRoom).toMatchObject({
       id: room.roomId,
       status: "finalized",
       ownedItemCount: 2,
@@ -577,7 +490,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room summaries", 
 
   it("tells each reader whether they joined the room or were removed from it", async () => {
     const { host, member, groupId, room } = await keyedAnnouncedRoom();
-    const access = async (reader: E2eeActor) => (await openedEvent(reader, groupId, room.roomId))?.assignmentRoomAccess;
+    const access = async (reader: E2eeActor) => (await openedEvent(reader, groupId, room.roomId)).assignmentRoomAccess;
     expect(await access(host)).toBe("joined");
     expect(await access(member)).toBe("none");
 
