@@ -17,18 +17,27 @@ export function dmExpenseHeader(title: string, totalCents: number, merchantName:
   };
 }
 
+export interface QuickGuest {
+  id: string;
+  name: string;
+}
+
 interface QuickPayload {
   userIds: readonly string[];
-  /** Centavos per person, in the order of `userIds`. */
+  guests?: readonly QuickGuest[];
+  /** Centavos per person, in the order of `userIds` and then of `guests`. */
   shares: number[];
   payerId: string;
   totalCents: number;
 }
 
-export function dmExpensePayload({ userIds, shares, payerId, totalCents }: QuickPayload): ExpensePayload {
+export function dmExpensePayload({ userIds, guests = [], shares, payerId, totalCents }: QuickPayload): ExpensePayload {
   return {
     items: [],
-    participants: userIds.map((userId) => ({ kind: "user", userId })),
+    participants: [
+      ...userIds.map((userId) => ({ kind: "user" as const, userId })),
+      ...guests.map(({ id, name }) => ({ kind: "guest" as const, guestId: id, displayName: name })),
+    ],
     shares,
     payers: [{ participantIndex: userIds.indexOf(payerId), amountCents: totalCents }],
     itemAssignments: null,

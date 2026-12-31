@@ -26,6 +26,7 @@ import {
 } from "@/conversations/domain/quick-expense-sends";
 import type { DraftConfirmOutcome } from "@/conversations/ui/composer/chat-ai-input";
 import { createExpense } from "@/expenses/application/save-expense";
+import type { BillPeople } from "@/expenses/domain/group-people";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { beginAttempt, type AttemptKind } from "@/ledger/infrastructure/attempt-storage";
 import type { Me, Person } from "@/people/domain/person";
@@ -97,16 +98,17 @@ function useWizardHandoff(me: Me, groupId: string, toWizard: typeof chargeToWiza
 export interface QuickExpensesInput {
   me: Me;
   groupId: string;
-  /** Everyone else a bill here can include. Keep the same array between renders. */
+  /** Everyone else who can be charged here. Keep the same array between renders. */
   others: readonly Person[];
+  /** Who a bill here can be split among, me and the others when absent. Keep the same object between renders. */
+  company?: BillPeople;
 }
 
 export interface QuickExpenses {
   scope: string;
   me: Me;
   others: readonly Person[];
-  /** The viewer, then the others. */
-  people: readonly Person[];
+  company: BillPeople;
   charge: QuickForm<TypedExpense>;
   split: QuickForm<QuickSplitForm>;
   chargeAnchor: HTMLElement | null;
@@ -121,13 +123,16 @@ export interface QuickExpenses {
 }
 
 /** The two short forms over a chat's composer: charge one person, or split a bill. */
-export function useQuickExpenses({ me, groupId, others }: QuickExpensesInput): QuickExpenses {
+export function useQuickExpenses({ me, groupId, others, company: groupCompany }: QuickExpensesInput): QuickExpenses {
   const scope = dmAttemptScope(me.id, groupId);
   const charge = useQuickForm(chargeAttempts, "dm-charge", scope);
   const split = useQuickForm(splitAttempts, "dm-split", scope);
   const editCharge = useWizardHandoff(me, groupId, chargeToWizard);
   const [chargeAnchor, setChargeAnchor] = useState<HTMLElement | null>(null);
-  const people = useMemo(() => [me, ...others], [me, others]);
+  const company = useMemo<BillPeople>(
+    () => groupCompany ?? { participants: [me, ...others] },
+    [groupCompany, me, others],
+  );
   const { close: closeCharge } = charge;
   const { close: closeSplit } = split;
   const closeForms = useCallback(() => {
@@ -140,7 +145,7 @@ export function useQuickExpenses({ me, groupId, others }: QuickExpensesInput): Q
     scope,
     me,
     others,
-    people,
+    company,
     charge,
     split,
     chargeAnchor,
@@ -163,7 +168,8 @@ export function useQuickExpenses({ me, groupId, others }: QuickExpensesInput): Q
         buildSplitSend(
           groupId,
           form,
-          people.map(({ id }) => id),
+          company.participants.map(({ id }) => id),
+          company.guests,
         ),
       ),
     closeForms,

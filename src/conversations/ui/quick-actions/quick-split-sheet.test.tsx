@@ -56,6 +56,28 @@ describe("QuickSplitSheet", () => {
     );
   });
 
+  it("starts with who it is told to, offers the others, and never lets a guest pay", async () => {
+    const guests = [
+      { id: "guest-lu", name: "Lu" },
+      { id: "guest-joao", name: "João" },
+    ];
+    const { user, onConfirm } = renderSheet({ people: three, guests, includedIds: ["ana", "bia", "guest-lu"] });
+    fillForm("Pizza", "90,00");
+    expect(screen.queryByRole("radio", { name: "Lu" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Lu/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Caio/, pressed: false })).toBeInTheDocument();
+    expect(payer("Caio Lima")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /João/, pressed: false }));
+    await user.click(save());
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        payerId: "ana",
+        included: ["ana", "bia", "guest-lu", "guest-joao"],
+        centsById: { ana: 2250, bia: 2250, "guest-lu": 2250, "guest-joao": 2250 },
+      }),
+    );
+  });
+
   it("leaves someone out and lets a person who consumed nothing pay", async () => {
     const { user, onConfirm } = renderSheet();
     fillForm("Uber", "30,00");

@@ -7,6 +7,7 @@ import {
   wizardUrl,
   type DmBuild,
   type PairShares,
+  type QuickGuest,
   type QuickSplitForm,
   type WizardHandoff,
 } from "@/conversations/domain/quick-expense";
@@ -50,14 +51,23 @@ export function draftToWizard(groupId: string, result: TypedExpense, me: Me, cou
 }
 
 /** Whoever paid is part of the bill even when they consumed nothing. */
-export function buildSplitSend(groupId: string, form: QuickSplitForm, peopleIds: readonly string[]): DmBuild {
+export function buildSplitSend(
+  groupId: string,
+  form: QuickSplitForm,
+  peopleIds: readonly string[],
+  groupGuests: readonly QuickGuest[] = [],
+): DmBuild {
   const { title, totalCents, payerId, included, centsById } = form;
   if (!peopleIds.includes(payerId)) return { error: "Quem pagou não participa mais daqui." };
-  if (included.some((id) => !peopleIds.includes(id))) {
+  const isGuest = (id: string) => groupGuests.some((guest) => guest.id === id);
+  if (included.some((id) => !peopleIds.includes(id) && !isGuest(id))) {
     return { error: "A divisão tem uma pessoa que não participa mais daqui." };
   }
   const userIds = peopleIds.filter((id) => id === payerId || included.includes(id));
-  const shares = userIds.map((id) => (included.includes(id) ? (centsById[id] ?? 0) : 0));
+  const guests = groupGuests.filter(({ id }) => included.includes(id));
+  const shares = [...userIds, ...guests.map(({ id }) => id)].map((id) =>
+    included.includes(id) ? (centsById[id] ?? 0) : 0,
+  );
   if (shares.reduce((sum, cents) => sum + cents, 0) !== totalCents) {
     return { error: "As partes não fecham com o valor total." };
   }
@@ -65,7 +75,7 @@ export function buildSplitSend(groupId: string, form: QuickSplitForm, peopleIds:
     sent: {
       groupId,
       header: dmExpenseHeader(title.trim(), totalCents, null),
-      payload: dmExpensePayload({ userIds, shares, payerId, totalCents }),
+      payload: dmExpensePayload({ userIds, guests, shares, payerId, totalCents }),
     },
   };
 }

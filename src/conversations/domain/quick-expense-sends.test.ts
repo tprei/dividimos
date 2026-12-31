@@ -42,6 +42,29 @@ function payloadOf(build: DmBuild) {
 }
 
 describe("buildSplitSend", () => {
+  it("adds the guests who consumed after the members, under the id the group knows them by", () => {
+    const guests = [
+      { id: "guest-joao", name: "João" },
+      { id: "guest-lu", name: "Lu" },
+    ];
+    const split = form({ payerId: "ana", included: ["ana", "guest-lu"], centsById: { ana: 5000, "guest-lu": 4000 } });
+    expect(payloadOf(buildSplitSend("g1", split, ["ana", "bia"], guests))).toMatchObject({
+      participants: [
+        { kind: "user", userId: "ana" },
+        { kind: "guest", guestId: "guest-lu", displayName: "Lu" },
+      ],
+      shares: [5000, 4000],
+      payers: [{ participantIndex: 0, amountCents: 9000 }],
+    });
+  });
+
+  it("never takes a guest as who paid", () => {
+    const split = form({ payerId: "guest-lu", included: ["ana"], centsById: { ana: 9000 } });
+    expect(buildSplitSend("g1", split, ["ana"], [{ id: "guest-lu", name: "Lu" }])).toEqual({
+      error: "Quem pagou não participa mais daqui.",
+    });
+  });
+
   it("splits between everyone included, in the group's order", () => {
     expect(payloadOf(buildSplitSend("g1", form({ payerId: "bia" }), ["ana", "bia", "caio", "duda"]))).toEqual({
       title: "Pizza",
