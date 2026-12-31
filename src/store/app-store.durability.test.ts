@@ -4,12 +4,10 @@ import "@/account/application/connect-contexts";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
-import { createIdbStorage } from "@/shared/device/idb-storage";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import { openExpenseMoney, sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedFact, DecryptedMembership, MoneyV1 } from "@/ledger/domain/facts";
-import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts, readGroup } from "@/groups/application/read-group";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
@@ -29,6 +27,7 @@ import { sealedMetadata } from "@/test/wire-fixtures";
 import { moneyV1, contentV1, expenseMetadata, membershipFact, settlementFact } from "@/test/fact-fixtures";
 import { expenseHeader, expensePayload } from "@/test/fixtures";
 import { loadedConversation } from "@/test/conversation-fixtures";
+import { appRow } from "./app-row-test-support";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -143,6 +142,13 @@ async function seedConfirmedLedger(): Promise<CachedGroupLedger> {
   return confirmed;
 }
 
+async function coldStart() {
+  vi.resetModules();
+  const { useAppStore: reloaded } = await import("./app-store");
+  await reloaded.persist.rehydrate();
+  return reloaded;
+}
+
 it("paints only the confirmed fold after an offline reload, without pending facts", async () => {
   const confirmed = await seedConfirmedLedger();
   const entered = Promise.withResolvers<void>();
@@ -203,8 +209,7 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   expect(before.expenses[PENDING]?.title).toBe("Café");
   expect(before.groups[GROUP]?.balances).toContainEqual({ kind: "user", participantId: ME, netCents: -750 });
 
-  const namespace = getSupabaseStorageNamespace();
-  const raw = await createIdbStorage(`dividimos:${namespace}`, "app").getItem(`dividimos-app:${namespace}`);
+  const raw = await appRow().read();
   expect(raw).toContain('"version":13');
   expect(raw).not.toContain(PENDING);
   expect(raw).not.toContain(PAYMENT);
@@ -259,58 +264,46 @@ it("paints only the confirmed fold after an offline reload, without pending fact
 
 // Re-imported after vi.resetModules() so hydration reads the IndexedDB row, as on a cold start.
 it("discards a v11 cache with its chat text and leaves none of it on disk", async () => {
-  const namespace = getSupabaseStorageNamespace();
-  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-  const key = `dividimos-app:${namespace}`;
+  const row = appRow();
   const cachedText = "Senha do wifi: churrasco";
   const preview = { senderId: PEER, createdAt: AT, sender: peer, erased: false, content: cachedText } as const;
   const cachedRow = { ...preview, id: CONFIRMED, clientId: CONFIRMED, groupId: GROUP };
-  await storage.setItem(
-    key,
-    JSON.stringify({
-      version: 11,
-      state: {
-        me,
-        groups: {
-          [GROUP]: groupSnapshotOf({
-            meta: { ...meta, unreadCount: 4, lastMessage: preview },
-            money: EMPTY_GROUP_MONEY,
-            viewerId: ME,
-            moneyConfirmed: false,
-          }),
-        },
-        groupOrder: [GROUP],
-        activity: { readIds: [3], dismissedIds: [] },
-        activityViewedAt: { [ME]: AT },
-        conversations: {
-          [GROUP]: loadedConversation({
-            messages: [cachedRow],
-            eventsComplete: false,
-            reconcile: { status: "idle", readableThroughMessageId: CONFIRMED },
-          }),
-        },
-        lastBootstrappedAccountId: ME,
+  await row.write({
+    version: 11,
+    state: {
+      me,
+      groups: {
+        [GROUP]: groupSnapshotOf({
+          meta: { ...meta, unreadCount: 4, lastMessage: preview },
+          money: EMPTY_GROUP_MONEY,
+          viewerId: ME,
+          moneyConfirmed: false,
+        }),
       },
-    }),
-  );
-  vi.resetModules();
-  const { useAppStore: reloaded } = await import("./app-store");
-  await reloaded.persist.rehydrate();
+      groupOrder: [GROUP],
+      activity: { readIds: [3], dismissedIds: [] },
+      activityViewedAt: { [ME]: AT },
+      conversations: {
+        [GROUP]: loadedConversation({
+          messages: [cachedRow],
+          eventsComplete: false,
+          reconcile: { status: "idle", readableThroughMessageId: CONFIRMED },
+        }),
+      },
+      lastBootstrappedAccountId: ME,
+    },
+  });
+  const reloaded = await coldStart();
 
   expect(reloaded.getState()).toEqual({ ...reloaded.getInitialState(), hydrated: true });
-  const raw = await storage.getItem(key);
-  assert(raw !== null);
+  const raw = await row.read();
   expect(raw).toContain('"version":13');
   expect(raw).not.toContain(cachedText);
 });
 
 it("keeps chat out of the durable snapshot", async () => {
-  const namespace = getSupabaseStorageNamespace();
-  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-  const key = `dividimos-app:${namespace}`;
-  vi.resetModules();
-  const { useAppStore: reloaded } = await import("./app-store");
-  await reloaded.persist.rehydrate();
+  const row = appRow();
+  const reloaded = await coldStart();
   reloaded.setState({ me, lastBootstrappedAccountId: ME });
 
   const openedText = "Chego às oito";
@@ -328,8 +321,7 @@ it("keeps chat out of the durable snapshot", async () => {
   reloaded.getState().applyConversation(GROUP, { kind: "broadcast", messages: [opened, locked], events: [] });
   expect(reloaded.getState().conversations[GROUP]?.messages).toHaveLength(2);
 
-  const raw = await storage.getItem(key);
-  assert(raw !== null);
+  const raw = await row.read();
   expect(raw).not.toContain(openedText);
   expect(raw).not.toContain(PAYMENT);
   const persisted = JSON.parse(raw) as { version: number; state: Record<string, unknown> };
@@ -343,11 +335,8 @@ it("keeps chat out of the durable snapshot", async () => {
 });
 
 it("never writes the amount of a payment to the device", async () => {
-  const namespace = getSupabaseStorageNamespace();
-  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-  vi.resetModules();
-  const { useAppStore: reloaded } = await import("./app-store");
-  await reloaded.persist.rehydrate();
+  const row = appRow();
+  const reloaded = await coldStart();
   const snapshot = groupSnapshotOf({
     meta,
     money: {
@@ -360,26 +349,20 @@ it("never writes the amount of a payment to the device", async () => {
 
   reloaded.setState({ me, groups: { [GROUP]: snapshot }, groupOrder: [GROUP] });
 
-  const raw = await storage.getItem(`dividimos-app:${namespace}`);
-  assert(raw !== null);
+  const raw = await row.read();
   expect(raw).toContain(GROUP);
   expect(raw).not.toContain("45319");
 });
 
 it("remembers a copied Pix for three days and never its amount", async () => {
-  const namespace = getSupabaseStorageNamespace();
-  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-  const key = `dividimos-app:${namespace}`;
-  vi.resetModules();
-  const { useAppStore: reloaded } = await import("./app-store");
-  await reloaded.persist.rehydrate();
+  const row = appRow();
+  const reloaded = await coldStart();
   const fresh = { groupId: GROUP, counterpartyId: PEER, copiedAt: new Date().toISOString() };
   const old = { groupId: GROUP, counterpartyId: ME, copiedAt: new Date(Date.now() - 4 * 86_400_000).toISOString() };
   reloaded.getState().noteCopiedPix({ ...old, cents: 41_873 });
   reloaded.getState().noteCopiedPix({ ...fresh, cents: 41_873 });
 
-  const raw = await storage.getItem(key);
-  assert(raw !== null);
+  const raw = await row.read();
   expect(raw).not.toContain("41873");
 
   await reloaded.persist.rehydrate();
@@ -387,22 +370,16 @@ it("remembers a copied Pix for three days and never its amount", async () => {
 });
 
 it("keeps a copied Pix amount sealed through an app restart", async () => {
-  const namespace = getSupabaseStorageNamespace();
-  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-  vi.resetModules();
-  const { useAppStore: before } = await import("./app-store");
+  const row = appRow();
+  const before = await coldStart();
   const { rememberCopiedPix } = await import("@/settlements/ui/pay/remember-copied-pix");
-  await before.persist.rehydrate();
   before.setState({ me, copiedPix: [] });
   await rememberCopiedPix({ groupId: GROUP, counterpartyId: PEER, cents: 17_238, copiedAt: new Date().toISOString() });
-  const raw = await storage.getItem(`dividimos-app:${namespace}`);
-  assert(raw !== null);
+  const raw = await row.read();
   expect(raw).not.toContain("17238");
 
-  vi.resetModules();
-  const { useAppStore: after } = await import("./app-store");
+  const after = await coldStart();
   const { openCopiedCents } = await import("@/settlements/infrastructure/copied-amount");
-  await after.persist.rehydrate();
   const [copy] = after.getState().copiedPix;
   expect(copy.cents).toBeUndefined();
   assert(copy.sealedCents !== undefined);
@@ -410,9 +387,7 @@ it("keeps a copied Pix amount sealed through an app restart", async () => {
 });
 
 it("keeps the bill of a copied Pix through an app restart", async () => {
-  vi.resetModules();
-  const { useAppStore: before } = await import("./app-store");
-  await before.persist.rehydrate();
+  const before = await coldStart();
   const copy = {
     groupId: GROUP,
     counterpartyId: PEER,
@@ -423,24 +398,17 @@ it("keeps the bill of a copied Pix through an app restart", async () => {
   before.setState({ me, copiedPix: [] });
   before.getState().noteCopiedPix({ ...copy, cents: 17_238 });
 
-  vi.resetModules();
-  const { useAppStore: after } = await import("./app-store");
-  await after.persist.rehydrate();
+  const after = await coldStart();
   expect(after.getState().copiedPix).toEqual([copy]);
 });
 
 it("persists each group without its opened name or photo", async () => {
-  const namespace = getSupabaseStorageNamespace();
-  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-  const key = `dividimos-app:${namespace}`;
-  vi.resetModules();
-  const { useAppStore: reloaded } = await import("./app-store");
-  await reloaded.persist.rehydrate();
+  const row = appRow();
+  const reloaded = await coldStart();
 
   reloaded.getState().applyLedgerMetadata([meta]);
 
-  const raw = await storage.getItem(key);
-  assert(raw !== null);
+  const raw = await row.read();
   expect(raw).not.toContain("Viagem");
   expect(raw).not.toContain("🍕");
   const persisted = JSON.parse(raw) as { state: { groups: Record<string, unknown> } };

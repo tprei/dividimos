@@ -52,6 +52,13 @@ const CLAIM = "gst1_" + "a".repeat(43);
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ROOM_TOKEN = `armj1_${"A".repeat(43)}~${"A".repeat(43)}`;
 
+async function launch(url: string | null) {
+  mockGetLaunchUrl.mockResolvedValue(url === null ? null : { url });
+  const replace = vi.fn();
+  await initCapacitor(replace);
+  return replace;
+}
+
 describe("cold-start deep links", () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -60,10 +67,7 @@ describe("cold-start deep links", () => {
   });
 
   it("lands a force-stopped launch on the invite page exactly once", async () => {
-    mockGetLaunchUrl.mockResolvedValue({ url: `https://www.dividimos.ai/join/${INVITE}` });
-    const replace = vi.fn();
-
-    await initCapacitor(replace);
+    const replace = await launch(`https://www.dividimos.ai/join/${INVITE}`);
     expect(replace).toHaveBeenCalledWith(`/join/${INVITE}`);
 
     // A reload re-runs init; the stored digest keeps it from firing again.
@@ -72,10 +76,7 @@ describe("cold-start deep links", () => {
   });
 
   it("still navigates a cold claim exactly once", async () => {
-    mockGetLaunchUrl.mockResolvedValue({ url: `https://www.dividimos.ai/claim#${CLAIM}` });
-    const replace = vi.fn();
-
-    await initCapacitor(replace);
+    const replace = await launch(`https://www.dividimos.ai/claim#${CLAIM}`);
     await initCapacitor(replace);
 
     expect(replace).toHaveBeenCalledTimes(1);
@@ -83,12 +84,7 @@ describe("cold-start deep links", () => {
   });
 
   it("navigates a cold room fragment exactly once", async () => {
-    mockGetLaunchUrl.mockResolvedValue({
-      url: `https://www.dividimos.ai/room/${ROOM_ID}#${ROOM_TOKEN}`,
-    });
-    const replace = vi.fn();
-
-    await initCapacitor(replace);
+    const replace = await launch(`https://www.dividimos.ai/room/${ROOM_ID}#${ROOM_TOKEN}`);
     await initCapacitor(replace);
 
     expect(replace).toHaveBeenCalledTimes(1);
@@ -96,27 +92,19 @@ describe("cold-start deep links", () => {
   });
 
   it("navigates a cold custom-scheme launch to the route that exists", async () => {
-    mockGetLaunchUrl.mockResolvedValue({ url: "dividimos://app/groups/g1" });
-    const replace = vi.fn();
-
-    await initCapacitor(replace);
+    const replace = await launch("dividimos://app/groups/g1");
 
     expect(replace).toHaveBeenCalledWith("/app/groups/g1");
   });
 
   it("ignores a launch URL that resolves to nothing", async () => {
-    mockGetLaunchUrl.mockResolvedValue({ url: "https://evil.example.com/join/x" });
-    const replace = vi.fn();
-
-    await initCapacitor(replace);
+    const replace = await launch("https://evil.example.com/join/x");
 
     expect(replace).not.toHaveBeenCalled();
   });
 
   it("navigates a warm universal link through appUrlOpen", async () => {
-    mockGetLaunchUrl.mockResolvedValue(null);
-    const replace = vi.fn();
-    await initCapacitor(replace);
+    const replace = await launch(null);
 
     appListeners["appUrlOpen"]!({ url: `https://www.dividimos.ai/claim#${CLAIM}` });
     await flushMacrotasks();
@@ -125,9 +113,7 @@ describe("cold-start deep links", () => {
   });
 
   it("ignores a warm foreign-host link through appUrlOpen", async () => {
-    mockGetLaunchUrl.mockResolvedValue(null);
-    const replace = vi.fn();
-    await initCapacitor(replace);
+    const replace = await launch(null);
 
     appListeners["appUrlOpen"]!({ url: "https://evil.example.com/join/x" });
     await flushMacrotasks();
@@ -140,10 +126,7 @@ describe("cold-start deep links", () => {
     // appUrlOpen; both deliveries must land on the identical target and a
     // later re-init must not re-consume the invite.
     const inviteUrl = `https://www.dividimos.ai/join/${INVITE}`;
-    mockGetLaunchUrl.mockResolvedValue({ url: inviteUrl });
-    const replace = vi.fn();
-
-    await initCapacitor(replace);
+    const replace = await launch(inviteUrl);
     expect(replace).toHaveBeenCalledWith(`/join/${INVITE}`);
 
     appListeners["appUrlOpen"]!({ url: inviteUrl });
@@ -158,9 +141,7 @@ describe("cold-start deep links", () => {
 
 describe("an image shared by another app", () => {
   it("opens its page, a new one for each image", async () => {
-    mockGetLaunchUrl.mockResolvedValue(null);
-    const replace = vi.fn();
-    await initCapacitor(replace);
+    const replace = await launch(null);
 
     phone.shareImage({ sharedAt: 1 });
     phone.shareImage({ sharedAt: 2 });

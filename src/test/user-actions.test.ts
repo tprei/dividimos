@@ -195,6 +195,20 @@ function makeGroupSnapshot(groupId = "group-1"): GroupSnapshot {
   });
 }
 
+function seedGroup(snapshot = makeGroupSnapshot("g1")): void {
+  useAppStore.setState({ hydrated: true, me: ME, groups: { g1: snapshot }, groupOrder: ["g1"] });
+}
+
+function linkPreview(groupId: string, sealedKeyring: string) {
+  return {
+    valid: true,
+    groupId,
+    currentEpoch: 1,
+    sealedKeyring,
+    profilePreview: { epoch: 1, revision: 1, ct: "\\x00" },
+  };
+}
+
 function ledgerWithNets(nets: Record<string, number>): GroupLedgerState {
   const state = emptyGroupLedgerState("g1");
   for (const [userId, net] of Object.entries(nets)) state.rawNets.set(foldKey("user", userId), net);
@@ -217,29 +231,15 @@ describe("mutations", () => {
   describe("rollback reconcile retry", () => {
     beforeEach(() => {
       vi.useFakeTimers();
+      seedGroup();
+      useAppStore.setState({ expenseLists: { g1: { ids: [], cursor: null, complete: true, total: null } } });
     });
 
     afterEach(() => {
       vi.useRealTimers();
     });
 
-    function seedGroup(): void {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: { g1: { ids: [], cursor: null, complete: true, total: null } },
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-    }
-
     it("retries the reconcile after failed refreshes and stops once one succeeds", async () => {
-      seedGroup();
       vi.mocked(rpc).mockRejectedValueOnce(new Error("invalid_wire"));
       vi.mocked(loadGroup)
         .mockRejectedValueOnce(new Error("flap"))
@@ -260,7 +260,6 @@ describe("mutations", () => {
     });
 
     it("stops after the attempt cap when every refresh fails", async () => {
-      seedGroup();
       vi.mocked(rpc).mockRejectedValueOnce(new Error("invalid_wire"));
       vi.mocked(loadGroup)
         .mockRejectedValueOnce(new Error("down"))
@@ -277,18 +276,7 @@ describe("mutations", () => {
 
   describe("markRead", () => {
     it("keeps unread state until the server confirms the boundary", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
+      seedGroup();
 
       expect(useAppStore.getState().groups.g1?.unreadCount).toBe(3);
 
@@ -320,15 +308,12 @@ describe("mutations", () => {
   describe("group mutations", () => {
     type TestWrap = { epoch: number; recipientId: string; recipientGeneration: number; sealed: string };
     // Each attempt gets its own keyring, so a retry carries the wraps it was rebuilt with.
+    function pendingKeyring(groupId: string, wrap: TestWrap, commit: () => Promise<void>) {
+      const proof = { ...PROOF, groupId };
+      return { groupId, wraps: [wrap], proof, commit, encryptionKey: vi.fn(), sealKeyring: vi.fn() };
+    }
     function keyringWithWrap(wrap: TestWrap, commit: () => Promise<void>) {
-      return async (input: { groupId: string }) => ({
-        groupId: input.groupId,
-        wraps: [wrap],
-        proof: { ...PROOF, groupId: input.groupId },
-        commit,
-        encryptionKey: vi.fn(),
-        sealKeyring: vi.fn(),
-      });
+      return async (input: { groupId: string }) => pendingKeyring(input.groupId, wrap, commit);
     }
 
     it("creates group and awaits loadGroup", async () => {
@@ -341,8 +326,7 @@ describe("mutations", () => {
     it("keeps the new group's epoch key only after the server accepts the keyed group", async () => {
       const wrap = { epoch: 1, recipientId: ME.id, recipientGeneration: 1, sealed: "\\x00" };
       const commit = vi.fn(async () => {});
-      const keyed = { groupId: "g-keyed", wraps: [wrap], proof: { ...PROOF, groupId: "g-keyed" }, commit };
-      const pending = { ...keyed, encryptionKey: vi.fn(), sealKeyring: vi.fn() };
+      const pending = pendingKeyring("g-keyed", wrap, commit);
       vi.mocked(newGroupKeyring).mockResolvedValueOnce(pending).mockResolvedValueOnce(pending);
       vi.mocked(rpc)
         .mockRejectedValueOnce(new RequestError("incomplete_wraps"))
@@ -408,15 +392,7 @@ describe("mutations", () => {
         expect.any(Function),
       );
 
-      const dm = {
-        groupId: "dm-new",
-        wraps: [wrap],
-        proof: { ...PROOF, groupId: "dm-new" },
-        commit,
-        encryptionKey: vi.fn(),
-        sealKeyring: vi.fn(),
-      };
-      vi.mocked(newGroupKeyring).mockResolvedValueOnce(dm);
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce(pendingKeyring("dm-new", wrap, commit));
       vi.mocked(rpc)
         .mockRejectedValueOnce(new RequestError("keyring_required"))
         .mockResolvedValueOnce({ groupId: "dm-new", ledgerVersion: 1, eventId: 9, created: true });
@@ -553,15 +529,7 @@ describe("mutations", () => {
       vi.mocked(rpc).mockImplementation(async (name: string) => {
         order.push(name);
         if (name === "preview_invite_link") {
-          return {
-            profilePreview: { epoch: 1, revision: 1, ct: "\\x00" },
-            memberCount: 2,
-            creatorName: "Ana",
-            valid: true,
-            groupId: "g1",
-            currentEpoch: 1,
-            sealedKeyring: "\\x0a0b",
-          };
+          return { ...linkPreview("g1", "\\x0a0b"), memberCount: 2, creatorName: "Ana" };
         }
         return { groupId: "g1", ledgerVersion: 1, eventId: 5 };
       });
@@ -586,15 +554,7 @@ describe("mutations", () => {
       const secret = "AAECAwQFBgcICQoLDA0ODw";
       const { token, key } = await credentialsFromInviteSecret(secret);
       vi.mocked(rpc).mockImplementation(async (name: string) =>
-        name === "join_via_link"
-          ? { groupId: "g1", ledgerVersion: 1, eventId: 5 }
-          : {
-              valid: true,
-              groupId: "g1",
-              currentEpoch: 1,
-              sealedKeyring: "\\x0a0b",
-              profilePreview: { epoch: 1, revision: 1, ct: "\\x00" },
-            },
+        name === "join_via_link" ? { groupId: "g1", ledgerVersion: 1, eventId: 5 } : linkPreview("g1", "\\x0a0b"),
       );
 
       await joinByLink(token.slice(0, 8), { linkKey: secret });
@@ -611,15 +571,7 @@ describe("mutations", () => {
       useAppStore.setState({ hydrated: true });
       const { token: otherToken } = await credentialsFromInviteSecret("_____________________w");
       vi.mocked(rpc).mockImplementation(async (name: string) =>
-        name === "join_via_link"
-          ? { groupId: "g2", ledgerVersion: 1, eventId: 5 }
-          : {
-              valid: true,
-              groupId: "g2",
-              currentEpoch: 1,
-              sealedKeyring: "\\x0a0b",
-              profilePreview: { epoch: 1, revision: 1, ct: "\\x00" },
-            },
+        name === "join_via_link" ? { groupId: "g2", ledgerVersion: 1, eventId: 5 } : linkPreview("g2", "\\x0a0b"),
       );
 
       await expect(joinByLink(otherToken.slice(0, 8), { linkKey: "AAECAwQFBgcICQoLDA0ODw" })).rejects.toMatchObject({
@@ -684,18 +636,7 @@ describe("mutations", () => {
     });
 
     it("invites, accepts, and declines membership", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
+      seedGroup();
 
       vi.mocked(inviteeWraps).mockResolvedValueOnce([
         { epoch: 1, recipientId: USER_2.id, recipientGeneration: 2, sealed: "\\x01" },
@@ -712,22 +653,15 @@ describe("mutations", () => {
     });
 
     it("fails an accept the refreshed membership does not confirm", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        // Refresh is mocked, so the store keeps this unconfirmed membership.
-        groups: {
-          g1: {
-            ...makeGroupSnapshot("g1"),
-            members: [
-              membership("g1", person({ id: ME.id, handle: ME.handle, name: ME.name }), {
-                status: "invited" as const,
-                invitedBy: USER_2.id,
-              }),
-            ],
-          },
-        },
-        groupOrder: ["g1"],
+      // Refresh is mocked, so the store keeps this unconfirmed membership.
+      seedGroup({
+        ...makeGroupSnapshot("g1"),
+        members: [
+          membership("g1", person({ id: ME.id, handle: ME.handle, name: ME.name }), {
+            status: "invited" as const,
+            invitedBy: USER_2.id,
+          }),
+        ],
       });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 1 });
@@ -737,12 +671,7 @@ describe("mutations", () => {
     });
 
     it("drops a declined group without re-reading it", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-      });
+      seedGroup();
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 103 });
 
@@ -757,35 +686,13 @@ describe("mutations", () => {
     });
 
     it("leaves and deletes group", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
+      seedGroup();
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 103 });
       await leaveGroup("g1");
       expect(useAppStore.getState().groups.g1).toBeUndefined();
 
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
+      seedGroup();
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1" });
       await deleteGroup("g1");
@@ -794,12 +701,7 @@ describe("mutations", () => {
 
     it("keeps the group until the server confirms the leave, and after a failure", async () => {
       const snapshot = makeGroupSnapshot("g1");
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: snapshot },
-        groupOrder: ["g1"],
-      });
+      seedGroup(snapshot);
 
       const pending = Promise.withResolvers<MutationAck>();
       vi.mocked(rpc).mockImplementationOnce(() => pending.promise);
@@ -814,12 +716,7 @@ describe("mutations", () => {
       expect(useAppStore.getState().groups.g1).toBeUndefined();
       expect(useAppStore.getState().groupOrder).toEqual([]);
 
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-      });
+      seedGroup();
 
       const failing = Promise.withResolvers<MutationAck>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
@@ -833,12 +730,7 @@ describe("mutations", () => {
     });
 
     it("does not hand a left group back after the account changed mid-request", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-      });
+      seedGroup();
       const failing = Promise.withResolvers<MutationAck>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
       const leaving = leaveGroup("g1");
@@ -855,7 +747,7 @@ describe("mutations", () => {
 
     it("refuses to leave on a confirmed nonzero net or a failed read, before any request", async () => {
       const snapshot = makeGroupSnapshot("g1");
-      useAppStore.setState({ hydrated: true, me: ME, groups: { g1: snapshot }, groupOrder: ["g1"] });
+      seedGroup(snapshot);
       vi.mocked(requireReadyLedger).mockResolvedValueOnce(ledgerWithNets({ [ME.id]: -500, [USER_2.id]: 500 }));
 
       await expect(leaveGroup("g1")).rejects.toMatchObject({ code: "outstanding_balance" });
@@ -867,7 +759,7 @@ describe("mutations", () => {
     });
 
     it("refuses to remove a member with a confirmed balance or after a failed read, before any request", async () => {
-      useAppStore.setState({ hydrated: true, me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
+      seedGroup();
       const nets = ledgerWithNets({ [ME.id]: -300, [USER_2.id]: 300 });
 
       vi.mocked(requireReadyLedger).mockResolvedValueOnce(nets);
@@ -880,7 +772,7 @@ describe("mutations", () => {
 
     it("blocks archive and delete locally when the confirmed fold shows a balance", async () => {
       const snapshot = makeGroupSnapshot("g1");
-      useAppStore.setState({ me: ME, groups: { g1: snapshot }, groupOrder: ["g1"] });
+      seedGroup(snapshot);
       const owed = ledgerWithNets({ [ME.id]: 400, [USER_2.id]: -400 });
 
       vi.mocked(requireReadyLedger).mockResolvedValueOnce(owed);
@@ -893,7 +785,7 @@ describe("mutations", () => {
     });
 
     it("nudges only a debtor who owes the viewer, read from the confirmed fold", async () => {
-      useAppStore.setState({ me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
+      seedGroup();
       await expect(sendNudge("g1", USER_2.id)).rejects.toMatchObject({ code: "no_debt" });
       expect(rpc).not.toHaveBeenCalled();
 
@@ -905,13 +797,7 @@ describe("mutations", () => {
     });
 
     it("archives optimistically and applies the ack timestamp", async () => {
-      const snapshot = makeGroupSnapshot("g1");
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: snapshot },
-        groupOrder: ["g1"],
-      });
+      seedGroup();
 
       vi.mocked(rpc).mockResolvedValueOnce({
         groupId: "g1",
@@ -925,12 +811,7 @@ describe("mutations", () => {
 
     it("restores the prior archive state when archiving fails", async () => {
       const snapshot = makeGroupSnapshot("g1");
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: snapshot },
-        groupOrder: ["g1"],
-      });
+      seedGroup(snapshot);
 
       const failing = Promise.withResolvers<unknown>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
@@ -949,12 +830,7 @@ describe("mutations", () => {
     it("unarchives optimistically and restores the archived timestamp when it fails", async () => {
       const snapshot = makeGroupSnapshot("g1");
       snapshot.archivedAt = "2026-09-10T08:00:00.000Z";
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: snapshot },
-        groupOrder: ["g1"],
-      });
+      seedGroup(snapshot);
 
       const failing = Promise.withResolvers<unknown>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
@@ -973,13 +849,7 @@ describe("mutations", () => {
     });
 
     it("keeps a refresh that landed before the ack and does not re-archive the group", async () => {
-      const snapshot = makeGroupSnapshot("g1");
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: snapshot },
-        groupOrder: ["g1"],
-      });
+      seedGroup();
 
       const ack = Promise.withResolvers<unknown>();
       vi.mocked(rpc).mockImplementationOnce(() => ack.promise);
@@ -1170,7 +1040,7 @@ describe("mutations", () => {
       ]);
       expect(loadCharges).toHaveBeenCalledTimes(1);
 
-      useAppStore.setState({ me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
+      seedGroup();
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 106 });
       await removeMember("g1", USER_2.id);
       expect(rotateGroupIfRequired).toHaveBeenCalledWith("g1");

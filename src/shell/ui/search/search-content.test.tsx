@@ -48,6 +48,18 @@ function makeExpense(
   return summary(id, groupId, { creatorId: "user-me", title, merchantName, totalCents, participantCount: 2 });
 }
 
+function search(query: string) {
+  const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
+  fireEvent.change(input, { target: { value: query } });
+  return input;
+}
+
+async function advance(ms: number) {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
 describe("SearchContent", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
@@ -70,8 +82,7 @@ describe("SearchContent", () => {
     seedGroups([group1, group2]);
 
     render(<SearchContent />);
-    const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
-    fireEvent.change(input, { target: { value: "Praia" } });
+    search("Praia");
 
     expect(screen.getByText("Grupos")).toBeInTheDocument();
     expect(screen.getByText("Viagem Praia")).toBeInTheDocument();
@@ -90,9 +101,8 @@ describe("SearchContent", () => {
     useAppStore.setState({ expenses: { e1: exp1, e2: exp2 } });
 
     render(<SearchContent />);
-    const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
 
-    fireEvent.change(input, { target: { value: "Carrefour" } });
+    search("Carrefour");
     expect(screen.getByText("Supermercado")).toBeInTheDocument();
     expect(screen.queryByText("Internet")).not.toBeInTheDocument();
 
@@ -110,9 +120,7 @@ describe("SearchContent", () => {
     seedGroups([group]);
 
     render(<SearchContent />);
-    const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
-
-    fireEvent.change(input, { target: { value: "bob" } });
+    search("bob");
     expect(screen.getByText("Pessoas")).toBeInTheDocument();
     expect(screen.getByText("Bob Silva")).toBeInTheDocument();
     expect(screen.getByText("@bobsilva")).toBeInTheDocument();
@@ -177,14 +185,10 @@ describe("SearchContent", () => {
     });
 
     render(<SearchContent />);
-    const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
-
-    fireEvent.change(input, { target: { value: "@danielsantos" } });
+    search("@danielsantos");
     expect(findPersonByHandle).not.toHaveBeenCalled();
 
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
+    await advance(500);
 
     expect(findPersonByHandle).toHaveBeenCalledWith("danielsantos");
 
@@ -205,12 +209,9 @@ describe("SearchContent", () => {
     vi.mocked(findPersonByHandle).mockRejectedValueOnce(new Error("offline"));
 
     render(<SearchContent />);
-    const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
-    fireEvent.change(input, { target: { value: "@danielsantos" } });
+    search("@danielsantos");
 
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
+    await advance(500);
     vi.useRealTimers();
 
     await waitFor(() => {
@@ -225,18 +226,13 @@ describe("SearchContent", () => {
     vi.mocked(findPersonByHandle).mockRejectedValueOnce(new Error("offline"));
 
     render(<SearchContent />);
-    const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
-    fireEvent.change(input, { target: { value: "@danielsantos" } });
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
+    search("@danielsantos");
+    await advance(500);
 
     // A new query must not inherit the previous failure.
     vi.mocked(findPersonByHandle).mockResolvedValueOnce(null);
-    fireEvent.change(input, { target: { value: "@outrapessoa" } });
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
+    search("@outrapessoa");
+    await advance(500);
     vi.useRealTimers();
 
     await waitFor(() => {
@@ -254,12 +250,8 @@ describe("SearchContent", () => {
     vi.mocked(findPersonByHandle).mockReturnValueOnce(lookup.promise);
 
     render(<SearchContent />);
-    fireEvent.change(screen.getByPlaceholderText("Buscar grupos, contas, pessoas..."), {
-      target: { value: "bob" },
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
+    search("bob");
+    await advance(500);
     vi.useRealTimers();
 
     expect(screen.getByText("Bob Silva")).toBeInTheDocument();
@@ -277,9 +269,7 @@ describe("SearchContent", () => {
   it("keeps looking, instead of finding nothing, until the bills have arrived", () => {
     useAppStore.setState({ me, bootstrapStatus: "loading" });
     render(<SearchContent />);
-    fireEvent.change(screen.getByPlaceholderText("Buscar grupos, contas, pessoas..."), {
-      target: { value: "pizza de sexta" },
-    });
+    search("pizza de sexta");
     expect(screen.getByRole("status", { name: "Buscando…" })).toBeInTheDocument();
     expect(screen.queryByText("Nada encontrado")).not.toBeInTheDocument();
 
@@ -291,8 +281,7 @@ describe("SearchContent", () => {
 
   it("clears query when clicking the clear button", () => {
     render(<SearchContent />);
-    const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
-    fireEvent.change(input, { target: { value: "teste" } });
+    const input = search("teste");
 
     const clearBtn = screen.getByRole("button", { name: "Limpar busca" });
     fireEvent.click(clearBtn);

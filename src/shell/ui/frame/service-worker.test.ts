@@ -230,14 +230,11 @@ describe("Service Worker", () => {
     });
 
     it("deletes caches from every prior deployed version", async () => {
-      await env.cacheStorage.open("dividimos-static-v2");
-      await env.cacheStorage.open("dividimos-runtime-v2");
-      await env.cacheStorage.open("dividimos-static-v3");
-      await env.cacheStorage.open("dividimos-runtime-v3");
-      await env.cacheStorage.open("dividimos-static-v4");
-      await env.cacheStorage.open("dividimos-runtime-v4");
-      await env.cacheStorage.open("dividimos-static-v5");
-      await env.cacheStorage.open("dividimos-runtime-v5");
+      const priorVersions = ["v2", "v3", "v4", "v5"];
+      for (const version of priorVersions) {
+        await env.cacheStorage.open(`dividimos-static-${version}`);
+        await env.cacheStorage.open(`dividimos-runtime-${version}`);
+      }
       await env.cacheStorage.open(`dividimos-static-${CACHE_VERSION}`);
       await env.cacheStorage.open(`dividimos-runtime-${CACHE_VERSION}`);
 
@@ -246,24 +243,20 @@ describe("Service Worker", () => {
       await Promise.all(event._promises);
 
       const remaining = await env.cacheStorage.keys();
-      expect(remaining).not.toContain("dividimos-static-v2");
-      expect(remaining).not.toContain("dividimos-runtime-v2");
-      expect(remaining).not.toContain("dividimos-static-v3");
-      expect(remaining).not.toContain("dividimos-runtime-v3");
-      expect(remaining).not.toContain("dividimos-static-v4");
-      expect(remaining).not.toContain("dividimos-runtime-v4");
-      expect(remaining).not.toContain("dividimos-static-v5");
-      expect(remaining).not.toContain("dividimos-runtime-v5");
+      for (const version of priorVersions) {
+        expect(remaining).not.toContain(`dividimos-static-${version}`);
+        expect(remaining).not.toContain(`dividimos-runtime-${version}`);
+      }
       expect(remaining).toContain(`dividimos-static-${CACHE_VERSION}`);
       expect(remaining).toContain(`dividimos-runtime-${CACHE_VERSION}`);
     });
   });
 
   describe("fetch event", () => {
-    function makeFetchEvent(url: string, opts: { method?: string; mode?: string; destination?: string } = {}) {
+    function dispatchFetch(url: string, opts: { method?: string; mode?: string; destination?: string } = {}) {
       let response: unknown;
       const pending: Promise<unknown>[] = [];
-      return {
+      const event = {
         request: new MockRequest(url, opts),
         respondWith: (p: Promise<unknown> | unknown) => {
           response = p;
@@ -278,29 +271,19 @@ describe("Service Worker", () => {
           return pending;
         },
       };
+      env.listeners["fetch"]![0]!(event);
+      return event;
     }
 
-    it("ignores non-GET requests", () => {
-      const event = makeFetchEvent("https://dividimos.app/api/test", { method: "POST" });
-      env.listeners["fetch"]![0]!(event);
-      expect(event._response).toBeUndefined();
-    });
-
-    it("ignores cross-origin requests", () => {
-      const event = makeFetchEvent("https://cdn.example.com/script.js");
-      env.listeners["fetch"]![0]!(event);
-      expect(event._response).toBeUndefined();
-    });
-
-    it("ignores /api/ routes", () => {
-      const event = makeFetchEvent("https://dividimos.app/api/account/delete");
-      env.listeners["fetch"]![0]!(event);
-      expect(event._response).toBeUndefined();
-    });
-
-    it("ignores /auth/ routes", () => {
-      const event = makeFetchEvent("https://dividimos.app/auth/continue");
-      env.listeners["fetch"]![0]!(event);
+    it.each([
+      ["ignores non-GET requests", "https://dividimos.app/api/test", { method: "POST" }],
+      ["ignores cross-origin requests", "https://cdn.example.com/script.js", {}],
+      ["ignores /api/ routes", "https://dividimos.app/api/account/delete", {}],
+      ["ignores /auth/ routes", "https://dividimos.app/auth/continue", {}],
+      ["never caches RSC payload requests", "https://dividimos.app/groups/abc?_rsc=1hash", {}],
+      ["does not cache same-origin requests with empty destination", "https://dividimos.app/groups/abc/data", {}],
+    ])("%s", (_, url, opts) => {
+      const event = dispatchFetch(url, opts);
       expect(event._response).toBeUndefined();
     });
 
@@ -308,8 +291,7 @@ describe("Service Worker", () => {
       const mockRes = new MockResponse("body", { status: 200 });
       (env.env.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(mockRes);
 
-      const event = makeFetchEvent("https://dividimos.app/_next/static/chunk.js");
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch("https://dividimos.app/_next/static/chunk.js");
       const response = await event._response;
 
       expect(response).toBe(mockRes);
@@ -330,8 +312,7 @@ describe("Service Worker", () => {
       // Make fetch fail
       (env.env.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("offline"));
 
-      const event = makeFetchEvent(assetUrl);
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch(assetUrl);
       const response = await event._response;
 
       expect(response).toBe(cachedRes);
@@ -343,13 +324,11 @@ describe("Service Worker", () => {
       const avatarUrl =
         "https://dividimos.app/_next/image?url=https%3A%2F%2Flh3.googleusercontent.com%2Fa%2Fabc&w=96&q=75";
 
-      const first = makeFetchEvent(avatarUrl, { destination: "image" });
-      env.listeners["fetch"]![0]!(first);
+      const first = dispatchFetch(avatarUrl, { destination: "image" });
       await first._response;
       await Promise.all(first._pending);
 
-      const second = makeFetchEvent(avatarUrl, { destination: "image" });
-      env.listeners["fetch"]![0]!(second);
+      const second = dispatchFetch(avatarUrl, { destination: "image" });
       const cached = (await second._response) as MockResponse;
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -364,10 +343,9 @@ describe("Service Worker", () => {
       fetchMock.mockResolvedValue(new MockResponse("avatar", { status: 200, contentType: "image/webp" }));
 
       for (let i = 0; i < 305; i++) {
-        const event = makeFetchEvent(`https://dividimos.app/_next/image?url=p${i}&w=96&q=75`, {
+        const event = dispatchFetch(`https://dividimos.app/_next/image?url=p${i}&w=96&q=75`, {
           destination: "image",
         });
-        env.listeners["fetch"]![0]!(event);
         await event._response;
         await Promise.all(event._pending);
       }
@@ -385,10 +363,7 @@ describe("Service Worker", () => {
       await staticCache.put("/offline.html", offline);
       (env.env.fetch as Mock).mockResolvedValue(new MockResponse("gateway", { status }));
 
-      const event = makeFetchEvent("https://dividimos.app/sobre", {
-        mode: "navigate",
-      });
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch("https://dividimos.app/sobre", { mode: "navigate" });
 
       expect(await event._response).toBe(offline);
     });
@@ -397,10 +372,7 @@ describe("Service Worker", () => {
       const real = new MockResponse("app said so", { status });
       (env.env.fetch as Mock).mockResolvedValue(real);
 
-      const event = makeFetchEvent("https://dividimos.app/sobre", {
-        mode: "navigate",
-      });
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch("https://dividimos.app/sobre", { mode: "navigate" });
 
       expect(await event._response).toBe(real);
     });
@@ -413,10 +385,7 @@ describe("Service Worker", () => {
         await staticCache.put("/offline.html", offline);
         (env.env.fetch as Mock).mockReturnValue(new Promise(() => {}));
 
-        const event = makeFetchEvent("https://dividimos.app/sobre", {
-          mode: "navigate",
-        });
-        env.listeners["fetch"]![0]!(event);
+        const event = dispatchFetch("https://dividimos.app/sobre", { mode: "navigate" });
 
         await vi.advanceTimersByTimeAsync(8000);
         expect(await event._response).toBe(offline);
@@ -428,8 +397,7 @@ describe("Service Worker", () => {
     it("keeps the fetch event alive until the asset cache write settles", async () => {
       (env.env.fetch as Mock).mockResolvedValue(new MockResponse("body", { status: 200 }));
 
-      const event = makeFetchEvent("https://dividimos.app/_next/static/chunk.js");
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch("https://dividimos.app/_next/static/chunk.js");
       await event._response;
 
       expect(event._pending).toHaveLength(1);
@@ -437,18 +405,6 @@ describe("Service Worker", () => {
 
       const runtimeCache = await env.cacheStorage.open(`dividimos-runtime-${CACHE_VERSION}`);
       expect(runtimeCache.put).toHaveBeenCalled();
-    });
-
-    it("never caches RSC payload requests", () => {
-      const event = makeFetchEvent("https://dividimos.app/groups/abc?_rsc=1hash");
-      env.listeners["fetch"]![0]!(event);
-      expect(event._response).toBeUndefined();
-    });
-
-    it("does not cache same-origin requests with empty destination", () => {
-      const event = makeFetchEvent("https://dividimos.app/groups/abc/data");
-      env.listeners["fetch"]![0]!(event);
-      expect(event._response).toBeUndefined();
     });
 
     it("serves /app navigations cache-first from shell cache when cached", async () => {
@@ -460,8 +416,7 @@ describe("Service Worker", () => {
       const freshRes = new MockResponse("fresh-shell", { status: 200 });
       (env.env.fetch as Mock).mockResolvedValue(freshRes);
 
-      const event = makeFetchEvent(appUrl, { mode: "navigate" });
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch(appUrl, { mode: "navigate" });
 
       const response = await event._response;
       expect(response).toBe(cachedRes);
@@ -475,8 +430,7 @@ describe("Service Worker", () => {
       (env.env.fetch as Mock).mockResolvedValue(authResponse);
 
       const appUrl = "https://dividimos.app/app";
-      const event = makeFetchEvent(appUrl, { mode: "navigate" });
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch(appUrl, { mode: "navigate" });
 
       expect(await event._response).toBe(authResponse);
       const shellCache = await env.cacheStorage.open(`dividimos-shell-${CACHE_VERSION}`);
@@ -489,8 +443,7 @@ describe("Service Worker", () => {
       (env.env.fetch as Mock).mockResolvedValue(freshRes);
 
       const appUrl = "https://dividimos.app/app/groups";
-      const event = makeFetchEvent(appUrl, { mode: "navigate" });
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch(appUrl, { mode: "navigate" });
 
       const response = await event._response;
       expect(response).toBe(freshRes);
@@ -505,8 +458,7 @@ describe("Service Worker", () => {
       const freshRes = new MockResponse("user-page", { status: 200 });
       (env.env.fetch as Mock).mockResolvedValue(freshRes);
 
-      const event = makeFetchEvent("https://dividimos.app/u/alice", { mode: "navigate" });
-      env.listeners["fetch"]![0]!(event);
+      const event = dispatchFetch("https://dividimos.app/u/alice", { mode: "navigate" });
 
       const response = await event._response;
       expect(response).toBe(freshRes);

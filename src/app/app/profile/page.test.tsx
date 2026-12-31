@@ -9,14 +9,6 @@ import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 import { router } from "@/test/next-navigation";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
-
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({
@@ -344,7 +336,7 @@ describe("ProfilePage identity-keyed state", () => {
   });
 
   it("ignores a save result that resolves after the identity changed", async () => {
-    const saveDeferred = deferred<void>();
+    const saveDeferred = Promise.withResolvers<void>();
     saveVaultProfilePixMock.mockImplementation(() => saveDeferred.promise);
 
     const user = userEvent.setup();
@@ -362,7 +354,7 @@ describe("ProfilePage identity-keyed state", () => {
     rerender(<ProfilePage />);
 
     saveDeferred.resolve();
-    const { promise: flushed, resolve: flush } = deferred<void>();
+    const { promise: flushed, resolve: flush } = Promise.withResolvers<void>();
     setTimeout(flush, 0);
     await flushed;
 
