@@ -109,6 +109,7 @@ export const PAGES: readonly PageScreens[] = [
       discount: "A delivery with a voucher and a fee, one dish still free",
       ended: "Recorded, with your part still open",
       "ended-settled": "Recorded, with nothing left to pay",
+      "ended-locked": "Recorded, and the group's key has not arrived yet",
       "ended-discount": "Recorded, a delivery with a voucher and a fee",
     },
     load: () => import("./pages/room"),

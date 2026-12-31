@@ -1,13 +1,15 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExpenseDetail, Participant } from "@/ledger/domain/expense-record";
 import type { RoomCompletionAction, RoomView } from "@/rooms/domain/room";
+import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { RoomFinished } from "./room-finished";
 import "./room-payment";
 
-const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), loadGroup: vi.fn() }));
+const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), loadGroup: vi.fn(), loadMissingGroupKey: vi.fn() }));
+vi.mock("@/keys/application/load-missing-group-key", () => ({ loadMissingGroupKey: mocks.loadMissingGroupKey }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
@@ -137,6 +139,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.loadExpense.mockResolvedValue(undefined);
   mocks.loadGroup.mockResolvedValue(undefined);
+  mocks.loadMissingGroupKey.mockResolvedValue(undefined);
   useAppStore.getState().reset();
   seed(caioPaid, -4200);
 });
@@ -208,6 +211,10 @@ describe("paying from a finished room", () => {
     useAppStore.setState({ groups: { g1: { ...shown, payments: [paid], expenseVersions: { "exp-1": 1 } } } });
     const { rerender } = show(viewExpense);
     expect(await screen.findByText("Você já pagou sua parte")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.loadExpense).toHaveBeenCalledOnce();
+      expect(mocks.loadGroup).toHaveBeenCalledOnce();
+    });
     mocks.loadExpense.mockClear();
     mocks.loadGroup.mockClear();
 
@@ -241,6 +248,36 @@ describe("paying from a finished room", () => {
     });
     expect(screen.getByRole("button", { name: /^Pagar R\$\s42,00 pra Bia$/ })).toBeInTheDocument();
     expect(mocks.loadGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the group key before it reads the bill, and shows the wait", async () => {
+    const key = Promise.withResolvers<void>();
+    mocks.loadMissingGroupKey.mockReturnValue(key.promise);
+    show(viewExpense);
+
+    await waitFor(() => expect(mocks.loadMissingGroupKey).toHaveBeenCalledExactlyOnceWith("g1"));
+    expect(screen.getByRole("status", { name: "Carregando saldos…" })).toBeInTheDocument();
+    expect(mocks.loadExpense).not.toHaveBeenCalled();
+    expect(mocks.loadGroup).not.toHaveBeenCalled();
+
+    key.resolve();
+    expect(await screen.findByRole("button", { name: /^Pagar R\$\s42,00 pra Caio$/ })).toBeInTheDocument();
+    expect(mocks.loadExpense).toHaveBeenCalledExactlyOnceWith("exp-1");
+    expect(mocks.loadGroup).toHaveBeenCalledExactlyOnceWith("g1");
+  });
+
+  it("offers another try when the group key could not be read", async () => {
+    mocks.loadMissingGroupKey.mockRejectedValueOnce(new RequestError("group_locked"));
+    show(viewExpense);
+    expect(await screen.findByRole("alert")).toHaveTextContent("As chaves deste grupo ainda não chegaram.");
+    const again = Promise.withResolvers<void>();
+    mocks.loadMissingGroupKey.mockReturnValue(again.promise);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(screen.getByRole("button", { name: "Tentando…" })).toBeInTheDocument();
+
+    again.resolve();
+    expect(await screen.findByRole("button", { name: /^Pagar R\$\s42,00 pra Caio$/ })).toBeInTheDocument();
   });
 
   it("reads the group itself when nothing has read it yet", async () => {
