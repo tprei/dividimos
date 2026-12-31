@@ -210,6 +210,8 @@ function ControlledRoomReview({
       payers={payers}
       payerActions={payerActions}
       destination={destination}
+      guests={[]}
+      onPickGuest={() => undefined}
       onBack={onBack}
       onEditClaims={onEditClaims}
       onFinalize={onFinalize}

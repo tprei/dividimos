@@ -2,7 +2,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { PaymentRecord } from "@/ledger/domain/settlement-record";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import { truco } from "./groups";
-import { bia } from "./people";
+import { bia, leo } from "./people";
 
 type Nets = Record<"marina" | "caio" | "bia" | "rafa", number>;
 
@@ -40,7 +40,7 @@ export const twoPaidOneLeft = {
 };
 export const paidOutsideTheBill = trucoWith({ marina: 0, caio: 8_400, bia: -4_200, rafa: -4_200 });
 
-const guestLeo: GroupGuest = {
+export const guestLeo: GroupGuest = {
   id: "guest-leo",
   displayName: "Léo Andrade",
   expenseId: "truco-boteco",
@@ -65,4 +65,10 @@ export const oneOfTwoGuestsOnLastBill: GroupSnapshot = {
   ...guestOwesTwo,
   guests: [guestLeo, guestTuca],
   lastBillPeople: [...truco.members.map(({ userId }) => userId), guestLeo.id],
+};
+export const leoClaimedHisPlace: GroupSnapshot = {
+  ...oneOfTwoGuestsOnLastBill,
+  members: [...truco.members, { ...truco.members[1], userId: leo.id, user: leo }],
+  guests: [guestTuca],
+  formerGuests: [{ id: guestLeo.id, displayName: guestLeo.displayName, claimedBy: leo.id }],
 };

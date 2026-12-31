@@ -2,8 +2,10 @@ import type { ReactElement } from "react";
 import RoomLayout from "@/app/room/layout";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { RoomView } from "@/rooms/domain/room";
+import { roomGuestsOf, type RoomGuestPicks } from "@/rooms/domain/room-guests";
 import { RoomGuide } from "@/rooms/ui/guide/room-guide";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
+import { RoomReview } from "@/rooms/ui/review/room-review";
 import { RoomFinished } from "@/shell/ui/room-page/room-finished";
 import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
 import { unitsCrowd, unitsPair, unitsPairGuest, unitsTable } from "../sample/breakfast";
@@ -12,10 +14,25 @@ import { discountedBill } from "../sample/bills";
 import { completionOf, endedBill, endedRoom, guestCompletionOf } from "../sample/ended-room";
 import { groupsState } from "../sample/groups";
 import { answerGroupKey } from "../sample/keys";
-import { marina } from "../sample/people";
-import { busyRoom, closedRoom, deliveryRoom, newRoom, openSampleRoom, ROOM_ID } from "../sample/rooms";
-import { roomOwed, roomSettled } from "../sample/truco-balances";
+import { bia, marina } from "../sample/people";
+import {
+  busyRoom,
+  closedRoom,
+  closedRoomWithGuests,
+  deliveryRoom,
+  newRoom,
+  openSampleRoom,
+  ROOM_ID,
+} from "../sample/rooms";
+import {
+  guestLeo,
+  leoClaimedHisPlace,
+  oneOfTwoGuestsOnLastBill,
+  roomOwed,
+  roomSettled,
+} from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
+import { Tapped } from "../tapped";
 
 const address = { path: `/room/${ROOM_ID}`, params: { roomId: ROOM_ID } };
 
@@ -81,6 +98,41 @@ function guestEndedScreen(kind: "claim_guest" | "unavailable"): RenderedScreen {
   };
 }
 
+type ReviewWithGuestsProps = { group?: GroupSnapshot; picks?: RoomGuestPicks };
+
+function ReviewWithGuests({ group = oneOfTwoGuestsOnLastBill, picks = NO_PICKS }: ReviewWithGuestsProps): ReactElement {
+  const { room } = closedRoomWithGuests;
+  const routes = room.participants.map(({ id, isGuest }) => ({ roomParticipantId: id, userId: isGuest ? null : id }));
+  const nothing = () => undefined;
+  return (
+    <RoomLayout>
+      <RoomReview
+        view={closedRoomWithGuests}
+        routes={routes}
+        routesFailed={false}
+        pending={false}
+        payers={[{ userId: marina.id, amountCents: room.totalCents }]}
+        payerActions={{
+          setPayerFull: nothing,
+          splitPaymentEqually: nothing,
+          setPayerAmount: nothing,
+          removePayerEntry: nothing,
+        }}
+        destination={{ status: "read", place: { kind: "group", snapshot: group }, joiningIds: [] }}
+        guests={roomGuestsOf({ participants: room.participants, routes, group }, picks)}
+        onPickGuest={nothing}
+        onBack={nothing}
+        onEditClaims={nothing}
+        onFinalize={nothing}
+      />
+    </RoomLayout>
+  );
+}
+
+const NO_PICKS: RoomGuestPicks = new Map();
+const LEO_IS_THE_SAME: RoomGuestPicks = new Map([[bia.id, { guestId: guestLeo.id, claimed: false }]]);
+const WHO_TAPS = ["Quem é Léo Andrade? Novo convidado"];
+
 export const screens: Screens = {
   filled: roomScreen(busyRoom),
   empty: roomScreen(newRoom),
@@ -130,5 +182,33 @@ export const screens: Screens = {
         userId: id,
       })),
     },
+  },
+  "review-guests": {
+    ...address,
+    shell: "none",
+    state: groupsState(oneOfTwoGuestsOnLastBill),
+    render: () => <ReviewWithGuests />,
+  },
+  "review-guest-pick": {
+    ...address,
+    shell: "none",
+    state: groupsState(oneOfTwoGuestsOnLastBill),
+    render: () => (
+      <Tapped buttons={WHO_TAPS}>
+        <ReviewWithGuests />
+      </Tapped>
+    ),
+  },
+  "review-guest-tied": {
+    ...address,
+    shell: "none",
+    state: groupsState(oneOfTwoGuestsOnLastBill),
+    render: () => <ReviewWithGuests picks={LEO_IS_THE_SAME} />,
+  },
+  "review-guest-asked": {
+    ...address,
+    shell: "none",
+    state: groupsState(leoClaimedHisPlace),
+    render: () => <ReviewWithGuests group={leoClaimedHisPlace} picks={LEO_IS_THE_SAME} />,
   },
 };
