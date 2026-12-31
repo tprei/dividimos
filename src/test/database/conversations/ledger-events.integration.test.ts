@@ -1,4 +1,3 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import {
@@ -11,16 +10,15 @@ import {
 } from "@/test/chat-fixture";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
+import {
+  anonymousVisitor,
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  queryRows,
+  withPg,
+} from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { Database } from "@/shared/backend/database";
-
-function anonClient(): SupabaseClient<Database> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
-  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
 
 const latest = Number.MAX_SAFE_INTEGER;
 
@@ -60,11 +58,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger event positions", () => {
     });
     acks.push(await owner.voidSettlement(payment), await peer.deleteExpense(meal), await owner.restoreExpense(meal));
 
-    const { rows } = await withPg((db) =>
-      db.query<{ id: string; ledger_seq: string | null }>(
-        "SELECT id::text, ledger_seq::text FROM public.group_events WHERE group_id = $1 ORDER BY id",
-        [groupId],
-      ),
+    const rows = await queryRows<{ id: string; ledger_seq: string | null }>(
+      "SELECT id::text, ledger_seq::text FROM public.group_events WHERE group_id = $1 ORDER BY id",
+      [groupId],
     );
     expect(
       rows
@@ -148,7 +144,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger event reads", () => {
     expect(
       actorRpcValue(await invited.client.rpc("get_ledger_activity", { p_before_id: latest }), decodeLedgerEvents),
     ).toEqual([]);
-    expect(await expectRpcError(anonClient().rpc("get_ledger_activity", { p_before_id: latest }))).toMatch(
+    expect(await expectRpcError(anonymousVisitor().rpc("get_ledger_activity", { p_before_id: latest }))).toMatch(
       /permission denied/i,
     );
   });
@@ -210,7 +206,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger event reads", () => {
     }
     const outsider = await createE2eeActor(diego);
     expect(await expectRpcError(conversationRpc(outsider.client, conversationArgs(groupId)))).toBe("not_a_member");
-    expect(await expectRpcError(conversationRpc(anonClient(), conversationArgs(groupId)))).toMatch(
+    expect(await expectRpcError(conversationRpc(anonymousVisitor(), conversationArgs(groupId)))).toMatch(
       /permission denied/i,
     );
   });

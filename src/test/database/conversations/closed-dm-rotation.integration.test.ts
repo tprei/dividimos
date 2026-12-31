@@ -3,18 +3,19 @@ import * as z from "zod/mini";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeWire, WireId } from "@/shared/kernel/wire";
-import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { createDm, createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {
   authenticateAs,
   createE2eeActor,
   createTestUsers,
-  dmArgs,
+  queryRows,
   rpcDecoded,
+  serviceClient,
   signInSecondSession,
   withPg,
 } from "@/test/integration-helpers";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const DeviceIdSchema = z.pipe(
   z.object({ deviceId: WireId }),
@@ -40,42 +41,34 @@ async function seedBudget(bucket: Budget, userId: string, count: number, ageSeco
 }
 
 async function budgetSpent(bucket: Budget, userId: string): Promise<number | null> {
-  const { rows } = await withPg((db) =>
-    db.query<{ count: number }>("SELECT count FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2", [
-      bucket,
-      userId,
-    ]),
+  const [counter] = await queryRows<{ count: number }>(
+    "SELECT count FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2",
+    [bucket, userId],
   );
-  return rows[0]?.count ?? null;
+  return counter?.count ?? null;
 }
 
 async function dmState(groupId: string) {
-  const { rows } = await withPg((db) =>
-    db.query<{ closed: boolean; flagged: boolean }>(
-      "SELECT dm_closed_at IS NOT NULL AS closed, rotation_required_at IS NOT NULL AS flagged " +
-        "FROM public.groups WHERE id = $1",
-      [groupId],
-    ),
+  const [state] = await queryRows<{ closed: boolean; flagged: boolean }>(
+    "SELECT dm_closed_at IS NOT NULL AS closed, rotation_required_at IS NOT NULL AS flagged " +
+      "FROM public.groups WHERE id = $1",
+    [groupId],
   );
-  return rows[0];
+  return state;
 }
 
 async function flaggedAmong(groupIds: readonly string[]): Promise<string[]> {
-  const { rows } = await withPg((db) =>
-    db.query<{ id: string }>(
-      "SELECT id::text FROM public.groups WHERE id = ANY($1::uuid[]) AND rotation_required_at IS NOT NULL",
-      [groupIds],
-    ),
+  const rows = await queryRows<{ id: string }>(
+    "SELECT id::text FROM public.groups WHERE id = ANY($1::uuid[]) AND rotation_required_at IS NOT NULL",
+    [groupIds],
   );
   return rows.map((row) => row.id).sort();
 }
 
 async function keyringTopics(groupIds: readonly string[]): Promise<string[]> {
-  const { rows } = await withPg((db) =>
-    db.query<{ topic: string }>(
-      "SELECT topic FROM realtime.messages WHERE topic = ANY($1::text[]) AND event = 'keyring'",
-      [groupIds.map(topic)],
-    ),
+  const rows = await queryRows<{ topic: string }>(
+    "SELECT topic FROM realtime.messages WHERE topic = ANY($1::text[]) AND event = 'keyring'",
+    [groupIds.map(topic)],
   );
   return rows.map((row) => row.topic).sort();
 }
@@ -83,20 +76,10 @@ async function keyringTopics(groupIds: readonly string[]): Promise<string[]> {
 async function closedDmFixture() {
   const [ana, bruno, carla] = await createTestUsers(3);
   const owner = await createE2eeActor(ana);
-  const { groupId: closedDmId } = await rpcDecoded(
-    owner.client,
-    "get_or_create_dm",
-    await dmArgs(ana, bruno.id),
-    decodeMutationAck,
-  );
+  const closedDmId = await createDm(ana, bruno.id);
   await owner.createExpense(lunchExpense(closedDmId, [ana.id, bruno.id]));
   await rpcDecoded(authenticateAs(bruno), "decline_invitation", { p_group_id: closedDmId }, decodeMutationAck);
-  const { groupId: openDmId } = await rpcDecoded(
-    owner.client,
-    "get_or_create_dm",
-    await dmArgs(ana, carla.id),
-    decodeMutationAck,
-  );
+  const openDmId = await createDm(ana, carla.id);
   const groupId = await createKeyedGroup({ owner: ana, accepted: [carla] });
   const groupIds = [closedDmId, openDmId, groupId];
   await withPg((db) => db.query("DELETE FROM realtime.messages WHERE topic = ANY($1::text[])", [groupIds.map(topic)]));
@@ -108,12 +91,7 @@ describe.skipIf(!isIntegrationTestReady)("closed DM rotation flag", () => {
   it("clears a flagged money-bearing DM's flag in the decline that closes it", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const owner = await createE2eeActor(ana);
-    const { groupId } = await rpcDecoded(
-      owner.client,
-      "get_or_create_dm",
-      await dmArgs(ana, bruno.id),
-      decodeMutationAck,
-    );
+    const groupId = await createDm(ana, bruno.id);
     await Promise.all([
       owner.createExpense(lunchExpense(groupId, [ana.id, bruno.id])),
       seedBudget("keyring.decline", bruno.id, 12),
@@ -130,13 +108,7 @@ describe.skipIf(!isIntegrationTestReady)("closed DM rotation flag", () => {
 
   it("deletes an empty declined DM without charging the decliner", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    const owner = await createE2eeActor(ana);
-    const { groupId } = await rpcDecoded(
-      owner.client,
-      "get_or_create_dm",
-      await dmArgs(ana, bruno.id),
-      decodeMutationAck,
-    );
+    const groupId = await createDm(ana, bruno.id);
     await seedBudget("keyring.decline", bruno.id, 12);
     expect(await dmState(groupId)).toEqual({ closed: false, flagged: false });
 
@@ -187,11 +159,10 @@ describe.skipIf(!isIntegrationTestReady)("closed DM rotation flag", () => {
 
   it("flags the deleted remaining member's open groups, but never the closed DM", async () => {
     const f = await closedDmFixture();
-    if (!adminClient) throw new Error("service role key missing");
 
     await Promise.all([seedBudget("keyring.departure", f.ana.id, 12), seedBudget("keyring.decline", f.ana.id, 12)]);
 
-    actorRpcVoid(await adminClient.rpc("delete_account", { p_user_id: f.ana.id }));
+    actorRpcVoid(await serviceClient().rpc("delete_account", { p_user_id: f.ana.id }));
 
     const [flagged, topics, departure, decline] = await Promise.all([
       flaggedAmong(f.groupIds),

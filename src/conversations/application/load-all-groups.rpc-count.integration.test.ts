@@ -17,13 +17,8 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import {
-  createE2eeActor,
-  createTestChatActor,
-  createTestUsers,
-  equalSplitPayload,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { sendFixtureMessage } from "@/test/chat-fixture";
+import { createE2eeActor, createTestUsers, equalSplitPayload } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
@@ -134,13 +129,6 @@ async function resetSession(): Promise<void> {
   unlockedOwnerIds.clear();
 }
 
-async function postMessage(user: TestUser, groupId: string, text: string): Promise<void> {
-  const { client, chat } = await createTestChatActor(user);
-  const sealed = await chat.seal({ groupId, text });
-  const { error } = await client.rpc("send_message", sealed.args);
-  if (error !== null) throw new Error(error.message);
-}
-
 async function settle(): Promise<void> {
   let previous = -1;
   let quietChecks = 0;
@@ -180,7 +168,7 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
         anaActor.createExpense(
           bill({ groupId, title: `Jantar ${index + 1}`, payload: equalSplitPayload(people, 3000) }),
         ),
-        postMessage(ana, groupId, `oi ${index + 1}`),
+        sendFixtureMessage(ana, { groupId, text: `oi ${index + 1}` }),
       ]);
     }
 
@@ -253,7 +241,10 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
       const [chatGroup, expenseGroup] = groupIds;
       const brunoActor = await createE2eeActor(bruno);
       const expense = bill({ groupId: expenseGroup, title: "Café", payload: equalSplitPayload(people, 1200) });
-      await Promise.all([postMessage(bruno, chatGroup, "Cheguei!"), brunoActor.createExpense(expense)]);
+      await Promise.all([
+        sendFixtureMessage(bruno, { groupId: chatGroup, text: "Cheguei!" }),
+        brunoActor.createExpense(expense),
+      ]);
 
       browser.calls = [];
       doc.dispatchEvent(new Event("visibilitychange"));

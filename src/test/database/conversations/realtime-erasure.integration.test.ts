@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { decodeSealedChatRow, type SealedChatRow } from "@/groups/infrastructure/message-wire";
-import { sendFixtureMessage } from "@/test/chat-fixture";
+import { sendFixtureMessage, TOMBSTONE } from "@/test/chat-fixture";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
+import { channelObserver, joinSubscribed } from "@/test/realtime-channel";
 import { waitForDelivery } from "@/test/realtime-delivery";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { authenticateAs, createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
@@ -14,16 +16,6 @@ interface EraseResult {
   deletedAt: string | null;
 }
 
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
 function send(user: TestUser, groupId: string, text: string): Promise<SealedChatRow> {
   return sendFixtureMessage(user, { groupId, text });
 }
@@ -31,8 +23,6 @@ function send(user: TestUser, groupId: string, text: string): Promise<SealedChat
 function sealedRow(message: unknown): SealedChatRow {
   return actorRpcValue({ data: message, error: null }, decodeSealedChatRow);
 }
-
-const TOMBSTONE = { erased: true, epoch: null, senderGeneration: null, ct: null, commitment: null, signature: null };
 
 interface FanoutRow {
   topic: string;
@@ -49,59 +39,6 @@ async function fanoutRows(messageId: string): Promise<FanoutRow[]> {
     );
     return result.rows;
   });
-}
-
-// Both helpers await real channel signals (subscribe status, broadcast payload);
-// the setTimeout bounds only the failure case, since Supabase gives no promise
-// to await and fake timers cannot advance the server's broadcast clock.
-async function joinPrivate(client: SupabaseClient, topic: string): Promise<RealtimeChannel> {
-  for (let attempt = 1; ; attempt += 1) {
-    const channel = client.channel(topic, { config: { private: true } });
-    const joined = await new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), 4_000);
-      channel.subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          clearTimeout(timer);
-          resolve(true);
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-          clearTimeout(timer);
-          resolve(false);
-        }
-      });
-    });
-    if (joined) return channel;
-    await channel.unsubscribe();
-    if (attempt === 5) throw new Error(`private channel ${topic} did not subscribe`);
-  }
-}
-
-function channelObserver(channel: RealtimeChannel, event: string) {
-  const seen: Array<Record<string, unknown>> = [];
-  const waiters: Array<(payload: Record<string, unknown>) => void> = [];
-  channel.on("broadcast", { event }, ({ payload }) => {
-    const wake = waiters.shift();
-    if (wake) {
-      wake(payload);
-    } else {
-      seen.push(payload);
-    }
-  });
-  return {
-    next(timeoutMs = 8_000): Promise<Record<string, unknown>> {
-      const { promise, resolve, reject } = Promise.withResolvers<Record<string, unknown>>();
-      const pending = seen.shift();
-      if (pending) {
-        resolve(pending);
-        return promise;
-      }
-      const timer = setTimeout(() => reject(new Error(`missing ${event} broadcast`)), timeoutMs);
-      waiters.push((payload) => {
-        clearTimeout(timer);
-        resolve(payload);
-      });
-      return promise;
-    },
-  };
 }
 
 describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
@@ -142,7 +79,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], name: "Grupo live" });
     const clientBob = authenticateAs(bob);
     await clientBob.realtime.setAuth(bob.accessToken!);
-    const channel = await joinPrivate(clientBob, `user:${bob.id}`);
+    const channel = await joinSubscribed(() => clientBob.channel(`user:${bob.id}`, { config: { private: true } }));
     const messages = channelObserver(channel, "sealed_message");
 
     try {
