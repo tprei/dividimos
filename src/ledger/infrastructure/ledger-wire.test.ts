@@ -15,7 +15,7 @@ import {
   type SettlementVoidMetadata,
 } from "@/ledger/infrastructure/fact-envelope";
 import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
-import { wireMutations } from "@/test/wire-mutations";
+import { acceptedMutations } from "@/test/wire-mutations";
 import {
   decodeExpenseHistory,
   decodeGroupExpenseContents,
@@ -413,9 +413,7 @@ describe("ledger wire decoders", () => {
 
   it("accepts exactly the expected expense_version mutations", async () => {
     const [version] = await sealChain();
-    const accepted = wireMutations(expenseWire(version))
-      .filter((mutation) => decodeLedgerSince(fullPage([mutation.value])).ok)
-      .map((mutation) => mutation.label);
+    const accepted = acceptedMutations(expenseWire(version), (value) => decodeLedgerSince(fullPage([value])).ok);
     expect(accepted).toEqual([
       "seq=0",
       "seq=-1",
@@ -466,9 +464,7 @@ describe("ledger wire decoders", () => {
 
   it("accepts exactly the expected settlement mutations", async () => {
     const { raw } = await settlementFixture();
-    const accepted = wireMutations(raw)
-      .filter((mutation) => decodeLedgerSince(fullPage([mutation.value])).ok)
-      .map((mutation) => mutation.label);
+    const accepted = acceptedMutations(raw, (value) => decodeLedgerSince(fullPage([value])).ok);
     expect(accepted).toEqual([
       "seq=0",
       "seq=-1",

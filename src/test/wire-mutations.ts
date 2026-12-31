@@ -34,3 +34,12 @@ export function wireMutations(
   );
   return [...deletions, ...extra, ...probes];
 }
+
+export function acceptedMutations(
+  valid: Readonly<Record<string, unknown>>,
+  accepts: (mutated: Record<string, unknown>) => boolean,
+): string[] {
+  return wireMutations(valid)
+    .filter((mutation) => accepts(mutation.value))
+    .map((mutation) => mutation.label);
+}

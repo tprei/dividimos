@@ -6,18 +6,14 @@ import {
   parseExpenseQuantity,
   type ExpenseQuantity,
 } from "./quantity";
-import { parseExpenseCents, MAX_EXPENSE_CENTS } from "./cents";
+import { MAX_EXPENSE_CENTS } from "./cents";
+import { testCents as cents } from "@/test/money";
 
 // Unwrap helper for value-based fixtures; failure cases call parseExpenseQuantity
 // directly so they can assert the issue.
 function q(value: unknown): ExpenseQuantity {
   const r = parseExpenseQuantity(value);
   if (!r.ok) throw new Error(`fixture: invalid quantity ${String(value)}`);
-  return r.value;
-}
-function cents(value: number) {
-  const r = parseExpenseCents(value, "allow");
-  if (!r.ok) throw new Error(`fixture: invalid cents ${value}`);
   return r.value;
 }
 

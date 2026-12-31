@@ -25,50 +25,38 @@ function fakeIndexedDbFactory(): {
   };
 }
 
+function subtleWith(replaced: keyof SubtleCrypto, replacement: unknown): SubtleCrypto {
+  return new Proxy(globalThis.crypto.subtle, {
+    get(target, property, receiver) {
+      if (property === replaced) return replacement;
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 function subtleRejectingEd25519(): SubtleCrypto {
   const real = globalThis.crypto.subtle;
-  return new Proxy(real, {
-    get(target, property, receiver) {
-      if (property !== "generateKey") {
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-      return (algorithm: AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]) => {
-        const name = typeof algorithm === "string" ? algorithm : algorithm.name;
-        if (name === "Ed25519") {
-          return Promise.reject(new DOMException("not allowed", "NotSupportedError"));
-        }
-        return real.generateKey(algorithm, extractable, keyUsages);
-      };
-    },
+  return subtleWith("generateKey", (algorithm: AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]) => {
+    const name = typeof algorithm === "string" ? algorithm : algorithm.name;
+    if (name === "Ed25519") {
+      return Promise.reject(new DOMException("not allowed", "NotSupportedError"));
+    }
+    return real.generateKey(algorithm, extractable, keyUsages);
   });
 }
 
 function subtleRejectingExportKey(): SubtleCrypto {
-  const real = globalThis.crypto.subtle;
-  return new Proxy(real, {
-    get(target, property, receiver) {
-      if (property !== "exportKey") {
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-      return () => Promise.reject(new DOMException("not allowed", "NotSupportedError"));
-    },
-  });
+  return subtleWith("exportKey", () => Promise.reject(new DOMException("not allowed", "NotSupportedError")));
 }
 
 function subtleRejectingEmptyMessageSignatures(): SubtleCrypto {
   const real = globalThis.crypto.subtle;
-  return new Proxy(real, {
-    get(target, property, receiver) {
-      if (property !== "verify") {
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-      return (algorithm: AlgorithmIdentifier, key: CryptoKey, signature: BufferSource, data: BufferSource) =>
-        data.byteLength === 0 ? Promise.resolve(false) : real.verify(algorithm, key, signature, data);
-    },
-  });
+  return subtleWith(
+    "verify",
+    (algorithm: AlgorithmIdentifier, key: CryptoKey, signature: BufferSource, data: BufferSource) =>
+      data.byteLength === 0 ? Promise.resolve(false) : real.verify(algorithm, key, signature, data),
+  );
 }
 
 function withoutPromiseWithResolvers(): () => void {

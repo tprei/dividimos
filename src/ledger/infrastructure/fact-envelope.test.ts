@@ -366,6 +366,15 @@ describe("expense hash chain", () => {
   });
 });
 
+function sealPayment(amountCents: number) {
+  return sealSettlement({
+    metadata: baseSettlementMetadata(),
+    money: { v: 1, amountCents, allowOverpay: false },
+    epochKey,
+    signingKey,
+  });
+}
+
 describe("settlement seal and open", () => {
   it("round-trips settlement money exactly", async () => {
     const money: SettlementMoneyV1 = { v: 1, amountCents: 5000, allowOverpay: false };
@@ -391,12 +400,7 @@ describe("settlement seal and open", () => {
   });
 
   it("rejects a settlement amount change", async () => {
-    const envelope = await sealSettlement({
-      metadata: baseSettlementMetadata(),
-      money: { v: 1, amountCents: 5000, allowOverpay: false },
-      epochKey,
-      signingKey,
-    });
+    const envelope = await sealPayment(5000);
     flipFirstByte(envelope.moneyCt);
 
     const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
@@ -405,12 +409,7 @@ describe("settlement seal and open", () => {
   });
 
   it("rejects a settlement with tampered metadata", async () => {
-    const envelope = await sealSettlement({
-      metadata: baseSettlementMetadata(),
-      money: { v: 1, amountCents: 5000, allowOverpay: false },
-      epochKey,
-      signingKey,
-    });
+    const envelope = await sealPayment(5000);
     envelope.operationId = gid(9);
 
     const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
@@ -419,12 +418,7 @@ describe("settlement seal and open", () => {
   });
 
   it("rejects a settlement signed by another identity", async () => {
-    const envelope = await sealSettlement({
-      metadata: baseSettlementMetadata(),
-      money: { v: 1, amountCents: 5000, allowOverpay: false },
-      epochKey,
-      signingKey,
-    });
+    const envelope = await sealPayment(5000);
 
     const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, otherPublicRaw);
     expect(opened.signatureValid).toBe(false);
@@ -432,12 +426,7 @@ describe("settlement seal and open", () => {
   });
 
   it("folds a signed zero-amount settlement as money_invalid, not bad_signature", async () => {
-    const envelope = await sealSettlement({
-      metadata: baseSettlementMetadata(),
-      money: { v: 1, amountCents: 0, allowOverpay: false },
-      epochKey,
-      signingKey,
-    });
+    const envelope = await sealPayment(0);
 
     const opened = await openSettlement({ ...envelope, allowOverpay: false, bill: null }, epochKey, publicRaw);
     expect(opened).toMatchObject({ signatureValid: true, money: null });

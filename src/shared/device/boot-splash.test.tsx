@@ -7,6 +7,7 @@ import {
   LAUNCH_IMAGES,
 } from "@/shared/device/boot-splash";
 import { applyTheme } from "@/shared/device/theme";
+import { stubMatchMedia } from "@/test/match-media";
 
 const nativePromise = vi.fn(() => Promise.resolve());
 
@@ -16,9 +17,7 @@ function run(script: string): void {
 
 function openAs({ native = false, matching = [] }: { native?: boolean; matching?: string[] }): void {
   vi.stubGlobal("Capacitor", native ? { isNativePlatform: () => true, nativePromise } : undefined);
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    (query) => ({ matches: matching.some((part) => query.includes(part)) }) as MediaQueryList,
-  );
+  stubMatchMedia((query) => matching.some((part) => query.includes(part)));
 }
 
 function splashing(): boolean {

@@ -1,6 +1,7 @@
-import { toPgBytea } from "@/shared/kernel/bytes";
+import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { type EpochProof, makeEpochProof } from "@/keys/infrastructure/epoch-proof";
-import { generateEncryptionKeyPair } from "@/keys/infrastructure/key-wrapping";
+import { generateEncryptionKeyPair, hpkeSeal } from "@/keys/infrastructure/key-wrapping";
+import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
 import { generateIdentityKeyPair, importSigningKey, type KeyPairBytes } from "@/keys/infrastructure/signing";
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -45,6 +46,19 @@ async function signedProofRow(
   return { ...fields, commitment: toPgBytea(commitment), signature: toPgBytea(signature) };
 }
 
+async function wrapRow(
+  recipient: Generated,
+  { groupId, epoch, raw }: { groupId: string; epoch: number; raw: Uint8Array },
+) {
+  const sealed = await hpkeSeal({
+    recipientPublicRaw: recipient.encryption.publicRaw,
+    info: utf8(KEYRING_WRAP_INFO),
+    aad: keyringWrapAad(groupId, epoch, ME, 1),
+    plaintext: raw,
+  });
+  return { groupId, epoch, sealed: toPgBytea(sealed) };
+}
+
 function wireProofRow(proof: EpochProof) {
   const { commitment, signature, ...fields } = proof;
   return { ...fields, commitment: toPgBytea(commitment), signature: toPgBytea(signature) };
@@ -79,6 +93,7 @@ export {
   makeKeys,
   keyRow,
   signedProofRow,
+  wrapRow,
   wireProofRow,
   keyringState,
 };

@@ -1,26 +1,15 @@
-import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
+import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount, saveKeys } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, utf8 } from "@/shared/kernel/bytes";
 import { sealInviteKeyring } from "@/keys/infrastructure/invite-keyring";
-import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
+import { loadAccount } from "@/keys/infrastructure/key-storage";
 import { advancePin } from "@/keys/infrastructure/key-pin-storage";
 import { loadEpochKeyBytes, saveEpochKey } from "@/keys/infrastructure/epoch-key-storage";
 import { wipeKeystore } from "@/keys/infrastructure/key-database";
-import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
-import {
-  G1,
-  G2,
-  keyRow,
-  makeKeys,
-  ME,
-  OTHER,
-  signedProofRow,
-  VENDOR_SEED,
-  keyringState,
-} from "@/test/keys-test-fixtures";
+import { G1, G2, keyRow, makeKeys, ME, OTHER, signedProofRow, keyringState } from "@/test/keys-test-fixtures";
 import { loadGroupKeys } from "./load-group-keys";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "./share-group-key";
 
@@ -97,11 +86,7 @@ describe("keys", () => {
     const link = await inviteLinkKeyring(G1);
 
     await wipeKeystore(ME);
-    await saveAccountBundle({
-      userId: ME,
-      generation: 1,
-      bundle: accountBundleBytes(ME, 1, mine.identity.privatePkcs8, mine.encryption.privatePkcs8, VENDOR_SEED),
-    });
+    await saveKeys(mine, 1);
     respondWith({
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
       get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: proofs }),

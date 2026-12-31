@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { encodeFields, fromPgBytea, toHex } from "@/shared/kernel/bytes";
-import { CryptoError } from "@/shared/kernel/crypto-error";
+import { expectMalformed } from "@/test/crypto";
 import { generateIdentityKeyPair } from "./signing";
 import {
   ACCOUNT_BACKUP_INFO,
@@ -31,17 +31,6 @@ const IDENTITY_PKCS8 = fromPgBytea(
 );
 
 const VENDOR_SEED = new Uint8Array(32).fill(7);
-
-function expectMalformed(run: () => unknown): void {
-  try {
-    run();
-  } catch (error) {
-    if (!(error instanceof CryptoError)) throw error;
-    expect(error.code).toBe("malformed");
-    return;
-  }
-  expect.unreachable("expected CryptoError malformed");
-}
 
 describe("frozen label constants", () => {
   it("keeps the plan values byte-for-byte", () => {

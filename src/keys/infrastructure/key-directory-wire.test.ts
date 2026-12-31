@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { wireMutations } from "@/test/wire-mutations";
+import { acceptedMutations } from "@/test/wire-mutations";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "./key-directory-wire";
 
 const ALICE = "00000000-0000-0000-0000-000000000001";
@@ -46,11 +46,7 @@ describe("directory key and registration enforce exact keys and generation", () 
   });
 
   it("accepts only the row mutations the old decoder accepted", () => {
-    expect(
-      wireMutations(ROW)
-        .filter((m) => decodeDirectoryKeyRows([m.value]).ok)
-        .map((m) => m.label),
-    ).toEqual([
+    expect(acceptedMutations(ROW, (value) => decodeDirectoryKeyRows([value]).ok)).toEqual([
       "userId=x",
       "userId=bytea",
       "userId=badBytea",
@@ -75,11 +71,7 @@ describe("directory key and registration enforce exact keys and generation", () 
 
   it("accepts only the registration mutations the old decoder accepted", () => {
     const registration = { generation: 1, deviceId: ALICE };
-    expect(
-      wireMutations(registration)
-        .filter((m) => decodeRegisteredKeys(m.value).ok)
-        .map((m) => m.label),
-    ).toEqual([
+    expect(acceptedMutations(registration, (value) => decodeRegisteredKeys(value).ok)).toEqual([
       "generation=1",
       "generation=2^31",
       "generation=2^53",

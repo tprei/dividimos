@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
-import { wireMutations } from "@/test/wire-mutations";
+import { acceptedMutations } from "@/test/wire-mutations";
 import { decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
 import { G1, makeKeys, ME, signedProofRow } from "@/test/keys-test-fixtures";
 
@@ -60,13 +60,12 @@ describe("keyring state epochs", () => {
   });
 
   it("accepts only the epoch mutations the old decoder accepted", () => {
-    const accepted = wireMutations(EPOCH)
-      .filter(
-        (m) =>
-          decodeMyKeyringState({ ...myState, epochs: [m.value] }).ok &&
-          decodeGroupKeyringState({ ...groupState, epochs: [m.value] }).ok,
-      )
-      .map((m) => m.label);
+    const accepted = acceptedMutations(
+      EPOCH,
+      (value) =>
+        decodeMyKeyringState({ ...myState, epochs: [value] }).ok &&
+        decodeGroupKeyringState({ ...groupState, epochs: [value] }).ok,
+    );
     expect(accepted).toEqual([
       "groupId=x",
       "groupId=bytea",
@@ -84,9 +83,10 @@ describe("keyring state epochs", () => {
   });
 
   it("accepts only the member mutations the old decoder accepted", () => {
-    const accepted = wireMutations(MEMBER)
-      .filter((m) => decodeGroupKeyringState({ ...groupState, epochs: [], members: [m.value] }).ok)
-      .map((m) => m.label);
+    const accepted = acceptedMutations(
+      MEMBER,
+      (value) => decodeGroupKeyringState({ ...groupState, epochs: [], members: [value] }).ok,
+    );
     expect(accepted).toEqual([
       "userId=x",
       "userId=bytea",
@@ -99,9 +99,10 @@ describe("keyring state epochs", () => {
   });
 
   it("accepts only the wrap mutations the old decoder accepted", () => {
-    const accepted = wireMutations(WRAP)
-      .filter((m) => decodeMyKeyringState({ ...myState, epochs: [], wraps: [m.value] }).ok)
-      .map((m) => m.label);
+    const accepted = acceptedMutations(
+      WRAP,
+      (value) => decodeMyKeyringState({ ...myState, epochs: [], wraps: [value] }).ok,
+    );
     expect(accepted).toEqual([
       "groupId=x",
       "groupId=bytea",
@@ -115,20 +116,17 @@ describe("keyring state epochs", () => {
 
   it("accepts only the top-level mutations of my keyring state", () => {
     const valid = { groups: [], wraps: [], pending: [], epochs: [] };
-    expect(
-      wireMutations(valid)
-        .filter((m) => decodeMyKeyringState(m.value).ok)
-        .map((m) => m.label),
-    ).toEqual(["groups=array", "wraps=array", "pending=array", "epochs=array"]);
+    expect(acceptedMutations(valid, (value) => decodeMyKeyringState(value).ok)).toEqual([
+      "groups=array",
+      "wraps=array",
+      "pending=array",
+      "epochs=array",
+    ]);
   });
 
   it("accepts only the top-level mutations of the group keyring state", () => {
     const valid = { currentEpoch: 1, rotationRequiredAt: null, members: [], pending: [], myWraps: [], epochs: [] };
-    expect(
-      wireMutations(valid)
-        .filter((m) => decodeGroupKeyringState(m.value).ok)
-        .map((m) => m.label),
-    ).toEqual([
+    expect(acceptedMutations(valid, (value) => decodeGroupKeyringState(value).ok)).toEqual([
       "currentEpoch=null",
       "currentEpoch=1",
       "currentEpoch=2^31",
@@ -177,20 +175,20 @@ describe("keyring state epochs", () => {
     });
 
     it("accepts only the my-wrap mutations the old decoder accepted", () => {
-      const accepted = wireMutations(MY_WRAP)
-        .filter((m) => decodeGroupKeyringState({ ...groupState, epochs: [], myWraps: [m.value] }).ok)
-        .map((m) => m.label);
+      const accepted = acceptedMutations(
+        MY_WRAP,
+        (value) => decodeGroupKeyringState({ ...groupState, epochs: [], myWraps: [value] }).ok,
+      );
       expect(accepted).toEqual(["epoch=1", "epoch=2^31", "epoch=2^53", "sealed=bytea"]);
     });
 
     it("accepts only the pending mutations the old decoder accepted", () => {
-      const accepted = wireMutations(PENDING)
-        .filter(
-          (m) =>
-            decodeMyKeyringState({ ...myState, epochs: [], pending: [m.value] }).ok &&
-            decodeGroupKeyringState({ ...groupState, epochs: [], pending: [m.value] }).ok,
-        )
-        .map((m) => m.label);
+      const accepted = acceptedMutations(
+        PENDING,
+        (value) =>
+          decodeMyKeyringState({ ...myState, epochs: [], pending: [value] }).ok &&
+          decodeGroupKeyringState({ ...groupState, epochs: [], pending: [value] }).ok,
+      );
       expect(accepted).toEqual([
         "groupId=x",
         "groupId=bytea",

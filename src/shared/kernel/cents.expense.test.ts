@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sumExpenseCents, parseExpenseCents, MAX_EXPENSE_CENTS, type ExpenseCents } from "@/shared/kernel/cents";
-// Local helpers: tests obtain branded values only through the parsers, the way
-// production code must. `c`/`bp` assume a valid literal and unwrap the result.
-function c(value: number): ExpenseCents {
-  const r = parseExpenseCents(value, "allow");
-  if (!r.ok) throw new Error(`test fixture: invalid cents ${value}`);
-  return r.value;
-}
+import { sumExpenseCents, parseExpenseCents, MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
+import { testCents as c } from "@/test/money";
 
 describe("parseExpenseCents", () => {
   it("accepts [0, MAX] under allow policy", () => {
