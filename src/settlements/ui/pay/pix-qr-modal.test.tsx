@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { useState } from "react";
+import toast from "react-hot-toast";
 import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixModule from "@/settlements/application/pix-keys";
 import { endLandedMemberPayments, sendMemberPayment } from "@/settlements/application/landed-payments";
@@ -12,13 +13,9 @@ import { PixQrModal } from "./pix-qr-modal";
 import { formatBRL } from "@/shared/kernel/cents";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
-import type * as QrModule from "@/shared/ui/qr-shape";
 import { ledgerWithPayment } from "@/test/landed-ledger";
 
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<typeof QrModule>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
+vi.mock("@/shared/ui/qr-shape", { spy: true });
 
 const mocks = vi.hoisted(() => ({ openPixCode: vi.fn() }));
 
@@ -27,29 +24,8 @@ vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   openPixCode: mocks.openPixCode,
 }));
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
-
-const toastDefault = vi.fn();
-const toastError = vi.fn();
-const toastSuccess = vi.fn();
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign((message: string) => toastDefault(message), {
-    error: (message: string) => toastError(message),
-    success: (message: string) => toastSuccess(message),
-  }),
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-}));
+vi.mock("@/shared/device/haptics");
+vi.mock("react-hot-toast");
 
 vi.mock("@/shared/ui/animated-checkmark", () => ({
   AnimatedCheckmark: () => null,
@@ -498,7 +474,7 @@ describe("PixQrModal", () => {
 
     fireEvent.click(await readyButton(/Copiar Pix/));
     expect(await screen.findByText("br-code-10000")).toBeInTheDocument();
-    expect(toastError).toHaveBeenCalledWith("Não foi possível copiar. Use o código abaixo para copiar manualmente.");
+    expect(toast.error).toHaveBeenCalledWith("Não foi possível copiar. Use o código abaixo para copiar manualmente.");
     expect(haptics.error).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Copiar Pix/ }));
@@ -590,9 +566,9 @@ describe("PixQrModal", () => {
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
     fireEvent.click(await readyButton(/Já paguei/i));
     await waitFor(() => expect(onMarkPaid).toHaveBeenCalledTimes(3));
 
@@ -634,7 +610,7 @@ describe("PixQrModal", () => {
     fireEvent.click(await readyButton(/Já paguei/i));
 
     await waitFor(() => {
-      expect(toastError).toHaveBeenCalledWith(expect.any(String));
+      expect(toast.error).toHaveBeenCalledWith(expect.any(String), { id: expect.any(String) });
     });
     expect(screen.queryByRole("dialog", { name: "Pagamento registrado" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Já paguei/i })).toBeEnabled();
@@ -650,7 +626,7 @@ describe("PixQrModal", () => {
       answer.reject(new RequestError("unauthenticated"));
       await answer.promise.catch(() => undefined);
     });
-    expect(toastError).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("closes once the ledger shows the half whose answer was lost, before the other half can reuse it", async () => {
@@ -659,7 +635,7 @@ describe("PixQrModal", () => {
     render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
     fireEvent.click(metade(5000));
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     const [[, operationId]] = onMarkPaid.mock.calls;
     const showLanded = (id: string) =>
       act(() =>
@@ -685,14 +661,14 @@ describe("PixQrModal", () => {
     const first = render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
     fireEvent.click(metade(5000));
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     first.unmount();
 
     const onClose = vi.fn();
     const second = render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
     expect(metade(5000)).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
     const [[, sent], sentAgain] = onMarkPaid.mock.calls;
     expect(sentAgain).toEqual([5000, sent]);
     second.unmount();
@@ -715,7 +691,7 @@ describe("PixQrModal", () => {
     const onMarkPaid = vi.fn(losePayment);
     const first = render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     first.unmount();
 
     act(() => seedLiveGroup(-3000, 3000));
@@ -769,9 +745,11 @@ describe("PixQrModal", () => {
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     fireEvent.click(await readyButton(/Já paguei/i));
-    await waitFor(() => expect(toastError).toHaveBeenLastCalledWith("Esse pagamento foi desfeito."));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenLastCalledWith("Esse pagamento foi desfeito.", { id: expect.any(String) }),
+    );
     fireEvent.click(await readyButton(/Já paguei/i));
     expect(await screen.findByRole("dialog", { name: "Pagamento registrado" })).toBeInTheDocument();
 
@@ -1078,7 +1056,7 @@ describe("PixQrModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }));
 
     await waitFor(() => {
-      expect(toastError).toHaveBeenCalledWith(expect.any(String));
+      expect(toast.error).toHaveBeenCalledWith(expect.any(String), { id: expect.any(String) });
     });
     expect(tudo(10000)).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i })).toBeEnabled();
@@ -1095,9 +1073,9 @@ describe("PixQrModal", () => {
     fireEvent.click(await readyButton(/Já paguei/i));
 
     await waitFor(() => {
-      expect(toastDefault).toHaveBeenCalledWith("O valor mudou. Confira e tente de novo.");
+      expect(toast).toHaveBeenCalledWith("O valor mudou. Confira e tente de novo.");
     });
-    expect(toastError).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(haptics.error).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /Já paguei/i })).toBeEnabled();
   });
@@ -1122,7 +1100,7 @@ describe("PixQrModal", () => {
       expect(onMarkPaid).toHaveBeenCalledWith(4000, expect.any(String));
     });
     await waitFor(() => {
-      expect(toastError).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
     });
     expect(haptics.error).not.toHaveBeenCalled();
   });

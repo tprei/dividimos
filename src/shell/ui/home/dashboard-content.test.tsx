@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import toast, { type Toast } from "react-hot-toast";
 import { ScreenRefreshContext } from "@/shared/ui/screen-header-actions";
 import { rememberTourFinished } from "@/account/infrastructure/onboarding-tour-storage";
 import { InstallContext } from "@/shared/device/install";
@@ -31,17 +31,7 @@ const assignmentRooms = vi.hoisted(() => ({
   enterGroupRoom: vi.fn(),
 }));
 
-type ToastMessage = string | ((t: { id: string }) => ReactNode);
-const toastError = vi.fn<(message: ToastMessage) => void>();
-const toastSuccess = vi.fn();
-vi.mock("react-hot-toast", () => ({
-  default: {
-    error: (message: ToastMessage) => toastError(message),
-    success: (message: string) => toastSuccess(message),
-    loading: vi.fn(),
-    dismiss: vi.fn(),
-  },
-}));
+vi.mock("react-hot-toast");
 
 const pixProps = vi.hoisted(() => ({
   current: null as Record<string, unknown> | null,
@@ -100,14 +90,6 @@ vi.mock("@/notifications/application/native-push", () => ({
 
 vi.mock("@/notifications/infrastructure/push-consent", () => ({
   hasNativePushConsent: () => false,
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href, ...rest }: { children: React.ReactNode; href: string } & React.ComponentProps<"a">) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
 }));
 
 import { DashboardContent } from "./dashboard-content";
@@ -975,7 +957,7 @@ describe("DashboardContent", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
     await waitFor(() => {
       expect(groupMutations.sendNudge).toHaveBeenCalledWith("g1", carol.id);
-      expect(toastSuccess).toHaveBeenCalledWith("Lembrete enviado");
+      expect(toast.success).toHaveBeenCalledWith("Lembrete enviado");
     });
     // The button has to show the reminder landed; otherwise people tap again.
     expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
@@ -1030,8 +1012,8 @@ describe("DashboardContent", () => {
     await waitFor(() => {
       expect(groupMutations.sendNudge).toHaveBeenCalledWith("g1", carol.id);
     });
-    expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalled();
   });
 
   it("shows the reminder as sending while its retry from the toast runs", async () => {
@@ -1056,17 +1038,17 @@ describe("DashboardContent", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
     fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
 
-    const retryToast = toastError.mock.lastCall?.[0];
-    render(<>{typeof retryToast === "function" ? retryToast({ id: "toast-12" }) : null}</>);
+    const retryToast = vi.mocked(toast.error).mock.lastCall?.[0];
+    render(<>{typeof retryToast === "function" ? retryToast({ id: "toast-12" } as Toast) : null}</>);
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
 
     expect(groupMutations.retryNudgeDispatch).toHaveBeenCalledWith(12, "g1");
     expect(screen.getByRole("button", { name: "Enviando…" })).toBeDisabled();
 
     await act(async () => retry.resolve("delivered"));
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Lembrete enviado"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Lembrete enviado", { id: "toast-12" }));
     expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
   });
 
@@ -1089,7 +1071,7 @@ describe("DashboardContent", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
 
     await waitFor(() => {
-      expect(toastError).toHaveBeenCalledWith("Você já lembrou essa pessoa hoje.");
+      expect(toast.error).toHaveBeenCalledWith("Você já lembrou essa pessoa hoje.");
     });
     expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
   });
