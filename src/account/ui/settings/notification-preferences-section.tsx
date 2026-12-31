@@ -9,7 +9,7 @@ import { updateProfile } from "@/account/application/update-profile";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SettingSwitch } from "@/shared/ui/setting-row";
-import type { NotificationCategory } from "@/people/domain/notification-preferences";
+import type { NotificationCategory, NotificationPreferences } from "@/people/domain/notification-preferences";
 
 interface CategoryConfig {
   key: NotificationCategory;
@@ -63,6 +63,13 @@ function emptyCategoryRecord<T>(value: T): Record<NotificationCategory, T> {
   };
 }
 
+function patchPreferences(preferences: NotificationPreferences): void {
+  useAppStore.getState().patch(({ me }) => {
+    if (!me) return {};
+    return { me: { ...me, notificationPreferences: { ...me.notificationPreferences, ...preferences } } };
+  });
+}
+
 export function NotificationPreferencesSection() {
   const me = useMe();
   const prefs = me?.notificationPreferences ?? {};
@@ -91,15 +98,7 @@ export function NotificationPreferencesSection() {
     setSaving((prev) => ({ ...prev, [category]: true }));
     setFailed((prev) => (prev[category] ? { ...prev, [category]: false } : prev));
 
-    useAppStore.getState().patch((s) => {
-      if (!s.me) return {};
-      return {
-        me: {
-          ...s.me,
-          notificationPreferences: { ...s.me.notificationPreferences, [category]: intent },
-        },
-      };
-    });
+    patchPreferences({ [category]: intent });
 
     const previous = chainsRef.current[category];
     const task = previous.then(async () => {
@@ -108,18 +107,7 @@ export function NotificationPreferencesSection() {
         await updateProfile({ notificationPreferences: { [category]: intent } });
       } catch (err) {
         if (generationsRef.current[category] === generation) {
-          useAppStore.getState().patch((s) => {
-            if (!s.me) return {};
-            return {
-              me: {
-                ...s.me,
-                notificationPreferences: {
-                  ...s.me.notificationPreferences,
-                  [category]: !intent,
-                },
-              },
-            };
-          });
+          patchPreferences({ [category]: !intent });
           setFailed((prev) => ({ ...prev, [category]: true }));
           toast.error(requestErrorMessage(err));
         }
@@ -132,12 +120,7 @@ export function NotificationPreferencesSection() {
         }
         const queued = CATEGORY_KEYS.filter((key) => pendingRef.current[key] > 0);
         if (queued.length > 0) {
-          useAppStore.getState().patch((s) => {
-            if (!s.me) return {};
-            const nextPrefs = { ...s.me.notificationPreferences };
-            for (const key of queued) nextPrefs[key] = intentsRef.current[key];
-            return { me: { ...s.me, notificationPreferences: nextPrefs } };
-          });
+          patchPreferences(Object.fromEntries(queued.map((key) => [key, intentsRef.current[key]])));
         }
       }
     });

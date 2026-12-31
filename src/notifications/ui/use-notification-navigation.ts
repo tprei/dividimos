@@ -6,16 +6,7 @@ import * as z from "zod/mini";
 import { resolveNotificationDestination } from "@/notifications/domain/notification-destination";
 import { WireString } from "@/shared/kernel/wire";
 
-interface NotificationNavigateMessage {
-  type: "notification-navigate";
-  url: string;
-}
-
 const NotificationNavigateSchema = z.object({ type: z.literal("notification-navigate"), url: WireString });
-
-function isNotificationNavigateMessage(data: unknown): data is NotificationNavigateMessage {
-  return NotificationNavigateSchema.safeParse(data).success;
-}
 
 /**
  * Routes web push notification taps to the open window.
@@ -34,8 +25,9 @@ export function useNotificationNavigation(): void {
     const container = navigator.serviceWorker;
 
     const onMessage = (event: MessageEvent) => {
-      if (!isNotificationNavigateMessage(event.data)) return;
-      const destination = resolveNotificationDestination(event.data.url);
+      const message = NotificationNavigateSchema.safeParse(event.data);
+      if (!message.success) return;
+      const destination = resolveNotificationDestination(message.data.url);
       if (destination === null) return;
       event.ports[0]?.postMessage("ack");
       router.push(destination);
