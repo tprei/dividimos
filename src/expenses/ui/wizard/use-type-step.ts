@@ -1,11 +1,11 @@
 "use client";
 
 import { useTypeStepScan } from "./use-type-step-scan";
-import { useTypeStepVoice } from "./use-type-step-voice";
+import { useVoiceStep } from "@/expenses/ui/voice/use-voice-step";
 import type { TypeStepProps } from "./type-step";
 
 export function useTypeStep(props: TypeStepProps) {
-  const voice = useTypeStepVoice();
+  const voice = useVoiceStep();
   const scan = useTypeStepScan({
     accountId: props.accountId,
     reviewClearSignal: props.reviewClearSignal,
