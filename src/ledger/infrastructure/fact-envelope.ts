@@ -149,18 +149,13 @@ export async function expenseVersionSignedMessage(input: {
   ]);
 }
 
-export async function openExpenseMoney(
-  envelope: ExpenseEnvelope,
-  epochKey: CryptoKey,
-  identityPublicRaw: Uint8Array,
-): Promise<DecryptedExpenseVersion> {
-  const base: DecryptedExpenseVersion = {
+export function unopenedExpenseVersion(envelope: ExpenseEnvelope): DecryptedExpenseVersion {
+  return {
     kind: "expense_version",
     seq: envelope.seq,
     groupId: envelope.groupId,
     expenseId: envelope.expenseId,
     versionNo: envelope.versionNo,
-    versionHash: envelope.versionHash,
     authorId: envelope.authorId,
     authorGeneration: envelope.authorGeneration,
     epoch: envelope.epoch,
@@ -173,6 +168,14 @@ export async function openExpenseMoney(
     signatureValid: false,
     createdAt: envelope.createdAt,
   };
+}
+
+export async function openExpenseMoney(
+  envelope: ExpenseEnvelope,
+  epochKey: CryptoKey,
+  identityPublicRaw: Uint8Array,
+): Promise<DecryptedExpenseVersion> {
+  const base = { ...unopenedExpenseVersion(envelope), versionHash: envelope.versionHash };
   const message = await expenseVersionSignedMessage({
     metadata: envelope,
     moneyHash: await sha256(envelope.moneyCt),

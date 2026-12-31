@@ -283,68 +283,34 @@ export function encodeSettlementBillV1(bill: SettlementBillV1): string {
   return JSON.stringify({ v: bill.v, expenseId: bill.expenseId });
 }
 
-function parseMoneyV1(json: string): ValidationResult<MoneyV1, FactIssue> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    return fail([]);
-  }
-  return decodeFact(MoneyV1Schema, raw);
-}
-
-function parseContent(json: string): ValidationResult<ExpenseContent, FactIssue> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    return fail([]);
-  }
-  return decodeFact(ExpenseContentSchema, raw);
-}
-
-function parseSettlementMoneyV1(json: string): ValidationResult<SettlementMoneyV1, FactIssue> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    return fail([]);
-  }
-  return decodeFact(SettlementMoneyV1Schema, raw);
-}
-
-function parseSettlementBillV1(json: string): ValidationResult<SettlementBillV1, FactIssue> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    return fail([]);
-  }
-  return decodeFact(SettlementBillV1Schema, raw);
-}
-
-function canonical<T>(
+function decodeCanonical<S extends z.ZodMiniType>(
+  schema: S,
   json: string,
-  parse: (text: string) => ValidationResult<T, FactIssue>,
-  encode: (value: T) => string,
-): ValidationResult<T, FactIssue> {
-  const parsed = parse(json);
-  if (!parsed.ok) return parsed;
-  return encode(parsed.value) === json ? parsed : fail([]);
+  encode: (value: z.output<S>) => string,
+): ValidationResult<z.output<S>, FactIssue> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return fail([]);
+  }
+  const decoded = decodeFact(schema, raw);
+  if (!decoded.ok) return decoded;
+  return encode(decoded.value) === json ? decoded : fail([]);
 }
 
 export function decodeMoneyV1(json: string): ValidationResult<MoneyV1, FactIssue> {
-  return canonical(json, parseMoneyV1, encodeMoneyV1);
+  return decodeCanonical(MoneyV1Schema, json, encodeMoneyV1);
 }
 
 export function decodeContent(json: string): ValidationResult<ExpenseContent, FactIssue> {
-  return canonical(json, parseContent, encodeContent);
+  return decodeCanonical(ExpenseContentSchema, json, encodeContent);
 }
 
 export function decodeSettlementMoneyV1(json: string): ValidationResult<SettlementMoneyV1, FactIssue> {
-  return canonical(json, parseSettlementMoneyV1, encodeSettlementMoneyV1);
+  return decodeCanonical(SettlementMoneyV1Schema, json, encodeSettlementMoneyV1);
 }
 
 export function decodeSettlementBillV1(json: string): ValidationResult<SettlementBillV1, FactIssue> {
-  return canonical(json, parseSettlementBillV1, encodeSettlementBillV1);
+  return decodeCanonical(SettlementBillV1Schema, json, encodeSettlementBillV1);
 }

@@ -4,7 +4,7 @@ import {
   openExpenseContent,
   openExpenseMoney,
   verifyExpenseChain,
-  type ExpenseEnvelope,
+  unopenedExpenseVersion,
 } from "@/ledger/infrastructure/fact-envelope";
 import { applyFacts, emptyGroupLedgerState } from "@/ledger/domain/fold";
 import type { ExpenseContent, DecryptedExpenseVersion, DecryptedFact } from "@/ledger/domain/facts";
@@ -331,27 +331,6 @@ export async function loadContentVersions(
   return saved;
 }
 
-function unverifiedExpenseVersion(envelope: ExpenseEnvelope): DecryptedExpenseVersion {
-  return {
-    kind: "expense_version",
-    seq: envelope.seq,
-    groupId: envelope.groupId,
-    expenseId: envelope.expenseId,
-    versionNo: envelope.versionNo,
-    authorId: envelope.authorId,
-    authorGeneration: envelope.authorGeneration,
-    epoch: envelope.epoch,
-    schemaVersion: envelope.schemaVersion,
-    lifecycle: envelope.lifecycle,
-    participantUserIds: envelope.participantUserIds,
-    guestIds: envelope.guestIds,
-    money: null,
-    moneyJson: null,
-    signatureValid: false,
-    createdAt: envelope.createdAt,
-  };
-}
-
 export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHistory> {
   const session = currentSession();
   const rows = await rpc("get_expense_history", { p_expense_id: expenseId }, decodeExpenseHistory);
@@ -380,9 +359,7 @@ export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHist
       authorCacheKey({ authorId: envelope.authorId, authorGeneration: envelope.authorGeneration }),
     );
     const version =
-      author === undefined
-        ? unverifiedExpenseVersion(envelope)
-        : await openExpenseMoney(envelope, epochKeyValue, author);
+      author === undefined ? unopenedExpenseVersion(envelope) : await openExpenseMoney(envelope, epochKeyValue, author);
     versions.push(version);
     contentHashes.set(envelope.versionNo, envelope.contentHash);
     if (version.signatureValid) {
