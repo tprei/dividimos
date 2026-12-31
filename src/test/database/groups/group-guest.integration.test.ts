@@ -218,6 +218,25 @@ describe.skipIf(!isIntegrationTestReady)("a guest of the group", () => {
     expect((await friend.sync(groupId)).guestClaims.get(other.guestId)).toBe(bruno.id);
   });
 
+  it("can be claimed together with another guest of the same name, and both debts become one person's", async () => {
+    const { ana, bruno, carla, groupId, host, friend, claimant, guest } = await trip();
+    const again = newGuest();
+    await host.createExpense(splitExpense(groupId, [ana.id, again], [300, 300]));
+    const secondLink = await linkFor(host, groupId, again);
+
+    await claimant.claimGuest(await linkFor(host, groupId, guest));
+    await claimant.claimGuest(secondLink);
+
+    expect((await expectActorsAgree([host, friend, claimant], groupId)).balances).toEqual(
+      [
+        { kind: "user", participantId: ana.id, netCents: 400 },
+        { kind: "user", participantId: bruno.id, netCents: 800 },
+        { kind: "user", participantId: carla.id, netCents: -1_200 },
+      ].toSorted((a, b) => a.participantId.localeCompare(b.participantId)),
+    );
+    await assertLedgerInvariants([host, friend, claimant], groupId);
+  });
+
   it("cannot be claimed by somebody that the author of any of their bills blocked", async () => {
     const { carla, groupId, host, friend, claimant, guest } = await trip();
     const link = await linkFor(host, groupId, guest);
