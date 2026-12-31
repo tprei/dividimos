@@ -95,7 +95,8 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Never join two facts with a middle dot (`·`), typed in the copy or drawn as an element. Put the second fact on its own line or on the other side of the row, or leave it out when the detail screen already shows it. Copy is enforced by lint.
 - Color an amount by what it does to the person it belongs to: `Money` in the positive tone when they receive and in the negative tone when they owe, with a sign or a word such as `recebe` or `deve` beside it, because color never carries the meaning alone. Totals, prices, and receipt lines stay neutral.
 - Range inputs use global CSS styling in `globals.css`, not inline classes (enforced by lint).
-- Use the circular `UserAvatar` component for all user display. Never render square initial badges.
+- Use the circular `UserAvatar` component for everybody with an account and `GuestAvatar` for guests. Never render square initial badges.
+- Only a guest has the broken circle, with its uneven lines and gaps, and every guest has it at every size. Picking a guest turns that circle amber (`lit`). Never draw a second circle around a guest, and never put a broken circle on a member.
 - Keep the Supabase proxy in `src/proxy.ts` as `export async function proxy()` (enforced by lint).
 - The Pix vault owns display derivation: `Me` and UI `User` carry no key or hint; mask and validate on the device (`src/settlements/domain/pix-code.ts`). Never import `src/shared/backend/server-secrets.ts` (server-only Apple/push secrets) from a client component (enforced by lint).
 - Keep user-facing copy in PT-BR.

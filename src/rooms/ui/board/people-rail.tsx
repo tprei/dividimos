@@ -46,10 +46,11 @@ const TOGGLE =
   "group/face flex w-full justify-center rounded-2xl py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
 const LABEL = "flex min-h-11 w-full flex-col items-center gap-0.5 px-1 pb-1 text-xs leading-4";
 
-function litFace(lit: boolean): string {
+function litFace(lit: boolean, isGuest = false): string {
   return cn(
     "flex rounded-full transition-[box-shadow,opacity,scale,filter] duration-150 motion-reduce:transition-none motion-safe:group-active/face:scale-90",
-    lit ? LIT_RING : "scale-80 opacity-60 grayscale",
+    lit && !isGuest && LIT_RING,
+    !lit && "scale-80 opacity-60 grayscale",
   );
 }
 
@@ -194,6 +195,7 @@ function PersonCell({
   onRemove: () => void;
 }) {
   const doneId = useId();
+  const isGuest = faces.byId.get(person.id)?.isGuest === true;
   return (
     <div role="group" aria-label={person.label}>
       <button
@@ -206,12 +208,13 @@ function PersonCell({
         className={TOGGLE}
       >
         <span className="relative flex">
-          <span className={litFace(lit)}>
+          <span className={litFace(lit, isGuest)}>
             <span data-rail-face={person.id} className="flex">
               <RoomFace
-                face={{ participantId: person.id, marked: false }}
+                face={{ participantId: person.id, marked: lit }}
                 people={faces}
-                className="size-12 animate-none text-base"
+                markClass=""
+                className={cn("size-12 animate-none text-base", lit && isGuest && "-m-1.25 size-14.5")}
               />
             </span>
           </span>

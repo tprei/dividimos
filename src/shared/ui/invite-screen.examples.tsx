@@ -78,5 +78,11 @@ export const inviteScreenExamples: ExampleSet = {
       ),
     },
     { id: "loading", title: "Opening", frame: "screen", render: () => <InviteScreenSkeleton about /> },
+    {
+      id: "loading-guest",
+      title: "Opening one for a guest, whose own circle is the sun",
+      frame: "screen",
+      render: () => <InviteScreenSkeleton about ownCircle />,
+    },
   ],
 };

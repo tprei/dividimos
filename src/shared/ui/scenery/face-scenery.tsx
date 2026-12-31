@@ -14,14 +14,16 @@ const CLOUDS: ReadonlyArray<Cloud> = [
   { x: "33%", width: "70px", k: 0.7, o: 0.9, duration: 140, wide: false },
 ];
 
-function Day() {
+function Day({ disc }: { disc: boolean }) {
   return (
     <div className={sundayBeach.day}>
       <div className={parts.ground} />
       <div className={cn(parts.skyBody, styles.disc)}>
-        <svg viewBox="-70 -70 140 140">
-          <circle r="31" fill="var(--sun-edge)" />
-        </svg>
+        {disc && (
+          <svg viewBox="-70 -70 140 140">
+            <circle r="31" fill="var(--sun-edge)" />
+          </svg>
+        )}
         <SunRays longWidth={3.4} shortWidth={2.4} />
       </div>
       <Clouds clouds={CLOUDS} />
@@ -35,15 +37,17 @@ function Day() {
   );
 }
 
-function Night() {
+function Night({ disc }: { disc: boolean }) {
   return (
     <div className={nightBar.night}>
       <div className={parts.ground} />
-      <div className={cn(parts.skyBody, styles.disc)}>
-        <svg viewBox="-70 -70 140 140">
-          <circle r="37.6" fill="var(--moon-edge)" />
-        </svg>
-      </div>
+      {disc && (
+        <div className={cn(parts.skyBody, styles.disc)}>
+          <svg viewBox="-70 -70 140 140">
+            <circle r="37.6" fill="var(--moon-edge)" />
+          </svg>
+        </div>
+      )}
       <VaralLine className={parts.varal} />
       <VaralBulbs className={parts.varal} />
       <SeaMotion>
@@ -56,16 +60,18 @@ function Night() {
 export interface FaceSceneryProps {
   children?: ReactNode;
   className?: string;
+  /** The face brings its own circle, like a guest's, so it is the sun and only the rays are drawn. */
+  ownCircle?: boolean;
 }
 
-export function FaceScenery({ children, className }: FaceSceneryProps) {
+export function FaceScenery({ children, className, ownCircle = false }: FaceSceneryProps) {
   return (
     <div className={cn(styles.scene, className)}>
       <SceneryFrame className={parts.frame}>
         <div className={styles.vista}>
           <SceneryDefs />
-          <Night />
-          <Day />
+          <Night disc={!ownCircle} />
+          <Day disc={!ownCircle} />
         </div>
       </SceneryFrame>
       <div className={styles.face}>{children}</div>

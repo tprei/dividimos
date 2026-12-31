@@ -100,12 +100,18 @@ export function PersonTile({
         <span
           className={cn(
             "relative rounded-full p-0.5 ring-2 transition-shadow",
-            selected ? "ring-primary" : "ring-transparent",
+            selected && !isGuest ? "ring-primary" : "ring-transparent",
           )}
         >
           <span className={cn("block transition-opacity", out && "opacity-40")}>
             {isGuest ? (
-              <GuestAvatar id={id} name={name} size={size} />
+              <GuestAvatar
+                id={id}
+                name={name}
+                size={size}
+                lit={selected}
+                className={size === "sm" ? "-m-1 size-10" : "-m-1 size-13"}
+              />
             ) : (
               <UserAvatar
                 id={id}
