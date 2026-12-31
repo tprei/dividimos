@@ -7,7 +7,11 @@ import type { GroupPerson } from "@/groups/domain/event-names";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { sentenceStart } from "@/people/domain/display-name";
 import type { DebtAfterDeletion, DeletionBlock, RecordedPayment } from "@/settlements/domain/bill-deletion";
+import type { GuestRefund } from "@/settlements/domain/guest-refund";
 import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
+import { CORRECT_MINE, CORRECTING_MINE, GuestCorrectionDialog } from "@/settlements/ui/pay/guest-correction-dialog";
+import { hasOwnReturn, refundLinesOf } from "@/settlements/ui/pay/guest-refund-copy";
+import { RefundSums } from "@/settlements/ui/pay/refund-sums";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
@@ -31,7 +35,11 @@ export interface DeleteBillDialogProps {
   /** Why nothing in the dialog can lead to the deletion. It replaces the payments, so nobody undoes one for nothing. */
   block: DeletionBlock | null;
   payments: readonly DeleteBillPayment[];
-  /** What whoever the deletion leaves worse off will owe once every payment is undone. */
+  /** Guests who get money back. Their payments are corrected along with the deletion. */
+  refunds: readonly GuestRefund[];
+  /** Somebody else who has to give money back. The viewer corrects only their part then, and the bill stays. */
+  waitsFor: GroupPerson | null;
+  /** What whoever the deletion leaves worse off will owe once every payment is undone or corrected. */
   debtsAfter: readonly DebtAfterDeletion[];
   deleting: boolean;
   /** Why the last undo or the deletion failed. */
@@ -39,6 +47,8 @@ export interface DeleteBillDialogProps {
   onUndo: (paymentId: string) => void;
   onCancel: () => void;
   onDelete: () => void;
+  /** Opens the conversation with who has to correct a payment. */
+  onTalk: (personId: string) => void;
 }
 
 type LabelOf = (person: GroupPerson) => string;
@@ -178,17 +188,36 @@ export function DeleteBillDialog({
   onRetry,
   block,
   payments,
+  refunds,
+  waitsFor,
   debtsAfter,
   deleting,
   error,
   onUndo,
   onCancel,
   onDelete,
+  onTalk,
 }: DeleteBillDialogProps): JSX.Element {
   const noteId = useId();
   const labelOf: LabelOf = ({ id }) => (id === viewerId ? "você" : nameOf(id));
   const countedPayments = payments.filter(({ state }) => state !== "undone").length;
   const canStillUndo = payments.some(({ canUndo, state }) => canUndo && state !== "undone");
+  const toReturn = refundLinesOf(refunds, viewerId, nameOf);
+
+  if (read === "ready" && block === null && waitsFor !== null && !hasOwnReturn(toReturn)) {
+    return (
+      <GuestCorrectionDialog
+        open={open}
+        lines={toReturn}
+        waitsFor={nameOf(waitsFor.id)}
+        pending={deleting}
+        error={error}
+        onConfirm={onDelete}
+        onTalk={() => onTalk(waitsFor.id)}
+        onCancel={onCancel}
+      />
+    );
+  }
 
   let whyLocked: ReactNode = null;
   if (read === "loading") {
@@ -242,12 +271,12 @@ export function DeleteBillDialog({
     <ConfirmationDialog
       open={open}
       title={`Excluir “${title}”?`}
-      description={<span role="status">{whatIsLeft(countedPayments)}</span>}
-      confirmLabel="Excluir conta"
+      description={(countedPayments > 0 || waitsFor === null) && <p role="status">{whatIsLeft(countedPayments)}</p>}
+      confirmLabel={waitsFor === null ? "Excluir conta" : CORRECT_MINE}
       confirmDisabled={countedPayments > 0}
       cancelLabel={countedPayments < payments.length ? "Fechar" : undefined}
       pending={deleting}
-      pendingLabel="Excluindo…"
+      pendingLabel={waitsFor === null ? "Excluindo…" : CORRECTING_MINE}
       error={error}
       onConfirm={() => {
         haptics.impact();
@@ -255,6 +284,7 @@ export function DeleteBillDialog({
       }}
       onCancel={onCancel}
     >
+      {toReturn.length > 0 && <RefundSums lines={toReturn} />}
       {payments.length > 0 && (
         <ul
           aria-label="Pagamentos dessa conta"
@@ -281,7 +311,7 @@ export function DeleteBillDialog({
           Desfazer não devolve o Pix
         </p>
       )}
-      {countedPayments === 0 && debtsAfter.length > 0 && (
+      {countedPayments === 0 && waitsFor === null && debtsAfter.length > 0 && (
         <div className="space-y-1.5">
           <p className={cn(SUB, "flex items-center gap-2.5 after:h-px after:flex-1 after:bg-border")}>
             Depois de excluir

@@ -3,6 +3,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import { departedMembersOf, isAcceptedMember } from "@/groups/domain/membership";
 import { bumpNet } from "@/ledger/domain/nets";
 import { transfersFromBalances } from "@/ledger/domain/transfers";
+import { guestRefunds, receiverToAsk, type GuestRefund } from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { isSettlementParty } from "@/settlements/domain/settlement-policy";
 
@@ -30,7 +31,11 @@ export type DeletionBlock = { kind: "room" } | { kind: "outsider" } | { kind: "d
 export interface BillDeletion {
   block: DeletionBlock | null;
   payments: RecordedPayment[];
-  /** Everything that whoever the deletion leaves worse off will owe, once every payment is undone. */
+  /** Guests who paid more than they owe without this bill, and who returns the difference. */
+  refunds: GuestRefund[];
+  /** Somebody else who has to correct a payment. The bill can only be deleted then. */
+  waitsFor: GroupPerson | null;
+  /** Everything that whoever the deletion leaves worse off will owe, once every payment is undone or corrected. */
   debtsAfter: DebtAfterDeletion[];
 }
 
@@ -100,9 +105,15 @@ export function billDeletion(
   const before = netsWithoutPayments(snapshot, expenseId);
   const after: Nets = new Map(before);
   for (const { participantId, netCents } of billBalances) bumpNet(after, participantId, -netCents);
+  const refunds = guestRefunds(snapshot, viewerId, { expenseId, shares: new Map() });
+  for (const { guestId, refundCents, returns } of refunds) {
+    bumpNet(after, guestId, -refundCents);
+    for (const { receiverId, cents } of returns) bumpNet(after, receiverId, cents);
+  }
 
   let block: DeletionBlock | null = null;
   const refusal = snapshot.editRefusals?.[expenseId];
+  const receiverId = receiverToAsk(refunds, viewerId);
   const departed = departedInTheWay(
     snapshot,
     payments,
@@ -126,5 +137,6 @@ export function billDeletion(
       to: personOf(snapshot, toId),
       amountCents,
     }));
-  return { block, payments, debtsAfter };
+  const waitsFor = receiverId === undefined ? null : personOf(snapshot, receiverId);
+  return { block, payments, refunds, waitsFor, debtsAfter };
 }

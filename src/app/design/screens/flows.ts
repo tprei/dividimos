@@ -38,6 +38,11 @@ export const FLOWS: readonly Flow[] = [
     ],
   },
   {
+    slug: "guest-paid-too-much",
+    title: "Change a bill a guest already paid for",
+    screens: ["bill/delete-guest-paid", "bill/delete-guest-paid-other"],
+  },
+  {
     slug: "pix-from-comprovante",
     title: "Register a Pix from a shared comprovante",
     screens: ["share/filled", "share/paid", "share/check-paid", "share/registered"],
