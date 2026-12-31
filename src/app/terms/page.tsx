@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <PublicPage title="Termos de Uso" note="Última atualização: 25 de dezembro de 2026">
+    <PublicPage title="Termos de Uso" note="Última atualização: 30 de dezembro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
         <section>
           <h2 className="text-base font-semibold">1. Aceitação dos termos</h2>
@@ -36,6 +36,10 @@ export default function TermsPage() {
           <h2 className="text-base font-semibold">3. Conta e responsabilidades</h2>
           <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
             <li>
+              Você precisa ter pelo menos 13 anos para usar o Dividimos. Se tem menos de 18, precisa da autorização do
+              seu responsável, inclusive para permitir o uso de IA.
+            </li>
+            <li>
               Você é responsável por manter a segurança da sua conta Google ou do seu Apple ID utilizados para
               autenticação.
             </li>
@@ -45,10 +49,9 @@ export default function TermsPage() {
             </li>
             <li>Você é responsável pela veracidade das informações fornecidas, incluindo sua chave Pix.</li>
             <li>
-              Ao fornecer uma chave Pix, você autoriza o servidor a descriptografá-la apenas para gerar códigos Pix: o
-              de pagamento para um participante que tenha um saldo a te pagar e os que você mesmo gera para receber,
-              como na cobrança rápida. A chave completa fica embutida nesses códigos; no perfil, só aparecem o tipo e um
-              trecho mascarado.
+              Ao cadastrar uma chave Pix, você concorda que as pessoas dos seus grupos consigam abri-la nos aparelhos
+              delas para te pagar. A chave sai criptografada do seu aparelho, e o nosso servidor não consegue abri-la.
+              Quem recebe ou lê um código Pix seu vê a chave completa.
             </li>
           </ul>
         </section>
@@ -121,7 +124,7 @@ export default function TermsPage() {
         <section>
           <h2 className="text-base font-semibold">8. Alterações nos termos</h2>
           <p className="mt-2">
-            Podemos atualizar estes termos periodicamente. Alterações significativas serão comunicadas através do app. O
+            Podemos atualizar estes termos periodicamente. Quando isso acontecer, a data no topo desta página muda. O
             uso continuado do serviço após alterações constitui aceitação dos novos termos.
           </p>
         </section>
@@ -138,8 +141,9 @@ export default function TermsPage() {
           <h2 className="text-base font-semibold">10. Encerramento e exclusão da conta</h2>
           <p className="mt-2">
             Você pode parar de usar o Dividimos quando quiser. Para excluir sua conta do Dividimos, abra Configurações e
-            toque em “Excluir sua conta do Dividimos”. Antes, é preciso zerar seus saldos, a pagar e a receber, em todos
-            os grupos e conversas. O app mostra as pendências que impedem a exclusão.
+            toque em “Excluir sua conta do Dividimos”. Antes, o app mostra os grupos em que você tem saldo em aberto e
+            pede para você confirmar de novo. Esses saldos continuam no histórico das outras pessoas, que não vão
+            conseguir acertar com você pelo app.
           </p>
           <p className="mt-2">
             A exclusão apaga ou anonimiza seu perfil, apaga sua chave Pix, desliga suas notificações, tira você dos
