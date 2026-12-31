@@ -42,6 +42,15 @@ export function PublicPage({ title, note, backTo, children }: PublicPageProps) {
   );
 }
 
+export function PublicSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="text-base font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
 /** A link inside a sentence, tall enough for a thumb without moving the lines around it. */
 export function PublicLink({ href, children }: { href: string; children: ReactNode }) {
   const className = "py-3.5 font-medium text-primary-text underline wrap-anywhere";
