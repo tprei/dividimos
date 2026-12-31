@@ -1,7 +1,8 @@
 import { createElement } from "react";
-import { act, fireEvent, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { haptics } from "@/shared/device/haptics";
+import { pull } from "@/test/pull";
 import { PULL_IGNORE_CONTROLS, PULL_IGNORE_FIELDS, usePullGesture } from "./use-pull-gesture";
 
 vi.mock("@/shared/device/haptics");
@@ -21,25 +22,13 @@ function ScrolledPullHost({ ignore, onPull }: HostProps) {
   return createElement("div", { style: { overflowY: "auto" } }, createElement("div", { ...handlers }));
 }
 
-const pullDown = async (target: HTMLElement) => {
-  act(() => {
-    fireEvent.touchStart(target, { touches: [{ clientX: 0, clientY: 0 }] });
-  });
-  act(() => {
-    fireEvent.touchMove(target, { touches: [{ clientX: 0, clientY: 300 }] });
-  });
-  await act(async () => {
-    fireEvent.touchEnd(target);
-  });
-};
-
 describe("usePullGesture", () => {
   it("fires when the pull starts on a button under the fields-only ignore list", async () => {
     const onPull = vi.fn();
     const { container } = render(createElement(PullHost, { ignore: PULL_IGNORE_FIELDS, onPull }));
     const button = container.querySelector("button")!;
 
-    await pullDown(button);
+    await pull(button, 300);
 
     expect(haptics.selectionChanged).toHaveBeenCalledOnce();
     expect(haptics.impact).toHaveBeenCalledOnce();
@@ -51,7 +40,7 @@ describe("usePullGesture", () => {
     const { container } = render(createElement(PullHost, { ignore: PULL_IGNORE_CONTROLS, onPull }));
     const button = container.querySelector("button")!;
 
-    await pullDown(button);
+    await pull(button, 300);
 
     expect(haptics.selectionChanged).not.toHaveBeenCalled();
     expect(haptics.impact).not.toHaveBeenCalled();
@@ -68,12 +57,12 @@ describe("usePullGesture", () => {
 
     scroller.scrollTop = 40;
     now += 1_000;
-    await pullDown(host);
+    await pull(host, 300);
     expect(onPull).not.toHaveBeenCalled();
 
     scroller.scrollTop = 0;
     now += 1_000;
-    await pullDown(host);
+    await pull(host, 300);
     expect(onPull).toHaveBeenCalledOnce();
 
     clock.mockRestore();
