@@ -4,13 +4,14 @@
 // in CI against real Supabase projects.
 
 import { strict as assert } from "node:assert";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { initRepo } from "./test-git-repo.mjs";
 import {
   compareApplicationCatalogs,
   compareReplacementEvidence,
@@ -29,37 +30,28 @@ function pinnedCliVersion() {
   return JSON.parse(readFileSync(join(dirname(SCRIPT), "..", "package.json"), "utf8")).devDependencies.supabase;
 }
 
-let repoCounter = 0;
+function fakeCli(dir, script) {
+  mkdirSync(dir, { recursive: true });
+  const cli = join(dir, "supabase");
+  writeFileSync(cli, script);
+  chmodSync(cli, 0o755);
+}
 
-function initRepo() {
-  const dir = mkdtempSync(join(tmpdir(), `verify-migrations-test-${++repoCounter}-`));
-  const run = (args, options = {}) =>
-    execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe", ...options });
-  run(["init", "--quiet", "--initial-branch=main"]);
-  run(["config", "user.email", "test@test.dividimos.local"]);
-  run(["config", "user.name", "Test"]);
-  run(["config", "maintenance.auto", "false"]);
-  return {
-    dir,
-    blobOf: (ref, path) => run(["rev-parse", `${ref}:${path}`]).trim(),
-    commit(files, message) {
-      for (const [path, content] of Object.entries(files)) {
-        mkdirSync(join(dir, dirname(path)), { recursive: true });
-        writeFileSync(join(dir, path), content);
-      }
-      run(["add", "-A"]);
-      run(["commit", "--quiet", "--allow-empty", "-m", message ?? "fixture"]);
-      return run(["rev-parse", "HEAD"]).trim();
-    },
-    commitIndex(message) {
-      run(["commit", "--quiet", "-m", message]);
-      return run(["rev-parse", "HEAD"]).trim();
-    },
-    run,
-    dispose() {
-      rmSync(dir, { recursive: true, force: true });
-    },
-  };
+function runCompare(expected, actual) {
+  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
+  try {
+    const expectedPath = join(dir, "expected.json");
+    const actualPath = join(dir, "actual.json");
+    writeFileSync(expectedPath, `${JSON.stringify(expected, null, 2)}\n`);
+    writeFileSync(actualPath, `${JSON.stringify(actual, null, 2)}\n`);
+    return spawnSync(
+      process.execPath,
+      [SCRIPT, "compare", "--expected", expectedPath, "--actual", actualPath],
+      { encoding: "utf8" },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 const M_A = "supabase/migrations/20260912000000_first_change.sql";
@@ -82,35 +74,31 @@ function catalogEntry(kind, identity, definition) {
   return { kind, identity, definition };
 }
 
-test("readMigrationFiles lists blob migrations with versions, paths, and modes", async () => {
-  const repo = initRepo();
-  try {
-    repo.commit({
-      [M_A]: "select 1;\n",
-      [M_B]: "select 2;\n",
-      [M_C]: "select 3;\n",
-      "supabase/config.toml": 'project_id = "fixture"\n',
-    }, "base");
-    const gitlinkOid = "0123456789abcdef0123456789abcdef01234567";
-    repo.run([
-      "update-index", "--add", "--cacheinfo",
-      `160000,${gitlinkOid},supabase/migrations/20260913100000_submodule`,
-    ]);
-    const head = repo.commitIndex("submodule entry");
+test("readMigrationFiles lists blob migrations with versions, paths, and modes", async (t) => {
+  const repo = initRepo(t);
+  repo.commit({
+    [M_A]: "select 1;\n",
+    [M_B]: "select 2;\n",
+    [M_C]: "select 3;\n",
+    "supabase/config.toml": 'project_id = "fixture"\n',
+  }, "base");
+  const gitlinkOid = "0123456789abcdef0123456789abcdef01234567";
+  repo.git([
+    "update-index", "--add", "--cacheinfo",
+    `160000,${gitlinkOid},supabase/migrations/20260913100000_submodule`,
+  ]);
+  const head = repo.commitIndex("submodule entry");
 
-    const files = await readMigrationFiles(head, { cwd: repo.dir });
-    assert.deepEqual(
-      files.map((file) => file.version),
-      ["20260912000000", "20260912100000", "20260913000000"],
-    );
-    assert.deepEqual(files.map((file) => file.path), [M_A, M_B, M_C]);
-    assert.deepEqual(files.map((file) => file.mode), ["100644", "100644", "100644"]);
-    assert.equal(files[0].blobOid, repo.blobOf(head, M_A));
-    assert.equal(files[2].blobOid, repo.blobOf(head, M_C));
-    assert.ok(files.every((file) => file.mode !== "160000"));
-  } finally {
-    repo.dispose();
-  }
+  const files = await readMigrationFiles(head, { cwd: repo.dir });
+  assert.deepEqual(
+    files.map((file) => file.version),
+    ["20260912000000", "20260912100000", "20260913000000"],
+  );
+  assert.deepEqual(files.map((file) => file.path), [M_A, M_B, M_C]);
+  assert.deepEqual(files.map((file) => file.mode), ["100644", "100644", "100644"]);
+  assert.equal(files[0].blobOid, repo.blobOf(head, M_A));
+  assert.equal(files[2].blobOid, repo.blobOf(head, M_C));
+  assert.ok(files.every((file) => file.mode !== "160000"));
 });
 
 test("replacementScope keeps an append-only pair out of the replay", () => {
@@ -136,30 +124,22 @@ test("replacementScope flags a mode change on a base migration as the replacemen
   assert.equal(replacementScope(BASE_FILES, head), "replacement");
 });
 
-test("postgresMajor reads major_version from the ref's config.toml", async () => {
-  const repo = initRepo();
-  try {
-    const withMajor = repo.commit({
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nport = 54322\nmajor_version = 15\n',
-    }, "config");
-    assert.equal(await postgresMajor(withMajor, { cwd: repo.dir }), 15);
-    const withoutMajor = repo.commit({
-      "supabase/config.toml": 'project_id = "fixture"\n',
-    }, "no major");
-    assert.equal(await postgresMajor(withoutMajor, { cwd: repo.dir }), null);
-  } finally {
-    repo.dispose();
-  }
+test("postgresMajor reads major_version from the ref's config.toml", async (t) => {
+  const repo = initRepo(t);
+  const withMajor = repo.commit({
+    "supabase/config.toml": 'project_id = "fixture"\n[db]\nport = 54322\nmajor_version = 15\n',
+  }, "config");
+  assert.equal(await postgresMajor(withMajor, { cwd: repo.dir }), 15);
+  const withoutMajor = repo.commit({
+    "supabase/config.toml": 'project_id = "fixture"\n',
+  }, "no major");
+  assert.equal(await postgresMajor(withoutMajor, { cwd: repo.dir }), null);
 });
 
-test("postgresMajor returns null when the ref has no config.toml", async () => {
-  const repo = initRepo();
-  try {
-    const ref = repo.commit({ "README.md": "# fixture\n" }, "empty");
-    assert.equal(await postgresMajor(ref, { cwd: repo.dir }), null);
-  } finally {
-    repo.dispose();
-  }
+test("postgresMajor returns null when the ref has no config.toml", async (t) => {
+  const repo = initRepo(t);
+  const ref = repo.commit({ "README.md": "# fixture\n" }, "empty");
+  assert.equal(await postgresMajor(ref, { cwd: repo.dir }), null);
 });
 
 test("compareApplicationCatalogs accepts identical catalogs", () => {
@@ -243,6 +223,10 @@ const REPLACEMENT_OVERLAY = [
   catalogEntry("defaultAcl", "postgres|public", "r:authenticated,SELECT"),
 ];
 
+function tampered(overlay, kind, definition) {
+  return overlay.map((entry) => (entry.kind === kind ? { ...entry, definition } : entry));
+}
+
 function replacementSide({ catalog = REPLACEMENT_CATALOG, overlay = REPLACEMENT_OVERLAY, postgresMajor = 15 } = {}) {
   return {
     catalog: { postgresMajor, entries: catalog.map((entry) => ({ ...entry })) },
@@ -256,14 +240,11 @@ test("compareReplacementEvidence accepts equal catalogs and overlays", () => {
 
 test("compareReplacementEvidence fails on a tampered auth trigger overlay", () => {
   const head = replacementSide({
-    overlay: [
-      catalogEntry(
-        "trigger",
-        "auth.users.on_auth_user_created",
-        "CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_other_user()",
-      ),
-      ...REPLACEMENT_OVERLAY.slice(1),
-    ],
+    overlay: tampered(
+      REPLACEMENT_OVERLAY,
+      "trigger",
+      "CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_other_user()",
+    ),
   });
   const failures = compareReplacementEvidence(replacementSide(), head);
   assert.equal(failures.length, 1);
@@ -272,15 +253,11 @@ test("compareReplacementEvidence fails on a tampered auth trigger overlay", () =
 
 test("compareReplacementEvidence fails on a tampered realtime policy permissive flag", () => {
   const head = replacementSide({
-    overlay: [
-      REPLACEMENT_OVERLAY[0],
-      catalogEntry(
-        "policy",
-        "realtime.messages.group_broadcast_authz",
-        "false|r|authenticated|((rec.group_id = auth.group_id()))::text|NULL",
-      ),
-      ...REPLACEMENT_OVERLAY.slice(2),
-    ],
+    overlay: tampered(
+      REPLACEMENT_OVERLAY,
+      "policy",
+      "false|r|authenticated|((rec.group_id = auth.group_id()))::text|NULL",
+    ),
   });
   const failures = compareReplacementEvidence(replacementSide(), head);
   assert.equal(failures.length, 1);
@@ -312,11 +289,7 @@ test("compareReplacementEvidence fails on a missing extension overlay entry", ()
 
 test("compareReplacementEvidence fails on a tampered storage bucket overlay", () => {
   const head = replacementSide({
-    overlay: [
-      ...REPLACEMENT_OVERLAY.slice(0, 4),
-      catalogEntry("bucket", "receipts", "true|1048576|image/jpeg"),
-      ...REPLACEMENT_OVERLAY.slice(5),
-    ],
+    overlay: tampered(REPLACEMENT_OVERLAY, "bucket", "true|1048576|image/jpeg"),
   });
   const failures = compareReplacementEvidence(replacementSide(), head);
   assert.equal(failures.length, 1);
@@ -325,11 +298,7 @@ test("compareReplacementEvidence fails on a tampered storage bucket overlay", ()
 
 test("compareReplacementEvidence fails on a tampered schema ACL overlay", () => {
   const head = replacementSide({
-    overlay: [
-      ...REPLACEMENT_OVERLAY.slice(0, 5),
-      catalogEntry("schemaAcl", "public", "{pg_database_owner=UC/pg_database_owner}"),
-      ...REPLACEMENT_OVERLAY.slice(6),
-    ],
+    overlay: tampered(REPLACEMENT_OVERLAY, "schemaAcl", "{pg_database_owner=UC/pg_database_owner}"),
   });
   const failures = compareReplacementEvidence(replacementSide(), head);
   assert.equal(failures.length, 1);
@@ -338,10 +307,7 @@ test("compareReplacementEvidence fails on a tampered schema ACL overlay", () => 
 
 test("compareReplacementEvidence fails on a tampered default ACL overlay", () => {
   const head = replacementSide({
-    overlay: [
-      ...REPLACEMENT_OVERLAY.slice(0, 6),
-      catalogEntry("defaultAcl", "postgres|public", "r:authenticated,SELECT;r:anon,SELECT"),
-    ],
+    overlay: tampered(REPLACEMENT_OVERLAY, "defaultAcl", "r:authenticated,SELECT;r:anon,SELECT"),
   });
   const failures = compareReplacementEvidence(replacementSide(), head);
   assert.equal(failures.length, 1);
@@ -373,270 +339,202 @@ test("compareReplacementEvidence reports a postgres major drift on both compares
 });
 
 test("the CLI compare mode exits 0 for identical catalogs", () => {
-  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
-  try {
-    const payload = {
-      postgresMajor: 15,
-      entries: [{ kind: "schema", identity: "public", definition: "public" }],
-    };
-    const expectedPath = join(dir, "expected.json");
-    const actualPath = join(dir, "actual.json");
-    writeFileSync(expectedPath, `${JSON.stringify(payload, null, 2)}\n`);
-    writeFileSync(actualPath, `${JSON.stringify(payload, null, 2)}\n`);
-    const result = spawnSync(
-      process.execPath,
-      [SCRIPT, "compare", "--expected", expectedPath, "--actual", actualPath],
-      { encoding: "utf8" },
-    );
-    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-    assert.match(result.stdout, /OK: catalogs identical/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const payload = {
+    postgresMajor: 15,
+    entries: [{ kind: "schema", identity: "public", definition: "public" }],
+  };
+  const result = runCompare(payload, payload);
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  assert.match(result.stdout, /OK: catalogs identical/);
 });
 
 test("the CLI compare mode exits 1 and names the differing identity", () => {
-  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
-  try {
-    const expectedPath = join(dir, "expected.json");
-    const actualPath = join(dir, "actual.json");
-    writeFileSync(expectedPath, `${JSON.stringify({
+  const result = runCompare(
+    {
       postgresMajor: 15,
       entries: [{ kind: "function", identity: "public.get_group(p_group_id uuid)", definition: "v1" }],
-    }, null, 2)}\n`);
-    writeFileSync(actualPath, `${JSON.stringify({
+    },
+    {
       postgresMajor: 15,
       entries: [{ kind: "function", identity: "public.get_group(p_group_id uuid)", definition: "v2" }],
-    }, null, 2)}\n`);
-    const result = spawnSync(
-      process.execPath,
-      [SCRIPT, "compare", "--expected", expectedPath, "--actual", actualPath],
-      { encoding: "utf8" },
-    );
-    assert.equal(result.status, 1);
-    const output = `${result.stdout}${result.stderr}`;
-    assert.match(output, /public\.get_group\(p_group_id uuid\)/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    },
+  );
+  assert.equal(result.status, 1);
+  const output = `${result.stdout}${result.stderr}`;
+  assert.match(output, /public\.get_group\(p_group_id uuid\)/);
 });
 
-test("the CLI replacement mode exits 0 for an append-only head", () => {
-  const repo = initRepo();
+test("the CLI replacement mode exits 0 for an append-only head", (t) => {
+  const repo = initRepo(t);
+  const base = repo.commit({ [M_A]: "select 1;\n" }, "base");
+  const head = repo.commit({ [M_B]: "select 2;\n" }, "appends a migration");
+  const parent = mkdtempSync(join(tmpdir(), "verify-migrations-replacement-cli-"));
+  const artifacts = join(parent, "artifacts");
   try {
-    const base = repo.commit({ [M_A]: "select 1;\n" }, "base");
-    const head = repo.commit({ [M_B]: "select 2;\n" }, "appends a migration");
-    const parent = mkdtempSync(join(tmpdir(), "verify-migrations-replacement-cli-"));
-    const artifacts = join(parent, "artifacts");
-    try {
-      const result = spawnSync(
-        process.execPath,
-        [SCRIPT, "replacement", "--base", base, "--head", head, "--artifacts", artifacts],
-        { cwd: repo.dir, encoding: "utf8" },
-      );
-      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-      assert.match(result.stdout, /OK: not a replacement; head keeps every base migration file/);
-      assert.equal(existsSync(artifacts), false);
-    } finally {
-      rmSync(parent, { recursive: true, force: true });
-    }
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, "replacement", "--base", base, "--head", head, "--artifacts", artifacts],
+      { cwd: repo.dir, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /OK: not a replacement; head keeps every base migration file/);
+    assert.equal(existsSync(artifacts), false);
   } finally {
-    repo.dispose();
+    rmSync(parent, { recursive: true, force: true });
   }
 });
 
 // The fake CLI shadows any real one on PATH; the host PATH stays behind it so
 // git still resolves, since the verifier reads git refs before its pinned-CLI check.
-test("the CLI replacement mode fails closed at the pinned CLI on a real replacement", () => {
-  const repo = initRepo();
+test("the CLI replacement mode fails closed at the pinned CLI on a real replacement", (t) => {
+  const repo = initRepo(t);
+  const base = repo.commit({
+    [M_A]: "select 1;\n",
+    "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
+  }, "base");
+  repo.git(["rm", "--quiet", M_A]);
+  const head = repo.commit({ [M_B]: "select 2;\n" }, "replaces the history");
+  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-replacement-cli-"));
+  const binDir = join(dir, "bin");
+  fakeCli(binDir, "#!/bin/sh\necho '1.2.3'\n");
   try {
-    const base = repo.commit({
-      [M_A]: "select 1;\n",
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
-    }, "base");
-    repo.run(["rm", "--quiet", M_A]);
-    const head = repo.commit({ [M_B]: "select 2;\n" }, "replaces the history");
-    const dir = mkdtempSync(join(tmpdir(), "verify-migrations-replacement-cli-"));
-    const binDir = join(dir, "bin");
-    mkdirSync(binDir, { recursive: true });
-    const wrong = join(binDir, "supabase");
-    writeFileSync(wrong, "#!/bin/sh\necho '1.2.3'\n");
-    chmodSync(wrong, 0o755);
-    try {
-      const result = spawnSync(
-        process.execPath,
-        [
-          SCRIPT,
-          "replacement",
-          "--base",
-          base,
-          "--head",
-          head,
-          "--artifacts",
-          join(dir, "artifacts"),
-        ],
-        { cwd: repo.dir, env: { ...process.env, PATH: [binDir, process.env.PATH].join(delimiter) }, encoding: "utf8" },
-      );
-      assert.equal(result.status, 1);
-      const output = `${result.stdout}${result.stderr}`;
-      assert.doesNotMatch(output, /not a replacement/);
-      assert.match(output, /::error::pinned supabase CLI/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  } finally {
-    repo.dispose();
-  }
-});
-
-test("the CLI fresh mode needs no reset manifest to reach the replay stage", () => {
-  const repo = initRepo();
-  try {
-    const base = repo.commit({
-      [M_A]: "select 1;\n",
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
-    }, "base without a manifest");
-    const head = repo.commit({ [M_B]: "select 2;\n" }, "appends a migration");
-    const dir = mkdtempSync(join(tmpdir(), "verify-migrations-fresh-cli-"));
-    const binDir = join(dir, "bin");
-    mkdirSync(binDir, { recursive: true });
-    const wrong = join(binDir, "supabase");
-    writeFileSync(wrong, "#!/bin/sh\necho '1.2.3'\n");
-    chmodSync(wrong, 0o755);
-    try {
-      const result = spawnSync(
-        process.execPath,
-        [
-          SCRIPT,
-          "fresh",
-          "--base",
-          base,
-          "--head",
-          head,
-          "--artifacts",
-          join(dir, "artifacts"),
-        ],
-        { cwd: repo.dir, env: { ...process.env, PATH: [binDir, process.env.PATH].join(delimiter) }, encoding: "utf8" },
-      );
-      assert.equal(result.status, 1);
-      const output = `${result.stdout}${result.stderr}`;
-      assert.match(output, /::error::pinned supabase CLI/);
-      assert.doesNotMatch(output, /manifest/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  } finally {
-    repo.dispose();
-  }
-});
-
-test("the CLI compare mode exits 1 when the recorded server majors differ", () => {
-  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
-  try {
-    const entries = [{ kind: "schema", identity: "public", definition: "public" }];
-    const expectedPath = join(dir, "expected.json");
-    const actualPath = join(dir, "actual.json");
-    writeFileSync(expectedPath, `${JSON.stringify({ postgresMajor: 15, entries }, null, 2)}\n`);
-    writeFileSync(actualPath, `${JSON.stringify({ postgresMajor: 16, entries }, null, 2)}\n`);
     const result = spawnSync(
       process.execPath,
-      [SCRIPT, "compare", "--expected", expectedPath, "--actual", actualPath],
-      { encoding: "utf8" },
+      [
+        SCRIPT,
+        "replacement",
+        "--base",
+        base,
+        "--head",
+        head,
+        "--artifacts",
+        join(dir, "artifacts"),
+      ],
+      { cwd: repo.dir, env: { ...process.env, PATH: [binDir, process.env.PATH].join(delimiter) }, encoding: "utf8" },
     );
     assert.equal(result.status, 1);
     const output = `${result.stdout}${result.stderr}`;
-    assert.match(output, /::error::postgresMajor: expected 15 actual 16/);
+    assert.doesNotMatch(output, /not a replacement/);
+    assert.match(output, /::error::pinned supabase CLI/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("verifyMigrations replacement resolves the append-only skip without containers", async () => {
-  const repo = initRepo();
+test("the CLI fresh mode needs no reset manifest to reach the replay stage", (t) => {
+  const repo = initRepo(t);
+  const base = repo.commit({
+    [M_A]: "select 1;\n",
+    "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
+  }, "base without a manifest");
+  const head = repo.commit({ [M_B]: "select 2;\n" }, "appends a migration");
+  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-fresh-cli-"));
+  const binDir = join(dir, "bin");
+  fakeCli(binDir, "#!/bin/sh\necho '1.2.3'\n");
   try {
-    const base = repo.commit({ [M_A]: "select 1;\n" }, "base");
-    const head = repo.commit({ [M_B]: "select 2;\n" }, "appends a migration");
-    const parent = mkdtempSync(join(tmpdir(), "verify-migrations-replacement-"));
-    const artifacts = join(parent, "artifacts");
-    try {
-      const result = await verifyMigrations({
-        baseRef: base,
-        headRef: head,
-        mode: "replacement",
-        artifactDirectory: artifacts,
-        cwd: repo.dir,
-      });
-      assert.deepEqual(result, { replacementSkipped: true });
-      assert.equal(existsSync(artifacts), false);
-    } finally {
-      rmSync(parent, { recursive: true, force: true });
-    }
-  } finally {
-    repo.dispose();
-  }
-});
-
-test("verifyMigrations rejects a postgres major version change that ships migration changes", async () => {
-  const repo = initRepo();
-  try {
-    const base = repo.commit({
-      [M_A]: "select 1;\n",
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
-    }, "base");
-    const head = repo.commit({
-      [M_A]: "select 2;\n",
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 16\n',
-    }, "bumps major and edits a migration");
-    const artifacts = mkdtempSync(join(tmpdir(), "verify-migrations-artifacts-"));
-    try {
-      await assert.rejects(
-        verifyMigrations({
-          baseRef: base,
-          headRef: head,
-          mode: "fresh",
-          artifactDirectory: artifacts,
-          cwd: repo.dir,
-        }),
-        /major version change needs its own tested toolchain PR/,
-      );
-    } finally {
-      rmSync(artifacts, { recursive: true, force: true });
-    }
-  } finally {
-    repo.dispose();
-  }
-});
-
-test("verifyMigrations starts the replay for a major change without migration changes", () => {
-  const repo = initRepo();
-  const binDir = mkdtempSync(join(tmpdir(), "verify-migrations-fake-cli-"));
-  try {
-    const base = repo.commit({
-      [M_A]: "select 1;\n",
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
-    }, "base");
-    const head = repo.commit({
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 17\n',
-    }, "bumps major only");
-    // The fake CLI fails `start` with a marker: reaching it proves the major
-    // change passed the guard, while the refusal would never reach the CLI.
-    const cli = join(binDir, "supabase");
-    writeFileSync(cli, `#!/bin/sh\ncase "$1" in\n  --version) echo '${pinnedCliVersion()}' ;;\n  stop) exit 0 ;;\n  *) echo 'fake start reached' >&2; exit 1 ;;\nesac\n`);
-    chmodSync(cli, 0o755);
-
     const result = spawnSync(
       process.execPath,
-      [SCRIPT, "fresh", "--base", base, "--head", head, "--artifacts", join(binDir, "artifacts")],
-      { cwd: repo.dir, env: { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH}` }, encoding: "utf8" },
+      [
+        SCRIPT,
+        "fresh",
+        "--base",
+        base,
+        "--head",
+        head,
+        "--artifacts",
+        join(dir, "artifacts"),
+      ],
+      { cwd: repo.dir, env: { ...process.env, PATH: [binDir, process.env.PATH].join(delimiter) }, encoding: "utf8" },
     );
-    const output = `${result.stdout}${result.stderr}`;
     assert.equal(result.status, 1);
-    assert.match(output, /fake start reached/);
-    assert.doesNotMatch(output, /major version change/);
+    const output = `${result.stdout}${result.stderr}`;
+    assert.match(output, /::error::pinned supabase CLI/);
+    assert.doesNotMatch(output, /manifest/);
   } finally {
-    repo.dispose();
-    rmSync(binDir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the CLI compare mode exits 1 when the recorded server majors differ", () => {
+  const entries = [{ kind: "schema", identity: "public", definition: "public" }];
+  const result = runCompare({ postgresMajor: 15, entries }, { postgresMajor: 16, entries });
+  assert.equal(result.status, 1);
+  const output = `${result.stdout}${result.stderr}`;
+  assert.match(output, /::error::postgresMajor: expected 15 actual 16/);
+});
+
+test("verifyMigrations replacement resolves the append-only skip without containers", async (t) => {
+  const repo = initRepo(t);
+  const base = repo.commit({ [M_A]: "select 1;\n" }, "base");
+  const head = repo.commit({ [M_B]: "select 2;\n" }, "appends a migration");
+  const parent = mkdtempSync(join(tmpdir(), "verify-migrations-replacement-"));
+  const artifacts = join(parent, "artifacts");
+  try {
+    const result = await verifyMigrations({
+      baseRef: base,
+      headRef: head,
+      mode: "replacement",
+      artifactDirectory: artifacts,
+      cwd: repo.dir,
+    });
+    assert.deepEqual(result, { replacementSkipped: true });
+    assert.equal(existsSync(artifacts), false);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("verifyMigrations rejects a postgres major version change that ships migration changes", async (t) => {
+  const repo = initRepo(t);
+  const base = repo.commit({
+    [M_A]: "select 1;\n",
+    "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
+  }, "base");
+  const head = repo.commit({
+    [M_A]: "select 2;\n",
+    "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 16\n',
+  }, "bumps major and edits a migration");
+  const artifacts = mkdtempSync(join(tmpdir(), "verify-migrations-artifacts-"));
+  try {
+    await assert.rejects(
+      verifyMigrations({
+        baseRef: base,
+        headRef: head,
+        mode: "fresh",
+        artifactDirectory: artifacts,
+        cwd: repo.dir,
+      }),
+      /major version change needs its own tested toolchain PR/,
+    );
+  } finally {
+    rmSync(artifacts, { recursive: true, force: true });
+  }
+});
+
+test("verifyMigrations starts the replay for a major change without migration changes", (t) => {
+  const repo = initRepo(t);
+  const binDir = mkdtempSync(join(tmpdir(), "verify-migrations-fake-cli-"));
+  t.after(() => rmSync(binDir, { recursive: true, force: true }));
+  const base = repo.commit({
+    [M_A]: "select 1;\n",
+    "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
+  }, "base");
+  const head = repo.commit({
+    "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 17\n',
+  }, "bumps major only");
+  // The fake CLI fails `start` with a marker: reaching it proves the major
+  // change passed the guard, while the refusal would never reach the CLI.
+  fakeCli(binDir, `#!/bin/sh\ncase "$1" in\n  --version) echo '${pinnedCliVersion()}' ;;\n  stop) exit 0 ;;\n  *) echo 'fake start reached' >&2; exit 1 ;;\nesac\n`);
+
+  const result = spawnSync(
+    process.execPath,
+    [SCRIPT, "fresh", "--base", base, "--head", head, "--artifacts", join(binDir, "artifacts")],
+    { cwd: repo.dir, env: { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH}` }, encoding: "utf8" },
+  );
+  const output = `${result.stdout}${result.stderr}`;
+  assert.equal(result.status, 1);
+  assert.match(output, /fake start reached/);
+  assert.doesNotMatch(output, /major version change/);
 });
 
 test("verifyMigrations refuses to start without the pinned supabase CLI anywhere", () => {
@@ -649,10 +547,7 @@ test("verifyMigrations refuses to start without the pinned supabase CLI anywhere
     // plain unit job (which installs no CLI at all) still exercises the
     // failure shape hermetically.
     const binDir = join(dir, "bin");
-    mkdirSync(binDir, { recursive: true });
-    const wrong = join(binDir, "supabase");
-    writeFileSync(wrong, "#!/bin/sh\necho '1.2.3'\n");
-    chmodSync(wrong, 0o755);
+    fakeCli(binDir, "#!/bin/sh\necho '1.2.3'\n");
 
     const result = spawnSync(
       process.execPath,

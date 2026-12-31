@@ -1,7 +1,5 @@
 import { strict as assert } from "node:assert";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,6 +10,7 @@ import {
   checkMigration,
   formatFindings,
 } from "./check-migration-safety.mjs";
+import { initRepo } from "./test-git-repo.mjs";
 
 const SCRIPT = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -26,51 +25,15 @@ function ruleFindings(findings, rule) {
   return findings.filter((finding) => finding.rule === rule);
 }
 
-let repoCounter = 0;
-
-function initRepo() {
-  const dir = mkdtempSync(join(tmpdir(), `migration-safety-test-${++repoCounter}-`));
-  const run = (args, options = {}) =>
-    execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe", ...options });
-  run(["init", "--quiet", "--initial-branch=main"]);
-  run(["config", "user.email", "test@test.dividimos.local"]);
-  run(["config", "user.name", "Test"]);
-  run(["config", "maintenance.auto", "false"]);
-  return {
-    dir,
-    commit(files, message) {
-      for (const [path, content] of Object.entries(files)) {
-        mkdirSync(join(dir, dirname(path)), { recursive: true });
-        writeFileSync(join(dir, path), content);
-      }
-      run(["add", "-A"]);
-      run(["commit", "--quiet", "--allow-empty", "-m", message ?? "fixture"]);
-      return run(["rev-parse", "HEAD"]).trim();
-    },
-    writeUncommitted(path, content) {
-      mkdirSync(join(dir, dirname(path)), { recursive: true });
-      writeFileSync(join(dir, path), content);
-    },
-    run(args) {
-      return spawnSync(process.execPath, [SCRIPT, ...args], {
-        cwd: dir,
-        encoding: "utf8",
-      });
-    },
-    dispose() {
-      rmSync(dir, { recursive: true, force: true });
-    },
-  };
-}
-
-function runIn(repo, args) {
-  execFileSync("git", args, { cwd: repo.dir, encoding: "utf8", stdio: "pipe" });
+function findings(sql, rule) {
+  const all = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
+  return rule === undefined ? all : ruleFindings(all, rule);
 }
 
 const BASE_MIGRATION = "supabase/migrations/20260912000000_first_change.sql";
 
-function baseRepo() {
-  const repo = initRepo();
+function baseRepo(t) {
+  const repo = initRepo(t, SCRIPT);
   const base = repo.commit({ [BASE_MIGRATION]: "SELECT 1;\n" }, "base");
   return { repo, base };
 }
@@ -87,7 +50,7 @@ BEGIN
 END;
 $$;
 `;
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("a violation after a 30-line dollar-quoted body reports its true line", () => {
@@ -104,12 +67,12 @@ test("a violation after a 30-line dollar-quoted body reports its true line", () 
     "DROP FUNCTION public.old_recalc();",
     "",
   ].join("\n");
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
-  const contract = ruleFindings(findings, "contract/drop-function-without-supersede");
+  const found = findings(sql);
+  const contract = ruleFindings(found, "contract/drop-function-without-supersede");
   assert.equal(contract.length, 1);
   assert.equal(contract[0].file, NEW_FILE);
   assert.equal(contract[0].line, 34);
-  assert.equal(ruleFindings(findings, "mix/backfill-with-ddl").length, 0);
+  assert.equal(ruleFindings(found, "mix/backfill-with-ddl").length, 0);
 });
 
 test("nested dollar quotes with distinct tags mask correctly", () => {
@@ -122,14 +85,14 @@ $outer$;
   const masked = maskDollarQuoted(sql);
   assert.equal(masked.includes("DROP FUNCTION"), false);
   assert.equal(masked.split("\n").length, sql.split("\n").length);
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("an unterminated dollar quote is reported", () => {
   const sql =
     "CREATE OR REPLACE FUNCTION public.broken() RETURNS void LANGUAGE plpgsql AS $$\nSELECT 1;\n";
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
-  const syntax = ruleFindings(findings, "syntax/unterminated-dollar-quote");
+  const found = findings(sql);
+  const syntax = ruleFindings(found, "syntax/unterminated-dollar-quote");
   assert.equal(syntax.length, 1);
   assert.equal(syntax[0].file, NEW_FILE);
   assert.equal(syntax[0].line, 1);
@@ -137,8 +100,8 @@ test("an unterminated dollar quote is reported", () => {
 
 test("a hex-looking slug is rejected", () => {
   const file = "supabase/migrations/20260914001800_748_716a.sql";
-  const findings = checkMigration(file, "SELECT 1;\n", BASE_VERSIONS);
-  const naming = ruleFindings(findings, "naming/descriptive-slug");
+  const found = checkMigration(file, "SELECT 1;\n", BASE_VERSIONS);
+  const naming = ruleFindings(found, "naming/descriptive-slug");
   assert.equal(naming.length, 1);
   assert.equal(naming[0].file, file);
   assert.equal(naming[0].line, 1);
@@ -150,8 +113,8 @@ test("a descriptive slug is accepted", () => {
 });
 
 test("DROP FUNCTION with no supersede directive fails", () => {
-  const findings = checkMigration(NEW_FILE, NEW_SQL_DROP, BASE_VERSIONS);
-  const contract = ruleFindings(findings, "contract/drop-function-without-supersede");
+  const found = findings(NEW_SQL_DROP);
+  const contract = ruleFindings(found, "contract/drop-function-without-supersede");
   assert.equal(contract.length, 1);
   assert.equal(contract[0].file, NEW_FILE);
   assert.equal(contract[0].line, 1);
@@ -159,13 +122,13 @@ test("DROP FUNCTION with no supersede directive fails", () => {
 
 test("DROP FUNCTION with a directive naming a base-tree version passes", () => {
   const sql = `${NEW_SQL_DROP}-- supersedes: public.old_calc(uuid) introduced 20260912100000\n`;
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("DROP FUNCTION with a directive naming a version absent from the base tree fails", () => {
   const sql = `${NEW_SQL_DROP}-- supersedes: public.old_calc(uuid) introduced 20260915999999\n`;
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
-  const contract = ruleFindings(findings, "contract/drop-function-without-supersede");
+  const found = findings(sql);
+  const contract = ruleFindings(found, "contract/drop-function-without-supersede");
   assert.equal(contract.length, 1);
   assert.equal(contract[0].file, NEW_FILE);
   assert.equal(contract[0].line, 1);
@@ -174,8 +137,8 @@ test("DROP FUNCTION with a directive naming a version absent from the base tree 
 test("DROP FUNCTION with a directive naming a later version than the file fails", () => {
   const sql = `${NEW_SQL_DROP}-- supersedes: public.old_calc(uuid) introduced 20260914001900\n`;
   const versions = new Set([...BASE_VERSIONS, "20260914001900"]);
-  const findings = checkMigration(NEW_FILE, sql, versions);
-  const contract = ruleFindings(findings, "contract/drop-function-without-supersede");
+  const found = checkMigration(NEW_FILE, sql, versions);
+  const contract = ruleFindings(found, "contract/drop-function-without-supersede");
   assert.equal(contract.length, 1);
   assert.equal(contract[0].file, NEW_FILE);
   assert.equal(contract[0].line, 1);
@@ -184,8 +147,8 @@ test("DROP FUNCTION with a directive naming a later version than the file fails"
 test("a backfill mixed with ALTER TABLE fails", () => {
   const sql =
     "ALTER TABLE public.report_lines ADD COLUMN note text; UPDATE public.report_lines SET note = 'migrated';\n";
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
-  const mixed = ruleFindings(findings, "mix/backfill-with-ddl");
+  const found = findings(sql);
+  const mixed = ruleFindings(found, "mix/backfill-with-ddl");
   assert.ok(mixed.length >= 1, "expected a mix/backfill-with-ddl finding");
   for (const finding of mixed) {
     assert.equal(finding.file, NEW_FILE);
@@ -195,112 +158,92 @@ test("a backfill mixed with ALTER TABLE fails", () => {
 
 test("the same backfill alone in its own file passes", () => {
   const sql = "UPDATE public.report_lines SET note = 'migrated';\n";
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("lock/missing-lock-timeout fires for a file containing ALTER TABLE", () => {
   const sql = "ALTER TABLE public.report_lines ADD COLUMN note text;\n";
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
-  const locks = ruleFindings(findings, "lock/missing-lock-timeout");
+  const found = findings(sql);
+  const locks = ruleFindings(found, "lock/missing-lock-timeout");
   assert.equal(locks.length, 1);
   assert.equal(locks[0].file, NEW_FILE);
   assert.equal(locks[0].line, 1);
 });
 
 test("lock/missing-lock-timeout stays silent for a function-only file", () => {
-  const findings = checkMigration(NEW_FILE, FUNCTION_ONLY_SQL, BASE_VERSIONS);
-  assert.equal(ruleFindings(findings, "lock/missing-lock-timeout").length, 0);
+  const found = findings(FUNCTION_ONLY_SQL);
+  assert.equal(ruleFindings(found, "lock/missing-lock-timeout").length, 0);
 });
 
-test("a file added on the base branch after the PR started is never reported", () => {
-  const repo = initRepo();
-  try {
-    const forkPoint = repo.commit({ [BASE_MIGRATION]: "SELECT 1;\n" }, "fork point");
-    const base = repo.commit(
-      {
-        "supabase/migrations/20260913020000_landed_on_base.sql":
-          "DROP FUNCTION public.evil();\n",
-      },
-      "base advances",
-    );
-    runIn(repo, ["checkout", "--quiet", "--detach", forkPoint]);
-    const head = repo.commit(
-      {
-        "supabase/migrations/20260914001800_pr_adds_clean_helper.sql": FUNCTION_ONLY_SQL,
-      },
-      "pr adds a clean migration",
-    );
-    const result = repo.run([base, head]);
-    const output = `${result.stdout}${result.stderr}`;
-    assert.equal(result.status, 0, `expected success, got:\n${output}`);
-    assert.match(output, /OK: 1 new migration\(s\) pass the safety rules\./);
-    assert.equal(output.includes("landed_on_base"), false);
-  } finally {
-    repo.dispose();
-  }
+test("a file added on the base branch after the PR started is never reported", (t) => {
+  const repo = initRepo(t, SCRIPT);
+  const forkPoint = repo.commit({ [BASE_MIGRATION]: "SELECT 1;\n" }, "fork point");
+  const base = repo.commit(
+    {
+      "supabase/migrations/20260913020000_landed_on_base.sql":
+        "DROP FUNCTION public.evil();\n",
+    },
+    "base advances",
+  );
+  repo.git(["checkout", "--quiet", "--detach", forkPoint]);
+  const head = repo.commit(
+    {
+      "supabase/migrations/20260914001800_pr_adds_clean_helper.sql": FUNCTION_ONLY_SQL,
+    },
+    "pr adds a clean migration",
+  );
+  const result = repo.run([base, head]);
+  const output = `${result.stdout}${result.stderr}`;
+  assert.equal(result.status, 0, `expected success, got:\n${output}`);
+  assert.match(output, /OK: 1 new migration\(s\) pass the safety rules\./);
+  assert.equal(output.includes("landed_on_base"), false);
 });
 
-test("zero added migrations exits 0", () => {
-  const { repo, base } = baseRepo();
-  try {
-    const head = repo.commit({ "README.md": "# fixture docs\n" }, "docs only");
-    const result = repo.run([base, head]);
-    const output = `${result.stdout}${result.stderr}`;
-    assert.equal(result.status, 0, `expected success, got:\n${output}`);
-    assert.match(output, /OK: 0 new migration\(s\) pass the safety rules\./);
-  } finally {
-    repo.dispose();
-  }
+test("zero added migrations exits 0", (t) => {
+  const { repo, base } = baseRepo(t);
+  const head = repo.commit({ "README.md": "# fixture docs\n" }, "docs only");
+  const result = repo.run([base, head]);
+  const output = `${result.stdout}${result.stderr}`;
+  assert.equal(result.status, 0, `expected success, got:\n${output}`);
+  assert.match(output, /OK: 0 new migration\(s\) pass the safety rules\./);
 });
 
-test("a violating addition fails with one ::error:: line per finding", () => {
-  const { repo, base } = baseRepo();
-  try {
-    const file = "supabase/migrations/20260914001800_bad_drop.sql";
-    const head = repo.commit({ [file]: NEW_SQL_DROP }, "pr adds a bad drop");
-    const result = repo.run([base, head]);
-    assert.notEqual(result.status, 0, "expected failure, got success");
-    const output = `${result.stdout}${result.stderr}`;
-    assert.ok(
-      output.includes(
-        `::error::${file}:1 [contract/drop-function-without-supersede]`,
-      ),
-      `expected an ::error:: line, got:\n${output}`,
-    );
-  } finally {
-    repo.dispose();
-  }
+test("a violating addition fails with one ::error:: line per finding", (t) => {
+  const { repo, base } = baseRepo(t);
+  const file = "supabase/migrations/20260914001800_bad_drop.sql";
+  const head = repo.commit({ [file]: NEW_SQL_DROP }, "pr adds a bad drop");
+  const result = repo.run([base, head]);
+  assert.notEqual(result.status, 0, "expected failure, got success");
+  const output = `${result.stdout}${result.stderr}`;
+  assert.ok(
+    output.includes(
+      `::error::${file}:1 [contract/drop-function-without-supersede]`,
+    ),
+    `expected an ::error:: line, got:\n${output}`,
+  );
 });
 
-test("--paths passes a clean file", () => {
-  const { repo } = baseRepo();
-  try {
-    const file = "supabase/migrations/20260914001800_clean_helper.sql";
-    repo.writeUncommitted(file, FUNCTION_ONLY_SQL);
-    const result = repo.run(["--paths", file]);
-    const output = `${result.stdout}${result.stderr}`;
-    assert.equal(result.status, 0, `expected success, got:\n${output}`);
-    assert.match(output, /OK: 1 new migration\(s\) pass the safety rules\./);
-  } finally {
-    repo.dispose();
-  }
+test("--paths passes a clean file", (t) => {
+  const { repo } = baseRepo(t);
+  const file = "supabase/migrations/20260914001800_clean_helper.sql";
+  repo.writeUncommitted(file, FUNCTION_ONLY_SQL);
+  const result = repo.run(["--paths", file]);
+  const output = `${result.stdout}${result.stderr}`;
+  assert.equal(result.status, 0, `expected success, got:\n${output}`);
+  assert.match(output, /OK: 1 new migration\(s\) pass the safety rules\./);
 });
 
-test("--paths fails a violating file", () => {
-  const { repo } = baseRepo();
-  try {
-    const file = "supabase/migrations/20260914001800_bad_drop.sql";
-    repo.writeUncommitted(file, NEW_SQL_DROP);
-    const result = repo.run(["--paths", file]);
-    assert.notEqual(result.status, 0, "expected failure, got success");
-    const output = `${result.stdout}${result.stderr}`;
-    assert.ok(
-      output.includes(`::error::${file}:1 [contract/drop-function-without-supersede]`),
-      `expected an ::error:: line, got:\n${output}`,
-    );
-  } finally {
-    repo.dispose();
-  }
+test("--paths fails a violating file", (t) => {
+  const { repo } = baseRepo(t);
+  const file = "supabase/migrations/20260914001800_bad_drop.sql";
+  repo.writeUncommitted(file, NEW_SQL_DROP);
+  const result = repo.run(["--paths", file]);
+  assert.notEqual(result.status, 0, "expected failure, got success");
+  const output = `${result.stdout}${result.stderr}`;
+  assert.ok(
+    output.includes(`::error::${file}:1 [contract/drop-function-without-supersede]`),
+    `expected an ::error:: line, got:\n${output}`,
+  );
 });
 
 test("formatFindings sorts by file, then line, then rule", () => {
@@ -353,7 +296,7 @@ test("a $$ in a comment does not invert the mask", () => {
     "$$;",
     "",
   ].join("\n");
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("two $$ in comments do not hide a destructive column change", () => {
@@ -363,17 +306,17 @@ test("two $$ in comments do not hide a destructive column change", () => {
     "-- and $$ again down here",
     "",
   ].join("\n");
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
-  assert.equal(ruleFindings(findings, "ddl/destructive-column").length, 1);
-  assert.equal(ruleFindings(findings, "ddl/destructive-column")[0].line, 2);
+  const found = findings(sql);
+  assert.equal(ruleFindings(found, "ddl/destructive-column").length, 1);
+  assert.equal(ruleFindings(found, "ddl/destructive-column")[0].line, 2);
 });
 
 test("-- inside a string literal does not hide the next statement", () => {
   const sql =
     "INSERT INTO public.audit(note) VALUES ('a -- b'); DROP FUNCTION public.old_calc(uuid);\n";
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
+  const found = findings(sql);
   assert.equal(
-    ruleFindings(findings, "contract/drop-function-without-supersede").length,
+    ruleFindings(found, "contract/drop-function-without-supersede").length,
     1,
   );
 });
@@ -390,9 +333,9 @@ test("a supersede directive inside a function body authorizes nothing", () => {
     "DROP FUNCTION public.old_calc(uuid);",
     "",
   ].join("\n");
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
+  const found = findings(sql);
   assert.equal(
-    ruleFindings(findings, "contract/drop-function-without-supersede").length,
+    ruleFindings(found, "contract/drop-function-without-supersede").length,
     1,
   );
 });
@@ -405,12 +348,9 @@ test("a directive authorizes only the object it names", () => {
     "DROP FUNCTION public.other_calc(uuid);",
     "",
   ].join("\n");
-  const findings = ruleFindings(
-    checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-    "contract/drop-function-without-supersede",
-  );
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].line, 4);
+  const found = findings(sql, "contract/drop-function-without-supersede");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].line, 4);
 });
 
 test("a stale directive alongside a valid one still authorizes", () => {
@@ -421,7 +361,7 @@ test("a stale directive alongside a valid one still authorizes", () => {
     "DROP FUNCTION public.old_calc(uuid);",
     "",
   ].join("\n");
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("an empty directive signature authorizes nothing", () => {
@@ -432,10 +372,7 @@ test("an empty directive signature authorizes nothing", () => {
     "",
   ].join("\n");
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "contract/drop-function-without-supersede",
-    ).length,
+    findings(sql, "contract/drop-function-without-supersede").length,
     1,
   );
 });
@@ -443,10 +380,7 @@ test("an empty directive signature authorizes nothing", () => {
 test("a DO block body is live DDL, not a masked definition", () => {
   const sql = "DO $$ BEGIN DROP FUNCTION public.old_calc(uuid); END $$;\n";
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "contract/drop-function-without-supersede",
-    ).length,
+    findings(sql, "contract/drop-function-without-supersede").length,
     1,
   );
 });
@@ -463,9 +397,9 @@ test("table DDL inside a DO block is seen by every anchored rule", () => {
     "$$;",
     "",
   ].join("\n");
-  const findings = checkMigration(NEW_FILE, sql, BASE_VERSIONS);
+  const found = findings(sql);
   assert.deepEqual(
-    findings.map((finding) => [finding.rule, finding.line]).sort(),
+    found.map((finding) => [finding.rule, finding.line]).sort(),
     [
       ["ddl/volatile-default", 4],
       ["lock/missing-lock-timeout", 4],
@@ -481,7 +415,7 @@ test("DROP COLUMN IF EXISTS names the column, not IF", () => {
     "ALTER TABLE public.report_lines DROP COLUMN IF EXISTS note;",
     "",
   ].join("\n");
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("RENAME COLUMN needs a supersede directive", () => {
@@ -491,10 +425,7 @@ test("RENAME COLUMN needs a supersede directive", () => {
     "",
   ].join("\n");
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "ddl/destructive-column",
-    ).length,
+    findings(sql, "ddl/destructive-column").length,
     1,
   );
 });
@@ -507,7 +438,7 @@ test("metadata-only ALTER COLUMN clauses are not destructive", () => {
   ]) {
     const sql = `SET lock_timeout = '5s';\nALTER TABLE public.report_lines ${clause};\n`;
     assert.deepEqual(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
+      findings(sql),
       [],
       `expected no findings for ${clause}`,
     );
@@ -523,7 +454,7 @@ test("every accepted lock_timeout spelling satisfies the preamble", () => {
   ]) {
     const sql = `${preamble}\nALTER TABLE public.report_lines ADD COLUMN note text;\n`;
     assert.deepEqual(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
+      findings(sql),
       [],
       `expected no findings for ${preamble}`,
     );
@@ -533,10 +464,7 @@ test("every accepted lock_timeout spelling satisfies the preamble", () => {
 test("table DDL without a lock_timeout preamble is reported", () => {
   const sql = "ALTER TABLE public.report_lines ADD COLUMN note text;\n";
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "lock/missing-lock-timeout",
-    ).length,
+    findings(sql, "lock/missing-lock-timeout").length,
     1,
   );
 });
@@ -545,10 +473,7 @@ test("a concurrent index on an existing table still needs the preamble", () => {
   const sql =
     "CREATE INDEX CONCURRENTLY report_lines_note_idx ON public.report_lines (note);\n";
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "lock/missing-lock-timeout",
-    ).length,
+    findings(sql, "lock/missing-lock-timeout").length,
     1,
   );
 });
@@ -563,10 +488,7 @@ test("volatile defaults on ADD COLUMN are reported", () => {
   ]) {
     const sql = `SET lock_timeout = '5s';\nALTER TABLE public.report_lines ADD COLUMN seen_at timestamptz DEFAULT ${expression};\n`;
     assert.equal(
-      ruleFindings(
-        checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-        "ddl/volatile-default",
-      ).length,
+      findings(sql, "ddl/volatile-default").length,
       1,
       `expected a finding for DEFAULT ${expression}`,
     );
@@ -576,17 +498,14 @@ test("volatile defaults on ADD COLUMN are reported", () => {
 test("a constant default on ADD COLUMN is allowed", () => {
   const sql =
     "SET lock_timeout = '5s';\nALTER TABLE public.report_lines ADD COLUMN note text DEFAULT '';\n";
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("a CHECK constraint must be added NOT VALID", () => {
   const sql =
     "SET lock_timeout = '5s';\nALTER TABLE public.report_lines ADD CONSTRAINT report_lines_note_check CHECK (note <> '');\n";
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "ddl/constraint-not-valid",
-    ).length,
+    findings(sql, "ddl/constraint-not-valid").length,
     1,
   );
 });
@@ -600,10 +519,7 @@ test("SET NOT NULL is allowed behind a validated NOT VALID check on the same col
     "",
   ].join("\n");
   assert.deepEqual(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "ddl/set-not-null-scan",
-    ),
+    findings(sql, "ddl/set-not-null-scan"),
     [],
   );
 });
@@ -616,10 +532,7 @@ test("a validated constraint on another table does not cover SET NOT NULL", () =
     "",
   ].join("\n");
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "ddl/set-not-null-scan",
-    ).length,
+    findings(sql, "ddl/set-not-null-scan").length,
     1,
   );
 });
@@ -630,7 +543,7 @@ test("SET NOT NULL on a table created in the same file is allowed", () => {
     "ALTER TABLE public.new_thing ALTER COLUMN note SET NOT NULL;",
     "",
   ].join("\n");
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("an unqualified backfill beside DDL is still a backfill", () => {
@@ -640,12 +553,9 @@ test("an unqualified backfill beside DDL is still a backfill", () => {
     "UPDATE report_lines SET note = 'migrated';",
     "",
   ].join("\n");
-  const findings = ruleFindings(
-    checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-    "mix/backfill-with-ddl",
-  );
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].line, 3);
+  const found = findings(sql, "mix/backfill-with-ddl");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].line, 3);
 });
 
 test("MERGE beside DDL is a backfill", () => {
@@ -656,10 +566,7 @@ test("MERGE beside DDL is a backfill", () => {
     "",
   ].join("\n");
   assert.equal(
-    ruleFindings(
-      checkMigration(NEW_FILE, sql, BASE_VERSIONS),
-      "mix/backfill-with-ddl",
-    ).length,
+    findings(sql, "mix/backfill-with-ddl").length,
     1,
   );
 });
@@ -717,70 +624,58 @@ function multiTargetSql(directives) {
 
 test("a multi-target drop with a directive for every target reports nothing", () => {
   const sql = multiTargetSql(MULTI_TARGET_DIRECTIVES);
-  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+  assert.deepEqual(findings(sql), []);
 });
 
 test("every target of a multi-target drop needs its own directive", () => {
   for (const [omitted, , rule] of MULTI_TARGET_DIRECTIVES) {
     const kept = MULTI_TARGET_DIRECTIVES.filter(([object]) => object !== omitted);
-    const findings = checkMigration(NEW_FILE, multiTargetSql(kept), BASE_VERSIONS);
-    assert.equal(findings.length, 1, `dropping ${omitted} without its directive`);
-    assert.equal(findings[0].rule, rule);
-    assert.ok(findings[0].message.includes(omitted), findings[0].message);
+    const found = findings(multiTargetSql(kept));
+    assert.equal(found.length, 1, `dropping ${omitted} without its directive`);
+    assert.equal(found[0].rule, rule);
+    assert.ok(found[0].message.includes(omitted), found[0].message);
   }
 });
 
 test("commas inside a function's argument list do not split a drop into targets", () => {
   const drop = "DROP FUNCTION public.first_fn(uuid, integer);\n";
   const directive = "-- supersedes: public.first_fn(uuid,integer) introduced 20260912000000\n";
-  assert.deepEqual(checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS), []);
-  const findings = checkMigration(NEW_FILE, drop, BASE_VERSIONS);
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].rule, "contract/drop-function-without-supersede");
+  assert.deepEqual(findings(directive + drop), []);
+  const found = findings(drop);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].rule, "contract/drop-function-without-supersede");
 });
 
 test("one directive does not cover the same table name in another schema", () => {
   const directive = "-- supersedes: public.foo introduced 20260912000000\n";
   const drop = "DROP TABLE public.foo, guest_credentials.foo RESTRICT;\n";
-  const findings = ruleFindings(
-    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
-    "ddl/destructive-column",
-  );
-  assert.equal(findings.length, 1);
-  assert.ok(findings[0].message.includes("guest_credentials.foo"), findings[0].message);
+  const found = findings(directive + drop, "ddl/destructive-column");
+  assert.equal(found.length, 1);
+  assert.ok(found[0].message.includes("guest_credentials.foo"), found[0].message);
 });
 
 test("one directive does not cover another overload", () => {
   const directive = "-- supersedes: public.fn(uuid) introduced 20260912000000\n";
   const drop = "DROP FUNCTION public.fn(uuid), public.fn(text);\n";
-  const findings = ruleFindings(
-    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
-    "contract/drop-function-without-supersede",
-  );
-  assert.equal(findings.length, 1);
-  assert.ok(findings[0].message.includes("public.fn(text)"), findings[0].message);
+  const found = findings(directive + drop, "contract/drop-function-without-supersede");
+  assert.equal(found.length, 1);
+  assert.ok(found[0].message.includes("public.fn(text)"), found[0].message);
 });
 
 test("an unqualified directive does not cover a schema-qualified drop", () => {
   const directive = "-- supersedes: foo introduced 20260912000000\n";
   const drop = "DROP TABLE guest_credentials.foo RESTRICT;\n";
-  const findings = ruleFindings(
-    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
-    "ddl/destructive-column",
-  );
-  assert.equal(findings.length, 1);
-  assert.ok(findings[0].message.includes("guest_credentials.foo"), findings[0].message);
+  const found = findings(directive + drop, "ddl/destructive-column");
+  assert.equal(found.length, 1);
+  assert.ok(found[0].message.includes("guest_credentials.foo"), found[0].message);
 });
 
 test("a directive without argument types does not cover a drop that names them", () => {
   const directive = "-- supersedes: public.fn introduced 20260912000000\n";
   const drop = "DROP FUNCTION public.fn(uuid);\n";
-  const findings = ruleFindings(
-    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
-    "contract/drop-function-without-supersede",
-  );
-  assert.equal(findings.length, 1);
-  assert.ok(findings[0].message.includes("public.fn(uuid)"), findings[0].message);
+  const found = findings(directive + drop, "contract/drop-function-without-supersede");
+  assert.equal(found.length, 1);
+  assert.ok(found[0].message.includes("public.fn(uuid)"), found[0].message);
 });
 
 test("a quoted mixed-case table is not covered by its lowercase spelling", () => {
@@ -788,10 +683,10 @@ test("a quoted mixed-case table is not covered by its lowercase spelling", () =>
   const lower = "-- supersedes: public.foo introduced 20260912000000\n";
   const quoted = '-- supersedes: public."Foo" introduced 20260912000000\n';
   const rule = "ddl/destructive-column";
-  const findings = ruleFindings(checkMigration(NEW_FILE, lower + drop, BASE_VERSIONS), rule);
-  assert.equal(findings.length, 1);
-  assert.ok(findings[0].message.includes('public."Foo"'), findings[0].message);
-  const matched = ruleFindings(checkMigration(NEW_FILE, quoted + drop, BASE_VERSIONS), rule);
+  const found = findings(lower + drop, rule);
+  assert.equal(found.length, 1);
+  assert.ok(found[0].message.includes('public."Foo"'), found[0].message);
+  const matched = findings(quoted + drop, rule);
   assert.deepEqual(matched, []);
 });
 
@@ -814,8 +709,8 @@ test("redundant quotes do not change an object's identity", () => {
     ],
   ];
   for (const [directive, drop, rule] of cases) {
-    const findings = ruleFindings(checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS), rule);
-    assert.deepEqual(findings, [], drop);
+    const found = findings(directive + drop, rule);
+    assert.deepEqual(found, [], drop);
   }
 });
 
@@ -824,10 +719,10 @@ test("a quoted mixed-case argument type is not covered by its lowercase spelling
   const lower = "-- supersedes: public.fn(public.kind) introduced 20260912000000\n";
   const quoted = '-- supersedes: public.fn(public."Kind") introduced 20260912000000\n';
   const rule = "contract/drop-function-without-supersede";
-  const findings = ruleFindings(checkMigration(NEW_FILE, lower + drop, BASE_VERSIONS), rule);
-  assert.equal(findings.length, 1);
-  assert.ok(findings[0].message.includes('public.fn(public."Kind")'), findings[0].message);
-  const matched = ruleFindings(checkMigration(NEW_FILE, quoted + drop, BASE_VERSIONS), rule);
+  const found = findings(lower + drop, rule);
+  assert.equal(found.length, 1);
+  assert.ok(found[0].message.includes('public.fn(public."Kind")'), found[0].message);
+  const matched = findings(quoted + drop, rule);
   assert.deepEqual(matched, []);
 });
 
@@ -840,32 +735,24 @@ test("a dropped column on a quoted mixed-case table is not covered by the lowerc
   const rule = "ddl/destructive-column";
   const lower = "-- supersedes: public.report_lines.note introduced 20260912000000\n";
   const quoted = '-- supersedes: public."Report_Lines".note introduced 20260912000000\n';
-  const findings = ruleFindings(checkMigration(NEW_FILE, lower + body, BASE_VERSIONS), rule);
-  assert.equal(findings.length, 1);
-  assert.ok(findings[0].message.includes('public."Report_Lines".note'), findings[0].message);
-  const matched = ruleFindings(checkMigration(NEW_FILE, quoted + body, BASE_VERSIONS), rule);
+  const found = findings(lower + body, rule);
+  assert.equal(found.length, 1);
+  assert.ok(found[0].message.includes('public."Report_Lines".note'), found[0].message);
+  const matched = findings(quoted + body, rule);
   assert.deepEqual(matched, []);
 });
 
-test("--paths refuses to run alongside base and head revisions", () => {
-  const repo = initRepo();
-  try {
-    repo.commit({ "supabase/migrations/20260912000000_landed.sql": "SELECT 1;\n" });
-    const result = repo.run(["HEAD", "HEAD", "--paths"]);
-    assert.equal(result.status, 2);
-  } finally {
-    repo.dispose();
-  }
+test("--paths refuses to run alongside base and head revisions", (t) => {
+  const repo = initRepo(t, SCRIPT);
+  repo.commit({ "supabase/migrations/20260912000000_landed.sql": "SELECT 1;\n" });
+  const result = repo.run(["HEAD", "HEAD", "--paths"]);
+  assert.equal(result.status, 2);
 });
 
-test("an unreadable path exits 2 with an error annotation", () => {
-  const repo = initRepo();
-  try {
-    repo.commit({ "supabase/migrations/20260912000000_landed.sql": "SELECT 1;\n" });
-    const result = repo.run(["--paths", "supabase/migrations/absent.sql"]);
-    assert.equal(result.status, 2);
-    assert.match(`${result.stdout}${result.stderr}`, /^::error::/m);
-  } finally {
-    repo.dispose();
-  }
+test("an unreadable path exits 2 with an error annotation", (t) => {
+  const repo = initRepo(t, SCRIPT);
+  repo.commit({ "supabase/migrations/20260912000000_landed.sql": "SELECT 1;\n" });
+  const result = repo.run(["--paths", "supabase/migrations/absent.sql"]);
+  assert.equal(result.status, 2);
+  assert.match(`${result.stdout}${result.stderr}`, /^::error::/m);
 });
