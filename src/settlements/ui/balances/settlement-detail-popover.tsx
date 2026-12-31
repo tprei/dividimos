@@ -44,6 +44,19 @@ export function SettlementDetailPopover({
   const denied = readError !== null && (readError.code === "not_a_member" || readError.code === "settlement_not_found");
   const notFound = readError !== null && readError.code === "settlement_not_found";
   const failed = readError !== null && !denied;
+  const retryButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      className="gap-1.5 text-xs"
+      onClick={retry}
+      pending={read?.status === "loading"}
+      data-testid="settlement-detail-retry"
+    >
+      <RefreshCw className="h-3.5 w-3.5" />
+      Tentar novamente
+    </Button>
+  );
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -68,17 +81,7 @@ export function SettlementDetailPopover({
                 <p className="text-xs text-warning-text">
                   Não deu para atualizar agora — mostrando o último valor salvo.
                 </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 text-xs"
-                  onClick={retry}
-                  pending={read?.status === "loading"}
-                  data-testid="settlement-detail-retry"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Tentar novamente
-                </Button>
+                {retryButton}
               </div>
             )}
             {onUndo && settlement.status === "confirmed" && (
@@ -106,17 +109,7 @@ export function SettlementDetailPopover({
         ) : failed ? (
           <div className="space-y-3 py-4 text-center" data-testid="settlement-detail-error">
             <p className="text-sm text-muted-foreground">Não foi possível carregar o pagamento.</p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5 text-xs"
-              onClick={retry}
-              pending={read?.status === "loading"}
-              data-testid="settlement-detail-retry"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Tentar novamente
-            </Button>
+            {retryButton}
           </div>
         ) : (
           <div
