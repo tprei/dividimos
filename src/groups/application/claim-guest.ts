@@ -50,6 +50,8 @@ export type GuestClaimPreviewOutcome =
       billCount: number;
       /** Null once a bill or payment of the guest's changed after the link was made, because these would be wrong. */
       numbers: { expenseTitle: string; shareCents: number; owedCents: number | null } | null;
+      /** Where their bills stand in this preview. Null when a database without migration 620 does not say. */
+      shownAtSeq: number | null;
       groupId: string;
       currentEpoch: number;
       sealedKeyring: string;
@@ -186,6 +188,21 @@ export async function revokeGuestClaimToken(guestId: string): Promise<void> {
   await rpc("revoke_ledger_guest_claim", { p_guest_id: guestId }, decodeRevokedLedgerClaim);
 }
 
+/**
+ * Asks what a link is for. A database without migration 620 refuses version 3, and its links are all about one bill,
+ * so they are read as they were. Without this the links people already have would stop opening until it is applied.
+ */
+async function readClaimCapability(token: string): Promise<LedgerClaimCapability> {
+  const ask = (version: 2 | 3) =>
+    rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: version }, decodeLedgerClaimCapability);
+  try {
+    return await ask(3);
+  } catch (error) {
+    if (!(error instanceof RequestError) || error.code !== "invalid_argument") throw error;
+    return ask(2);
+  }
+}
+
 /** A link from before says one bill's numbers, which hold while that is the guest's only bill. */
 function numbersOf(preview: OpenedClaimPreview, billCount: number, changedAtSeq: number) {
   const { expenseTitle, shareCents } = preview;
@@ -200,11 +217,7 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
   if (link === null) return { kind: "invalid_link" };
   let capability: LedgerClaimCapability;
   try {
-    capability = await rpc(
-      "resolve_ledger_guest_claim",
-      { p_token: link.token, p_preview_version: 3 },
-      decodeLedgerClaimCapability,
-    );
+    capability = await readClaimCapability(link.token);
   } catch {
     return { kind: "unavailable" };
   }
@@ -223,6 +236,7 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
       groupName: preview.groupName,
       billCount,
       numbers: numbersOf(preview, billCount, changedAtSeq),
+      shownAtSeq: capability.changedAtSeq ?? null,
       groupId: capability.groupId,
       currentEpoch: capability.currentEpoch,
       sealedKeyring: capability.sealedKeyring,
@@ -233,11 +247,7 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
 }
 
 async function resolveClaimCapability(token: string): Promise<ReadyClaimCapability> {
-  const capability = await rpc(
-    "resolve_ledger_guest_claim",
-    { p_token: token, p_preview_version: 3 },
-    decodeLedgerClaimCapability,
-  );
+  const capability = await readClaimCapability(token);
   if (capability.status === "already_claimed") throw new RequestError("already_claimed");
   if (capability.status !== "ready") throw new RequestError("invalid_token");
   return capability;
@@ -256,9 +266,11 @@ async function adoptClaimKeyring(claim: ReadyClaimCapability, linkKey: Uint8Arra
  * Claims a guest: keys first, the fragment's preview opened before anything is
  * redeemed, then epoch adoption and self-wrapping after the membership commits.
  * A failed adoption keeps the membership, refreshes and notifies, then rethrows;
- * claiming again resumes through resolve and redeem.
+ * claiming again resumes through resolve and redeem. `shownAtSeq` is where the
+ * guest's bills stood in the preview the person confirmed. The server refuses the
+ * claim with `stale_version` when they changed since.
  */
-export async function claimGuest(credential: ClaimCredential): Promise<MutationAck> {
+export async function claimGuest(credential: ClaimCredential, shownAtSeq: number | null): Promise<MutationAck> {
   const session = currentSession();
   const link = await claimLinkCredentials(credential);
   if (link === null) throw new RequestError("invalid_token");
@@ -270,7 +282,8 @@ export async function claimGuest(credential: ClaimCredential): Promise<MutationA
     sealed: fromPgBytea(capability.sealedPreview),
   });
   session.assertCurrent();
-  const ack = await rpc("redeem_ledger_guest_claim", { p_token: link.token }, decodeMutationAck);
+  const shown = shownAtSeq === null ? {} : { p_shown_at_seq: shownAtSeq };
+  const ack = await rpc("redeem_ledger_guest_claim", { p_token: link.token, ...shown }, decodeMutationAck);
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
   let adoption: { error: unknown } | null = null;
   if (session.isCurrent()) {
