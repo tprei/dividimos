@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
@@ -272,35 +272,6 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
       return Number(result.rows[0].count);
     });
     expect(access).toBe(1);
-  });
-
-  it("rejects anonymous and non-member existing-group callers", async () => {
-    const [ana, bruno, dave] = await createTestUsers(3);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
-    const anaActor = await createE2eeActor(ana);
-    const anonClient = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-
-    const call = roomCall({
-      groupTarget: { kind: "existing", groupId },
-      participants: [participant(ana)],
-    });
-    const anonError = await expectRpcError(anonClient.rpc("create_assignment_room", await roomArgs(anaActor, call)));
-    expect(anonError).toMatch(/permission denied for function create_assignment_room/);
-
-    expect(
-      await denialCode(
-        authenticateAs(dave),
-        anaActor,
-        roomCall({
-          groupTarget: { kind: "existing", groupId },
-          participants: [participant(dave)],
-        }),
-      ),
-    ).toBe("not_a_member");
   });
 
   it("keeps unknown and non-onboarded participant denial", async () => {

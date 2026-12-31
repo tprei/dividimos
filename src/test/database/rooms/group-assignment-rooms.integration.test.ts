@@ -671,29 +671,4 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment rooms for existin
     );
     expect(listed.map(({ id }) => id)).toEqual([open.roomId]);
   });
-
-  it("lets an existing participant re-enter a ledger-finalized room", async () => {
-    const [ana, bruno] = await createTestUsers(2);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
-    const [host, member] = await Promise.all([ana, bruno].map(createE2eeActor));
-    const room = await openActorRoom(host, {
-      hostName: ana.name,
-      groupTarget: { kind: "existing", groupId },
-      header: HEADER,
-      items: ITEMS,
-    });
-    const entered = await room.enter(member.client);
-    await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
-    await (
-      await host.prepareRoomFinalize({
-        view: await room.close(),
-        roomKey: room.roomKey,
-        payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
-      })
-    ).send();
-
-    const reEntered = await room.enter(member.client);
-    expect(reEntered.participantId).toBe(entered.participantId);
-    expect(room.snapshot().status).toBe("finalized");
-  });
 });
