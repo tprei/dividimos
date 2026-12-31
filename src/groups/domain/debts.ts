@@ -3,6 +3,7 @@ import { transfersFromBalances } from "@/ledger/domain/transfers";
 import type { GroupSnapshot, MemberStatus } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { ParticipantKind } from "@/ledger/domain/balances";
+import { rememberLast } from "@/shared/kernel/remember-last";
 
 export interface DebtRow {
   groupId: string;
@@ -112,37 +113,18 @@ interface DebtSources {
   ledgerRead: Record<string, LedgerReadStatus>;
 }
 
-interface DebtRowsCache {
-  groups: Record<string, GroupSnapshot>;
-  ledgerRead: Record<string, LedgerReadStatus>;
-  meId: string | null;
-  rows: DebtRow[];
-}
-
-let debtRowsCache: DebtRowsCache | null = null;
-
-export function selectDebtRows(state: DebtSources): DebtRow[] {
-  const meId = state.me?.id ?? null;
-  if (
-    debtRowsCache &&
-    debtRowsCache.groups === state.groups &&
-    debtRowsCache.ledgerRead === state.ledgerRead &&
-    debtRowsCache.meId === meId
-  ) {
-    return debtRowsCache.rows;
-  }
-  const rows: DebtRow[] = [];
-  if (meId !== null) {
-    for (const groupId of state.groupOrder) {
+export const selectDebtRows = rememberLast(
+  (state: DebtSources) => [state.groups, state.ledgerRead, state.me?.id],
+  (state): DebtRow[] => {
+    const meId = state.me?.id;
+    if (meId === undefined) return [];
+    return state.groupOrder.flatMap((groupId) => {
       const snapshot = state.groups[groupId];
       // selectMoneyRead's predicate, which this module can't import: app-selectors reaches it through lib/conversations.
-      if (!snapshot || state.ledgerRead[groupId]?.kind !== "ready") continue;
-      rows.push(...debtRowsForGroup(snapshot, meId));
-    }
-  }
-  debtRowsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, rows };
-  return rows;
-}
+      return snapshot && state.ledgerRead[groupId]?.kind === "ready" ? debtRowsForGroup(snapshot, meId) : [];
+    });
+  },
+);
 
 export function personDebtRows(rows: readonly DebtRow[], userId: string): { netCents: number; rows: DebtRow[] } {
   const matched = rows.filter((row) => row.counterpartyKind === "user" && row.counterpartyId === userId);

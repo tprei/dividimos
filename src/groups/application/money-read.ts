@@ -78,19 +78,28 @@ export function selectDisplayedArchivedGroupIds(state: AppState): ReadonlySet<st
 
 const MONEY_READ_RANK: Record<MoneyRead, number> = { ready: 0, locked: 1, error: 2, loading: 3 };
 
+function worstMoneyRead(state: AppState, groupIds: readonly string[]): MoneyRead {
+  let worst: MoneyRead = "ready";
+  for (const groupId of groupIds) {
+    const read = selectMoneyRead(state, groupId);
+    if (MONEY_READ_RANK[read] > MONEY_READ_RANK[worst]) worst = read;
+  }
+  return worst;
+}
+
 /** Ready only when every accepted group not displayed as archived is; otherwise loading, then error, then locked. */
 export function selectAggregateMoneyRead(state: AppState): MoneyRead {
   const meId = state.me?.id;
   if (meId === undefined) return "loading";
-  let aggregate: MoneyRead = "ready";
-  for (const groupId of state.groupOrder) {
+  const shown = state.groupOrder.filter((groupId) => {
     const snapshot = state.groups[groupId];
-    if (snapshot === undefined || selectGroupDisplayedArchived(state, snapshot)) continue;
-    if (!isAcceptedMember(snapshot.members, meId)) continue;
-    const read = selectMoneyRead(state, groupId);
-    if (MONEY_READ_RANK[read] > MONEY_READ_RANK[aggregate]) aggregate = read;
-  }
-  return aggregate;
+    return (
+      snapshot !== undefined &&
+      !selectGroupDisplayedArchived(state, snapshot) &&
+      isAcceptedMember(snapshot.members, meId)
+    );
+  });
+  return worstMoneyRead(state, shown);
 }
 
 /** A group whose balances can hold money between the viewer and this person: both in it, or the person left it. */
@@ -109,14 +118,5 @@ export function personMoneyGroupIds(state: AppState, userId: string): string[] {
 
 /** Ready only when every group that can carry money with this person is, archived ones included; same precedence as the aggregate. */
 export function selectPersonMoneyRead(state: AppState, userId: string): MoneyRead {
-  const meId = state.me?.id;
-  if (meId === undefined) return "loading";
-  let aggregate: MoneyRead = "ready";
-  for (const groupId of state.groupOrder) {
-    const snapshot = state.groups[groupId];
-    if (snapshot === undefined || !carriesMoneyWith(snapshot, meId, userId)) continue;
-    const read = selectMoneyRead(state, groupId);
-    if (MONEY_READ_RANK[read] > MONEY_READ_RANK[aggregate]) aggregate = read;
-  }
-  return aggregate;
+  return state.me ? worstMoneyRead(state, personMoneyGroupIds(state, userId)) : "loading";
 }

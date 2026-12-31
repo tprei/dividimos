@@ -4,8 +4,7 @@ import type { ExpenseDetail, ExpenseSummary } from "@/ledger/domain/expense-reco
 import type { AppState } from "@/store/app-store";
 import type { ExpenseListState } from "../domain/expense-list";
 import { selectGroupDisplayedArchived } from "@/groups/application/money-read";
-import type { LedgerReadStatus } from "@/ledger/domain/read-status";
-import type { Me } from "@/people/domain/person";
+import { rememberLast } from "@/shared/kernel/remember-last";
 
 /**
  * List reads move health without the detail, so a detail is trusted only when health names the same
@@ -122,15 +121,6 @@ export function selectMyExpenseRows(state: AppState): MyExpenseRow[] {
   return myExpenseRowsCache.rows;
 }
 
-interface RecentExpensesCache {
-  list: ExpenseListState;
-  expenses: Record<string, ExpenseSummary>;
-  groups: Record<string, GroupSnapshot>;
-  ledgerRead: Record<string, LedgerReadStatus>;
-  me: Me | null;
-  bills: RecentExpenseItem[];
-}
-
 export interface RecentExpenseItem {
   id: string;
   title: string;
@@ -164,33 +154,12 @@ export function selectRecentExpenses(state: AppState, limit = 3): RecentExpenseI
   return result;
 }
 
-let recentExpensesCache: RecentExpensesCache | null = null;
-
 /**
  * The home screen's "Contas recentes" section. Cached on the identities it
  * reads, so unrelated writes (activity, reads, conversation merges) keep the
  * previous array and the home screen does not re-render.
  */
-export function selectHomeRecentBills(state: AppState): RecentExpenseItem[] {
-  const cache = recentExpensesCache;
-  if (
-    cache !== null &&
-    cache.list === state.myExpenses &&
-    cache.expenses === state.expenses &&
-    cache.groups === state.groups &&
-    cache.ledgerRead === state.ledgerRead &&
-    cache.me === state.me
-  ) {
-    return cache.bills;
-  }
-  const bills = selectRecentExpenses(state, 3);
-  recentExpensesCache = {
-    list: state.myExpenses,
-    expenses: state.expenses,
-    groups: state.groups,
-    ledgerRead: state.ledgerRead,
-    me: state.me,
-    bills,
-  };
-  return bills;
-}
+export const selectHomeRecentBills = rememberLast(
+  (state: AppState) => [state.myExpenses, state.expenses, state.groups, state.ledgerRead, state.me],
+  (state) => selectRecentExpenses(state, 3),
+);
