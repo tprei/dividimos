@@ -1,30 +1,25 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
-import type { Database } from "@/shared/backend/database";
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import { rpcErrorCode } from "@/test/e2ee-rpc-test-support";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createGroupArgs,
   createTestUsers,
   expectMembershipDenied,
-  expectRpcError,
+  serviceClient,
   withPg,
   type KeyedCreateArgs,
   type TestUser,
 } from "@/test/integration-helpers";
 
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
 const SEALED = `v1.k1.${"A".repeat(16)}.${"A".repeat(22)}`;
 
 function ciphertext(): string {
   return toPgBytea(crypto.getRandomValues(new Uint8Array(100)));
-}
-
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
 async function insertRoom(room: { id: string; hostId: string; participantId: string; ordinal: number }): Promise<void> {
@@ -57,8 +52,7 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
   let service: SupabaseClient;
 
   beforeAll(async () => {
-    if (!adminClient) throw new Error("service role key missing");
-    service = adminClient;
+    service = serviceClient();
     [alice, deleted] = await createTestUsers(2);
     deletedCreate = await createGroupArgs(deleted, "Grupo novo");
     await withPg(async (pg) => {
@@ -92,15 +86,11 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
   });
 
   it("does not change ordinary unauthenticated and membership denial codes", async () => {
-    const anon = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    const anon = anonymousVisitor();
 
-    const anonErase = (await anon.rpc("erase_chat_message", {
+    const anonErase = await anon.rpc("erase_chat_message", {
       p_message_id: crypto.randomUUID(),
-    })) as RpcResult<unknown>;
+    });
     expect(anonErase.error?.message).toMatch(/permission denied/i);
 
     const args = await createGroupArgs(alice, "Grupo");

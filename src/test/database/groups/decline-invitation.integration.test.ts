@@ -1,25 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor } from "@/test/e2ee-actor-room";
+import { prepareActorClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
+import {
+  createDm,
+  createKeyedGroup,
+  lunchExpense,
+  lunchExpenseWithGuest,
+  splitExpense,
+} from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
   dmArgs,
   expectRpcError,
+  queryRows,
   withPg,
-  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-
-async function queryRows<T extends Record<string, unknown>>(sql: string, params: unknown[]): Promise<T[]> {
-  return withPg(async (client) => (await client.query<T>(sql, params)).rows);
-}
 
 const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
@@ -34,14 +35,6 @@ async function claimTokenRow(guestId: string) {
     [guestId],
   );
   return rows[0];
-}
-
-async function openDm(inviter: TestUser, invitee: TestUser): Promise<string> {
-  const opened = actorRpcValue(
-    await authenticateAs(inviter).rpc("get_or_create_dm", await dmArgs(inviter, invitee.id)),
-    decodeMutationAck,
-  );
-  return opened.groupId;
 }
 
 describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", () => {
@@ -129,7 +122,7 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
   it("deletes an empty pending DM, records the opt-out, and refuses the inviter's reopen", async () => {
     const [inviter, invitee] = await createTestUsers(2);
     const inviterClient = authenticateAs(inviter);
-    const groupId = await openDm(inviter, invitee);
+    const groupId = await createDm(inviter, invitee.id);
 
     const ack = actorRpcValue(
       await authenticateAs(invitee).rpc("decline_invitation", { p_group_id: groupId }),
@@ -152,7 +145,7 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     const [inviter, invitee] = await createTestUsers(2);
     const owner = await createE2eeActor(inviter);
     const inviterClient = authenticateAs(inviter);
-    const groupId = await openDm(inviter, invitee);
+    const groupId = await createDm(inviter, invitee.id);
     const input = lunchExpense(groupId, [inviter.id, invitee.id]);
     await owner.createExpense(input);
     const before = await owner.history(input.expenseId);
@@ -182,19 +175,14 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
   it("revokes every sealed guest claim token when a pending DM closes", async () => {
     const [inviter, invitee] = await createTestUsers(2);
     const owner = await createE2eeActor(inviter);
-    const groupId = await openDm(inviter, invitee);
+    const groupId = await createDm(inviter, invitee.id);
     const guestId = crypto.randomUUID();
     const input = lunchExpenseWithGuest({ groupId, payerId: inviter.id, guestId });
     await owner.createExpense(input);
     const issued = await (
       await prepareActorClaim(owner, { groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview })
     ).send();
-    expect(
-      actorRpcValue(
-        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 3 }),
-        decodeLedgerClaimCapability,
-      ),
-    ).toMatchObject({ status: "ready", guestId });
+    expect(await resolveActorClaim(anonymousVisitor(), issued.token)).toMatchObject({ status: "ready", guestId });
 
     actorRpcValue(await authenticateAs(invitee).rpc("decline_invitation", { p_group_id: groupId }), decodeMutationAck);
 
@@ -202,12 +190,7 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     expect(token?.revoked_at).not.toBeNull();
     expect(token?.sealed_keyring).toBeNull();
     expect(token?.sealed_preview).toBeNull();
-    expect(
-      actorRpcValue(
-        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 3 }),
-        decodeLedgerClaimCapability,
-      ),
-    ).toMatchObject({ status: "not_found" });
+    expect(await resolveActorClaim(anonymousVisitor(), issued.token)).toMatchObject({ status: "not_found" });
     const dmState = await queryRows<{ dm_closed_at: string | null }>(
       "SELECT dm_closed_at::text FROM public.groups WHERE id = $1",
       [groupId],

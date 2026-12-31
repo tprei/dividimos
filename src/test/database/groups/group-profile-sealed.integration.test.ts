@@ -20,7 +20,7 @@ import {
   authenticateAs,
   createTestUsers,
   expectRpcError,
-  withPg,
+  queryRows,
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -74,11 +74,8 @@ type ProfileSnapshot = {
 };
 
 async function snapshot(groupId: string): Promise<ProfileSnapshot> {
-  const {
-    rows: [row],
-  } = await withPg((pg) =>
-    pg.query<ProfileSnapshot>(
-      `
+  const [row] = await queryRows<ProfileSnapshot>(
+    `
     select current_epoch, ledger_version::int, profile_epoch, profile_revision, profile_ct::text,
            profile_create_digest::text, profile_photo_id, profile_photo_ct::text,
            to_jsonb(g)->>'name' as clear_name, to_jsonb(g)->>'avatar_emoji' as clear_emoji,
@@ -89,8 +86,7 @@ async function snapshot(groupId: string): Promise<ProfileSnapshot> {
               and e.kind = 'member_invited') as invite_events,
            (select count(*)::int from public.group_epochs e where e.group_id = g.id) as epochs
       from public.groups g where g.id = $1`,
-      [groupId],
-    ),
+    [groupId],
   );
   if (!row) throw new Error("sealed group not found");
   return row;
@@ -241,13 +237,11 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
       snapshot(groupId),
       epochKey(invitee, groupId, 1),
       Promise.all([owner, member, invitee].map(({ client }) => lookupPhoto(client, groupId, photoId))),
-      withPg((pg) =>
-        pg.query<{ payload: unknown }>(
-          `
+      queryRows<{ payload: unknown }>(
+        `
         select payload - 'id' as payload from realtime.messages
          where topic = $1 and event = 'ledger' and payload->>'ledger_version' = $2`,
-          [`group:${groupId}`, String(version)],
-        ),
+        [`group:${groupId}`, String(version)],
       ),
     ]);
     expect(current).toMatchObject({
@@ -260,7 +254,7 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
       profile_photo_id: photoId,
       profile_photo_ct: photoCt,
     });
-    expect(broadcast.rows).toEqual([
+    expect(broadcast).toEqual([
       { payload: { group_id: groupId, ledger_version: version, event_id: invitation.eventId } },
     ]);
     expect(served).toEqual([photoCt, photoCt, photoCt]);
@@ -312,11 +306,9 @@ describe.skipIf(!isIntegrationTestReady)("sealed group profile RPCs", () => {
       [invitee, owner],
     ]) {
       rpcData(await blocker.client.rpc("block_user", { p_user_id: blocked.user.id }));
-      const { rows } = await withPg((pg) =>
-        pg.query<{ status: string; invited_by: string }>(
-          "select status, invited_by from public.group_members where group_id = $1 and user_id = $2",
-          [groupId, carol.id],
-        ),
+      const rows = await queryRows<{ status: string; invited_by: string }>(
+        "select status, invited_by from public.group_members where group_id = $1 and user_id = $2",
+        [groupId, carol.id],
       );
       expect(rows).toEqual([{ status: "invited", invited_by: bob.id }]);
       expect(

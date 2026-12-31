@@ -4,16 +4,8 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealGroupProfile } from "@/groups/infrastructure/group-profile-format";
 import { type GroupProfileV1 } from "@/groups/domain/group-profile";
-import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import {
-  authenticateAs,
-  createTestUsers,
-  dmArgs,
-  expectRpcError,
-  rpcDecoded,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { createDm, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { authenticateAs, createTestUsers, expectRpcError, type TestUser } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 
@@ -141,18 +133,18 @@ describe.skipIf(!isIntegrationTestReady)("group profile setter and metadata", ()
       ),
     ).resolves.toContain("invalid_argument");
 
-    const dm = await rpcDecoded(ownerClient, "get_or_create_dm", await dmArgs(owner, member.id), decodeMutationAck);
+    const dmId = await createDm(owner, member.id);
     await expect(
       expectRpcError(
         ownerClient.rpc("set_group_avatar", {
           ...base,
-          p_group_id: dm.groupId,
-          p_profile_ct: await sealedProfile(dm.groupId, 2),
+          p_group_id: dmId,
+          p_profile_ct: await sealedProfile(dmId, 2),
         }),
       ),
     ).resolves.toContain("invalid_operation");
     const dmMetadata = rpcData(
-      await ownerClient.rpc("get_group_ledger_metadata", { p_group_id: dm.groupId, p_chat_version: 1 }),
+      await ownerClient.rpc("get_group_ledger_metadata", { p_group_id: dmId, p_chat_version: 1 }),
     );
     expect(dmMetadata).toHaveProperty("profile", null);
   });

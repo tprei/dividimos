@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import {
   deniedFixtureProbe,
@@ -11,7 +11,7 @@ import {
 } from "@/test/chat-fixture";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { createKeyedGroup, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { createDm, createKeyedGroup, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -21,28 +21,15 @@ import {
   createTestUsers,
   dmArgs,
   expectMembershipDenied,
-  expectRpcError,
   inviteArgs,
+  memberStatuses,
+  queryRows,
   rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
 
 const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
-}
 
 async function openDm(actor: TestUser, otherId: string) {
   return rpcDecoded(authenticateAs(actor), "get_or_create_dm", await dmArgs(actor, otherId), decodeMutationAck);
@@ -65,10 +52,8 @@ async function createLink(actor: TestUser, groupId: string) {
 }
 
 async function countRows(query: string, params: unknown[]): Promise<number> {
-  return withPg(async (client) => {
-    const result = await client.query<{ count: string }>(query, params);
-    return Number(result.rows[0].count);
-  });
+  const [row] = await queryRows<{ count: string }>(query, params);
+  return Number(row.count);
 }
 
 describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", () => {
@@ -94,9 +79,9 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
   it("denies new DM messages after a block while a retry replays the stored ack", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const dm = await openDm(ana, bruno.id);
+    const dmId = await createDm(ana, bruno.id);
 
-    const sealed = await sealFixtureMessage(ana, { groupId: dm.groupId, text: "primeira" });
+    const sealed = await sealFixtureMessage(ana, { groupId: dmId, text: "primeira" });
     const first = await sendSealedFixture(ana, sealed);
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
@@ -104,17 +89,14 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
     const replay = await sendSealedFixture(ana, sealed);
     expect(replay.id).toBe(first.id);
 
-    const refused = await sealFixtureMessage(ana, { groupId: dm.groupId, text: "segunda" });
+    const refused = await sealFixtureMessage(ana, { groupId: dmId, text: "segunda" });
     expect(await rpcErrorCode(anaClient, "send_message", refused.args)).toBe("member_excluded");
 
-    const ids = await withPg(async (client) => {
-      const result = await client.query<{ id: string }>(
-        "select id from public.chat_messages where group_id = $1 order by created_at",
-        [dm.groupId],
-      );
-      return result.rows.map((row) => row.id);
-    });
-    expect(ids).toEqual([first.id]);
+    const rows = await queryRows<{ id: string }>(
+      "select id from public.chat_messages where group_id = $1 order by created_at",
+      [dmId],
+    );
+    expect(rows.map((row) => row.id)).toEqual([first.id]);
     expect((await openFixtureMessage(ana, first)).content).toBe("primeira");
   });
 
@@ -122,21 +104,18 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
 
-    const dm = await openDm(bruno, ana.id);
-    await rpcOk(anaClient, "decline_invitation", { p_group_id: dm.groupId });
+    const dmId = await createDm(bruno, ana.id);
+    await rpcOk(anaClient, "decline_invitation", { p_group_id: dmId });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
     await expectBlockedDm(ana, bruno.id);
     await expectBlockedDm(bruno, ana.id);
 
-    const optOuts = await withPg(async (client) => {
-      const result = await client.query<{ user_id: string; other_user_id: string }>(
-        "select user_id, other_user_id from public.dm_opt_outs where (user_id, other_user_id) in (($1, $2), ($2, $1))",
-        [ana.id, bruno.id],
-      );
-      return result.rows;
-    });
+    const optOuts = await queryRows<{ user_id: string; other_user_id: string }>(
+      "select user_id, other_user_id from public.dm_opt_outs where (user_id, other_user_id) in (($1, $2), ($2, $1))",
+      [ana.id, bruno.id],
+    );
     expect(optOuts).toEqual([{ user_id: ana.id, other_user_id: bruno.id }]);
   });
 
@@ -144,21 +123,18 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
 
-    const dm = await openDm(bruno, ana.id);
-    await rpcOk(anaClient, "decline_invitation", { p_group_id: dm.groupId });
+    const dmId = await createDm(bruno, ana.id);
+    await rpcOk(anaClient, "decline_invitation", { p_group_id: dmId });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
     await rpcOk(anaClient, "unblock_user", { p_user_id: bruno.id });
 
     await expectBlockedDm(bruno, ana.id);
 
-    const optOuts = await withPg(async (client) => {
-      const result = await client.query<{ user_id: string; other_user_id: string }>(
-        "select user_id, other_user_id from public.dm_opt_outs where user_id = $1 and other_user_id = $2",
-        [ana.id, bruno.id],
-      );
-      return result.rows;
-    });
+    const optOuts = await queryRows<{ user_id: string; other_user_id: string }>(
+      "select user_id, other_user_id from public.dm_opt_outs where user_id = $1 and other_user_id = $2",
+      [ana.id, bruno.id],
+    );
     expect(optOuts).toEqual([{ user_id: ana.id, other_user_id: bruno.id }]);
   });
 
@@ -186,13 +162,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
 
     const sent = await sendFixtureMessage(bruno, { groupId, text: "mensagem do bruno" });
 
-    const topics = await withPg(async (client) => {
-      const result = await client.query<{ topic: string }>(
-        "select topic from realtime.messages where event = 'sealed_message' and payload->'message'->>'id' = $1",
-        [sent.id],
-      );
-      return result.rows.map((row) => row.topic);
-    });
+    const broadcasts = await queryRows<{ topic: string }>(
+      "select topic from realtime.messages where event = 'sealed_message' and payload->'message'->>'id' = $1",
+      [sent.id],
+    );
+    const topics = broadcasts.map((row) => row.topic);
     expect(topics).toContain(`user:${bruno.id}`);
     expect(topics).toContain(`user:${carol.id}`);
     expect(topics).not.toContain(`user:${ana.id}`);
@@ -387,12 +361,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
       "member_excluded",
       groupId,
     );
-    expect(
-      await countRows(
-        "select count(*) from group_members where group_id = $1 and user_id = $2 and status = 'invited'",
-        [groupId, bruno.id],
-      ),
-    ).toBe(1);
+    expect((await memberStatuses(groupId)).get(bruno.id)).toBe("invited");
   });
 
   it("clears the invitee's pending invitation when the invitee blocks the inviter", async () => {
@@ -444,12 +413,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
     const link = await createLink(ana, groupId);
 
     await (await createE2eeActor(bruno)).joinByLink(link);
-    expect(
-      await countRows(
-        "select count(*) from group_members where group_id = $1 and user_id = $2 and status = 'accepted'",
-        [groupId, bruno.id],
-      ),
-    ).toBe(1);
+    expect((await memberStatuses(groupId)).get(bruno.id)).toBe("accepted");
   });
 
   it("refuses a guest claim on the blocked person's bill and leaves the guest unclaimed", async () => {

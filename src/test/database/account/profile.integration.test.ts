@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import type { Database } from "@/shared/backend/database";
@@ -15,8 +15,6 @@ import { nameToHandle } from "@/people/domain/handle";
 import { adminClient, isIntegrationTestReady, registerTestUser } from "@/test/integration-setup";
 import { authenticateAs, createTestUser, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-
-vi.mock("server-only", () => ({}));
 
 type OnboardingResult = { kind: "completed" | "already_completed" };
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { userNetCents } from "@/ledger/domain/group-balances";
-import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
+import { dispatchInOrder, raceOnGroupLock } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, memberStatuses, queryRows } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const preview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 400 };
@@ -25,14 +25,9 @@ describe.skipIf(!isIntegrationTestReady)("guest claim contention", () => {
     const actorA = await createE2eeActor(claimantA);
     const actorB = await createE2eeActor(claimantB);
 
-    const { result, contention } = await forceLockContentionRace(
+    const { result, contention } = await raceOnGroupLock(
       databaseUrl,
-      {
-        lockSql: "select id from groups where id = $1 for update",
-        lockParams: [groupId],
-        queryContains: ["resolve_ledger_guest_claim"],
-        expectedRacers: 2,
-      },
+      { groupId, queryContains: ["resolve_ledger_guest_claim"] },
       () =>
         dispatchInOrder({
           databaseUrl,
@@ -49,10 +44,11 @@ describe.skipIf(!isIntegrationTestReady)("guest claim contention", () => {
       reason: { code: "already_claimed" },
     });
 
-    const guestRows = await withPg((pg) =>
-      pg.query<{ claimed_by: string | null }>("SELECT claimed_by FROM public.ledger_guests WHERE id = $1", [guestId]),
+    const guestRows = await queryRows<{ claimed_by: string | null }>(
+      "SELECT claimed_by FROM public.ledger_guests WHERE id = $1",
+      [guestId],
     );
-    const claimedBy = guestRows.rows.map((row) => row.claimed_by);
+    const claimedBy = guestRows.map((row) => row.claimed_by);
     expect(claimedBy).toHaveLength(1);
     expect([claimantA.id, claimantB.id]).toContain(claimedBy[0]);
     const winnerIsB = claimedBy[0] === claimantB.id;
@@ -67,12 +63,6 @@ describe.skipIf(!isIntegrationTestReady)("guest claim contention", () => {
     expect(balances.some((row) => row.kind === "guest")).toBe(false);
     expect(balances.reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
 
-    const loserMemberships = await withPg((pg) =>
-      pg.query<{ count: number }>(
-        "SELECT count(*)::int AS count FROM public.group_members WHERE group_id = $1 AND user_id = $2",
-        [groupId, loserUser.id],
-      ),
-    );
-    expect(loserMemberships.rows).toEqual([{ count: 0 }]);
+    expect((await memberStatuses(groupId)).get(loserUser.id)).toBeUndefined();
   });
 });

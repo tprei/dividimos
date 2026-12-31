@@ -1,13 +1,19 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod/mini";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
+import {
+  anonymousVisitor,
+  authenticateAs,
+  createTestUsers,
+  expectRpcError,
+  serviceClient,
+  withPg,
+  type TestUser,
+} from "@/test/integration-helpers";
 import { openServerSecret, sealServerSecret } from "@/shared/backend/server-secrets";
 import { WireString } from "@/shared/kernel/wire";
-
-vi.mock("server-only", () => ({}));
 
 interface StoredCredential {
   appleSubject: string;
@@ -19,18 +25,6 @@ const StoredCredentialSchema = z.object({ appleSubject: WireString, refreshToken
 function decodeStored(raw: unknown): StoredCredential | null {
   const parsed = StoredCredentialSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
-}
-
-function serviceClient(): SupabaseClient<Database> {
-  return createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false },
-  });
-}
-
-function anonClient(): SupabaseClient<Database> {
-  return createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false },
-  });
 }
 
 async function readCredential(client: SupabaseClient<Database>, userId: string): Promise<StoredCredential | null> {
@@ -96,7 +90,7 @@ describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () =>
     const { error } = await store(service, user.id, "apple-sub-denied");
     expect(error).toBeNull();
 
-    const anon = anonClient();
+    const anon = anonymousVisitor();
     const anonRpc = await expectRpcError(store(anon, user.id, "apple-sub-anon"));
     expect(anonRpc).toMatch(/could not find the function|permission denied/i);
     const authedRpc = await expectRpcError(store(authenticateAs(user), user.id, "apple-sub-authed"));

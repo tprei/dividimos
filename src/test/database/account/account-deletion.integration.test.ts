@@ -1,46 +1,30 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
-import type { Database } from "@/shared/backend/database";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { prepareActorClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest, payment } from "@/test/e2ee-actor-fixtures";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUser,
   createTestUsers,
   expectRpcError,
+  queryRows,
   rpcDecoded,
+  serviceClient,
   signInSecondSession,
   withPg,
 } from "@/test/integration-helpers";
 import { openFixtureMessage, readFixtureConversation, sendFixtureMessage } from "@/test/chat-fixture";
 
-type RpcResult<T> = { data: T | null; error: { message: string; details: string | null } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-function serviceClient(): SupabaseClient {
-  if (!adminClient) throw new Error("service role key missing");
-  return adminClient;
-}
-
 async function deleteUser(userId: string): Promise<{ userId: string; deletedAt: string }> {
   return rpcOk(serviceClient(), "delete_account", { p_user_id: userId });
-}
-
-function hex(bytes: number): string {
-  return `\\x${Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("hex")}`;
 }
 
 /** Every stored ledger fact and public key the erasure must leave byte for byte. */
@@ -70,20 +54,16 @@ async function signedHistory(groupIds: readonly string[], userId: string) {
 }
 
 async function profileOf(userId: string) {
-  return withPg(async (pg) => {
-    const result = await pg.query<Record<string, unknown>>("select * from users where id = $1", [userId]);
-    return result.rows[0] ?? null;
-  });
+  const [row] = await queryRows<Record<string, unknown>>("select * from users where id = $1", [userId]);
+  return row ?? null;
 }
 
 async function departures(groupId: string, userId: string): Promise<number> {
-  return withPg(async (pg) => {
-    const result = await pg.query(
-      "select 1 from ledger_membership_facts where group_id = $1 and user_id = $2 and change = 'departed'",
-      [groupId, userId],
-    );
-    return result.rowCount ?? 0;
-  });
+  const rows = await queryRows(
+    "select 1 from ledger_membership_facts where group_id = $1 and user_id = $2 and change = 'departed'",
+    [groupId, userId],
+  );
+  return rows.length;
 }
 
 const guestPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
@@ -107,10 +87,10 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     expect(before.balances).toContainEqual({ kind: "user", participantId: leaver.id, netCents: -1300 });
     const history = await signedHistory([groupId], leaver.id);
     expect(history.keys).toHaveLength(1);
-    const pending = await withPg((pg) =>
-      pg.query("select 1 from group_events where actor_id = $1 and notified_at is null", [leaver.id]),
-    );
-    expect(pending.rowCount).toBeGreaterThan(0);
+    const pending = await queryRows("select 1 from group_events where actor_id = $1 and notified_at is null", [
+      leaver.id,
+    ]);
+    expect(pending.length).toBeGreaterThan(0);
 
     const result = await deleteUser(leaver.id);
     expect(result.userId).toBe(leaver.id);
@@ -227,12 +207,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
       liveLinks: 0,
     });
     expect((await signedHistory([groupId], leaver.id)).keys).toEqual(keys);
-    const { data: resolved } = await createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    ).rpc("resolve_ledger_guest_claim", { p_token: claim.token, p_preview_version: 3 });
-    expect(resolved).toEqual({ status: "not_found" });
+    expect(await resolveActorClaim(anonymousVisitor(), claim.token)).toEqual({ status: "not_found" });
     await expectActorsAgree([owner], groupId);
   });
 
@@ -371,13 +346,10 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     });
     expect(lookup).toBeNull();
 
-    const replacement = await withPg(async (pg) => {
-      const result = await pg.query<{ handle: string; onboarded: boolean }>(
-        "select handle, onboarded from users where id = $1",
-        [user.id],
-      );
-      return result.rows[0];
-    });
+    const [replacement] = await queryRows<{ handle: string; onboarded: boolean }>(
+      "select handle, onboarded from users where id = $1",
+      [user.id],
+    );
     expect(replacement?.handle).toMatch(/^deleted_[0-9a-f]{22}$/);
     expect(replacement?.onboarded).toBe(false);
 
@@ -393,13 +365,10 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
 
     await deleteUser(leaver.id);
 
-    const rows = await withPg(async (pg) => {
-      const result = await pg.query<{ id: string; ct: Buffer | null; erased_at: string | null }>(
-        "select id, ct, erased_at from chat_messages where id in ($1, $2) order by id",
-        [mine.id, theirs.id],
-      );
-      return result.rows;
-    });
+    const rows = await queryRows<{ id: string; ct: Buffer | null; erased_at: string | null }>(
+      "select id, ct, erased_at from chat_messages where id in ($1, $2) order by id",
+      [mine.id, theirs.id],
+    );
     const mineAfter = rows.find((r) => r.id === mine.id);
     const theirsAfter = rows.find((r) => r.id === theirs.id);
     expect(mineAfter?.ct).toBeNull();
@@ -478,25 +447,19 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
       ).send(),
     );
 
-    const claimed = await withPg(async (pg) => {
-      const rows = await pg.query<{ id: string; payload: Record<string, unknown> }>(
-        "select id, payload from group_events where kind = 'guest_claimed' and subject_user_id = $1",
-        [leaver.id],
-      );
-      return rows.rows;
-    });
+    const claimed = await queryRows<{ id: string; payload: Record<string, unknown> }>(
+      "select id, payload from group_events where kind = 'guest_claimed' and subject_user_id = $1",
+      [leaver.id],
+    );
     expect(claimed).toHaveLength(1);
     expect(claimed[0]!.payload).not.toHaveProperty("displayName");
 
     await deleteUser(leaver.id);
 
-    const afterDeletion = await withPg(async (pg) => {
-      const rows = await pg.query<{ id: string; payload: Record<string, unknown> }>(
-        "select id, payload from group_events where id = $1",
-        [claimed[0]!.id],
-      );
-      return rows.rows;
-    });
+    const afterDeletion = await queryRows<{ id: string; payload: Record<string, unknown> }>(
+      "select id, payload from group_events where id = $1",
+      [claimed[0]!.id],
+    );
     expect(afterDeletion).toHaveLength(1);
     expect(afterDeletion[0]!.payload).not.toHaveProperty("displayName");
   });
@@ -594,12 +557,11 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
         finalizedItems: finalizedItems.rows,
       };
     });
-    const hostedAfter = await withPg((pg) =>
-      pg.query<{ room_owner_key_ct: Buffer | null }>("select room_owner_key_ct from assignment_rooms where id = $1", [
-        hostedFinalized,
-      ]),
+    const hostedAfter = await queryRows<{ room_owner_key_ct: Buffer | null }>(
+      "select room_owner_key_ct from assignment_rooms where id = $1",
+      [hostedFinalized],
     );
-    expect(hostedAfter.rows).toEqual([{ room_owner_key_ct: null }]);
+    expect(hostedAfter).toEqual([{ room_owner_key_ct: null }]);
 
     expect(after.openRoom).toBe(0);
     expect(after.tombstones).toHaveLength(1);
@@ -669,12 +631,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
 
   it("denies anon and authenticated deletion of self or another user", async () => {
     const [someone] = await createTestUsers(1);
-    const anon = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-    const anonError = (await anon.rpc("delete_account", { p_user_id: someone.id })) as RpcResult<unknown>;
+    const anonError = await anonymousVisitor().rpc("delete_account", { p_user_id: someone.id });
     expect(anonError.error?.message).toMatch(/permission denied/i);
 
     const authError = await expectRpcError(authenticateAs(someone).rpc("delete_account", { p_user_id: someone.id }));

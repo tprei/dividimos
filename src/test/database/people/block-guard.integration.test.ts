@@ -1,17 +1,18 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { authenticateAs, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
+import {
+  anonymousVisitor,
+  authenticateAs,
+  createTestUsers,
+  expectRpcError,
+  memberStatuses,
+  type TestUser,
+} from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
-const hex = (bytes: number) => `\\x${randomBytes(bytes).toString("hex")}`;
 const ZERO_PREV_HASH = `\\x${"00".repeat(32)}`;
-
-async function rpcOk(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<void> {
-  const { error } = await client.rpc(fn, args);
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
-}
 
 // Keys come from the actor during keyed setup; raw registration here would conflict with it.
 async function pair(): Promise<[TestUser, TestUser]> {
@@ -48,15 +49,6 @@ async function appendBill(author: TestUser, groupId: string, named: TestUser[]):
 const block = (blocker: TestUser, blockedId: string): Promise<void> =>
   rpcOk(authenticateAs(blocker), "block_user", { p_user_id: blockedId });
 
-const inviteStatus = (groupId: string, userId: string): Promise<string | null> =>
-  withPg(async (db) => {
-    const { rows } = await db.query<{ status: string }>(
-      "select status::text as status from public.group_members where group_id = $1 and user_id = $2",
-      [groupId, userId],
-    );
-    return rows[0]?.status ?? null;
-  });
-
 describe.skipIf(!isIntegrationTestReady)("block_user invitation guard", () => {
   it("keeps the invitation when the blocker is named on a bill in that group", async () => {
     const [attacker, victim] = await pair();
@@ -65,7 +57,7 @@ describe.skipIf(!isIntegrationTestReady)("block_user invitation guard", () => {
 
     await block(victim, attacker.id);
 
-    expect(await inviteStatus(groupId, victim.id)).toBe("invited");
+    expect((await memberStatuses(groupId)).get(victim.id)).toBe("invited");
   });
 
   it("drops the invitation when the group's bills do not name the blocker", async () => {
@@ -75,7 +67,7 @@ describe.skipIf(!isIntegrationTestReady)("block_user invitation guard", () => {
 
     await block(victim, attacker.id);
 
-    expect(await inviteStatus(groupId, victim.id)).toBeNull();
+    expect((await memberStatuses(groupId)).get(victim.id)).toBeUndefined();
   });
 
   it("matches bills to their own group only", async () => {
@@ -86,8 +78,8 @@ describe.skipIf(!isIntegrationTestReady)("block_user invitation guard", () => {
 
     await block(victim, attacker.id);
 
-    expect(await inviteStatus(billed, victim.id)).toBe("invited");
-    expect(await inviteStatus(unbilled, victim.id)).toBeNull();
+    expect((await memberStatuses(billed)).get(victim.id)).toBe("invited");
+    expect((await memberStatuses(unbilled)).get(victim.id)).toBeUndefined();
   });
 
   it("rejects self-blocks and targets that are not onboarded users", async () => {
@@ -100,9 +92,7 @@ describe.skipIf(!isIntegrationTestReady)("block_user invitation guard", () => {
   });
 
   it("denies callers without a session", async () => {
-    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      auth: { persistSession: false },
-    });
+    const anon = anonymousVisitor();
     const error = await expectRpcError(anon.rpc("block_user", { p_user_id: randomUUID() }));
     expect(error).toMatch(/permission denied/);
   });

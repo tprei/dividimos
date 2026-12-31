@@ -1,22 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import {
-  decodeInviteLink,
-  decodeInvitePreview,
-  decodeIssuedLedgerClaim,
-  decodeLedgerClaimCapability,
-} from "@/groups/infrastructure/invite-wire";
+import { decodeInviteLink, decodeInvitePreview, decodeIssuedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import { randomBytes } from "@/keys/infrastructure/hash";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import type { Database } from "@/shared/backend/database";
 import { toBase64Url } from "@/shared/kernel/bytes";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
-import { prepareActorClaim, prepareOneBillClaim } from "@/test/e2ee-actor-claim";
+import { prepareActorClaim, prepareOneBillClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import {
   authenticateAs,
   createE2eeActor,
   createTestUsers,
+  queryRows,
   rpcDecoded,
   withPg,
   type TestUser,
@@ -73,13 +69,7 @@ const claimRefusal = (user: TestUser, args: ClaimArgs) =>
   refusalOf(authenticateAs(user).rpc("issue_ledger_guest_claim", args));
 const linkRefusal = (user: TestUser, args: LinkArgs) => refusalOf(authenticateAs(user).rpc("create_invite_link", args));
 
-const opens = (user: TestUser, token: string) =>
-  rpcDecoded(
-    authenticateAs(user),
-    "resolve_ledger_guest_claim",
-    { p_token: token, p_preview_version: 3 },
-    decodeLedgerClaimCapability,
-  );
+const opens = (user: TestUser, token: string) => resolveActorClaim(authenticateAs(user), token);
 const previewOf = (user: TestUser, token: string) =>
   rpcDecoded(
     authenticateAs(user),
@@ -112,15 +102,11 @@ async function deleteGroup(owner: TestUser, groupId: string): Promise<void> {
 }
 
 async function generationOf(guestId: string): Promise<number> {
-  const {
-    rows: [row],
-  } = await withPg((pg) =>
-    pg.query<{ generation: number }>(
-      "SELECT generation FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1",
-      [guestId],
-    ),
+  const [{ generation }] = await queryRows<{ generation: number }>(
+    "SELECT generation FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1",
+    [guestId],
   );
-  return row.generation;
+  return generation;
 }
 
 describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
@@ -354,10 +340,9 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const request = { ...args, p_token: newGuestToken() };
     const issued = await issueClaim(ana, request);
     const actor = await createE2eeActor(ana);
-    const {
-      rows: [bill],
-    } = await withPg((pg) =>
-      pg.query<{ id: string }>("SELECT created_in_expense_id AS id FROM public.ledger_guests WHERE id = $1", [guestId]),
+    const [bill] = await queryRows<{ id: string }>(
+      "SELECT created_in_expense_id AS id FROM public.ledger_guests WHERE id = $1",
+      [guestId],
     );
     const { header, payload } = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
     await actor.editExpense({

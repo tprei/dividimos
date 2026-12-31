@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Client } from "pg";
 import type { Database } from "@/shared/backend/database";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import { withPg } from "@/test/integration-helpers";
+import { isIntegrationTestReady } from "@/test/integration-setup";
+import { anonymousVisitor, serviceClient, withPg } from "@/test/integration-helpers";
 
 async function waitForProfile(pg: Client, userId: string): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -21,11 +21,8 @@ describe.skipIf(!isIntegrationTestReady)("auth soft delete", () => {
   let anon: SupabaseClient<Database>;
 
   beforeAll(async () => {
-    if (!adminClient) throw new Error("service role key missing");
-    service = adminClient;
-    anon = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    service = serviceClient();
+    anon = anonymousVisitor();
   });
 
   it("keeps auth and public UUIDs while obfuscating auth identity and allowing email reuse", async () => {
