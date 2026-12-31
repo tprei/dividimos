@@ -1,15 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { decodeSealedChatRow } from "@/groups/infrastructure/message-wire";
-import { decodeSealedLedgerConversation } from "@/conversations/infrastructure/conversation-wire";
 import type { BoundReportInput, ReportMessageEvidence } from "@/conversations/domain/report";
+import { readFixtureConversation, sendFixtureMessage } from "@/test/chat-fixture";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { createTestChatActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
+import { createTestChatActor, createTestUsers, queryRows, withPg, type TestUser } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { POST as reportsPost } from "./route";
 
-vi.mock("server-only", () => ({}));
 vi.stubEnv("RATE_LIMIT_DISABLED", "0");
 
 let currentUserId = "";
@@ -83,24 +81,11 @@ interface MessageScene {
 async function createScene(): Promise<MessageScene> {
   const [host, member, outsider] = await createTestUsers(3);
   const groupId = await createKeyedGroup({ owner: host, accepted: [member], name: GROUP_NAME });
-  const [author, viewer] = await Promise.all([createTestChatActor(host), createTestChatActor(member)]);
-  const viewerClient: SupabaseClient = viewer.client;
+  const [, viewer] = await Promise.all([createTestChatActor(host), createTestChatActor(member)]);
 
   async function sendAndOpen(text: string) {
-    const sealed = await author.chat.seal({ groupId, text });
-    const sent = actorRpcValue(await author.client.rpc("send_message", sealed.args), decodeSealedChatRow);
-    const page = actorRpcValue(
-      await viewerClient.rpc("get_ledger_conversation", {
-        p_group_id: groupId,
-        p_message_before_created_at: null,
-        p_message_before_id: null,
-        p_event_before_created_at: null,
-        p_event_before_id: null,
-        p_limit: 10,
-        p_chat_version: 1,
-      }),
-      decodeSealedLedgerConversation,
-    );
+    const sent = await sendFixtureMessage(host, { groupId, text });
+    const page = await readFixtureConversation(viewer.client, groupId, { limit: 10 });
     const row = page.messages.find((message) => message.id === sent.id);
     if (!row || row.erased) throw new Error("Viewer did not receive the live message");
     const opened = await viewer.chat.open(row);
@@ -134,24 +119,19 @@ type StoredReport = {
 };
 
 function reportsFor(reporterId: string): Promise<StoredReport[]> {
-  return withPg(async (pg) => {
-    const { rows } = await pg.query<StoredReport>(
-      `select id, target_user_id, message_id, group_id, reason, details, message_snapshot, notified_at
+  return queryRows<StoredReport>(
+    `select id, target_user_id, message_id, group_id, reason, details, message_snapshot, notified_at
        from public.reports where reporter_id = $1`,
-      [reporterId],
-    );
-    return rows;
-  });
+    [reporterId],
+  );
 }
 
-function counterCount(subject: string): Promise<string> {
-  return withPg(async (pg) => {
-    const { rows } = await pg.query<{ total: string }>(
-      "select count::text as total from public.rate_limit_counters where bucket = 'reports.create' and subject = $1",
-      [subject],
-    );
-    return rows[0]?.total ?? "0";
-  });
+async function counterCount(subject: string): Promise<string> {
+  const [row] = await queryRows<{ total: string }>(
+    "select count::text as total from public.rate_limit_counters where bucket = 'reports.create' and subject = $1",
+    [subject],
+  );
+  return row?.total ?? "0";
 }
 
 describe.skipIf(!isIntegrationTestReady)("reports route — real RPCs against local PostgREST", () => {

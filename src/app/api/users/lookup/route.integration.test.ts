@@ -14,23 +14,13 @@
  * case in this file runs the real limiter.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/users/lookup/route";
 import { AppError } from "@/shared/backend/api-error";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { createTestUsers, type TestUser } from "@/test/integration-helpers";
+import { createTestUsers } from "@/test/integration-helpers";
+import { actAs, clearSession } from "@/test/request-session";
 
-vi.mock("server-only", () => ({}));
-
-const cookieJar: Array<{ name: string; value: string }> = [];
-
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    getAll: () => [...cookieJar],
-    set: () => {
-      // Writes back into a request-scoped cookie store carry no session
-      // change these assertions depend on.
-    },
-  }),
-}));
+vi.mock("next/headers", async () => (await import("@/test/request-session")).requestHeaders);
 
 const rateLimitOverride = vi.hoisted(() => ({
   impl: null as null | ((bucket: unknown, subject: string) => Promise<void>),
@@ -45,44 +35,6 @@ vi.mock("@/shared/backend/rate-limit", async (importOriginal) => {
       rateLimitOverride.impl ? rateLimitOverride.impl(bucket, subject) : actual.enforceRateLimit(bucket, subject),
   };
 });
-
-// Imported after the vi.mock factories and the cookieJar declaration: the
-// factories close over module state, so the route module must only evaluate
-// once that state exists (a static import would resolve them against
-// uninitialized bindings).
-const { GET } = await import("@/app/api/users/lookup/route");
-
-const AUTH_COOKIE_NAME = `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}-auth-token`;
-
-/** exp claim of the real access token — the session's true expiry second. */
-function accessTokenExpiry(accessToken: string): number {
-  const payloadSegment = accessToken.split(".")[1];
-  const payload = JSON.parse(Buffer.from(payloadSegment, "base64url").toString("utf8")) as { exp?: unknown };
-  if (typeof payload.exp !== "number") {
-    throw new Error("access token carries no exp claim");
-  }
-  return payload.exp;
-}
-
-function actAs(user: TestUser): void {
-  if (!user.accessToken || !user.refreshToken) {
-    throw new Error(`user ${user.handle} has no sign-in tokens`);
-  }
-  const session = {
-    access_token: user.accessToken,
-    refresh_token: user.refreshToken,
-    token_type: "bearer",
-    expires_at: accessTokenExpiry(user.accessToken),
-  };
-  cookieJar.splice(0, cookieJar.length, {
-    name: AUTH_COOKIE_NAME,
-    value: `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`,
-  });
-}
-
-function clearSession(): void {
-  cookieJar.splice(0, cookieJar.length);
-}
 
 function lookupRequest(handle: string | null): Request {
   const query = handle === null ? "" : `?handle=${encodeURIComponent(handle)}`;

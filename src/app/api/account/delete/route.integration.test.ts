@@ -1,22 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportPKCS8, generateKeyPair, jwtVerify } from "jose";
+import { POST } from "@/app/api/account/delete/route";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, queryRows, withPg, type TestUser } from "@/test/integration-helpers";
+import { actAs, clearSession } from "@/test/request-session";
 import { sealServerSecret } from "@/shared/backend/server-secrets";
 import { decodeAccountDeletionResponse } from "@/account/domain/account-deletion";
 
-vi.mock("server-only", () => ({}));
-
-const cookieJar: Array<{ name: string; value: string }> = [];
-
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    getAll: () => [...cookieJar],
-    set: () => {},
-  }),
-}));
+vi.mock("next/headers", async () => (await import("@/test/request-session")).requestHeaders);
 
 // The only injected seam for the committed-RPC-then-Auth-failure case is the
 // Auth transport: the real SQL runs, and deleteUser is made to fail exactly
@@ -42,10 +35,6 @@ vi.mock("@/shared/backend/supabase-admin", async (importOriginal) => {
     },
   };
 });
-
-// Imported after the vi.mock factories: the route module must only evaluate
-// once the cookie jar exists.
-const { POST } = await import("@/app/api/account/delete/route");
 
 // Sign in with Apple revocation fixtures: one server key, a dispatcher that
 // fakes only appleid.apple.com and forwards everything else (Supabase) to the
@@ -82,13 +71,11 @@ async function insertAppleCredential(userId: string, refreshToken: string): Prom
 }
 
 async function appleCredentialRowCount(userId: string): Promise<number> {
-  return withPg(async (pg) => {
-    const result = await pg.query<{ count: number }>(
-      "select count(*)::int as count from public.apple_sign_in_credentials where user_id = $1",
-      [userId],
-    );
-    return result.rows[0]?.count ?? 0;
-  });
+  const [row] = await queryRows<{ count: number }>(
+    "select count(*)::int as count from public.apple_sign_in_credentials where user_id = $1",
+    [userId],
+  );
+  return row?.count ?? 0;
 }
 
 async function linkAppleIdentity(userId: string): Promise<void> {
@@ -99,38 +86,6 @@ async function linkAppleIdentity(userId: string): Promise<void> {
       [`apple-sub-${userId.slice(0, 8)}`, userId],
     );
   });
-}
-
-const AUTH_COOKIE_NAME = `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}-auth-token`;
-
-function accessTokenExpiry(accessToken: string): number {
-  const payloadSegment = accessToken.split(".")[1];
-  const payload = JSON.parse(Buffer.from(payloadSegment, "base64url").toString("utf8")) as { exp?: unknown };
-  if (typeof payload.exp !== "number") {
-    throw new Error("access token carries no exp claim");
-  }
-  return payload.exp;
-}
-
-function actAs(user: TestUser): void {
-  if (!user.accessToken || !user.refreshToken) {
-    throw new Error(`user ${user.handle} has no sign-in tokens`);
-  }
-  cookieJar.splice(0, cookieJar.length, {
-    name: AUTH_COOKIE_NAME,
-    value: `base64-${Buffer.from(
-      JSON.stringify({
-        access_token: user.accessToken,
-        refresh_token: user.refreshToken,
-        token_type: "bearer",
-        expires_at: accessTokenExpiry(user.accessToken),
-      }),
-    ).toString("base64url")}`,
-  });
-}
-
-function clearSession(): void {
-  cookieJar.splice(0, cookieJar.length);
 }
 
 function deleteRequest(body: unknown): Request {
@@ -200,13 +155,11 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, code: "unauthenticated" });
 
-    const profiles = await withPg((pg) =>
-      pg.query<{ id: string; deleted_at: string | null }>(
-        "select id, deleted_at from public.users where id = any($1::uuid[]) order by id",
-        [[confirmed.id, signedIn.id]],
-      ),
+    const profiles = await queryRows<{ id: string; deleted_at: string | null }>(
+      "select id, deleted_at from public.users where id = any($1::uuid[]) order by id",
+      [[confirmed.id, signedIn.id]],
     );
-    expect(profiles.rows).toEqual([confirmed.id, signedIn.id].sort().map((id) => ({ id, deleted_at: null })));
+    expect(profiles).toEqual([confirmed.id, signedIn.id].sort().map((id) => ({ id, deleted_at: null })));
   });
 
   it("erases an account that still owes and leaves the creditor's fold as it was", async () => {
@@ -223,13 +176,10 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ ok: true, userId: debtor.id });
 
-    const profile = await withPg(async (pg) => {
-      const result = await pg.query<{ deleted_at: string | null; name: string }>(
-        "select deleted_at, name from users where id = $1",
-        [debtor.id],
-      );
-      return result.rows[0];
-    });
+    const [profile] = await queryRows<{ deleted_at: string | null; name: string }>(
+      "select deleted_at, name from users where id = $1",
+      [debtor.id],
+    );
     expect(profile?.deleted_at).not.toBeNull();
     expect(profile?.name).toBe("Conta excluída");
     expect(await expectActorsAgree([owner], groupId)).toEqual(before);
@@ -289,11 +239,8 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
       retryable: true,
     });
 
-    const authUser = await withPg(async (pg) => {
-      const result = await pg.query("select 1 from auth.users where id = $1", [leaver.id]);
-      return result.rowCount;
-    });
-    expect(authUser).toBe(1);
+    const authUsers = await queryRows("select 1 from auth.users where id = $1", [leaver.id]);
+    expect(authUsers).toHaveLength(1);
   });
   it("revokes the Apple authorization, drops the row, then closes access", async () => {
     const { leaver } = await settledAccount();
@@ -357,14 +304,11 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
       // The refresh token stays stored and the Auth account was NOT deleted:
       // the retry has to reach the revocation again, not fail on the tombstone.
       expect(await appleCredentialRowCount(leaver.id)).toBe(1);
-      const authRows = await withPg(async (pg) => {
-        const result = await pg.query<{ count: number }>(
-          "select count(*)::int as count from auth.users where id = $1",
-          [leaver.id],
-        );
-        return result.rows[0]?.count ?? 0;
-      });
-      expect(authRows).toBe(1);
+      const [authRows] = await queryRows<{ count: number }>(
+        "select count(*)::int as count from auth.users where id = $1",
+        [leaver.id],
+      );
+      expect(authRows?.count).toBe(1);
 
       appleRevokePlan = null;
       const retried = await POST(confirmedDeleteRequest(leaver.id));
