@@ -6,6 +6,7 @@ import type { E2eeSupportFailure } from "@/keys/infrastructure/browser-support";
 import type { DeviceApprovalRow } from "../infrastructure/device-approval-rpc";
 import type { RotationBlocker } from "@/keys/application/rotate-group-key";
 import type { KeyStoreStatus } from "@/keys/domain/key-status";
+import { equalBytes } from "@/shared/kernel/bytes";
 
 type KeyStateData = {
   status: KeyStoreStatus;
@@ -52,6 +53,16 @@ const INITIAL: KeyStateData = {
   groupEpochs: {},
   openedEpochs: 0,
 };
+
+export function accountReplaced(before: UnlockedAccount | null, after: UnlockedAccount | null): boolean {
+  if (before === null || before === after) return false;
+  return (
+    after === null ||
+    before.userId !== after.userId ||
+    before.generation !== after.generation ||
+    !equalBytes(before.identityPublicRaw, after.identityPublicRaw)
+  );
+}
 
 function sameIds(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((id, index) => id === right[index]);

@@ -4,7 +4,7 @@ import { assertSettledInGroup } from "@/groups/application/leave-group";
 import { rpc } from "@/shared/backend/rpc";
 import { loadGroup } from "./load-group";
 import { RequestError } from "@/shared/kernel/request-error";
-import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { reconcileAndThrow } from "@/shared/backend/rollback";
 import { useAppStore } from "@/store/app-store";
 import { currentSession } from "@/shared/backend/session";
 
@@ -27,18 +27,10 @@ async function commitGroupArchive(
     state.setGroupArchivedAt(groupId, ack.archivedAt);
   } catch (error) {
     if (!session.isCurrent()) throw error;
-    rollbackAndReconcile(
-      [
-        () => {
-          const state = useAppStore.getState();
-          if (prior === undefined || state.groups[groupId] !== patched) return;
-          state.patch((s) => ({ groups: { ...s.groups, [groupId]: prior } }));
-        },
-      ],
-      groupId,
-      error,
-      loadGroup,
-    );
+    if (prior !== undefined && useAppStore.getState().groups[groupId] === patched) {
+      useAppStore.getState().patch((s) => ({ groups: { ...s.groups, [groupId]: prior } }));
+    }
+    reconcileAndThrow(groupId, error, loadGroup, session);
   }
 }
 

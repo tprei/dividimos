@@ -1,6 +1,6 @@
 import { rpcVoid } from "@/shared/backend/rpc";
 import { loadGroup } from "@/groups/application/load-group";
-import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { reconcileAndThrow } from "@/shared/backend/rollback";
 
 export async function markRead(groupId: string, lastReadMessageId: string): Promise<void> {
   try {
@@ -10,6 +10,6 @@ export async function markRead(groupId: string, lastReadMessageId: string): Prom
     });
     await loadGroup(groupId);
   } catch (error) {
-    rollbackAndReconcile([], groupId, error, loadGroup);
+    reconcileAndThrow(groupId, error, loadGroup);
   }
 }

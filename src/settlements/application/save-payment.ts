@@ -7,7 +7,7 @@ import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import { sendMemberPayment } from "./landed-payments";
 import type { VoidIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
-import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { reconcileAndThrow } from "@/shared/backend/rollback";
 import { currentSession } from "@/shared/backend/session";
 
 export type SettlementMutationAck = MutationAck & { settlementId: string };
@@ -36,7 +36,7 @@ async function confirmedSettlementWrite(input: {
         : async (id: string) => {
             await Promise.all([readGroup(id), refreshCachedSettlement(id, voidedSettlementId)]);
           };
-    rollbackAndReconcile([], groupId, error, reconcile, session);
+    reconcileAndThrow(groupId, error, reconcile, session);
   }
   const { settlementId, ledgerVersion, eventId } = ack;
   if (session.isCurrent()) {

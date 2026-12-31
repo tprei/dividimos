@@ -1,11 +1,10 @@
-import { equalBytes } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { useAppStore } from "@/store/app-store";
-import { useKeyStore } from "@/keys/application/keys-store";
+import { accountReplaced, useKeyStore } from "@/keys/application/keys-store";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { Me } from "@/people/domain/person";
-import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { reconcileAndThrow } from "@/shared/backend/rollback";
 import { prepareSealedChatSend } from "./sealed-send";
 import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
 import { acceptedMember } from "@/groups/domain/membership";
@@ -35,19 +34,16 @@ function draftKey(groupId: string, clientId: string): string {
   return `${groupId}:${clientId}`;
 }
 
-function acceptedMembership(state: ReturnType<typeof useAppStore.getState>, groupId: string, senderId: string) {
-  return acceptedMember(state.groups[groupId]?.members, senderId);
-}
-
 function authorityError(draft: ChatDraft, state = useAppStore.getState()): DraftRevocation | undefined {
   if (!draft.session.isCurrent() || state.me?.id !== draft.senderId) return "unauthenticated";
   if (draft.revoked !== undefined) return draft.revoked;
-  if (state.groups[draft.groupId] === undefined) {
+  const group = state.groups[draft.groupId];
+  if (group === undefined) {
     // A group that has not reached the store stays sendable: the server is
     // definitive. Losing a group the draft already knew is a revocation.
     return draft.acceptedAt === undefined ? undefined : "not_a_member";
   }
-  const membership = acceptedMembership(state, draft.groupId, draft.senderId);
+  const membership = acceptedMember(group.members, draft.senderId);
   if (membership === undefined) return "not_a_member";
   if (draft.acceptedAt === undefined) draft.acceptedAt = membership.acceptedAt;
   return membership.acceptedAt !== draft.acceptedAt ? "not_a_member" : undefined;
@@ -102,17 +98,8 @@ useAppStore.subscribe((state, previous) => {
 });
 
 useKeyStore.subscribe((state, previous) => {
-  const before = previous.account;
-  const after = state.account;
   const switchedViewer = previous.userId !== null && previous.userId !== state.userId;
-  const changedAccount =
-    before !== null &&
-    before !== after &&
-    (after === null ||
-      before.userId !== after.userId ||
-      before.generation !== after.generation ||
-      !equalBytes(before.identityPublicRaw, after.identityPublicRaw));
-  if (!switchedViewer && !changedAccount) return;
+  if (!switchedViewer && !accountReplaced(previous.account, state.account)) return;
   for (const draft of drafts.values()) {
     revokeDraft(draft, switchedViewer ? "unauthenticated" : "stale_account_key");
   }
@@ -174,8 +161,7 @@ async function runChatDraft(key: string, draft: ChatDraft, me: Me): Promise<Chat
     }
   } catch (error) {
     assertDraftAuthority(draft);
-    return rollbackAndReconcile(
-      [],
+    return reconcileAndThrow(
       groupId,
       error,
       async (id) => {
@@ -204,7 +190,7 @@ export async function sendMessage(groupId: string, content: string, clientId: st
   const state = useAppStore.getState();
   const me = state.me;
   if (me === null) throw new RequestError("unauthenticated");
-  const membership = acceptedMembership(state, groupId, me.id);
+  const membership = acceptedMember(state.groups[groupId]?.members, me.id);
   if (membership === undefined && state.groups[groupId] !== undefined) throw new RequestError("not_a_member");
 
   const key = draftKey(groupId, clientId);

@@ -1,10 +1,8 @@
 import { rpc } from "@/shared/backend/rpc";
-import { loadGroup } from "@/groups/application/load-group";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Me } from "@/people/domain/person";
 import { decodeMe } from "@/people/infrastructure/profile-wire";
-import { rollbackAndReconcile } from "@/shared/backend/rollback";
 import { useAppStore } from "@/store/app-store";
 import { currentSession } from "@/shared/backend/session";
 
@@ -57,19 +55,10 @@ export async function updateProfile(input: {
     useAppStore.getState().patch(() => ({ me }));
     return me;
   } catch (error) {
-    if (!session.isCurrent()) throw error;
-    return rollbackAndReconcile(
-      [
-        () => {
-          const state = useAppStore.getState();
-          if (state.me !== optimisticMe) return;
-          state.patch(() => ({ me: priorMe }));
-        },
-      ],
-      undefined,
-      error,
-      loadGroup,
-    );
+    if (session.isCurrent() && useAppStore.getState().me === optimisticMe) {
+      useAppStore.getState().patch(() => ({ me: priorMe }));
+    }
+    throw error;
   } finally {
     if (lastSave === request) lastSave = null;
   }

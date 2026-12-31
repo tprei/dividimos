@@ -1,4 +1,4 @@
-import { equalBytes, toPgBytea } from "@/shared/kernel/bytes";
+import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealChat } from "@/groups/infrastructure/message-format";
 import { CryptoError } from "@/shared/kernel/crypto-error";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
@@ -9,9 +9,8 @@ import {
   type SealedChatRow,
 } from "@/groups/infrastructure/message-wire";
 import { useAppStore } from "@/store/app-store";
-import { useKeyStore } from "@/keys/application/keys-store";
+import { accountReplaced, useKeyStore } from "@/keys/application/keys-store";
 import type { Database } from "@/shared/backend/database";
-import type { GroupSnapshot } from "@/groups/domain/group";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { unlockAccountKeys, sessionUserId } from "@/keys/application/unlock-account";
@@ -22,10 +21,6 @@ import { currentSession, onSessionChange } from "@/shared/backend/session";
 import { acceptedMember } from "@/groups/domain/membership";
 
 type SendArgs = Readonly<Extract<Database["public"]["Functions"]["send_message"], { Args: { p_ct: string } }>["Args"]>;
-
-function acceptedMembership(group: GroupSnapshot | undefined, userId: string) {
-  return acceptedMember(group?.members, userId);
-}
 
 const groupRevocations = new Map<string, number>();
 let viewerRevision = 0;
@@ -47,22 +42,15 @@ useAppStore.subscribe((state, previous) => {
     if (after === undefined) {
       revokeGroup(id);
     } else if (viewer !== undefined && before.members !== after.members) {
-      const accepted = acceptedMembership(before, viewer);
-      if (accepted && acceptedMembership(after, viewer)?.acceptedAt !== accepted.acceptedAt) revokeGroup(id);
+      const accepted = acceptedMember(before.members, viewer);
+      if (accepted && acceptedMember(after.members, viewer)?.acceptedAt !== accepted.acceptedAt) revokeGroup(id);
     }
   }
 });
 useKeyStore.subscribe((state, previous) => {
-  const before = previous.account;
-  const after = state.account;
   if (
     (previous.userId !== null && previous.userId !== state.userId) ||
-    (before !== null &&
-      before !== after &&
-      (after === null ||
-        before.userId !== after.userId ||
-        before.generation !== after.generation ||
-        !equalBytes(before.identityPublicRaw, after.identityPublicRaw)))
+    accountReplaced(previous.account, state.account)
   ) {
     accountRevision += 1;
   }
@@ -96,7 +84,7 @@ export function prepareSealedChatSend({
   let stopped: RequestErrorCode | undefined =
     senderId !== undefined &&
     initial.groups[groupId] !== undefined &&
-    !acceptedMembership(initial.groups[groupId], senderId)
+    !acceptedMember(initial.groups[groupId].members, senderId)
       ? "not_a_member"
       : undefined;
   let flight: Promise<OpenedChatMessage> | undefined;
@@ -125,7 +113,7 @@ export function prepareSealedChatSend({
     const group = app.groups[groupId];
     if (
       groupRevocations.get(groupId) !== groupAtPrepare ||
-      (senderId !== undefined && group !== undefined && !acceptedMembership(group, senderId))
+      (senderId !== undefined && group !== undefined && !acceptedMember(group.members, senderId))
     )
       stop("not_a_member");
     if (stopped !== undefined) stop(stopped);
