@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { loseNextAnswer } from "../lost-answer";
 import { scanReceipt } from "../receipt-upload";
+import { copyInvitation, enterRoom, recordClipboard } from "../room-page";
 
 const RECEIPT = {
   merchant: "Bar do Tonho",
@@ -99,20 +100,11 @@ test("lets someone who already uses the app pay from the closed room of a new co
     seed.createUser({ name: "Ivo Sampaio" }),
     seed.createUser({ name: "Nádia Couto" }),
   ]);
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: (text: string) => { window.__copiedText = text; return Promise.resolve(); }, readText: () => Promise.resolve("") },
-    });
-  });
+  await recordClipboard(context);
   await loginAs(host, { navigate: false });
   await readReceipt(page, "/app/bill/new?scan=true");
   await page.waitForURL(/\/room\//, { timeout: 20_000 });
-  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
-  await invite.getByRole("button", { name: "Copiar link" }).click();
-  await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
-  const link = new URL(await page.evaluate<string>("window.__copiedText ?? ''"));
-  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
+  const link = new URL(await copyInvitation(page));
 
   const { page: memberPage } = await newSession(member);
   await memberPage.goto("/app");
@@ -181,22 +173,14 @@ test("records somebody who comes into the room without an account as the guest t
   });
   const guestOn = async (expenseId: string) =>
     (await seed.getExpense(host.id, expenseId)).current.payload.participants.find(({ kind }) => kind === "guest");
-  await context.addInitScript(() => {
-    const writeText = async (text: string) => { window.__copiedText = text; };
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-  });
+  await recordClipboard(context);
   await loginAs(host, { navigate: false });
   await readReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Pescaria no Pantanal");
-  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
-  await invite.getByRole("button", { name: "Copiar link" }).click({ timeout: 20_000 });
-  await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
-  const link = new URL(await page.evaluate<string>("window.__copiedText ?? ''"));
-  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
+  await page.waitForURL(/\/room\//, { timeout: 20_000 });
+  const invitation = await copyInvitation(page);
 
   const guestPage = await (await openContext()).newPage();
-  await guestPage.goto(`${link.pathname}${link.hash}`);
-  await guestPage.getByRole("textbox", { name: "Seu nome" }).fill("tiao");
-  await guestPage.getByRole("button", { name: "Entrar na sala" }).click();
+  await enterRoom(guestPage, invitation, "tiao");
   await guestPage.getByRole("button", { name: "Marcar Torresmo", exact: true }).click({ timeout: 20_000 });
   await expect(guestPage.getByRole("button", { name: "Tirar Torresmo", exact: true })).toBeVisible();
 

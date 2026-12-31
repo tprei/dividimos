@@ -1,27 +1,24 @@
-import {
-  devices,
-  type Browser,
-  type BrowserContext,
-  type Locator,
-  type Page,
-  type TestInfo,
-} from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test, type SyntheticFixtures } from "../fixtures";
 import type { SeededUser } from "../seed-helper";
 import { loseNextAnswer } from "../lost-answer";
-import { RECEIPT_PHOTO } from "../receipt-upload";
+import { scanReceipt } from "../receipt-upload";
+import {
+  copyInvitation,
+  enterRoom,
+  footer,
+  phoneContext,
+  railPerson,
+  recordClipboard,
+  row,
+  suaParte,
+  waitForRoom as waitForRoomList,
+} from "../room-page";
 
 const ROOM_TIMEOUT = 10_000;
 const HOST_NAME = "Ana Sala";
 const GUEST_A = "Bia";
 const GUEST_B = "Caio";
-
-function row(page: Page, item: string): Locator {
-  return page
-    .getByRole("list", { name: "Itens" })
-    .locator(":scope > li")
-    .filter({ has: page.getByText(item, { exact: true }) });
-}
 
 function button(page: Page, name: string | RegExp): Locator {
   return page.getByRole("button", { name, exact: true });
@@ -40,17 +37,24 @@ function unit(page: Page, item: string, position: string, owners: string): Locat
 }
 
 async function waitForRoom(page: Page): Promise<void> {
-  await page.waitForURL(/\/room\/[0-9a-f-]{36}/i, { timeout: 20_000 });
-  await expect(page.locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/Reconectando|Sem conexão/)).toBeHidden({ timeout: 20_000 });
+  await waitForRoomList(page, page.locator('ul[aria-label="Itens"]'));
 }
 
 async function joinRoom(page: Page, invitation: string, displayName: string): Promise<void> {
-  const inviteUrl = new URL(invitation);
-  await page.goto(`${inviteUrl.pathname}${inviteUrl.hash}`);
-  await page.getByRole("textbox", { name: "Seu nome" }).fill(displayName);
-  await page.getByRole("button", { name: "Entrar na sala" }).click();
+  await enterRoom(page, invitation, displayName);
   await waitForRoom(page);
+}
+
+async function joinGuests(
+  guestAContext: BrowserContext,
+  guestBContext: BrowserContext,
+  invitation: string,
+): Promise<[Page, Page]> {
+  const guestAPage = await guestAContext.newPage();
+  const guestBPage = await guestBContext.newPage();
+  await joinRoom(guestAPage, invitation, GUEST_A);
+  await joinRoom(guestBPage, invitation, GUEST_B);
+  return [guestAPage, guestBPage];
 }
 
 async function observeRemote(
@@ -68,12 +72,12 @@ async function observeRemote(
   });
 }
 
-function phoneContext(browser: Browser, model: "iPhone 13" | "Pixel 5") {
-  const { defaultBrowserType, isMobile, ...screen } = devices[model];
-  void defaultBrowserType;
-  return browser.browserType().name() === "webkit"
-    ? screen
-    : { ...screen, isMobile };
+function lightPhone(browser: Browser) {
+  return { ...phoneContext(browser, "iPhone 13"), colorScheme: "light" as const };
+}
+
+function darkPhone(browser: Browser) {
+  return { ...phoneContext(browser, "Pixel 5"), colorScheme: "dark" as const };
 }
 
 const LEFTOVER_RECEIPT = {
@@ -130,22 +134,8 @@ function receiptLine(page: Page, description: string): Locator {
   return page.getByRole("button", { name: `Editar ${description}`, exact: true });
 }
 
-function footer(page: Page): Locator {
-  return page.locator("footer");
-}
-
 function doneToggle(page: Page): Locator {
   return page.getByRole("button", { name: "Já escolhi tudo", exact: true });
-}
-
-function suaParte(page: Page): Locator {
-  return footer(page).getByRole("button", { name: /ver cálculo$/ });
-}
-
-function railPerson(page: Page, name: string): Locator {
-  return page
-    .getByRole("region", { name: "Quem dividiu" })
-    .getByRole("button", { name, exact: true });
 }
 
 async function openRoomFor(
@@ -166,28 +156,12 @@ async function openReceiptReview(
   loginAs: SyntheticFixtures["loginAs"],
   receipt: Receipt,
 ): Promise<void> {
-  await context.addInitScript(() => {
-    const record = (text: string) => {
-      window.__copiedText = text;
-      return Promise.resolve();
-    };
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: record, readText: () => Promise.resolve("") },
-    });
-  });
-  await page.route("**/api/receipt/ocr", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ ...receipt, items: receipt.items.map((item) => ({ ...item, splitMode: "per_unit" })) }),
-    });
-  });
-
+  await recordClipboard(context);
   await loginAs(host, { navigate: false });
-  await page.goto("/app/bill/new?scan=true");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles(RECEIPT_PHOTO);
-  await page.getByRole("button", { name: "Processar" }).click();
+  await scanReceipt(page, "/app/bill/new?scan=true", {
+    ...receipt,
+    items: receipt.items.map((item) => ({ ...item, splitMode: "per_unit" })),
+  });
   await expect(page.getByRole("button", { name: "Criar sala de divisão" })).toBeVisible({
     timeout: 20_000,
   });
@@ -196,15 +170,7 @@ async function openReceiptReview(
 async function createRoomFromReview(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await waitForRoom(page);
-
-  const inviteDialog = page.getByRole("dialog", { name: "Chamar pra sala" });
-  await expect(inviteDialog).toBeVisible();
-  await inviteDialog.getByRole("button", { name: "Copiar link" }).click();
-  await expect(inviteDialog.getByRole("button", { name: "Link copiado" })).toBeVisible();
-  const invitation = await page.evaluate<string>("window.__copiedText ?? ''");
-  await inviteDialog.getByRole("button", { name: "Fechar diálogo" }).click();
-  await expect(inviteDialog).toBeHidden();
-  return invitation;
+  return copyInvitation(page);
 }
 
 test.describe("Assignment room multi-client acceptance", () => {
@@ -233,14 +199,8 @@ test.describe("Assignment room multi-client acceptance", () => {
       await expect(page.getByRole("button", { name: "Convidar" })).toBeVisible();
       await expect(railPerson(page, "Você")).toHaveAttribute("aria-pressed", "true");
 
-      guestAContext = await openContext({
-        ...phoneContext(browser, "iPhone 13"),
-        colorScheme: "light",
-      });
-      guestBContext = await openContext({
-        ...phoneContext(browser, "Pixel 5"),
-        colorScheme: "dark",
-      });
+      guestAContext = await openContext(lightPhone(browser));
+      guestBContext = await openContext(darkPhone(browser));
       const guestAPage = await guestAContext.newPage();
       const guestBPage = await guestBContext.newPage();
       await joinRoom(guestAPage, invitation, GUEST_A);
@@ -502,18 +462,9 @@ test.describe("Assignment room multi-client acceptance", () => {
 
     try {
       const invitation = await openRoomFor(page, context, host, loginAs, LEFTOVER_RECEIPT);
-      guestAContext = await openContext({
-        ...phoneContext(browser, "iPhone 13"),
-        colorScheme: "light",
-      });
-      guestBContext = await openContext({
-        ...phoneContext(browser, "Pixel 5"),
-        colorScheme: "dark",
-      });
-      const guestAPage = await guestAContext.newPage();
-      const guestBPage = await guestBContext.newPage();
-      await joinRoom(guestAPage, invitation, GUEST_A);
-      await joinRoom(guestBPage, invitation, GUEST_B);
+      guestAContext = await openContext(lightPhone(browser));
+      guestBContext = await openContext(darkPhone(browser));
+      const [guestAPage, guestBPage] = await joinGuests(guestAContext, guestBContext, invitation);
 
       await pick(guestAPage, "Somar 1 Cervejas");
       await pick(guestAPage, "Somar 1 Cervejas");
@@ -575,10 +526,7 @@ test.describe("Assignment room multi-client acceptance", () => {
     const guestBContext = await openContext(phoneContext(browser, "Pixel 5"));
 
     try {
-      const guestAPage = await guestAContext.newPage();
-      const guestBPage = await guestBContext.newPage();
-      await joinRoom(guestAPage, invitation, GUEST_A);
-      await joinRoom(guestBPage, invitation, GUEST_B);
+      const [guestAPage, guestBPage] = await joinGuests(guestAContext, guestBContext, invitation);
 
       const { promise: savesHeld, resolve: releaseSaves } = Promise.withResolvers<void>();
       for (const guest of [guestAPage, guestBPage]) {
@@ -617,18 +565,9 @@ test.describe("Assignment room multi-client acceptance", () => {
 
     try {
       const invitation = await openRoomFor(page, context, host, loginAs, LEFTOVER_RECEIPT);
-      guestAContext = await openContext({
-        ...phoneContext(browser, "iPhone 13"),
-        colorScheme: "light",
-      });
-      guestBContext = await openContext({
-        ...phoneContext(browser, "Pixel 5"),
-        colorScheme: "dark",
-      });
-      const guestAPage = await guestAContext.newPage();
-      const guestBPage = await guestBContext.newPage();
-      await joinRoom(guestAPage, invitation, GUEST_A);
-      await joinRoom(guestBPage, invitation, GUEST_B);
+      guestAContext = await openContext(lightPhone(browser));
+      guestBContext = await openContext(darkPhone(browser));
+      const [guestAPage, guestBPage] = await joinGuests(guestAContext, guestBContext, invitation);
 
       await pick(guestAPage, "Somar 1 Cervejas");
       await pick(guestAPage, "Somar 1 Cervejas");
@@ -673,18 +612,9 @@ test.describe("Assignment room multi-client acceptance", () => {
 
     try {
       const invitation = await openRoomFor(page, context, host, loginAs, SINGLE_RECEIPT);
-      guestAContext = await openContext({
-        ...phoneContext(browser, "iPhone 13"),
-        colorScheme: "light",
-      });
-      guestBContext = await openContext({
-        ...phoneContext(browser, "Pixel 5"),
-        colorScheme: "dark",
-      });
-      const guestAPage = await guestAContext.newPage();
-      const guestBPage = await guestBContext.newPage();
-      await joinRoom(guestAPage, invitation, GUEST_A);
-      await joinRoom(guestBPage, invitation, GUEST_B);
+      guestAContext = await openContext(lightPhone(browser));
+      guestBContext = await openContext(darkPhone(browser));
+      const [guestAPage, guestBPage] = await joinGuests(guestAContext, guestBContext, invitation);
       const biaRow = row(guestAPage, "Petisco");
       const caioRow = row(guestBPage, "Petisco");
 
