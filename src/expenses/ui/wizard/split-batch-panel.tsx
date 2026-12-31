@@ -46,11 +46,7 @@ export function SplitBatchPanel({ itemIds, people, selectedIds, onSelect, onAssi
             {people.map((person) => (
               <PersonToggle
                 key={person.id}
-                id={person.id}
-                label={person.label}
-                name={person.name}
-                avatarUrl={person.avatarUrl}
-                isGuest={person.isGuest}
+                {...person}
                 selected={batchPeopleIds.includes(person.id)}
                 onToggle={() =>
                   setBatchPeopleIds((prev) =>

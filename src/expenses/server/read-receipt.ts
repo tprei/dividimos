@@ -222,40 +222,21 @@ export async function parseReceiptImage(
     }
     const printedUnit = parseExpenseCents(r.unitPriceCents, "positive");
     const printedLine = printedUnit.ok ? computeExpenseLineTotalCents(quantity.value, printedUnit.value) : null;
-    if (printedUnit.ok && printedLine?.ok && printedLine.value === lineTotal.value) {
-      items.push({
-        description,
-        quantity: r.quantity as number,
-        unitPriceCents: printedUnit.value,
-        totalCents: lineTotal.value,
-        icon,
-        splitMode,
-      });
-      continue;
-    }
     // The printed line total is the amount that gets split, so it wins.
     // A unit price that cannot reproduce it is replaced by one that can;
     // when no unit price can, the line becomes one unit at the printed total.
-    const derivedUnit = unitPriceCentsForLineTotal(quantity.value as number, lineTotal.value as number);
-    if (derivedUnit !== null) {
-      items.push({
-        description,
-        quantity: r.quantity as number,
-        unitPriceCents: derivedUnit,
-        totalCents: lineTotal.value,
-        icon,
-        splitMode,
-      });
-    } else {
-      items.push({
-        description,
-        quantity: 1,
-        unitPriceCents: lineTotal.value,
-        totalCents: lineTotal.value,
-        icon,
-        splitMode,
-      });
-    }
+    const unit =
+      printedUnit.ok && printedLine?.ok && printedLine.value === lineTotal.value
+        ? printedUnit.value
+        : unitPriceCentsForLineTotal(quantity.value as number, lineTotal.value as number);
+    items.push({
+      description,
+      quantity: unit === null ? 1 : (r.quantity as number),
+      unitPriceCents: unit ?? lineTotal.value,
+      totalCents: lineTotal.value,
+      icon,
+      splitMode,
+    });
   }
 
   const printedSubtotal = parseExpenseCents(parsed.printedSubtotalCents ?? 0, "allow");

@@ -1,9 +1,12 @@
 import {
   contractIssue,
-  structureIssue,
-  decodeSourceParticipants,
   decodeSourceConfidence,
-  SOURCE_ITEM_KEYS,
+  decodeSourceExpenseType,
+  decodeSourceItems,
+  decodeSourceMerchantName,
+  decodeSourceParticipants,
+  decodeSourceRoot,
+  decodeSourceTitle,
   type SourceParticipantMatch,
   type ExpenseDecodeIssue,
 } from "@/expenses/domain/captured-parts";
@@ -13,11 +16,6 @@ import {
   type UntrustedParsedExpenseMoney,
 } from "@/expenses/domain/expense-money";
 import { deepFreeze } from "@/shared/kernel/deep-freeze";
-import { countCodePoints } from "@/shared/kernel/code-points";
-import {
-  MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
-  MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
-} from "@/ledger/domain/expense-limits";
 import { type ExpenseCents, parseExpenseCents, ZERO_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { ZERO_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";
@@ -101,40 +99,13 @@ function decodeChatAllocations(
 export function decodeChatExpenseResult(
   input: unknown,
 ): ValidationResult<DecodedChatExpense<UntrustedParsedExpenseMoney>, ExpenseDecodeIssue> {
-  const parsed = JsonObject.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, issue: structureIssue("chat", [], "null") };
-  }
-  const raw = parsed.data;
-  const rootKeys = Object.keys(raw);
-  for (const key of CHAT_ROOT_KEYS) {
-    if (!(key in raw)) {
-      return { ok: false, issue: structureIssue("chat", [key], "missing_key") };
-    }
-  }
-  if (rootKeys.length !== CHAT_ROOT_KEYS.length) {
-    return { ok: false, issue: structureIssue("chat", [], "unknown_key") };
-  }
-
-  const titleRaw = raw.title;
-  if (typeof titleRaw !== "string" || titleRaw.trim().length === 0) {
-    return { ok: false, issue: contractIssue("chat", "metadata") };
-  }
-  const title = titleRaw.trim();
-  if (countCodePoints(title) > MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS) {
-    return { ok: false, issue: contractIssue("chat", "metadata") };
-  }
-
-  const merchantNameRaw = raw.merchantName;
-  if (merchantNameRaw !== null) {
-    if (typeof merchantNameRaw !== "string" || merchantNameRaw.trim().length === 0) {
-      return { ok: false, issue: contractIssue("chat", "metadata") };
-    }
-    if (countCodePoints(merchantNameRaw) > MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS) {
-      return { ok: false, issue: contractIssue("chat", "metadata") };
-    }
-  }
-  const merchantName: string | null = merchantNameRaw;
+  const root = decodeSourceRoot(input, "chat", CHAT_ROOT_KEYS);
+  if (!root.ok) return root;
+  const raw = root.value;
+  const title = decodeSourceTitle(raw.title, "chat");
+  if (!title.ok) return title;
+  const merchantName = decodeSourceMerchantName(raw.merchantName, "chat");
+  if (!merchantName.ok) return merchantName;
 
   const confidence = decodeSourceConfidence(raw.confidence);
   if (confidence === null) {
@@ -147,77 +118,45 @@ export function decodeChatExpenseResult(
   }
   const payerHandle: string | null = payerHandleRaw;
 
-  const expenseType = raw.expenseType;
-  if (expenseType !== "single_amount" && expenseType !== "itemized") {
-    return { ok: false, issue: contractIssue("chat", "expense_type") };
-  }
+  const expenseType = decodeSourceExpenseType(raw.expenseType, "chat");
+  if (!expenseType.ok) return expenseType;
 
   const splitType = raw.splitType;
   if (splitType !== "equal" && splitType !== "custom") {
     return { ok: false, issue: contractIssue("chat", "allocations") };
   }
 
-  if (!Array.isArray(raw.items)) {
-    return { ok: false, issue: structureIssue("chat", ["items"], "wrong_type") };
-  }
-  const canonicalItems: unknown[] = [];
-  for (let i = 0; i < raw.items.length; i += 1) {
-    const parsedItem = JsonObject.safeParse(raw.items[i]);
-    if (!parsedItem.success) {
-      return { ok: false, issue: structureIssue("chat", ["items", i], "wrong_type") };
-    }
-    const item = parsedItem.data;
-    const itemKeys = Object.keys(item);
-    if (itemKeys.length !== SOURCE_ITEM_KEYS.length || !SOURCE_ITEM_KEYS.every((k) => k in item)) {
-      return {
-        ok: false,
-        issue: structureIssue(
-          "chat",
-          ["items", i],
-          itemKeys.length > SOURCE_ITEM_KEYS.length ? "unknown_key" : "missing_key",
-        ),
-      };
-    }
-    canonicalItems.push({
-      description: item.description,
-      quantity: item.quantity,
-      unitPriceCents: item.unitPriceCents,
-      totalPriceCents: item.totalCents,
-    });
-  }
-
-  const participantsResult = decodeSourceParticipants(raw.participants, "chat");
-  if (!participantsResult.ok) return participantsResult;
-
-  const allocationsResult = decodeChatAllocations(raw.allocations, splitType);
-  if (!allocationsResult.ok) return allocationsResult;
+  const items = decodeSourceItems(raw.items, "chat");
+  if (!items.ok) return items;
+  const participants = decodeSourceParticipants(raw.participants, "chat");
+  if (!participants.ok) return participants;
+  const allocations = decodeChatAllocations(raw.allocations, splitType);
+  if (!allocations.ok) return allocations;
 
   const moneyInput: ExpenseMoneyInput = {
-    expenseType,
+    expenseType: expenseType.value,
     totalAmountCents: raw.amountCents,
     serviceFeeBasisPoints: ZERO_SERVICE_FEE_BASIS_POINTS,
     fixedFeesCents: ZERO_EXPENSE_CENTS,
     discountCents: ZERO_EXPENSE_CENTS,
-    items: canonicalItems,
+    items: items.value,
   };
-  const moneyResult = validateExpenseMoney(moneyInput, "source_parse");
-  if (!moneyResult.ok) {
-    return { ok: false, issue: moneyResult.issue };
-  }
+  const money = validateExpenseMoney(moneyInput, "source_parse");
+  if (!money.ok) return money;
 
   const base = {
     source: "chat" as const,
-    title,
-    merchantName,
-    participants: participantsResult.value,
+    title: title.value,
+    merchantName: merchantName.value,
+    participants: participants.value,
     payerHandle,
     confidence,
-    money: moneyResult.value,
+    money: money.value,
   };
   const result: DecodedChatExpense<UntrustedParsedExpenseMoney> =
     splitType === "equal"
       ? { ...base, splitType: "equal", allocations: [] }
-      : { ...base, splitType: "custom", allocations: allocationsResult.value };
+      : { ...base, splitType: "custom", allocations: allocations.value };
   deepFreeze(result);
   return { ok: true, value: result };
 }
