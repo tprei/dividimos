@@ -19,6 +19,8 @@ export interface SplitPerson {
   avatarUrl: string | null;
   isGuest: boolean;
   joining?: boolean;
+  /** Why they cannot be picked. They show faded among the faces, with no row of their own. */
+  whyNot?: string;
 }
 
 export interface SplitEditorProps {
@@ -139,6 +141,7 @@ function ShareRows({
   return (
     <ul aria-label={label} className="@container divide-y divide-border">
       {people.map((person) => {
+        if (person.whyNot !== undefined) return null;
         const selected = included.includes(person.id);
         return (
           <SplitShareRow

@@ -31,6 +31,7 @@ export const FLOWS: readonly Flow[] = [
       "new-bill/after-a-room",
       "new-bill/known-guest",
       "new-bill/next-bill-division",
+      "new-bill/next-bill-payer",
       "new-bill/next-bill-items",
       "new-bill/guests-unread",
       "new-bill/group-people-unread",

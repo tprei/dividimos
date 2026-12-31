@@ -65,6 +65,7 @@ function PeopleFields({
         <PaymentCounterpartyPicker
           title="Quem pagou?"
           people={people}
+          guests={guests}
           selectedId={payerId}
           onPick={({ id }) => onPickPayer(id)}
           names={displayNames(people, { style: "full", viewerId })}

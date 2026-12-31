@@ -145,6 +145,7 @@ export const screens: Screens = {
   "room-with-whom": { path, search: "room=true", shell: "app", render: () => <NewBillPage /> },
   "next-bill": nextBill(startBreakfast),
   "next-bill-division": nextBill(startBreakfast, /Divide/),
+  "next-bill-payer": nextBill(startBreakfast, /Pagou/),
   "next-bill-items": nextBill(startLunchByItems),
   "group-people": nextBill(startBreakfast, changeGroup),
   "guests-unread": { ...nextBill(startBreakfast), ...unreadGuests },
