@@ -45,11 +45,7 @@ function detail(claimLinkGeneration: number) {
     expense: { currentVersionNo: 1 },
     current: { title: "Churrasco" },
     participants: [
-      {
-        shareCents: 302,
-        kind: "guest",
-        guest: { id: "guest-1", displayName: "Lucas", claimedBy: null, claimLinkGeneration },
-      },
+      { shareCents: 302, kind: "guest", guest: { id: "guest-1", displayName: "Lucas", claimLinkGeneration } },
     ],
   } as unknown as ExpenseDetail;
 }

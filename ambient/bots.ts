@@ -126,7 +126,7 @@ export async function sweepBotGroups(troupe: Troupe): Promise<number> {
       if (group.group_members.some((member) => !botIds.includes(member.user_id) || member.status !== "accepted")) continue;
       const actors = await Promise.all(group.group_members.map((member) => troupe.actorFor(member.user_id)));
       const states = await Promise.all(actors.map((actor) => actor.sync(group.id)));
-      if (states.some((state, index) => !isVerified(state) || state.guestOwners.size !== 0 ||
+      if (states.some((state, index) => !isVerified(state) || state.guestLabels.size !== 0 ||
           troupe.bots.some((bot) => state.departedUserIds.has(bot.id)) ||
           [...state.members.keys()].some((id) => !botIds.includes(id)) ||
           actors[index].projection(group.id).balances.length !== 0)) continue;

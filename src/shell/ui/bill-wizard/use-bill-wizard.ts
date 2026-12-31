@@ -36,7 +36,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     blockedUsers: data.blockedUsers,
     flow,
   });
-  useClaimedGuestPlace({ flow, pendingSave, store, billGroup: group.billGroup });
+  useClaimedGuestPlace({ flow, pendingSave, guests: store.guests, billGroup: group.billGroup });
   const what = useWizardWhat({ modes, me, store, flow });
   const { leaveReceipt } = group.assignmentRoomEntry;
   const scan = useWizardScan({ me, flow, startGroup: group.startGroup, leaveReceipt });

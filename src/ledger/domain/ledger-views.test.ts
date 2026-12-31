@@ -473,7 +473,7 @@ describe("expenseDetailOf", () => {
         participants: [
           { kind: "user", userId: A },
           { kind: "user", userId: B },
-          { kind: "guest", guestId: G1, displayName: "Convidado" },
+          { kind: "user", userId: C },
         ],
         shares: [800, 100, 100],
         payers: [{ participantIndex: 0, amountCents: 1000 }],
@@ -493,7 +493,7 @@ describe("expenseDetailOf", () => {
       payload: {
         participants: [
           { kind: "user", userId: A },
-          { kind: "guest", guestId: G1 },
+          { kind: "user", userId: C },
         ],
         shares: [800, 200],
         itemAssignments: [
@@ -522,13 +522,88 @@ describe("expenseDetailOf", () => {
       },
       {
         participantIndex: 1,
-        kind: "guest",
+        kind: "user",
         shareCents: 200,
         paidCents: 0,
         user: profile(3),
-        guest: { id: G1, displayName: "Convidado", claimedBy: C, claimLinkGeneration: 2 },
+        guest: null,
       },
     ]);
+  });
+
+  it("shows a guest nobody claimed with the generation of their link", () => {
+    const state = foldGroupLedger(GROUP, [member(A, "accepted"), version(expense1, 1, A, v2Money)]);
+    const detail = expenseDetailOf({
+      state,
+      contents: new Map([[expense1, new Map([[1, v2Content]])]]),
+      expenseId: expense1,
+      meta: detailMeta(),
+    });
+    expect(detail?.participants[1]).toEqual({
+      participantIndex: 1,
+      kind: "guest",
+      shareCents: 200,
+      paidCents: 0,
+      user: null,
+      guest: { id: G1, displayName: "Convidado", claimLinkGeneration: 2 },
+    });
+  });
+
+  it("shows somebody once on a deleted bill that lists their account and the guest they claimed later", () => {
+    const [trip, dinner] = [expense(2), expense(1)];
+    const both = money([{ u: A }, { u: C }, { g: G1 }], [400, 100, 500], [[0, 1000]], "itemized");
+    const state = foldGroupLedger(GROUP, [
+      member(A, "accepted"),
+      member(C, "accepted"),
+      version(trip, 1, A, v2Money),
+      version(dinner, 1, A, both),
+      version(dinner, 2, A, both, { lifecycle: "deleted" }),
+      claim(G1, C),
+    ]);
+    const shared = content({
+      items: [
+        { description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000, icon: null },
+      ],
+      itemAssignments: [400, 100, 500].map((amountCents, participantIndex) => ({
+        itemIndex: 0,
+        participantIndex,
+        amountCents,
+      })),
+    });
+    const contentsOfDinner = new Map([
+      [
+        dinner,
+        new Map([
+          [1, shared],
+          [2, shared],
+        ]),
+      ],
+    ]);
+    const detail = expenseDetailOf({
+      state,
+      contents: contentsOfDinner,
+      expenseId: dinner,
+      meta: meta({
+        profiles: profiles(1, 3),
+        versions: new Map([[dinner, new Map([versionRow(dinner, 1, A, "2026-11-02T10:01:00Z", both)])]]),
+      }),
+    });
+
+    expect(state.guestClaims.get(G1)).toBe(C);
+    expect(detail?.participants.map(({ user, shareCents }) => [user?.id, shareCents])).toEqual([
+      [A, 400],
+      [C, 600],
+    ]);
+    expect(detail?.current.payload).toMatchObject({
+      shares: [400, 600],
+      payers: [{ participantIndex: 0, amountCents: 1000 }],
+      itemAssignments: [
+        { itemIndex: 0, participantIndex: 0, amountCents: 400 },
+        { itemIndex: 0, participantIndex: 1, amountCents: 600 },
+      ],
+    });
+    const summaries = expenseSummariesOf({ state, contents: contentsOfDinner, viewerId: A });
+    expect(summaries.find(({ id }) => id === dinner)?.participantCount).toBe(2);
   });
 
   it("does not count the account that took its guest's place as a new person", () => {
@@ -770,8 +845,8 @@ describe("formerGuestsOf", () => {
     ]);
 
     expect(formerGuestsOf(state)).toEqual([
-      { id: G1, displayName: "Convidado", expenseId: claimedGuest, claimedBy: C },
-      { id: G3, displayName: "Convidado", expenseId: deletedExpense },
+      { id: G1, displayName: "Convidado", claimedBy: C },
+      { id: G3, displayName: "Convidado" },
     ]);
   });
 
@@ -793,7 +868,7 @@ describe("formerGuestsOf", () => {
     ]);
 
     expect(state.guestLabels.get(G1)).toBe("Ana");
-    expect(formerGuestsOf(state)).toEqual([{ id: G1, displayName: "Ana", expenseId }]);
+    expect(formerGuestsOf(state)).toEqual([{ id: G1, displayName: "Ana" }]);
   });
 });
 

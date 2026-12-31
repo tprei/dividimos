@@ -942,7 +942,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     expect(detail.current.payload.participants[1]).toEqual({ kind: "guest", guestId, displayName: "Zé" });
     expect(detail.participants[1]).toMatchObject({
       kind: "guest",
-      guest: { displayName: "Zé", claimedBy: null, claimLinkGeneration: 0 },
+      guest: { displayName: "Zé", claimLinkGeneration: 0 },
     });
     const { balances } = await expectActorsAgree([aliceActor, brunoActor], groupId);
     expect(balances).toHaveLength(2);
@@ -1208,7 +1208,7 @@ describe.skipIf(!isIntegrationTestReady)("signed expense history after decline",
     const final = await observer.sync(groupId);
     expect(final.members.get(first.id)).toBe("departed");
     expect(final.members.get(second.id)).toBe("departed");
-    expect(final.guestOwners.size).toBe(0);
+    expect(final.guestLabels.size).toBe(0);
     expect(await observer.history(input.expenseId)).toEqual(before);
     expect(await expenseEvents(input)).toEqual(["expense_created"]);
     await expectNets([author, observer], groupId, [

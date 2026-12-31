@@ -140,7 +140,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
     const claim = await seed.createGuestClaimToken(ana.id, group.id, guestId);
     await (await peers.open(eva.id)).claimGuest(claim);
     const claimed = await seed.getExpense(eva.id, withGuest.id);
-    expect(claimed.participants.find(({ guest }) => guest?.id === guestId)?.guest?.claimedBy).toBe(eva.id);
+    expect(claimed.participants.map(({ user, guest }) => [user?.id, guest])).toEqual([
+      [ana.id, null],
+      [eva.id, null],
+    ]);
   });
 
   it("records and voids a DM payment through the payer and payee actors", async () => {

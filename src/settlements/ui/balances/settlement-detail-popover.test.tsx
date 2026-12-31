@@ -192,7 +192,7 @@ describe("SettlementDetailPopover", () => {
       groups: {
         g1: {
           ...groupSnapshot(),
-          formerGuests: [{ id: "guest-caio", displayName: "Caio Antigo", expenseId: "exp-2" }],
+          formerGuests: [{ id: "guest-caio", displayName: "Caio Antigo" }],
         },
       },
     });
