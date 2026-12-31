@@ -10,7 +10,7 @@ import {
   sealChat,
 } from "./message-format";
 import { type ChatScope } from "../domain/message";
-import { CryptoError, type CryptoErrorCode } from "@/shared/kernel/crypto-error";
+import { expectCryptoError } from "@/test/crypto";
 import { randomBytes, sha256 } from "@/keys/infrastructure/hash";
 import { generateIdentityKeyPair, importSigningKey, sign } from "@/keys/infrastructure/signing";
 
@@ -72,15 +72,6 @@ function plaintextOf(salt: Uint8Array, text: string, version = 0x01): Uint8Array
   return concatBytes(Uint8Array.of(version), salt, utf8(text));
 }
 
-async function expectCode(run: () => Promise<unknown>, code: CryptoErrorCode): Promise<void> {
-  const error = await run().then(
-    () => undefined,
-    (caught: unknown) => caught,
-  );
-  expect(error).toBeInstanceOf(CryptoError);
-  expect((error as CryptoError).code).toBe(code);
-}
-
 const SCOPE_CHANGES = [
   ["group", { groupId: OTHER_ID }],
   ["client", { clientId: OTHER_ID }],
@@ -130,10 +121,10 @@ describe("chat message envelope", () => {
   it("rejects 2,001 four-byte scalars on seal and on open", async () => {
     const f = await fixture();
     const text = "\u{1F600}".repeat(2001);
-    await expectCode(() => sealText(f, text), "malformed");
+    await expectCryptoError(() => sealText(f, text), "malformed");
     const salt = randomBytes(32);
     const envelope = await forge(f, plaintextOf(salt, text), await commitmentOf(SCOPE, salt, text));
-    await expectCode(() => openEnvelope(f, envelope), "malformed");
+    await expectCryptoError(() => openEnvelope(f, envelope), "malformed");
   });
 
   it("round-trips 2,000 ASCII control characters byte for byte", async () => {
@@ -157,7 +148,7 @@ describe("chat message envelope", () => {
     const f = await fixture();
     const salt = randomBytes(32);
     const envelope = await forge(f, plaintextOf(salt, "\uFEFFoi"), await commitmentOf(SCOPE, salt, "oi"));
-    await expectCode(() => openEnvelope(f, envelope), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, envelope), "bad_signature");
   });
 
   it("matches the pinned transcript framing vectors", async () => {
@@ -210,7 +201,7 @@ describe("chat message envelope", () => {
     ["an empty text", ""],
   ])("rejects %s on seal as malformed", async (_label, text) => {
     const f = await fixture();
-    await expectCode(() => sealText(f, text), "malformed");
+    await expectCryptoError(() => sealText(f, text), "malformed");
   });
 
   it.each([
@@ -224,13 +215,13 @@ describe("chat message envelope", () => {
     ["a generation above int4", { senderGeneration: 2147483648 }],
   ])("rejects %s on seal as malformed", async (_label, change) => {
     const f = await fixture();
-    await expectCode(() => sealText(f, "oi", { ...SCOPE, ...change }), "malformed");
+    await expectCryptoError(() => sealText(f, "oi", { ...SCOPE, ...change }), "malformed");
   });
 
   it.each(SCOPE_CHANGES)("rejects a changed %s as bad_signature", async (_label, change) => {
     const f = await fixture();
     const envelope = await sealText(f, "grupo");
-    await expectCode(() => openEnvelope(f, { ...envelope, ...change }), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, { ...envelope, ...change }), "bad_signature");
   });
 
   it.each(SCOPE_CHANGES)(
@@ -239,7 +230,7 @@ describe("chat message envelope", () => {
       const f = await fixture();
       const envelope = await sealText(f, "grupo");
       const moved = await resign({ ...envelope, ...change }, f.signingKey);
-      await expectCode(() => openEnvelope(f, moved), "decrypt_failed");
+      await expectCryptoError(() => openEnvelope(f, moved), "decrypt_failed");
     },
   );
 
@@ -248,7 +239,7 @@ describe("chat message envelope", () => {
     const envelope = await sealText(f, "texto");
     const ct = envelope.ct.slice();
     ct[40] ^= 0x01;
-    await expectCode(() => openEnvelope(f, { ...envelope, ct }), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, { ...envelope, ct }), "bad_signature");
   });
 
   it("rejects a flipped ciphertext byte the author re-signed as decrypt_failed", async () => {
@@ -257,21 +248,21 @@ describe("chat message envelope", () => {
     const ct = envelope.ct.slice();
     ct[40] ^= 0x01;
     const tampered = await resign({ ...envelope, ct }, f.signingKey);
-    await expectCode(() => openEnvelope(f, tampered), "decrypt_failed");
+    await expectCryptoError(() => openEnvelope(f, tampered), "decrypt_failed");
   });
 
   it("rejects a commitment replaced without a fresh signature as bad_signature", async () => {
     const f = await fixture();
     const envelope = await sealText(f, "texto");
     const commitment = await commitmentOf(SCOPE, randomBytes(32), "texto");
-    await expectCode(() => openEnvelope(f, { ...envelope, commitment }), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, { ...envelope, commitment }), "bad_signature");
   });
 
   it("rejects text the author signed under a commitment to different text", async () => {
     const f = await fixture();
     const salt = randomBytes(32);
     const envelope = await forge(f, plaintextOf(salt, "texto real"), await commitmentOf(SCOPE, salt, "texto forjado"));
-    await expectCode(() => openEnvelope(f, envelope), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, envelope), "bad_signature");
   });
 
   it("rejects a salt the author signed under a commitment to a different salt", async () => {
@@ -281,7 +272,7 @@ describe("chat message envelope", () => {
       plaintextOf(randomBytes(32), "texto"),
       await commitmentOf(SCOPE, randomBytes(32), "texto"),
     );
-    await expectCode(() => openEnvelope(f, envelope), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, envelope), "bad_signature");
   });
 
   it("rejects a flipped signature byte as bad_signature", async () => {
@@ -289,35 +280,41 @@ describe("chat message envelope", () => {
     const envelope = await sealText(f, "texto");
     const signature = envelope.signature.slice();
     signature[0] ^= 0x01;
-    await expectCode(() => openEnvelope(f, { ...envelope, signature }), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, { ...envelope, signature }), "bad_signature");
   });
 
   it("rejects an envelope signed by another identity as bad_signature", async () => {
     const f = await fixture();
     const intruder = await identity();
     const envelope = await sealChat({ scope: SCOPE, key: f.key, signingKey: intruder.signingKey, text: "oi" });
-    await expectCode(() => openEnvelope(f, envelope), "bad_signature");
+    await expectCryptoError(() => openEnvelope(f, envelope), "bad_signature");
   });
 
   it("rejects a valid envelope checked against another identity's public key", async () => {
     const f = await fixture();
     const other = await identity();
     const envelope = await sealText(f, "oi");
-    await expectCode(() => openChat({ envelope, key: f.key, identityPublicRaw: other.publicRaw }), "bad_signature");
+    await expectCryptoError(
+      () => openChat({ envelope, key: f.key, identityPublicRaw: other.publicRaw }),
+      "bad_signature",
+    );
   });
 
   it("reports a wrong group key as decrypt_failed once the signature verifies", async () => {
     const f = await fixture();
     const envelope = await sealText(f, "oi");
     const wrongKey = await importAeadKey(generateSymmetricKeyBytes());
-    await expectCode(() => openChat({ envelope, key: wrongKey, identityPublicRaw: f.publicRaw }), "decrypt_failed");
+    await expectCryptoError(
+      () => openChat({ envelope, key: wrongKey, identityPublicRaw: f.publicRaw }),
+      "decrypt_failed",
+    );
   });
 
   it("rejects an unknown plaintext version as unsupported", async () => {
     const f = await fixture();
     const salt = randomBytes(32);
     const envelope = await forge(f, plaintextOf(salt, "oi", 0x02), await commitmentOf(SCOPE, salt, "oi"));
-    await expectCode(() => openEnvelope(f, envelope), "unsupported");
+    await expectCryptoError(() => openEnvelope(f, envelope), "unsupported");
   });
 
   it("rejects plaintext text that is not UTF-8 as malformed", async () => {
@@ -325,14 +322,14 @@ describe("chat message envelope", () => {
     const salt = randomBytes(32);
     const plaintext = concatBytes(Uint8Array.of(0x01), salt, Uint8Array.of(0xc3, 0x28));
     const envelope = await forge(f, plaintext, await sha256(utf8("x")));
-    await expectCode(() => openEnvelope(f, envelope), "malformed");
+    await expectCryptoError(() => openEnvelope(f, envelope), "malformed");
   });
 
   it("rejects a NUL that is encrypted and signed inside the text as malformed", async () => {
     const f = await fixture();
     const salt = randomBytes(32);
     const envelope = await forge(f, plaintextOf(salt, "a\u0000b"), await commitmentOf(SCOPE, salt, "a\u0000b"));
-    await expectCode(() => openEnvelope(f, envelope), "malformed");
+    await expectCryptoError(() => openEnvelope(f, envelope), "malformed");
   });
 
   it.each([
@@ -343,6 +340,6 @@ describe("chat message envelope", () => {
   ])("rejects %s as malformed", async (_label, change) => {
     const f = await fixture();
     const envelope = await sealText(f, "oi");
-    await expectCode(() => openEnvelope(f, { ...envelope, ...change }), "malformed");
+    await expectCryptoError(() => openEnvelope(f, { ...envelope, ...change }), "malformed");
   });
 });

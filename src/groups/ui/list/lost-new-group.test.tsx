@@ -200,12 +200,18 @@ async function expectOpened(name: string): Promise<void> {
   expect(useAppStore.getState().groups[groupId]?.group.name).toBe(name);
 }
 
-it("makes one group when the answer is lost and Criar grupo is tapped again", async () => {
-  failures.create_group = ["network"];
-  openForm();
-  typeName("Quadra do Benê");
+/** Opens the form and taps Criar grupo once, up to the message that says it failed. */
+async function tryOnceAndFail(name: string): Promise<() => void> {
+  const unmount = openForm();
+  typeName(name);
   await tapCreate();
   await expectRefusal(1);
+  return unmount;
+}
+
+it("makes one group when the answer is lost and Criar grupo is tapped again", async () => {
+  failures.create_group = ["network"];
+  await tryOnceAndFail("Quadra do Benê");
   expect(server.size).toBe(1);
 
   await tapCreate();
@@ -216,10 +222,7 @@ it("makes one group when the answer is lost and Criar grupo is tapped again", as
 
 it("makes one group when it was stored but could not be read", async () => {
   failures.get_group_ledger_metadata = ["network"];
-  openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Quadra do Benê");
 
   await tapCreate();
 
@@ -229,10 +232,7 @@ it("makes one group when it was stored but could not be read", async () => {
 
 it("gives the one group the name corrected after the answer was lost", async () => {
   failures.create_group = ["network"];
-  openForm();
-  typeName("Qadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Qadra do Benê");
 
   typeName("Quadra do Benê");
   await tapCreate();
@@ -243,10 +243,7 @@ it("gives the one group the name corrected after the answer was lost", async () 
 
 it("goes back to the first name when the correction was stored but could not be read", async () => {
   failures = { create_group: ["network"], get_group_ledger_metadata: [null, "network"] };
-  openForm();
-  typeName("Churras");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Churras");
   typeName("Churrasco");
   await tapCreate();
   await expectRefusal(2);
@@ -260,10 +257,7 @@ it("goes back to the first name when the correction was stored but could not be 
 
 it("makes one group when the person leaves Grupos after the lost answer and tries again", async () => {
   failures.create_group = ["network"];
-  const leave = openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  const leave = await tryOnceAndFail("Quadra do Benê");
   leave();
 
   openForm();
@@ -276,10 +270,7 @@ it("makes one group when the person leaves Grupos after the lost answer and trie
 
 it("makes one group when the form opened again loses its answer too and then the name is corrected", async () => {
   failures.create_group = ["network", "network"];
-  openForm();
-  typeName("Qadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Qadra do Benê");
   fireEvent.click(screen.getByRole("button", { name: "Fechar criação de grupo" }));
   fireEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
   typeName("Qadra do Benê");
@@ -316,10 +307,7 @@ it("makes no group for the account that signed in while the lost one was being l
 
 it("makes one group when the session expires between the lost answer and the last try", async () => {
   failures.create_group = ["network", "unauthenticated"];
-  openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Quadra do Benê");
   await tapCreate();
   await expectRefusal(2, "Sua sessão expirou. É preciso entrar de novo.");
 
@@ -331,10 +319,7 @@ it("makes one group when the session expires between the lost answer and the las
 
 async function loseTheAnswerAndSeeTheGroupListed(): Promise<string> {
   failures.create_group = ["network"];
-  openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Quadra do Benê");
   const [groupId] = server.keys();
   await act(() => loadGroup(groupId));
   expect(screen.getByRole("link", { name: /Quadra do Benê/ })).toBeInTheDocument();
@@ -387,10 +372,7 @@ it("makes a second group for another name once the first one is in the list", as
 
 it("makes a second group for another name typed in a form opened again", async () => {
   failures.create_group = ["network"];
-  openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Quadra do Benê");
   const [firstId] = server.keys();
 
   fireEvent.click(screen.getByRole("button", { name: "Fechar criação de grupo" }));
@@ -405,10 +387,7 @@ it("makes a second group for another name typed in a form opened again", async (
 
 it("keeps the one group when a corrected name is too long and then shortened", async () => {
   failures.create_group = ["network"];
-  openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Quadra do Benê");
   typeName("Q".repeat(81));
   await tapCreate();
   await expectRefusal(2, "Alguns dados estão inválidos.");
@@ -422,10 +401,7 @@ it("keeps the one group when a corrected name is too long and then shortened", a
 
 it("keeps the one group when its retry is refused as invalid but the group is there", async () => {
   failures.create_group = ["network", "invalid_argument"];
-  openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Quadra do Benê");
   await tapCreate();
   await expectRefusal(2, "Alguns dados estão inválidos.");
 
@@ -437,10 +413,7 @@ it("keeps the one group when its retry is refused as invalid but the group is th
 
 it("keeps the one group when its retry is refused and the group cannot be read", async () => {
   failures = { create_group: ["network", "invalid_argument"], get_group_ledger_metadata: ["network"] };
-  openForm();
-  typeName("Quadra do Benê");
-  await tapCreate();
-  await expectRefusal(1);
+  await tryOnceAndFail("Quadra do Benê");
   await tapCreate();
   await expectRefusal(2);
 

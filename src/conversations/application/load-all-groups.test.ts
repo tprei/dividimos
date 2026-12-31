@@ -70,6 +70,21 @@ function holdBatch() {
   return { started: started.promise, resolve: answer.resolve, reject: answer.reject };
 }
 
+/** Starts `loadAllGroups` and returns once its request has left and is still unanswered. */
+async function heldLoad() {
+  const batch = holdBatch();
+  const load = loadAllGroups();
+  await batch.started;
+  return { batch, load };
+}
+
+function expectAsked(p_known: unknown) {
+  expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({ p_known }), expect.any(Function));
+}
+
+const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
+const portfolioReads = () => rpcMock.mock.calls.filter(([name]) => name === RPC).length;
+
 beforeEach(async () => {
   await resetLedgerRefreshTest();
   useAppStore
@@ -114,13 +129,7 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(
-      RPC,
-      expect.objectContaining({
-        p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
-      }),
-      expect.any(Function),
-    );
+    expectAsked(BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })));
     const after = useAppStore.getState();
     expect(after.groups).toBe(before.groups);
     expect(after.ledgerRead).toBe(before.ledgerRead);
@@ -143,13 +152,7 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(
-      RPC,
-      expect.objectContaining({
-        p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
-      }),
-      expect.any(Function),
-    );
+    expectAsked(BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })));
     expect(useAppStore.getState().groups).toBe(before.groups);
   });
 
@@ -168,13 +171,7 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(
-      RPC,
-      expect.objectContaining({
-        p_known: [{ groupId: group.groupId, afterSeq: 0, digest: null }],
-      }),
-      expect.any(Function),
-    );
+    expectAsked([{ groupId: group.groupId, afterSeq: 0, digest: null }]);
     expect(useAppStore.getState().groups[group.groupId].unreadCount).toBe(3);
   });
 
@@ -208,13 +205,7 @@ describe("loadAllGroups", () => {
 
     await loadAllGroups();
 
-    expect(rpcMock).toHaveBeenLastCalledWith(
-      RPC,
-      expect.objectContaining({
-        p_known: expect.arrayContaining([{ groupId: group.groupId, afterSeq: 0, digest: null }]),
-      }),
-      expect.any(Function),
-    );
+    expectAsked(expect.arrayContaining([{ groupId: group.groupId, afterSeq: 0, digest: null }]));
   });
 
   it("re-reads a ready group that was projected with a pending edit", async () => {
@@ -227,13 +218,7 @@ describe("loadAllGroups", () => {
 
       await loadAllGroups();
 
-      expect(rpcMock).toHaveBeenLastCalledWith(
-        RPC,
-        expect.objectContaining({
-          p_known: expect.arrayContaining([{ groupId: id, afterSeq: 0, digest: null }]),
-        }),
-        expect.any(Function),
-      );
+      expectAsked(expect.arrayContaining([{ groupId: id, afterSeq: 0, digest: null }]));
     } finally {
       unstage();
     }
@@ -253,9 +238,7 @@ describe("loadAllGroups", () => {
   });
 
   it("does not publish a prefetched group over a per-group read started during the batch", async () => {
-    const batch = holdBatch();
-    const sync = loadAllGroups();
-    await batch.started;
+    const { batch, load: sync } = await heldLoad();
     await readGroup(GROUPS[1]);
     batch.resolve(BATCH);
     await sync;
@@ -289,9 +272,7 @@ describe("loadAllGroups", () => {
     setBrowserSessionUser(me.id);
     useAppStore.setState({ lastBootstrappedAccountId: me.id });
     vi.mocked(readCachedLedger).mockImplementation(async (id) => ledgerOf(id));
-    const batch = holdBatch();
-    const sync = loadAllGroups();
-    await batch.started;
+    const { batch, load: sync } = await heldLoad();
     try {
       await showCachedGroups();
       for (const id of GROUPS) expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("stale");
@@ -306,9 +287,7 @@ describe("loadAllGroups", () => {
 
   it("does not undo an archive patch made while the batch is in flight", async () => {
     const [id] = GROUPS;
-    const batch = holdBatch();
-    const sync = loadAllGroups();
-    await batch.started;
+    const { batch, load: sync } = await heldLoad();
     useAppStore.getState().setGroupArchivedAt(id, AT);
     batch.resolve(BATCH);
 
@@ -350,9 +329,7 @@ describe("loadAllGroups", () => {
 
   it("drops an answer that arrives after the account changes", async () => {
     const before = useAppStore.getState();
-    const batch = holdBatch();
-    const sync = loadAllGroups();
-    await batch.started;
+    const { batch, load: sync } = await heldLoad();
     startNewSession();
     batch.resolve(BATCH);
     await sync;
@@ -455,8 +432,6 @@ describe("loadAllGroups", () => {
 });
 
 describe("catchUpGroup", () => {
-  const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
-
   it("stops showing the balance of the group that came back as confirmed when the read fails", async () => {
     await loadAllGroups();
     expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
@@ -521,7 +496,6 @@ it("waits for keyring sync before bootstrap reads the portfolio", async () => {
 });
 
 describe("loadVisibleGroups when the read of every group fails", () => {
-  const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
   const loseTheRead = () =>
     rpcMock.mockImplementation(async (name, args) => {
       if (name === RPC) throw new RequestError("network");
@@ -603,13 +577,9 @@ describe("loadVisibleGroups when the read of every group fails", () => {
 });
 
 describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
-  const portfolioReads = () => rpcMock.mock.calls.filter(([name]) => name === RPC).length;
-
   it("waits for the read sent after the bootstrap request instead of sending another", async () => {
     const mark = allGroupsRequestMark();
-    const batch = holdBatch();
-    const focus = loadAllGroups();
-    await batch.started;
+    const { batch, load: focus } = await heldLoad();
     let settled = false;
     const visible = loadVisibleGroups(mark).then(() => {
       settled = true;
@@ -635,9 +605,7 @@ describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
   });
 
   it("reads again after an in-flight read whose request left before the bootstrap request", async () => {
-    const batch = holdBatch();
-    const focus = loadAllGroups();
-    await batch.started;
+    const { batch, load: focus } = await heldLoad();
     const mark = allGroupsRequestMark();
     const visible = loadVisibleGroups(mark);
     await vi.waitFor(() => expect(requestGroupKeys).toHaveBeenCalledOnce());
@@ -707,9 +675,7 @@ describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
     useAppStore.getState().applyLedgerProjection({ snapshot, status: { kind: "error", code: "network" }, health: {} });
     vi.mocked(loadLedgerFrom).mockClear();
     const mark = allGroupsRequestMark();
-    const batch = holdBatch();
-    const focus = loadAllGroups();
-    await batch.started;
+    const { batch, load: focus } = await heldLoad();
     const visible = loadVisibleGroups(mark);
     await vi.waitFor(() => expect(requestGroupKeys).toHaveBeenCalledOnce());
 
@@ -731,8 +697,6 @@ describe("loadVisibleGroups after a bootstrap that changed no metadata", () => {
 });
 
 describe("loadVisibleGroups with an answer that left with the bootstrap", () => {
-  const portfolioReads = () => rpcMock.mock.calls.filter(([name]) => name === RPC).length;
-  const moneyReads = () => GROUPS.map((id) => selectMoneyRead(useAppStore.getState(), id));
   const answered = BATCH.groups.flatMap(({ change }) => (change === null ? [] : [change.metadata]));
 
   function bootstrapAnswers(early: EarlyReads, sealed: readonly SealedGroupLedgerMetadata[] = answered): Promise<void> {
@@ -882,10 +846,8 @@ describe("loadVisibleGroups with an answer that left with the bootstrap", () => 
 
     it("reads it once more when the load still under way fails", async () => {
       const first = await openFirst();
-      const batch = holdBatch();
       bootstrap("Viagem");
-      const list = loadAllGroups();
-      await batch.started;
+      const { batch, load: list } = await heldLoad();
       first.finish();
       await first.load;
       batch.reject(new Error("offline"));

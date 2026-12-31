@@ -46,16 +46,7 @@ describe("selectGroupListSections", () => {
         invited: snapshot("invited", { members: [member(me.id, "invited", "user-2")] }),
         dm: snapshot("dm", {
           members: [member(me.id, "accepted")],
-          group: {
-            id: "dm",
-            kind: "dm",
-            name: "",
-            creatorId: me.id,
-            dmUserA: me.id,
-            dmUserB: "user-2",
-            ledgerVersion: 1,
-            createdAt: "2026-01-01T00:00:00Z",
-          },
+          group: { kind: "dm", name: "", dmUserA: me.id, dmUserB: "user-2" },
         }),
       },
       groupOrder: ["invited", "dm"],
@@ -130,16 +121,7 @@ describe("selectPendingInvitations", () => {
         }),
         dm1: snapshot("dm1", {
           members: [member("user-1", "invited", "user-2"), member("user-2", "accepted")],
-          group: {
-            id: "dm1",
-            kind: "dm",
-            name: "DM",
-            creatorId: "user-2",
-            dmUserA: "user-1",
-            dmUserB: "user-2",
-            ledgerVersion: 1,
-            createdAt: "2026-01-01T00:00:00Z",
-          },
+          group: { kind: "dm", name: "DM", creatorId: "user-2", dmUserA: "user-1", dmUserB: "user-2" },
         }),
         g2: snapshot("g2", { members: [member("user-2", "accepted")] }),
       },
@@ -209,16 +191,7 @@ describe("groupNameOf", () => {
 
   it("names a DM by the counterparty projection when the membership is gone", () => {
     const retained = snapshot("dm2", {
-      group: {
-        id: "dm2",
-        kind: "dm",
-        name: "",
-        creatorId: me.id,
-        dmUserA: me.id,
-        dmUserB: "user-gone",
-        ledgerVersion: 1,
-        createdAt: "2026-01-01T00:00:00Z",
-      },
+      group: { kind: "dm", name: "", dmUserA: me.id, dmUserB: "user-gone" },
       dmState: "normal",
       dmCounterparty: { id: "user-gone", handle: "gone", name: "Conta excluída", avatarUrl: null, isBot: false },
       members: [member(me.id, "accepted")],

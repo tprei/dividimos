@@ -40,13 +40,15 @@ describe("open ledger details", () => {
   const initial = expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 3, versionNo: 1, totalCents: 1000 });
   const initialContent = content("Almoço");
 
+  function history(
+    versions: DecryptedExpenseVersion[],
+    fields: Pick<ExpenseHistory, "chainValid"> & Partial<ExpenseHistory>,
+  ): ExpenseHistory {
+    return { versions, contents: new Map([[1, initialContent]]), contentHashes: new Map(), ...fields };
+  }
+
   beforeEach(() => {
-    vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial],
-      contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValue(history([initial], { chainValid: true }));
   });
 
   it("keeps a fresh expense detail without re-reading it", async () => {
@@ -87,15 +89,15 @@ describe("open ledger details", () => {
     vi.mocked(loadContentVersions).mockResolvedValue([
       { groupId: GROUP, expenseId: EXPENSE, versionNo: 2, content: nextContent },
     ]);
-    vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial, next],
-      contents: new Map([
-        [1, initialContent],
-        [2, nextContent],
-      ]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValue(
+      history([initial, next], {
+        chainValid: true,
+        contents: new Map([
+          [1, initialContent],
+          [2, nextContent],
+        ]),
+      }),
+    );
 
     await readGroup(GROUP);
 
@@ -114,8 +116,8 @@ describe("open ledger details", () => {
     expect(useAppStore.getState().expenseHealth[EXPENSE]?.chainValid).toBe(true);
     const rejected = { ...initial, seq: 4, versionNo: 2, signatureValid: false };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [rejected]));
-    const history = Promise.withResolvers<ExpenseHistory>();
-    vi.mocked(loadExpenseHistory).mockReturnValue(history.promise);
+    const answer = Promise.withResolvers<ExpenseHistory>();
+    vi.mocked(loadExpenseHistory).mockReturnValue(answer.promise);
 
     await readGroup(GROUP);
 
@@ -124,12 +126,7 @@ describe("open ledger details", () => {
       invalidLatest: true,
       chainValid: null,
     });
-    history.resolve({
-      versions: [initial, rejected],
-      contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(),
-      chainValid: false,
-    });
+    answer.resolve(history([initial, rejected], { chainValid: false }));
     await vi.waitFor(() => expect(useAppStore.getState().expenseHealth[EXPENSE]?.chainValid).toBe(false), {
       interval: 5,
     });
@@ -140,12 +137,7 @@ describe("open ledger details", () => {
   it("evicts an open expense and its room link once a refused create is denied", async () => {
     const refused = { ...initial, expenseId: GUEST_EXPENSE, seq: 4 };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [refused]));
-    vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [refused],
-      contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValue(history([refused], { chainValid: true }));
     vi.mocked(rpc).mockImplementationOnce(
       async () =>
         ({
@@ -206,12 +198,7 @@ describe("open ledger details", () => {
       createdAt: AT,
     };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [guestExpense]));
-    vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [guestExpense],
-      contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValue(history([guestExpense], { chainValid: true }));
     await loadExpense(GUEST_EXPENSE);
     const secondPerson = () => useAppStore.getState().expenseDetails[GUEST_EXPENSE]?.participants[1];
     expect(secondPerson()).toMatchObject({ kind: "guest", user: null, guest: { id: GUEST } });
@@ -236,21 +223,16 @@ describe("open ledger details", () => {
     const nextContent = content("Almoço em grupo");
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [next]));
     vi.mocked(loadExpenseHistory)
-      .mockResolvedValueOnce({
-        versions: [initial],
-        contents: new Map([[1, initialContent]]),
-        contentHashes: new Map(),
-        chainValid: true,
-      })
-      .mockResolvedValueOnce({
-        versions: [initial, next],
-        contents: new Map([
-          [1, initialContent],
-          [2, nextContent],
-        ]),
-        contentHashes: new Map(),
-        chainValid: true,
-      });
+      .mockResolvedValueOnce(history([initial], { chainValid: true }))
+      .mockResolvedValueOnce(
+        history([initial, next], {
+          chainValid: true,
+          contents: new Map([
+            [1, initialContent],
+            [2, nextContent],
+          ]),
+        }),
+      );
 
     await loadExpense(EXPENSE);
 
@@ -266,15 +248,15 @@ describe("open ledger details", () => {
 
   it("settles on the folded version when the history already holds a newer one", async () => {
     const next = { ...initial, seq: 4, versionNo: 2 };
-    vi.mocked(loadExpenseHistory).mockResolvedValueOnce({
-      versions: [initial, next],
-      contents: new Map([
-        [1, initialContent],
-        [2, content("Almoço em grupo")],
-      ]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValueOnce(
+      history([initial, next], {
+        chainValid: true,
+        contents: new Map([
+          [1, initialContent],
+          [2, content("Almoço em grupo")],
+        ]),
+      }),
+    );
 
     await loadExpense(EXPENSE);
 
@@ -283,12 +265,7 @@ describe("open ledger details", () => {
   });
 
   it("fails with invalid_wire instead of re-reading when a folded version arrives without money", async () => {
-    vi.mocked(loadExpenseHistory).mockResolvedValueOnce({
-      versions: [{ ...initial, money: null }],
-      contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValueOnce(history([{ ...initial, money: null }], { chainValid: true }));
 
     await expect(loadExpense(EXPENSE)).rejects.toMatchObject({ code: "invalid_wire" });
 
@@ -299,12 +276,7 @@ describe("open ledger details", () => {
   it("fails with invalid_wire when the re-read still omits a version the fold records", async () => {
     const next = { ...initial, seq: 4, versionNo: 2 };
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [next]));
-    vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial],
-      contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValue(history([initial], { chainValid: true }));
 
     await expect(loadExpense(EXPENSE)).rejects.toMatchObject({
       code: "invalid_wire",
@@ -333,25 +305,20 @@ describe("open ledger details", () => {
       interval: 5,
     });
 
-    stale.resolve({
-      versions: [initial],
-      contents: new Map([[1, initialContent]]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    stale.resolve(history([initial], { chainValid: true }));
     await olderRead;
     expect(useAppStore.getState().expenseHealth[EXPENSE]).toMatchObject({ lastRecordedVersionNo: 2 });
     expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(1);
 
-    followUp.resolve({
-      versions: [initial, next],
-      contents: new Map([
-        [1, initialContent],
-        [2, nextContent],
-      ]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    followUp.resolve(
+      history([initial, next], {
+        chainValid: true,
+        contents: new Map([
+          [1, initialContent],
+          [2, nextContent],
+        ]),
+      }),
+    );
     await vi.waitFor(() => expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(2), {
       interval: 5,
     });
@@ -363,15 +330,15 @@ describe("open ledger details", () => {
     vi.mocked(loadContentVersions).mockResolvedValue([
       { groupId: GROUP, expenseId: EXPENSE, versionNo: 2, content: initialContent },
     ]);
-    vi.mocked(loadExpenseHistory).mockResolvedValue({
-      versions: [initial, next],
-      contents: new Map([
-        [1, initialContent],
-        [2, initialContent],
-      ]),
-      contentHashes: new Map(),
-      chainValid: true,
-    });
+    vi.mocked(loadExpenseHistory).mockResolvedValue(
+      history([initial, next], {
+        chainValid: true,
+        contents: new Map([
+          [1, initialContent],
+          [2, initialContent],
+        ]),
+      }),
+    );
     await loadExpense(EXPENSE);
     await readGroup(GROUP);
     vi.clearAllMocks();

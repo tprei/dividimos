@@ -94,6 +94,14 @@ function seed(snapshots: GroupSnapshot[], hydrated = true) {
   });
 }
 
+/** An invitation from Carol that the viewer has not answered. */
+function invitationTo(groupId: string, name: string): GroupSnapshot {
+  return snapshot(groupId, {
+    group: { name },
+    members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
+  });
+}
+
 function owedTrip(): GroupSnapshot {
   return snapshot("g1", {
     group: { name: "Viagem" },
@@ -327,10 +335,7 @@ describe("GroupsListContent", () => {
   });
 
   it("removes an invitation only after the accepted snapshot lands", async () => {
-    const invitedSnapshot = snapshot("g2", {
-      group: { name: "Casa nova" },
-      members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
-    });
+    const invitedSnapshot = invitationTo("g2", "Casa nova");
     const acceptedSnapshot = snapshot("g2", {
       group: { name: "Casa nova", ledgerVersion: 2 },
       members: [member("user-1", "Alice", "accepted"), member("user-2", "Carol", "accepted")],
@@ -371,12 +376,7 @@ describe("GroupsListContent", () => {
   });
 
   it("keeps a failed invitation visible and shows the error toast", async () => {
-    seed([
-      snapshot("g2", {
-        group: { name: "Casa nova" },
-        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
-      }),
-    ]);
+    seed([invitationTo("g2", "Casa nova")]);
     vi.mocked(acceptInvitation).mockRejectedValueOnce(new RequestError("network"));
 
     render(<GroupsListContent />);
@@ -391,12 +391,7 @@ describe("GroupsListContent", () => {
   });
 
   it("names the group before declining a settled invitation", async () => {
-    seed([
-      snapshot("g2", {
-        group: { name: "Casa nova" },
-        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
-      }),
-    ]);
+    seed([invitationTo("g2", "Casa nova")]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(0);
     vi.mocked(declineInvitation).mockResolvedValue({
       groupId: "g2",
@@ -417,12 +412,7 @@ describe("GroupsListContent", () => {
   });
 
   it("shows Recusando… in the question while the invitation is declined", async () => {
-    seed([
-      snapshot("g2", {
-        group: { name: "Casa nova" },
-        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
-      }),
-    ]);
+    seed([invitationTo("g2", "Casa nova")]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(0);
     vi.mocked(declineInvitation).mockReturnValueOnce(new Promise<never>(() => {}));
 
@@ -441,12 +431,7 @@ describe("GroupsListContent", () => {
     [300, "Você tem saldo em aberto aqui."],
     [null, "Não deu pra conferir se você tem saldo em aberto aqui."],
   ])("warns before declining with preview %s and commits only after confirmation", async (net, warning) => {
-    seed([
-      snapshot("g2", {
-        group: { name: "Casa nova" },
-        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
-      }),
-    ]);
+    seed([invitationTo("g2", "Casa nova")]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(net);
     vi.mocked(declineInvitation).mockResolvedValue({
       groupId: "g2",
@@ -468,12 +453,7 @@ describe("GroupsListContent", () => {
   });
 
   it("keeps the invitation when the decline warning is cancelled", async () => {
-    seed([
-      snapshot("g2", {
-        group: { name: "Casa nova" },
-        members: [member("user-1", "Alice", "invited", "user-2"), member("user-2", "Carol", "accepted")],
-      }),
-    ]);
+    seed([invitationTo("g2", "Casa nova")]);
     vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(-250);
 
     render(<GroupsListContent />);

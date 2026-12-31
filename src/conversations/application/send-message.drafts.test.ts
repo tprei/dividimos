@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
-import type { OpenedChatMessage, SealedChatLive } from "@/groups/infrastructure/message-wire";
+import type { OpenedChatMessage } from "@/groups/infrastructure/message-wire";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ChatMessage } from "@/groups/domain/message";
@@ -14,6 +12,7 @@ import { loadConversation } from "@/conversations/application/load-conversation"
 import { startNewSession } from "@/shared/backend/session";
 import { signedInUser, person, snapshot } from "@/test/store-fixtures";
 import { loadedConversation } from "@/test/conversation-fixtures";
+import { fixedKeyAccount, refuse, reply, sealedRow, tombstoneOf, type SendArgs } from "./sealed-send-test-support";
 
 // The real sealed sender runs: only the transport and the key lookups are
 // mocked, so every assertion exercises the exact envelope that ships.
@@ -75,28 +74,7 @@ const OLD_MESSAGE: ChatMessage = {
   sender: OTHER_PROFILE,
 };
 
-type SendArgs = Record<"p_client_id" | "p_group_id" | "p_ct" | "p_commitment" | "p_signature", string> &
-  Record<"p_epoch" | "p_sender_generation", number>;
-
-function row(args: SendArgs): SealedChatLive {
-  return {
-    id: MESSAGE,
-    groupId: args.p_group_id,
-    clientId: args.p_client_id,
-    senderId: ME_ID,
-    sender: null,
-    createdAt: SENT_AT,
-    erased: false,
-    epoch: args.p_epoch,
-    senderGeneration: args.p_sender_generation,
-    ct: args.p_ct,
-    commitment: args.p_commitment,
-    signature: args.p_signature,
-  };
-}
-
-const reply = (data: unknown) => ({ data, error: null, status: 200 });
-const refuse = (message: string, status = 400) => ({ data: null, error: { message }, status });
+const row = (args: SendArgs) => sealedRow(args, { id: MESSAGE, senderId: ME_ID, createdAt: SENT_AT });
 type Reply = { data: unknown; error: { message: string } | null; status: number };
 
 function groupSnapshot(groupId: string, status: "accepted" | "invited" = "accepted"): GroupSnapshot {
@@ -166,19 +144,7 @@ beforeEach(async () => {
   startNewSession();
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
-  const [identity, first] = await Promise.all([generateIdentityKeyPair(), importAeadKey(new Uint8Array(32).fill(1))]);
-  firstKey = first;
-  account = {
-    userId: ME_ID,
-    generation: 1,
-    identityPublicRaw: identity.publicRaw,
-    signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: first,
-    encryptionPublicRaw: new Uint8Array(32),
-    selfDataKey: first,
-    vendorDataKey: first,
-    receiptDigestKey: new Uint8Array(32),
-  };
+  ({ account, key: firstKey } = await fixedKeyAccount(ME_ID, 1));
   useAppStore.setState({ me: ME });
   useKeyStore.setState({ userId: ME_ID, account });
   seedConversation();
@@ -372,17 +338,7 @@ describe("sendMessage", () => {
 
   it("publishes a scoped tombstone acknowledgement without an old epoch key", async () => {
     useAppStore.setState({ groups: { [GROUP]: groupSnapshot(GROUP) } });
-    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) =>
-      reply({
-        ...row(args),
-        erased: true,
-        epoch: null,
-        senderGeneration: null,
-        ct: null,
-        commitment: null,
-        signature: null,
-      }),
-    );
+    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) => reply(tombstoneOf(row(args))));
     mocks.epochKey.mockResolvedValue(null);
     const tombstone = await sendMessage(GROUP, TEXT, DRAFT);
     expect(tombstone).toMatchObject({ id: MESSAGE, clientId: DRAFT, erased: true, content: null });

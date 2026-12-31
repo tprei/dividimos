@@ -26,8 +26,10 @@ const defaultProps: QuickChargeSheetProps = {
   anchor: createAnchor(),
 };
 
-function renderSheet(overrides: Partial<QuickChargeSheetProps> = {}) {
-  return render(<QuickChargeSheet {...defaultProps} {...overrides} />);
+function renderSheet(overrides: Partial<Omit<QuickChargeSheetProps, "onConfirm">> = {}) {
+  const user = userEvent.setup();
+  const onConfirm = vi.fn();
+  return { user, onConfirm, ...render(<QuickChargeSheet {...defaultProps} onConfirm={onConfirm} {...overrides} />) };
 }
 
 describe("QuickChargeSheet", () => {
@@ -37,9 +39,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("asks who to charge in a group and charges that person", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ people: [maria, bruno], onConfirm });
+    const { user, onConfirm } = renderSheet({ people: [maria, bruno] });
 
     expect(screen.getByRole("radio", { name: "Maria" })).toBeChecked();
     await user.click(screen.getByRole("radio", { name: "Bruno Dias" }));
@@ -65,8 +65,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("toggles payer when clicking counterparty", async () => {
-    const user = userEvent.setup();
-    renderSheet();
+    const { user } = renderSheet();
 
     await user.click(screen.getByTestId("quick-charge-payer-other"));
 
@@ -82,8 +81,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("enables confirm after entering an amount via quick add", async () => {
-    const user = userEvent.setup();
-    renderSheet();
+    const { user } = renderSheet();
 
     await user.click(screen.getByLabelText("Adicionar R$10"));
 
@@ -91,9 +89,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("calls onConfirm with ChatExpenseResult when confirmed", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm });
+    const { user, onConfirm } = renderSheet();
 
     await user.click(screen.getByLabelText("Adicionar R$50"));
     await user.click(screen.getByTestId("quick-charge-confirm"));
@@ -109,10 +105,8 @@ describe("QuickChargeSheet", () => {
   });
 
   it("never records an amount other than the one typed", async () => {
-    const onConfirm = vi.fn();
     const onEdit = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm, onEdit });
+    const { user, onConfirm } = renderSheet({ onEdit });
     const amount = screen.getByTestId("quick-charge-amount");
 
     await user.type(amount, "12,500");
@@ -135,9 +129,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("does not keep the old amount when a pasted one cannot be read", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm });
+    const { user, onConfirm } = renderSheet();
     const amount = screen.getByTestId<HTMLInputElement>("quick-charge-amount");
 
     await user.click(screen.getByLabelText("Adicionar R$50"));
@@ -151,9 +143,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("sets payerHandle to counterparty when payer toggled", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm });
+    const { user, onConfirm } = renderSheet();
 
     await user.click(screen.getByLabelText("Adicionar R$10"));
     await user.click(screen.getByTestId("quick-charge-payer-other"));
@@ -163,8 +153,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("shows 'Devo a' header and 'Registrar' confirm text when counterparty paid", async () => {
-    const user = userEvent.setup();
-    renderSheet();
+    const { user } = renderSheet();
 
     expect(screen.getByText("Cobrar de Maria")).toBeInTheDocument();
     expect(screen.getByTestId("quick-charge-confirm")).toHaveTextContent("Cobrar");
@@ -177,9 +166,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("generates an owed-direction description when counterparty paid", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm });
+    const { user, onConfirm } = renderSheet();
 
     await user.click(screen.getByTestId("quick-charge-payer-other"));
     await user.click(screen.getByLabelText("Adicionar R$10"));
@@ -196,8 +183,7 @@ describe("QuickChargeSheet", () => {
 
   it("calls onEdit when edit button clicked", async () => {
     const onEdit = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onEdit });
+    const { user } = renderSheet({ onEdit });
 
     await user.click(screen.getByLabelText("Adicionar R$5"));
     await user.click(screen.getByTestId("quick-charge-edit"));
@@ -208,8 +194,7 @@ describe("QuickChargeSheet", () => {
 
   it("dismisses an empty charge with Escape", async () => {
     const onDismiss = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onDismiss });
+    const { user } = renderSheet({ onDismiss });
 
     await user.keyboard("{Escape}");
 
@@ -217,9 +202,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("uses auto-generated description by default", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm });
+    const { user, onConfirm } = renderSheet();
 
     await user.click(screen.getByLabelText("Adicionar R$10"));
     await user.click(screen.getByTestId("quick-charge-confirm"));
@@ -229,9 +212,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("uses custom description when edited", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm });
+    const { user, onConfirm } = renderSheet();
 
     const descInput = screen.getByTestId("quick-charge-description");
     fireEvent.change(descInput, { target: { value: "Pizza" } });
@@ -272,8 +253,7 @@ describe("QuickChargeSheet", () => {
     });
 
     it("renders Registrado! and success styling when status is confirmed and payer is other", async () => {
-      const user = userEvent.setup();
-      const { rerender } = renderSheet({ status: "idle" });
+      const { user, rerender } = renderSheet({ status: "idle" });
       await user.click(screen.getByTestId("quick-charge-payer-other"));
       rerender(<QuickChargeSheet {...defaultProps} status="confirmed" />);
 
@@ -340,9 +320,7 @@ describe("QuickChargeSheet", () => {
   });
 
   it("accumulates quick add amounts", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    renderSheet({ onConfirm });
+    const { user, onConfirm } = renderSheet();
 
     await user.click(screen.getByLabelText("Adicionar R$10"));
     await user.click(screen.getByLabelText("Adicionar R$5"));
@@ -352,13 +330,11 @@ describe("QuickChargeSheet", () => {
   });
 
   it("never moves the amount to someone else when the chosen person leaves", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    const view = renderSheet({ people: [maria, bruno], onConfirm });
+    const { user, onConfirm, rerender } = renderSheet({ people: [maria, bruno] });
     await user.click(screen.getByRole("radio", { name: "Bruno Dias" }));
     await user.click(screen.getByLabelText("Adicionar R$50"));
 
-    view.rerender(<QuickChargeSheet {...defaultProps} people={[maria]} onConfirm={onConfirm} />);
+    rerender(<QuickChargeSheet {...defaultProps} people={[maria]} onConfirm={onConfirm} />);
 
     expect(screen.getByTestId("quick-charge-confirm")).toBeDisabled();
     expect(screen.getByRole("radio", { name: "Maria" })).not.toBeChecked();

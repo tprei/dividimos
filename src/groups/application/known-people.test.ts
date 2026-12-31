@@ -133,16 +133,7 @@ describe("rankKnownPeople", () => {
     const groups = {
       dm1: dmSnapshotWith("dm1", [member(me.id, "accepted"), member("user-2", "invited", me.id)]),
       dm2: snapshot("dm2", {
-        group: {
-          id: "dm2",
-          kind: "dm",
-          name: "",
-          creatorId: me.id,
-          dmUserA: me.id,
-          dmUserB: "user-5",
-          ledgerVersion: 1,
-          createdAt: "2026-01-01T00:00:00Z",
-        },
+        group: { kind: "dm", name: "", dmUserA: me.id, dmUserB: "user-5" },
         members: [member(me.id, "accepted")],
         dmState: "normal",
         dmCounterparty: namedMember("user-5", "invited", me.id).user,
