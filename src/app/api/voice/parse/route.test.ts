@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { jsonPost } from "@/test/json-post";
+import { itParsesExpenseTextRequests } from "@/test/parse-route-contract";
 
 const mockGetUser = vi.fn();
 vi.mock("@/shared/backend/supabase-server", () => ({
@@ -26,24 +28,11 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 }));
 
 const { POST } = await import("./route");
-const { AppError } = await import("@/shared/backend/api-error");
 
-const DAILY_BUDGET_MESSAGE = "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
-const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída e não pode mais usar o Dividimos.";
+const ROUTE_URL = "http://localhost/api/voice/parse";
 
 function jsonRequest(body: Record<string, unknown>) {
-  return new Request("http://localhost/api/voice/parse", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-function textRequest(text: string) {
-  return new Request("http://localhost/api/voice/parse", {
-    method: "POST",
-    body: text,
-  });
+  return jsonPost(ROUTE_URL, body);
 }
 
 describe("POST /api/voice/parse", () => {
@@ -60,18 +49,14 @@ describe("POST /api/voice/parse", () => {
     mockEnforceAiBudget.mockResolvedValue(undefined);
   });
 
-  // --- Auth ---
-
-  it("returns 401 when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const res = await POST(jsonRequest({ text: "pizza 50 reais" }));
-
-    expect(res.status).toBe(401);
-    const body = await res.json();
-    expect(body.error).toBe("Não autenticado");
-    expect(mockEnforceRateLimit).not.toHaveBeenCalled();
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
+  itParsesExpenseTextRequests({
+    url: ROUTE_URL,
+    post: POST,
+    getUser: mockGetUser,
+    parser: mockParseVoiceExpense,
+    rateLimit: mockEnforceRateLimit,
+    aiBudget: mockEnforceAiBudget,
+    parsed: { title: "Test", totalCents: 100 },
   });
 
   // --- GEMINI_API_KEY ---
@@ -88,208 +73,6 @@ describe("POST /api/voice/parse", () => {
     expect(mockParseVoiceExpense).not.toHaveBeenCalled();
   });
 
-  it("returns 503 when GEMINI_API_KEY is whitespace only", async () => {
-    vi.stubEnv("GEMINI_API_KEY", "   ");
-
-    const res = await POST(jsonRequest({ text: "pizza 50 reais" }));
-
-    expect(res.status).toBe(503);
-    expect(mockEnforceRateLimit).not.toHaveBeenCalled();
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("trims a padded GEMINI_API_KEY before passing it to the parser", async () => {
-    vi.stubEnv("GEMINI_API_KEY", "  test-key  ");
-    mockParseVoiceExpense.mockResolvedValue({ title: "Test" });
-
-    await POST(jsonRequest({ text: "pizza" }));
-
-    expect(mockParseVoiceExpense).toHaveBeenCalledWith("pizza", "test-key", undefined);
-  });
-
-  // --- Body parsing ---
-
-  it("returns 400 when body is not valid JSON", async () => {
-    const res = await POST(textRequest("not json"));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Corpo da requisicao invalido");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  // --- Text validation ---
-
-  it("returns 400 when text field is missing", async () => {
-    const res = await POST(jsonRequest({}));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Campo 'text' obrigatorio");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 when text is empty string", async () => {
-    const res = await POST(jsonRequest({ text: "" }));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Campo 'text' obrigatorio");
-  });
-
-  it("returns 400 when text is whitespace only", async () => {
-    const res = await POST(jsonRequest({ text: "   " }));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Campo 'text' obrigatorio");
-  });
-
-  it("returns 400 when text is not a string", async () => {
-    const res = await POST(jsonRequest({ text: 123 }));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Campo 'text' obrigatorio");
-  });
-
-  it("returns 413 when text exceeds 2000 characters", async () => {
-    const res = await POST(jsonRequest({ text: "a".repeat(2001) }));
-
-    expect(res.status).toBe(413);
-    const body = await res.json();
-    expect(body.error).toContain("2000");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("accepts text at exactly 2000 characters", async () => {
-    mockParseVoiceExpense.mockResolvedValue({ title: "Test", totalCents: 100 });
-
-    const res = await POST(jsonRequest({ text: "a".repeat(2000) }));
-
-    expect(res.status).toBe(200);
-  });
-
-  // --- Members validation ---
-
-  it("returns 400 when members is not an array", async () => {
-    const res = await POST(jsonRequest({ text: "pizza", members: "not-array" }));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Campo 'members' deve ser um array");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 when members exceeds 100 items", async () => {
-    const members = Array.from({ length: 101 }, (_, i) => ({
-      handle: `user${i}`,
-      name: `User ${i}`,
-    }));
-
-    const res = await POST(jsonRequest({ text: "pizza", members }));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("limite");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("accepts members at exactly 100 items", async () => {
-    mockParseVoiceExpense.mockResolvedValue({ title: "Test", totalCents: 100 });
-    const members = Array.from({ length: 100 }, (_, i) => ({
-      handle: `user${i}`,
-      name: `User ${i}`,
-    }));
-
-    const res = await POST(jsonRequest({ text: "pizza", members }));
-
-    expect(res.status).toBe(200);
-  });
-
-  it("returns 400 when member handle is not a string", async () => {
-    const res = await POST(
-      jsonRequest({
-        text: "pizza",
-        members: [{ handle: 123, name: "Test" }],
-      }),
-    );
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Cada membro deve ter 'handle' e 'name'");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 when member name is not a string", async () => {
-    const res = await POST(
-      jsonRequest({
-        text: "pizza",
-        members: [{ handle: "test", name: null }],
-      }),
-    );
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Cada membro deve ter 'handle' e 'name'");
-  });
-
-  it("returns 400 (not a TypeError) when a members entry is null", async () => {
-    const res = await POST(jsonRequest({ text: "pizza", members: [null] }));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Cada membro deve ter 'handle' e 'name'");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 when a members entry is a primitive", async () => {
-    const res = await POST(jsonRequest({ text: "pizza", members: ["not-an-object"] }));
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toBe("Cada membro deve ter 'handle' e 'name'");
-  });
-
-  it("returns 400 when member handle exceeds 50 chars", async () => {
-    const res = await POST(
-      jsonRequest({
-        text: "pizza",
-        members: [{ handle: "a".repeat(51), name: "Test" }],
-      }),
-    );
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("tamanho");
-  });
-
-  it("returns 400 when member name exceeds 100 chars", async () => {
-    const res = await POST(
-      jsonRequest({
-        text: "pizza",
-        members: [{ handle: "test", name: "a".repeat(101) }],
-      }),
-    );
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("tamanho");
-  });
-
-  it("accepts member with handle at 50 chars and name at 100 chars", async () => {
-    mockParseVoiceExpense.mockResolvedValue({ title: "Test", totalCents: 100 });
-
-    const res = await POST(
-      jsonRequest({
-        text: "pizza",
-        members: [{ handle: "a".repeat(50), name: "b".repeat(100) }],
-      }),
-    );
-
-    expect(res.status).toBe(200);
-  });
-
   // --- Rate limiting ---
 
   it("calls enforceRateLimit with the voice.parse bucket and the authenticated user id", async () => {
@@ -298,21 +81,6 @@ describe("POST /api/voice/parse", () => {
     await POST(jsonRequest({ text: "pizza" }));
 
     expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("voice.parse", "user-123");
-  });
-
-  it("resolves the limiter before starting the parser call", async () => {
-    const order: string[] = [];
-    mockEnforceRateLimit.mockImplementation(async () => {
-      order.push("limiter");
-    });
-    mockParseVoiceExpense.mockImplementation(async () => {
-      order.push("parser");
-      return { title: "Test" };
-    });
-
-    await POST(jsonRequest({ text: "pizza" }));
-
-    expect(order).toEqual(["limiter", "parser"]);
   });
 
   it("passes a distinct subject per authenticated user id", async () => {
@@ -324,91 +92,6 @@ describe("POST /api/voice/parse", () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "user-B" } } });
     await POST(jsonRequest({ text: "pizza" }));
     expect(mockEnforceRateLimit).toHaveBeenLastCalledWith("voice.parse", "user-B");
-  });
-
-  it("returns 429 and invokes the parser zero times when the limiter is saturated on the first call", async () => {
-    mockEnforceRateLimit.mockRejectedValue(
-      new AppError("RATE_LIMIT_EXCEEDED", "Muitas requisições. Tente novamente em alguns segundos.", {
-        statusCode: 429,
-      }),
-    );
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(429);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Muitas requisições. Tente novamente em alguns segundos." });
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("simulates 30 admitted requests followed by a 31st rejection with parser count pinned at 30", async () => {
-    mockParseVoiceExpense.mockResolvedValue({ title: "Test" });
-    let call = 0;
-    mockEnforceRateLimit.mockImplementation(async () => {
-      call += 1;
-      if (call > 30) {
-        throw new AppError("RATE_LIMIT_EXCEEDED", "Muitas requisições. Tente novamente em alguns segundos.", {
-          statusCode: 429,
-        });
-      }
-    });
-
-    for (let i = 0; i < 30; i++) {
-      const res = await POST(jsonRequest({ text: "pizza" }));
-      expect(res.status).toBe(200);
-    }
-    expect(mockParseVoiceExpense).toHaveBeenCalledTimes(30);
-
-    const rejected = await POST(jsonRequest({ text: "pizza" }));
-    expect(rejected.status).toBe(429);
-    expect(mockParseVoiceExpense).toHaveBeenCalledTimes(30);
-  });
-
-  it("returns the exact safe 503 body and invokes the parser zero times when the limiter is unavailable", async () => {
-    mockEnforceRateLimit.mockRejectedValue(
-      new AppError("RATE_LIMIT_UNAVAILABLE", "Não foi possível verificar o limite de requisições."),
-    );
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Serviço temporariamente indisponível" });
-    expect(JSON.stringify(body)).not.toContain("verificar o limite");
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("returns the exact safe 503 body and invokes the parser zero times on an unknown limiter throw", async () => {
-    mockEnforceRateLimit.mockRejectedValue(new Error("unexpected"));
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Serviço temporariamente indisponível" });
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("shows exactly one limiter call after an admitted token even when the parser throws", async () => {
-    mockParseVoiceExpense.mockRejectedValue(new Error("Gemini API error"));
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(500);
-    expect(mockEnforceRateLimit).toHaveBeenCalledOnce();
-    expect(mockParseVoiceExpense).toHaveBeenCalledOnce();
-  });
-
-  it("shows exactly one limiter call after an admitted token even when the parser times out", async () => {
-    const err = new Error("timed out");
-    err.name = "TimeoutError";
-    mockParseVoiceExpense.mockRejectedValue(err);
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(504);
-    expect(mockEnforceRateLimit).toHaveBeenCalledOnce();
-    expect(mockParseVoiceExpense).toHaveBeenCalledOnce();
   });
 
   // --- Success ---
@@ -437,14 +120,6 @@ describe("POST /api/voice/parse", () => {
     expect(mockParseVoiceExpense).toHaveBeenCalledWith("pizza 50", "test-key", members);
   });
 
-  it("passes undefined members when not provided", async () => {
-    mockParseVoiceExpense.mockResolvedValue({ title: "Test" });
-
-    await POST(jsonRequest({ text: "pizza" }));
-
-    expect(mockParseVoiceExpense).toHaveBeenCalledWith("pizza", "test-key", undefined);
-  });
-
   // --- Error handling ---
 
   it("returns 500 when parseVoiceExpense throws a generic error", async () => {
@@ -459,32 +134,6 @@ describe("POST /api/voice/parse", () => {
     expect(body.timeout).toBe(false);
   });
 
-  it("returns 504 with timeout flag on TimeoutError", async () => {
-    const err = new Error("timed out");
-    err.name = "TimeoutError";
-    mockParseVoiceExpense.mockRejectedValue(err);
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(504);
-    const body = await res.json();
-    expect(body.timeout).toBe(true);
-    expect(body.code).toBe("LLM_TIMEOUT");
-    expect(body.retryable).toBe(true);
-  });
-
-  it("returns 504 with timeout flag on AbortError", async () => {
-    const err = new Error("aborted");
-    err.name = "AbortError";
-    mockParseVoiceExpense.mockRejectedValue(err);
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(504);
-    const body = await res.json();
-    expect(body.timeout).toBe(true);
-  });
-
   // --- Daily AI budget ---
 
   it("spends the daily AI budget with the authenticated user id alongside the per-minute limit", async () => {
@@ -494,58 +143,5 @@ describe("POST /api/voice/parse", () => {
 
     expect(mockEnforceAiBudget).toHaveBeenCalledExactlyOnceWith("user-123");
     expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("voice.parse", "user-123");
-  });
-
-  it("spends both limiters before reading the request body", async () => {
-    const order: string[] = [];
-    mockEnforceRateLimit.mockImplementation(async () => {
-      order.push("per-minute");
-    });
-    mockEnforceAiBudget.mockImplementation(async () => {
-      order.push("daily");
-    });
-
-    // The body never parses: a 400 here proves the limits ran first.
-    const res = await POST(textRequest("not json"));
-
-    expect(res.status).toBe(400);
-    expect(order).toEqual(["per-minute", "daily"]);
-  });
-
-  it("returns 429 with the daily-budget copy when the daily AI budget is exhausted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("RATE_LIMIT_EXCEEDED", DAILY_BUDGET_MESSAGE, { statusCode: 429 }),
-    );
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(429);
-    const body = await res.json();
-    expect(body).toEqual({ error: DAILY_BUDGET_MESSAGE });
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("returns 503 when the daily AI budget cannot be verified", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("RATE_LIMIT_UNAVAILABLE", "Não foi possível verificar o limite de requisições."),
-    );
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Serviço temporariamente indisponível" });
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
-  });
-
-  it("returns 403 and invokes the parser zero times when the account is deleted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(new AppError("ACCOUNT_DELETED", ACCOUNT_DELETED_MESSAGE));
-
-    const res = await POST(jsonRequest({ text: "pizza" }));
-
-    expect(res.status).toBe(403);
-    const body = await res.json();
-    expect(body).toEqual({ error: ACCOUNT_DELETED_MESSAGE });
-    expect(mockParseVoiceExpense).not.toHaveBeenCalled();
   });
 });

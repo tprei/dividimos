@@ -32,6 +32,13 @@ vi.mock("jose", () => ({
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
+function answerTokenExchange(accessToken: string, expiresInSeconds: number): void {
+  mockFetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ access_token: accessToken, expires_in: expiresInSeconds }),
+  });
+}
+
 describe("fcm", () => {
   const originalEnv = { ...process.env };
 
@@ -61,11 +68,7 @@ describe("fcm", () => {
   });
 
   it("sendFcmNotification returns true on successful delivery", async () => {
-    // Mock token exchange
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ access_token: "mock-access-token", expires_in: 3600 }),
-    });
+    answerTokenExchange("mock-access-token", 3600);
 
     // Mock FCM send
     mockFetch.mockResolvedValueOnce({
@@ -97,11 +100,7 @@ describe("fcm", () => {
   });
 
   it("sendFcmNotification returns false on 404 (unregistered token)", async () => {
-    // Token exchange
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ access_token: "mock-access-token", expires_in: 3600 }),
-    });
+    answerTokenExchange("mock-access-token", 3600);
 
     // FCM send — 404
     mockFetch.mockResolvedValueOnce({
@@ -122,10 +121,7 @@ describe("fcm", () => {
   });
 
   it("sendFcmNotification returns false on UNREGISTERED error", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ access_token: "mock-access-token", expires_in: 3600 }),
-    });
+    answerTokenExchange("mock-access-token", 3600);
 
     mockFetch.mockResolvedValueOnce({
       ok: false,
@@ -145,10 +141,7 @@ describe("fcm", () => {
   });
 
   it("sendFcmNotification throws on unexpected errors", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ access_token: "mock-access-token", expires_in: 3600 }),
-    });
+    answerTokenExchange("mock-access-token", 3600);
 
     mockFetch.mockResolvedValueOnce({
       ok: false,
@@ -176,10 +169,7 @@ describe("fcm", () => {
 
   it("caches the access token across calls", async () => {
     // First call: token exchange + send
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ access_token: "cached-token", expires_in: 3600 }),
-    });
+    answerTokenExchange("cached-token", 3600);
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
 
     const { sendFcmNotification, _resetTokenCache } = await import("./send-fcm");

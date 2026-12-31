@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { itRefusesOverTheDailyBudget } from "@/test/parse-route-contract";
 
 const mockGetUser = vi.fn();
 vi.mock("@/shared/backend/supabase-server", () => ({
@@ -28,7 +29,6 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 const { POST } = await import("./route");
 const { AppError } = await import("@/shared/backend/api-error");
 
-const DAILY_BUDGET_MESSAGE = "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
 const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída e não pode mais usar o Dividimos.";
 
 function audioRequest(options?: {
@@ -205,30 +205,10 @@ describe("POST /api/voice/transcribe", () => {
     expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("voice.transcribe", "user-123");
   });
 
-  it("returns 429 with the daily-budget copy when the daily AI budget is exhausted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("RATE_LIMIT_EXCEEDED", DAILY_BUDGET_MESSAGE, { statusCode: 429 }),
-    );
-
-    const res = await POST(audioRequest());
-
-    expect(res.status).toBe(429);
-    const body = await res.json();
-    expect(body).toEqual({ error: DAILY_BUDGET_MESSAGE });
-    expect(mockTranscribeVoiceAudio).not.toHaveBeenCalled();
-  });
-
-  it("returns 503 when the daily AI budget cannot be verified", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("RATE_LIMIT_UNAVAILABLE", "Não foi possível verificar o limite de requisições."),
-    );
-
-    const res = await POST(audioRequest());
-
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Serviço temporariamente indisponível" });
-    expect(mockTranscribeVoiceAudio).not.toHaveBeenCalled();
+  itRefusesOverTheDailyBudget({
+    send: () => POST(audioRequest()),
+    aiBudget: mockEnforceAiBudget,
+    work: mockTranscribeVoiceAudio,
   });
 
   it("returns 403 and invokes the transcriber zero times when the account is deleted", async () => {

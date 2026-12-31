@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as z from "zod/mini";
+import { jsonPost } from "@/test/json-post";
 import { createMockSupabase } from "@/test/mock-supabase";
 
 type MockValidationResult = { ok: true; value: unknown } | { ok: false; reason: "invalid" | "resolution_failed" };
@@ -35,11 +36,7 @@ vi.mock("@/shared/backend/server-secrets", () => ({
 import { POST } from "./route";
 
 function makeRequest(body: unknown): Request {
-  return new Request("http://localhost/api/push/status", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  return jsonPost("http://localhost/api/push/status", body);
 }
 
 describe("POST /api/push/status", () => {

@@ -66,17 +66,20 @@ import { __resetServiceWorkerForTests } from "@/notifications/infrastructure/ser
 import { signedInUser } from "@/test/store-fixtures";
 
 function stubNotification(permission: NotificationPermission): void {
-  Object.defineProperty(globalThis, "Notification", {
-    value: Object.assign(vi.fn(), { permission, requestPermission: vi.fn() }),
-    writable: true,
-    configurable: true,
-  });
+  vi.stubGlobal("Notification", Object.assign(vi.fn(), { permission, requestPermission: vi.fn() }));
+}
+
+/** The status check answers `subscribed`; the upload succeeds only with `uploadOk`. */
+function serverSays({ subscribed, uploadOk }: { subscribed: boolean; uploadOk: boolean }): void {
+  globalThis.fetch = vi.fn().mockImplementation((url: string) =>
+    Promise.resolve({
+      ok: uploadOk || url !== "/api/push/subscribe",
+      json: () => Promise.resolve(url === "/api/push/status" ? { subscribed } : uploadOk ? { ok: true } : {}),
+    }),
+  );
 }
 
 describe("usePushNotifications", () => {
-  const originalNavigator = globalThis.navigator;
-  const originalNotification = globalThis.Notification;
-
   let mockPushManager: {
     getSubscription: ReturnType<typeof vi.fn>;
     subscribe: ReturnType<typeof vi.fn>;
@@ -132,16 +135,12 @@ describe("usePushNotifications", () => {
     mockRegistration = { pushManager: mockPushManager };
 
     // Mock navigator.serviceWorker
-    Object.defineProperty(globalThis, "navigator", {
-      value: {
-        ...originalNavigator,
-        serviceWorker: {
-          ready: Promise.resolve(mockRegistration),
-          register: vi.fn().mockResolvedValue(mockRegistration),
-        },
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      serviceWorker: {
+        ready: Promise.resolve(mockRegistration),
+        register: vi.fn().mockResolvedValue(mockRegistration),
       },
-      writable: true,
-      configurable: true,
     });
 
     // Mock PushManager on window
@@ -155,25 +154,11 @@ describe("usePushNotifications", () => {
     stubNotification("default");
 
     // Mock fetch: status answers "owned", subscribe answers ok.
-    globalThis.fetch = vi.fn().mockImplementation((url: string) =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(url === "/api/push/status" ? { subscribed: true } : { ok: true }),
-      }),
-    );
+    serverSays({ subscribed: true, uploadOk: true });
   });
 
   afterEach(() => {
-    Object.defineProperty(globalThis, "navigator", {
-      value: originalNavigator,
-      writable: true,
-      configurable: true,
-    });
-    Object.defineProperty(globalThis, "Notification", {
-      value: originalNotification,
-      writable: true,
-      configurable: true,
-    });
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -193,21 +178,14 @@ describe("usePushNotifications", () => {
     const { result } = renderHook(() => usePushNotifications());
     expect(result.current.isInitializing).toBe(true);
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
+    await settle();
 
     expect(result.current.isInitializing).toBe(false);
   });
 
   it("reports subscribed only when the server says this account owns the endpoint", async () => {
     mockPushManager.getSubscription.mockResolvedValue(subscriptionWithCurrentKey());
-    globalThis.fetch = vi.fn().mockImplementation((url: string) =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(url === "/api/push/status" ? { subscribed: true } : { ok: true }),
-      }),
-    );
+    serverSays({ subscribed: true, uploadOk: true });
 
     const { result } = renderHook(() => usePushNotifications());
     await settle();
@@ -258,12 +236,7 @@ describe("usePushNotifications", () => {
 
   it("is not subscribed, with a retryable error, when the server rejects the upload", async () => {
     mockPushManager.getSubscription.mockResolvedValue(subscriptionWithCurrentKey());
-    globalThis.fetch = vi.fn().mockImplementation((url: string) =>
-      Promise.resolve({
-        ok: url !== "/api/push/subscribe",
-        json: () => Promise.resolve(url === "/api/push/status" ? { subscribed: false } : {}),
-      }),
-    );
+    serverSays({ subscribed: false, uploadOk: false });
 
     const { result } = renderHook(() => usePushNotifications());
     await settle();
@@ -275,12 +248,7 @@ describe("usePushNotifications", () => {
 
   it("retry keeps isLoading on until the re-check settles", async () => {
     mockPushManager.getSubscription.mockResolvedValue(subscriptionWithCurrentKey());
-    globalThis.fetch = vi.fn().mockImplementation((url: string) =>
-      Promise.resolve({
-        ok: url !== "/api/push/subscribe",
-        json: () => Promise.resolve(url === "/api/push/status" ? { subscribed: false } : {}),
-      }),
-    );
+    serverSays({ subscribed: false, uploadOk: false });
 
     const { result } = renderHook(() => usePushNotifications());
     await settle();
@@ -371,9 +339,7 @@ describe("usePushNotifications", () => {
 
     const { result } = renderHook(() => usePushNotifications());
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
+    await settle();
 
     await act(async () => {
       await result.current.unsubscribe();
@@ -411,9 +377,7 @@ describe("usePushNotifications", () => {
       expect(result.current.isNative).toBe(true);
 
       // Let the mount-time check resolve
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-      });
+      await settle();
     });
 
     it("re-registers FCM token on startup for an account that opted in", async () => {
@@ -444,9 +408,7 @@ describe("usePushNotifications", () => {
 
       const { result } = renderHook(() => usePushNotifications());
 
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-      });
+      await settle();
 
       expect(result.current.permission).toBe("default");
       expect(result.current.isSubscribed).toBe(false);
@@ -458,9 +420,7 @@ describe("usePushNotifications", () => {
 
       const { result } = renderHook(() => usePushNotifications());
 
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-      });
+      await settle();
 
       expect(result.current.permission).toBe("default");
     });
@@ -470,9 +430,7 @@ describe("usePushNotifications", () => {
 
       const { result } = renderHook(() => usePushNotifications());
 
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-      });
+      await settle();
 
       expect(result.current.permission).toBe("denied");
       expect(result.current.isSubscribed).toBe(false);
@@ -485,9 +443,7 @@ describe("usePushNotifications", () => {
 
       const { result } = renderHook(() => usePushNotifications());
 
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-      });
+      await settle();
 
       const subscribePromise = act(async () => {
         await result.current.subscribe();
@@ -518,9 +474,7 @@ describe("usePushNotifications", () => {
 
       const { result } = renderHook(() => usePushNotifications());
 
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-      });
+      await settle();
 
       await act(async () => {
         await result.current.subscribe();
@@ -624,9 +578,7 @@ describe("usePushNotifications", () => {
 
       const { result } = renderHook(() => usePushNotifications());
 
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 10));
-      });
+      await settle();
 
       const subscribePromise = act(async () => {
         await result.current.subscribe();

@@ -50,6 +50,14 @@ import {
   unregisterNativePushToken,
 } from "./native-push";
 
+/** Registers and answers with `token` once the listener is attached. */
+async function register(token: string): Promise<void> {
+  const registration = registerNativePushToken();
+  await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
+  await registrationHandler!({ value: token });
+  await registration;
+}
+
 describe("native-registration", () => {
   beforeEach(() => {
     __resetNativeRegistrationForTests();
@@ -142,14 +150,7 @@ describe("native-registration", () => {
   });
 
   it("reuses attached listeners across multiple register calls", async () => {
-    const firstPromise = registerNativePushToken();
-
-    await vi.waitFor(() => {
-      expect(registrationHandler).not.toBeNull();
-    });
-
-    await registrationHandler!({ value: "token-1" });
-    await firstPromise;
+    await register("token-1");
 
     mockAddListener.mockClear();
 
@@ -167,12 +168,7 @@ describe("native-registration", () => {
   });
 
   it("re-POSTs refreshed tokens via the persistent listener", async () => {
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => {
-      expect(registrationHandler).not.toBeNull();
-    });
-    await registrationHandler!({ value: "token-1" });
-    await promise;
+    await register("token-1");
 
     // Token refresh (listener fires again, no pending caller)
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockClear();
@@ -191,20 +187,14 @@ describe("native-registration", () => {
     const listener = vi.fn();
     const unsub = subscribeToFcmToken(listener);
 
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "notified-token" });
-    await promise;
+    await register("notified-token");
 
     expect(listener).toHaveBeenCalledWith("notified-token");
     unsub();
   });
 
   it("unregister POSTs unsubscribe and calls native unregister", async () => {
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "token-to-remove" });
-    await promise;
+    await register("token-to-remove");
 
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockClear();
     await unregisterNativePushToken();
@@ -228,10 +218,7 @@ describe("native-registration", () => {
   });
 
   it("clears local state when server unsubscribe fails", async () => {
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "token-x" });
-    await promise;
+    await register("token-x");
 
     globalThis.fetch = vi.fn().mockRejectedValue(new Error("network"));
     await expect(unregisterNativePushToken()).rejects.toThrow("network");
@@ -239,10 +226,7 @@ describe("native-registration", () => {
     expect(getCachedFcmToken()).toBeNull();
   });
   it("clears local state after the server detaches despite a bridge failure", async () => {
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "token-bridge-failure" });
-    await promise;
+    await register("token-bridge-failure");
 
     mockUnregister.mockRejectedValueOnce(new Error("bridge unavailable"));
     await expect(unregisterNativePushToken()).resolves.toBeUndefined();
@@ -250,10 +234,7 @@ describe("native-registration", () => {
   });
 
   it("deletes the FCM token through the iOS companion plugin on local unregister", async () => {
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "ios-token" });
-    await promise;
+    await register("ios-token");
     expect(getCachedFcmToken()).toBe("ios-token");
 
     const { unregisterNativePushTokenLocally } = await import("./native-push");
@@ -265,10 +246,7 @@ describe("native-registration", () => {
   });
 
   it("still clears the cached token when the FCM deletion fails", async () => {
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "ios-token-fail" });
-    await promise;
+    await register("ios-token-fail");
 
     mockDeleteToken.mockRejectedValueOnce(new Error("firebase unavailable"));
     const { unregisterNativePushTokenLocally } = await import("./native-push");
@@ -315,10 +293,7 @@ describe("native-registration", () => {
 
   it("skips the FCM deletion when the plugin is not installed on iOS", async () => {
     mockFcmPluginAvailable = false;
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "old-build-token" });
-    await promise;
+    await register("old-build-token");
 
     const { unregisterNativePushTokenLocally } = await import("./native-push");
     await unregisterNativePushTokenLocally();
@@ -330,10 +305,7 @@ describe("native-registration", () => {
 
   it("never touches the FCM token plugin on Android", async () => {
     mockPlatform = "android";
-    const promise = registerNativePushToken();
-    await vi.waitFor(() => expect(registrationHandler).not.toBeNull());
-    await registrationHandler!({ value: "android-token" });
-    await promise;
+    await register("android-token");
 
     const { unregisterNativePushTokenLocally } = await import("./native-push");
     await unregisterNativePushTokenLocally();

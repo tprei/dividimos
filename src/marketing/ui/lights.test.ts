@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { switchLights } from "./lights";
+import { stubMatchMedia } from "@/test/match-media";
 
 vi.mock("@/shared/device/native-platform", () => ({
   isNativePlatform: () => false,
@@ -13,26 +14,18 @@ interface FakeTransition {
   rejectFinished: (reason: unknown) => void;
 }
 
-const originalMatchMedia = window.matchMedia.bind(window);
 let pending: FakeTransition[] = [];
 
 function stubDeviceMedia(options: { reducedMotion?: boolean; desktop?: boolean } = {}): void {
   const { reducedMotion = false, desktop = true } = options;
-  vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
-    const media = originalMatchMedia(query);
-    const matches =
-      query === "(prefers-reduced-motion: reduce)"
-        ? reducedMotion
-        : query ===
-            "(min-width: 760px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)"
-          ? desktop && !reducedMotion
-          : false;
-    Object.defineProperty(media, "matches", {
-      value: matches,
-      configurable: true,
-    });
-    return media;
-  });
+  stubMatchMedia((query) =>
+    query === "(prefers-reduced-motion: reduce)"
+      ? reducedMotion
+      : query ===
+          "(min-width: 760px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)"
+        ? desktop && !reducedMotion
+        : false,
+  );
 }
 
 function stubReducedMotion(reduced: boolean): void {
