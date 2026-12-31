@@ -156,6 +156,28 @@ export function writeRow(
   return awaitTransaction(transaction);
 }
 
+export function deleteRow(database: IDBDatabase, storeName: string, key: string): Promise<void> {
+  const transaction = database.transaction(storeName, "readwrite");
+  transaction.objectStore(storeName).delete(key);
+  return awaitTransaction(transaction);
+}
+
+export function parseOwnedRecord<S extends z.ZodMiniType<{ userId: string }>>(
+  schema: S,
+  stored: unknown,
+  userId: string,
+  name: string,
+): z.output<S> {
+  const row = schema.safeParse(stored);
+  if (!row.success) {
+    throw new CryptoError("malformed", `${name} record is malformed`);
+  }
+  if (row.data.userId !== userId) {
+    throw new CryptoError("malformed", `${name} record does not match its key`);
+  }
+  return row.data;
+}
+
 export function deviceKey(ownerId: string): Promise<CryptoKey> {
   const handles = handlesFor(ownerId);
   if (!handles.deviceKey) {

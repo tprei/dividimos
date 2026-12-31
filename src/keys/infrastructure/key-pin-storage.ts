@@ -1,6 +1,7 @@
 import {
   awaitTransaction,
   Bytes,
+  parseOwnedRecord,
   writeValue,
   VERIFICATION_STORE,
   runExclusive,
@@ -29,14 +30,8 @@ export type PinRecord = Omit<StoredPin, "userId">;
 
 function parsePin(userId: string, stored: unknown): PinRecord | null {
   if (stored === undefined) return null;
-  const row = PinRecordSchema.safeParse(stored);
-  if (!row.success) {
-    throw new CryptoError("malformed", "pin record is malformed");
-  }
-  if (row.data.userId !== userId) {
-    throw new CryptoError("malformed", "pin record does not match its key");
-  }
-  return { generation: row.data.generation, identityPublicRaw: row.data.identityPublicRaw };
+  const { generation, identityPublicRaw } = parseOwnedRecord(PinRecordSchema, stored, userId, "pin");
+  return { generation, identityPublicRaw };
 }
 
 export function getPin(ownerId: string, userId: string): Promise<PinRecord | null> {

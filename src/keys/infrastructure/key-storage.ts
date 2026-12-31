@@ -18,6 +18,7 @@ import {
   Bytes,
   connect,
   deviceKey,
+  parseOwnedRecord,
   readValue,
   requireOwnerId,
   requirePositiveInteger,
@@ -70,19 +71,8 @@ type VerifiedBundle = { bundle: Uint8Array; parsed: AccountBundle };
 async function readStoredAccount(database: IDBDatabase, userId: string): Promise<StoredAccount | null> {
   const stored = await readValue(database, ACCOUNT_STORE, userId);
   if (stored === undefined) return null;
-  const row = AccountRecord.safeParse(stored);
-  if (!row.success) {
-    throw new CryptoError("malformed", "account record is malformed");
-  }
-  if (row.data.userId !== userId) {
-    throw new CryptoError("malformed", "account record does not match its key");
-  }
-  return {
-    userId,
-    generation: row.data.generation,
-    sealedBundle: row.data.sealedBundle,
-    superseded: row.data.superseded === true,
-  };
+  const { generation, sealedBundle, superseded } = parseOwnedRecord(AccountRecord, stored, userId, "account");
+  return { userId, generation, sealedBundle, superseded: superseded === true };
 }
 
 async function openStoredBundle(userId: string): Promise<VerifiedBundle | null> {
