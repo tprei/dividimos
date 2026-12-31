@@ -7,7 +7,7 @@ import "@/expenses/ui/wizard/type-step";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
-import { dmSnapshotWith, me, namedMember, snapshot } from "@/test/store-fixtures";
+import { dmSnapshotWith, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -73,6 +73,7 @@ beforeEach(() => {
       dm1: dmSnapshotWith("dm1", [alice, noemia]),
     },
     groupOrder: ["g1", "g2", "g3", "dm1"],
+    ledgerRead: readyReads("g1", "g2", "g3", "dm1"),
   });
   setDraftOwner(me.id);
 });
@@ -337,10 +338,10 @@ describe("a draft opened again somewhere else", () => {
     await user.click(await screen.findByRole("button", { name: "Continuar" }));
     await user.click(await openAnswer("Mudança"));
     await user.click(button("OK"));
-    await user.click(button("Outra pessoa"));
-    await user.type(textbox("Adicionar pessoas"), "Mari");
-    await user.click(button("Adicionar Mari como convidado"));
-    await user.click(button(/^Continuar com Casa nova/));
+    await user.click(button("Novo convidado"));
+    await user.type(textbox("Novo convidado"), "Mari");
+    await user.click(button("Adicionar"));
+    await user.click(button("Continuar só com Mari"));
     await user.click(button("Salvar conta"));
 
     await waitFor(() => expect(mocks.createExpense).toHaveBeenCalledTimes(1));

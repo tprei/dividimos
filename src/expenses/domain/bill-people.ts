@@ -44,16 +44,6 @@ export function inviteNote(
   return `${namesInLine(names)} ${names.length > 1 ? "vão" : "vai"} receber um convite pro grupo.`;
 }
 
-/** Says who gets a link after the bill is saved: people with no account see their part through it. */
-export function guestLinkNote(
-  guests: readonly Pick<Guest, "id" | "name">[],
-  labels: ReadonlyMap<string, string>,
-): string | null {
-  if (guests.length === 0) return null;
-  const names = namesInLine(guests.map(({ id, name }) => labels.get(id) ?? name));
-  return `Depois de salvar, é só mandar o link pra ${names}.`;
-}
-
 /** How many items have nobody, or somebody who already left the bill. */
 export function unassignedItemCount(
   items: readonly DraftItem[],

@@ -1,12 +1,15 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { guestLinkNote, inviteNote, newcomers } from "@/expenses/domain/bill-people";
+import { inviteNote, newcomers } from "@/expenses/domain/bill-people";
 import type { BillLine } from "@/expenses/domain/wizard-modes";
 import type { BillCompany } from "@/expenses/ui/wizard/bill-company";
 import { BillHead } from "@/expenses/ui/wizard/bill-head";
+import type { BillRoster } from "@/expenses/ui/wizard/bill-roster";
 import { CheckLine } from "@/expenses/ui/wizard/check-line";
 import { DivisionLine } from "@/expenses/ui/wizard/division-line";
+import type { GroupPeopleProps } from "@/expenses/ui/wizard/group-people";
+import { GuestsUnread } from "@/expenses/ui/wizard/guests-unread";
 import { PayerLine } from "@/expenses/ui/wizard/payer-line";
 import { SavePendingNotice } from "@/expenses/ui/wizard/save-pending-notice";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
@@ -19,6 +22,8 @@ export interface CheckBillProps {
   form: BillForm;
   meId: string;
   company: BillCompany;
+  roster: BillRoster;
+  groupRead: GroupPeopleProps["read"];
   open: BillLine | null;
   onOpen: (line: BillLine | null) => void;
   /** Null when the bill cannot move to other people, as in a saved bill. */
@@ -39,6 +44,8 @@ export function CheckBill({
   form,
   meId,
   company,
+  roster,
+  groupRead,
   open,
   onOpen,
   onChangeCompany,
@@ -51,23 +58,18 @@ export function CheckBill({
   onSave,
 }: CheckBillProps) {
   const { store, people, blocker, netCents } = form;
+  const unread = form.awaitedGuests === "failed" && groupRead.status === "failed" ? groupRead : null;
   const toggle = (line: BillLine) => (isOpen: boolean) => onOpen(isOpen ? line : null);
   const involved = new Set(form.involvedIds);
-  const notes = [
-    inviteNote(
-      company.group,
-      newcomers(
-        people.others.filter(({ id }) => involved.has(id)),
-        store.expense,
-        isEditing,
-      ),
-      people.labels,
+  const note = inviteNote(
+    company.group,
+    newcomers(
+      people.others.filter(({ id }) => involved.has(id)),
+      store.expense,
+      isEditing,
     ),
-    guestLinkNote(
-      store.guests.filter(({ id, remoteId }) => remoteId === null && involved.has(id)),
-      people.labels,
-    ),
-  ].filter((note) => note !== null);
+    people.labels,
+  );
 
   return (
     <div className="space-y-4">
@@ -98,11 +100,15 @@ export function CheckBill({
           onOpenChange={toggle("division")}
           onAddPerson={onAddPerson}
           group={company.group}
+          roster={roster}
         />
+        {unread && (
+          <GuestsUnread retrying={unread.retrying} onRetry={unread.onRetry} onGoOn={store.stopAwaitingGuests} />
+        )}
       </SectionCard>
       <div className="space-y-3">
         {pendingSave && <SavePendingNotice onDiscardRequest={onDiscardRequest} />}
-        {!pendingSave && blocker !== null && (
+        {!pendingSave && !unread && blocker !== null && (
           <p role="status" className="px-1 text-sm text-muted-foreground">
             {blocker}
           </p>
@@ -127,12 +133,7 @@ export function CheckBill({
         >
           {isEditing ? "Salvar alterações" : "Salvar conta"}
         </Button>
-        {!pendingSave &&
-          notes.map((note) => (
-            <p key={note} className="px-1 text-center text-sm text-muted-foreground">
-              {note}
-            </p>
-          ))}
+        {!pendingSave && note !== null && <p className="px-1 text-center text-sm text-muted-foreground">{note}</p>}
       </div>
     </div>
   );

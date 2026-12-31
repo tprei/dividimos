@@ -10,7 +10,7 @@ import { GroupExpensesSection } from "@/expenses/ui/list/group-expenses-section"
 import "@/expenses/ui/wizard/type-step";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -140,6 +140,7 @@ beforeEach(() => {
       g2: snapshot("g2", { group: { ...snapshot("g2").group, name: "Vôlei de praia" }, members: volleyball }),
     },
     groupOrder: ["g1", "g2"],
+    ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
   grantAiConsent(me.id);

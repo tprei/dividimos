@@ -4,13 +4,22 @@ import { truco } from "./groups";
 import { bia, caio, marina, rafa } from "./people";
 import { dateDaysAgo, timeDaysAgo } from "./time";
 
-const group = { id: truco.group.id, name: truco.group.name, kind: truco.group.kind };
+const trucoSummary = { id: truco.group.id, name: truco.group.name, kind: truco.group.kind };
 
-function userParticipant(participantIndex: number, user: Person, shareCents: number, paidCents = 0): Participant {
+export function userParticipant(
+  participantIndex: number,
+  user: Person,
+  shareCents: number,
+  paidCents = 0,
+): Participant {
   return { participantIndex, kind: "user", shareCents, paidCents, user, guest: null };
 }
 
-function userPayload(participants: readonly Participant[], payerIndex: number, totalCents: number): ExpensePayload {
+export function userPayload(
+  participants: readonly Participant[],
+  payerIndex: number,
+  totalCents: number,
+): ExpensePayload {
   return {
     items: [],
     participants: participants.map(({ user, guest }) =>
@@ -31,9 +40,18 @@ interface SampleDetail {
   participants: Participant[];
   versions: ExpenseVersion[];
   deletedBy?: Person;
+  group?: ExpenseDetail["group"];
 }
 
-function sampleDetail({ id, daysAgo, creator, participants, versions, deletedBy }: SampleDetail): ExpenseDetail {
+export function sampleDetail({
+  id,
+  daysAgo,
+  creator,
+  participants,
+  versions,
+  deletedBy,
+  group = trucoSummary,
+}: SampleDetail): ExpenseDetail {
   const current = versions[versions.length - 1];
   return {
     expense: {

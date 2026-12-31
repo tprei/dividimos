@@ -44,8 +44,10 @@ export function CheckLine({ label, leading, value, note, action, onAct, open = f
       )}
     </>
   );
-  const layout =
-    "flex min-h-14 w-full items-center gap-x-3 gap-y-1 px-4 py-2 text-left large-text:flex-wrap @max-[19rem]:flex-wrap";
+  const layout = cn(
+    "flex min-h-14 w-full gap-x-3 gap-y-1 px-4 py-2 text-left large-text:flex-wrap @max-[19rem]:flex-wrap",
+    note && !leading ? "items-start" : "items-center",
+  );
   return (
     <div className="@container border-t border-border">
       {action && onAct ? (

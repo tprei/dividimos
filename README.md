@@ -75,7 +75,7 @@ O saldo de cada pessoa é o que ela pagou menos a parte dela. Para definir quem 
 
 ### Convidados
 
-Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
+Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quem estava na última conta já vem na próxima, e os outros convidados do grupo ficam a um toque. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
 
 O link do convidado é um só, e vale pra todas as contas dele no grupo, inclusive as que forem criadas depois. Ele dura 30 dias, contados da última vez que o convite foi aberto no celular que gerou o link, e para de funcionar antes disso se alguém desativar, gerar outro ou sair do grupo. O servidor não lê valores, então eles vão cifrados no link. Quem abre vê quanto falta acertar se nada mudou desde que o convite foi aberto pela última vez. Se mudou, a página diz em quantas contas a pessoa está e deixa os valores pro grupo. Confirmar vale só pras contas que a página mostrou: se alguma mudou nesse meio-tempo, ela mostra de novo antes.
 
@@ -151,6 +151,7 @@ Os caminhos são relativos a `src/`.
 | Taxas e descontos lidos da nota | `expenses/domain/receipt-charges.ts` |
 | Diferença entre a nota e os itens lidos | `expenses/domain/receipt-review.ts` |
 | Imagem compartilhada por outro app | `shell/ui/shared-image/` e `shared/device/shared-image.ts` |
+| Convidados do grupo em uma conta nova | `expenses/domain/group-guest.ts` |
 | Quem paga quem | `ledger/domain/transfers.ts` |
 | Validação dos facts | `ledger/domain/fact-rules.ts` |
 | Permissões do grupo | `groups/domain/group-policy.ts` |

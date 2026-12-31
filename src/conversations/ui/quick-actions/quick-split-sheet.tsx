@@ -86,7 +86,7 @@ function PeopleFields({
           emptyText="Escolha quem consumiu."
           shareVerb="consumiu"
           remainderCents={split.remainderCents}
-          outText="fora"
+          fadesOut
         />
         {payerAlone && (
           <p role="status" className="mt-2 px-1 text-xs text-muted-foreground">
