@@ -1,31 +1,22 @@
 import type { DraftHeader } from "@/expenses/domain/expense-draft";
-import type { Person } from "@/people/domain/person";
 import type { GroupMember } from "@/groups/domain/group";
-import type { ExpenseDetail, ExpenseRecord, ExpenseVersion, Participant } from "@/ledger/domain/expense-record";
+import type {
+  ChangeSummary,
+  ExpenseDetail,
+  ExpenseGroupSummary,
+  ExpenseHeader,
+  ExpensePayload,
+  ExpenseReadHealth,
+  ExpenseRecord,
+  ExpenseVersion,
+  Participant,
+} from "@/ledger/domain/expense-record";
+import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
 
-export const userAlice: Person = {
-  id: "user-alice",
-  handle: "alice",
-  name: "Alice Silva",
-  avatarUrl: null,
-  isBot: false,
-};
-
-export const userBob: Person = {
-  id: "user-bob",
-  handle: "bob",
-  name: "Bob Santos",
-  avatarUrl: null,
-  isBot: false,
-};
-
-export const userCarlos: Person = {
-  id: "user-carlos",
-  handle: "carlos",
-  name: "Carlos Souza",
-  avatarUrl: null,
-  isBot: false,
-};
+export const userAlice = person({ id: "user-alice", handle: "alice", name: "Alice Silva" });
+export const userBob = person({ id: "user-bob", handle: "bob", name: "Bob Santos" });
+export const userCarlos = person({ id: "user-carlos", handle: "carlos", name: "Carlos Souza" });
 
 export function makeExpense(overrides: Partial<DraftHeader> = {}): DraftHeader {
   return {
@@ -39,6 +30,46 @@ export function makeExpense(overrides: Partial<DraftHeader> = {}): DraftHeader {
     discountCents: 0,
     createdAt: "2024-01-01T00:00:00Z",
     ...overrides,
+  };
+}
+
+export function expenseHeader(
+  fields: Pick<ExpenseHeader, "title" | "totalCents"> & Partial<ExpenseHeader>,
+): ExpenseHeader {
+  return {
+    occurredOn: "2026-11-26",
+    merchantName: null,
+    expenseType: "single_amount",
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    discountCents: 0,
+    ...fields,
+  };
+}
+
+export function expensePayload(fields: Partial<ExpensePayload> = {}): ExpensePayload {
+  return { items: [], participants: [], shares: [], payers: [], itemAssignments: null, ...fields };
+}
+
+export function changeSummary(fields: Partial<ChangeSummary> = {}): ChangeSummary {
+  return {
+    title: null,
+    totalCents: null,
+    participantsAdded: [],
+    participantsRemoved: [],
+    payersChanged: false,
+    ...fields,
+  };
+}
+
+export function readHealth(fields: Partial<ExpenseReadHealth> = {}): ExpenseReadHealth {
+  return {
+    invalidLatest: false,
+    unsupported: false,
+    contentInconsistent: false,
+    chainValid: true,
+    lastRecordedVersionNo: 1,
+    ...fields,
   };
 }
 
@@ -56,13 +87,7 @@ export function makeExpenseVersion(overrides: Partial<ExpenseVersion> = {}): Exp
     serviceFeeBasisPoints: 1000,
     fixedFeeCents: 0,
     discountCents: 0,
-    payload: {
-      items: [],
-      participants: [],
-      shares: [],
-      payers: [],
-      itemAssignments: null,
-    },
+    payload: expensePayload(),
     changeSummary: null,
     ...overrides,
   };
@@ -72,7 +97,7 @@ export function makeUserParticipant(
   index: number,
   shareCents: number,
   paidCents = 0,
-  user = { id: "user-alice", handle: "alice", name: "Alice Silva", avatarUrl: null, isBot: false },
+  user: Person = userAlice,
 ): Participant {
   return { participantIndex: index, kind: "user", shareCents, paidCents, user, guest: null };
 }
@@ -92,7 +117,7 @@ export function makeGroupMember(userId: string, name: string): GroupMember {
     status: "accepted",
     invitedBy: null,
     acceptedAt: "2026-08-01T00:00:00Z",
-    user: { id: userId, handle: name.toLowerCase().split(" ")[0], name, avatarUrl: null, isBot: false },
+    user: person({ id: userId, handle: name.toLowerCase().split(" ")[0], name }),
   };
 }
 
@@ -100,30 +125,34 @@ export function makeExpenseDetail(
   input: {
     expense?: Partial<ExpenseRecord>;
     current?: Partial<ExpenseVersion>;
+    versions?: ExpenseVersion[];
     participants?: Participant[];
+    group?: Partial<ExpenseGroupSummary>;
   } = {},
 ): ExpenseDetail {
+  const { expense = {}, group = {} } = input;
   const current = makeExpenseVersion({
-    expenseId: input.expense?.id ?? "exp-detail-1",
+    expenseId: expense.id ?? "exp-detail-1",
+    authorId: expense.creatorId ?? "user-alice",
     ...input.current,
   });
   return {
     expense: {
       id: "exp-detail-1",
-      groupId: "group-1",
+      groupId: group.id ?? "group-1",
       creatorId: "user-alice",
       status: "active",
-      currentVersionNo: 1,
-      lastRecordedVersionNo: 1,
-      occurredOn: "2026-08-30",
+      currentVersionNo: current.versionNo,
+      lastRecordedVersionNo: current.versionNo,
+      occurredOn: current.occurredOn,
       createdAt: "2026-08-30T10:00:00Z",
       deletedAt: null,
       deletedBy: null,
-      ...input.expense,
+      ...expense,
     },
     current,
-    versions: [current],
+    versions: input.versions ?? [current],
     participants: input.participants ?? [makeUserParticipant(0, 11000, 11000)],
-    group: { id: "group-1", name: "Amigos", kind: "group" },
+    group: { id: expense.groupId ?? "group-1", name: "Amigos", kind: "group", ...group },
   };
 }
