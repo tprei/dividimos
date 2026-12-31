@@ -513,6 +513,17 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
       });
       return { ledgerVersion: seq, eventId };
     }
+    case "append_corrected_expense_version": {
+      if (args.p_expected_last_seq !== server.lastSeq) throw new RequestError("stale_version");
+      const corrections = args.p_corrections as (Record<string, unknown> & {
+        p_payment: Record<string, unknown> | null;
+      })[];
+      for (const { p_payment: kept, ...undo } of corrections) {
+        handleRpc(server, "append_settlement_void", undo, actorId);
+        if (kept !== null) handleRpc(server, "append_settlement", kept, actorId);
+      }
+      return handleRpc(server, "append_expense_version", args.p_version as Record<string, unknown>, actorId);
+    }
     default:
       throw new Error(`unmocked rpc ${fn}`);
   }
