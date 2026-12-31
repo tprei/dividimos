@@ -40,7 +40,7 @@ export const FLOWS: readonly Flow[] = [
   {
     slug: "guest-paid-too-much",
     title: "Change a bill a guest already paid for",
-    screens: ["bill/delete-guest-paid", "bill/delete-guest-paid-other"],
+    screens: ["new-bill/guest-paid-more", "bill/delete-guest-paid", "bill/delete-guest-paid-other"],
   },
   {
     slug: "pix-from-comprovante",

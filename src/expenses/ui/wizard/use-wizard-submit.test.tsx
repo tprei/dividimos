@@ -35,17 +35,20 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
     expectedVersionNo,
     header,
     payload,
+    corrections,
   }: {
     groupId: string;
     expenseId: string;
     expectedVersionNo: number;
     header: unknown;
     payload: unknown;
+    corrections?: unknown;
   }) => ({
     kind: "edit_expense",
     groupId,
     targetId: expenseId,
     snapshot: { expectedVersionNo, header, payload },
+    corrections,
   }),
 }));
 
@@ -294,6 +297,27 @@ describe("useWizardSubmit", () => {
     expect(mockToast.custom).not.toHaveBeenCalled();
     expect(mockToast.error).not.toHaveBeenCalled();
     expect(playSound).not.toHaveBeenCalled();
+  });
+
+  it("leaves it to whoever showed the refund to ask again when it changed", async () => {
+    setupValidSingleExpense("exp-edit-1");
+    mockEditExpense.mockRejectedValueOnce(new RequestError("refund_changed"));
+    const { result } = renderHook(() =>
+      useWizardSubmit({ router, editExpenseId: "exp-edit-1", expectedVersionNo: 2, onStaleVersion, onSaved }),
+    );
+    const corrections = { changes: [{ paymentId: "p1", keptCents: 3000 }], holdOn: () => true };
+
+    await act(async () => {
+      await expect(
+        result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }), corrections),
+      ).rejects.toMatchObject({ code: "refund_changed" });
+    });
+
+    expect(mockEditExpense.mock.calls[0][0].corrections).toBe(corrections);
+    expect(result.current.submitting).toBe(false);
+    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(onStaleVersion).not.toHaveBeenCalled();
+    expect(useDraftStore.getState().expense).not.toBeNull();
   });
 
   it("edit path with no recorded base calls onStaleVersion and does not save", async () => {
