@@ -15,6 +15,7 @@ import {
   authenticateAs,
   createE2eeActor,
   createTestUsers,
+  queryRows,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
@@ -72,14 +73,12 @@ async function signIn(user: TestUser): Promise<void> {
 
 /** What the handle lookup route hands the browser for a new contact: their active public key. */
 async function lookUp(user: TestUser): Promise<void> {
-  const { rows } = await withPg((db) =>
-    db.query<ActiveAccountKey>(
-      `SELECT generation, '\\x' || encode(identity_public_key, 'hex') AS "identityPublicKey",
+  const rows = await queryRows<ActiveAccountKey>(
+    `SELECT generation, '\\x' || encode(identity_public_key, 'hex') AS "identityPublicKey",
             '\\x' || encode(encryption_public_key, 'hex') AS "encryptionPublicKey",
             CASE WHEN endorsement IS NULL THEN NULL ELSE '\\x' || encode(endorsement, 'hex') END AS endorsement
        FROM public.account_keys WHERE user_id = $1 AND superseded_at IS NULL`,
-      [user.id],
-    ),
+    [user.id],
   );
   rememberContactKey(user.id, rows[0] ?? null, currentSession());
 }

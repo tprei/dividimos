@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, queryRows } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 describe.skipIf(!isIntegrationTestReady)("settlement operation ids between debtor and creditor", () => {
@@ -40,13 +40,11 @@ describe.skipIf(!isIntegrationTestReady)("settlement operation ids between debto
     expect(result[0].status).toBe("fulfilled");
     expect(result[1]).toMatchObject({ status: "rejected", reason: { code: "invalid_argument" } });
 
-    const stored = await withPg((pg) =>
-      pg.query<{ authorId: string }>(
-        `SELECT author_id AS "authorId" FROM public.ledger_settlements WHERE operation_id = $1`,
-        [pay.operationId],
-      ),
+    const stored = await queryRows<{ authorId: string }>(
+      `SELECT author_id AS "authorId" FROM public.ledger_settlements WHERE operation_id = $1`,
+      [pay.operationId],
     );
-    expect(stored.rows).toEqual([{ authorId: bruno.id }]);
+    expect(stored).toEqual([{ authorId: bruno.id }]);
     await expectActorsAgree([aliceActor, brunoActor], groupId, [expenseFact(bill), paymentFact(pay)]);
   });
 });

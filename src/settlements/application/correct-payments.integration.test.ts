@@ -13,7 +13,7 @@ import type { Database } from "@/shared/backend/database";
 import { startNewSession } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { enterBrowserAs } from "@/test/e2ee-browser";
 import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
@@ -59,18 +59,9 @@ async function openApp(actor: E2eeActor, groupId: string): Promise<void> {
   await loadGroup(groupId);
 }
 
-const payment = (groupId: string, guestId: string, toUserId: string, amountCents: number) => {
-  const settlementId = crypto.randomUUID();
-  return {
-    groupId,
-    settlementId,
-    operationId: settlementId,
-    fromKind: "guest" as const,
-    fromId: guestId,
-    toUserId,
-    amountCents,
-    allowOverpay: true,
-  };
+const guestPays = (groupId: string, guestId: string, toUserId: string, amountCents: number) => {
+  const paid = payment({ groupId, fromKind: "guest", fromId: guestId, toUserId, amountCents });
+  return { ...paid, operationId: paid.settlementId, allowOverpay: true };
 };
 
 /** João, a guest, owes R$ 80,00 of a R$ 100,00 bill and paid it. Ana is about to lower his part to R$ 30,00. */
@@ -82,7 +73,7 @@ async function guestWhoPaid(paid: readonly number[] = [8000]) {
   const people = [ana.id, { guestId, displayName: "João" }];
   const bill = splitExpense(groupId, people, [2000, 8000]);
   await anaActor.createExpense(bill);
-  for (const amountCents of paid) await anaActor.recordSettlement(payment(groupId, guestId, ana.id, amountCents));
+  for (const amountCents of paid) await anaActor.recordSettlement(guestPays(groupId, guestId, ana.id, amountCents));
   const claim = await prepareActorClaim(anaActor, {
     groupId,
     guestId,
@@ -281,7 +272,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
     host.onCorrection = async () => {
       const [{ id }] = paymentsOf(await anaActor.sync(groupId));
       await anaActor.voidSettlement({ groupId, settlementId: id });
-      await anaActor.recordSettlement(payment(groupId, guestId, ana.id, 7000));
+      await anaActor.recordSettlement(guestPays(groupId, guestId, ana.id, 7000));
       return "arrives";
     };
     await expect(lowerTheBill()).rejects.toMatchObject({ code: "refund_changed" });
@@ -303,7 +294,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
     host.onCorrection = async () => {
       const [{ id }] = paymentsOf(await anaActor.sync(groupId));
       await anaActor.voidSettlement({ groupId, settlementId: id });
-      await anaActor.recordSettlement(payment(groupId, guestId, ana.id, 2000));
+      await anaActor.recordSettlement(guestPays(groupId, guestId, ana.id, 2000));
       await anaActor.editExpense({ ...lower, expenseId: bill.expenseId, expectedVersionNo: 1 });
       return "arrives";
     };
@@ -322,7 +313,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
     const bill = splitExpense(groupId, people, [0, 0, 10_000]);
     await anaActor.createExpense(bill);
     for (const actor of [anaActor, biaActor]) {
-      await actor.recordSettlement(payment(groupId, guestId, actor.userId, 5000));
+      await actor.recordSettlement(guestPays(groupId, guestId, actor.userId, 5000));
     }
     await openApp(anaActor, groupId);
     const changed = { expenseId: bill.expenseId, shares: new Map([[guestId, 2000]]) };
@@ -355,7 +346,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
       const bill = splitExpense(groupId, people, [0, 0, 10_000]);
       await anaActor.createExpense(bill);
       for (const actor of [anaActor, biaActor]) {
-        await actor.recordSettlement(payment(groupId, guestId, actor.userId, 5000));
+        await actor.recordSettlement(guestPays(groupId, guestId, actor.userId, 5000));
       }
       const changed = { expenseId: bill.expenseId, shares: new Map([[guestId, 2000]]) };
       const refundsFor = (viewerId: string) => guestRefunds(useAppStore.getState().groups[groupId], viewerId, changed);
@@ -429,7 +420,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
     await anaActor.createExpense(splitExpense(groupId, [ana.id, joao], [0, 9000]));
     const bias = splitExpense(groupId, [bia.id, joao], [0, 1000]);
     await biaActor.createExpense(bias);
-    const paid = payment(groupId, guestId, bia.id, 5000);
+    const paid = guestPays(groupId, guestId, bia.id, 5000);
     await biaActor.recordSettlement(paid);
 
     await openApp(biaActor, groupId);

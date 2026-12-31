@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createTestUser, withPg } from "@/test/integration-helpers";
+import { authenticateAs, createTestUser, queryRows } from "@/test/integration-helpers";
 
 describe.skipIf(!isIntegrationTestReady)("user column privileges", () => {
   it("denies authenticated user from updating their own is_bot flag", async () => {
@@ -21,8 +21,7 @@ describe.skipIf(!isIntegrationTestReady)("user column privileges", () => {
 
 describe.skipIf(!isIntegrationTestReady)("RPC execution boundaries", () => {
   it("preserves the service and browser execution boundaries of the RPCs", async () => {
-    const { rows } = await withPg((pg) =>
-      pg.query(`
+    const rows = await queryRows(`
       SELECT signature FROM (VALUES
         ('public.delete_account(uuid)', false),
         ('public.decline_invitation(uuid)', true),
@@ -38,8 +37,7 @@ describe.skipIf(!isIntegrationTestReady)("RPC execution boundaries", () => {
            WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
          )
       ORDER BY 1
-    `),
-    );
+    `);
     expect(rows).toEqual([]);
   });
 });

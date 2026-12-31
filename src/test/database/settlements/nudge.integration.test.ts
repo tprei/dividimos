@@ -1,38 +1,22 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import {
   authenticateAs,
   createE2eeActor,
   createTestUsers,
-  dmArgs,
-  expectRpcError,
-  rpcDecoded,
+  queryRows,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { createKeyedGroup, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { createDm, createKeyedGroup, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 
 interface NudgeAck {
   groupId: string;
   ledgerVersion: number;
   eventId: number;
-}
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
 describe.skipIf(!isIntegrationTestReady)("nudge RPC — send_nudge lifecycle", () => {
@@ -120,10 +104,9 @@ describe.skipIf(!isIntegrationTestReady)("nudge RPC — send_nudge lifecycle", (
     });
     expect(ack.groupId).toBe(edgeGroupId);
 
-    const { rows } = await withPg(async (pg) =>
-      pg.query<{ payload: Record<string, never> }>("select payload from public.group_events where id = $1", [
-        ack.eventId,
-      ]),
+    const rows = await queryRows<{ payload: Record<string, never> }>(
+      "select payload from public.group_events where id = $1",
+      [ack.eventId],
     );
     expect(rows[0]?.payload).toEqual({});
   });
@@ -141,17 +124,15 @@ describe.skipIf(!isIntegrationTestReady)("nudge RPC — send_nudge lifecycle", (
   });
 
   it("emits a nudge event without an amount payload", async () => {
-    const { rows } = await withPg((client) =>
-      client.query<{
-        kind: string;
-        actor_id: string;
-        subject_user_id: string;
-        payload: Record<string, never>;
-        notified_at: string | null;
-      }>("SELECT kind, actor_id, subject_user_id, payload, notified_at FROM public.group_events WHERE id = $1", [
-        nudgeAck.eventId,
-      ]),
-    );
+    const rows = await queryRows<{
+      kind: string;
+      actor_id: string;
+      subject_user_id: string;
+      payload: Record<string, never>;
+      notified_at: string | null;
+    }>("SELECT kind, actor_id, subject_user_id, payload, notified_at FROM public.group_events WHERE id = $1", [
+      nudgeAck.eventId,
+    ]);
 
     expect(rows).toHaveLength(1);
     const event = rows[0];
@@ -238,15 +219,14 @@ describe.skipIf(!isIntegrationTestReady)("nudge RPC — send_nudge lifecycle", (
   });
 
   it("pins the nudge call path: definer, search_path, and grants", async () => {
-    const { rows } = await withPg((pg) =>
-      pg.query<{
-        name: string;
-        prosecdef: boolean;
-        proconfig: string[] | null;
-        anon: boolean;
-        authenticated: boolean;
-      }>(
-        `SELECT p.proname::text AS name, p.prosecdef, p.proconfig,
+    const rows = await queryRows<{
+      name: string;
+      prosecdef: boolean;
+      proconfig: string[] | null;
+      anon: boolean;
+      authenticated: boolean;
+    }>(
+      `SELECT p.proname::text AS name, p.prosecdef, p.proconfig,
                   has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
                   has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated
              FROM pg_proc p
@@ -257,7 +237,6 @@ describe.skipIf(!isIntegrationTestReady)("nudge RPC — send_nudge lifecycle", (
               'public.is_member(uuid, uuid)'::regprocedure
             )
             ORDER BY p.proname`,
-      ),
     );
 
     expect(rows).toEqual([
@@ -330,12 +309,12 @@ describe.skipIf(!isIntegrationTestReady)("nudge RPC — send_nudge lifecycle", (
   it("refuses a nudge in a DM the invitee declined with dm_closed", async () => {
     const [host, guest] = await createTestUsers(2);
     const hostActor = await createE2eeActor(host);
-    const dm = await rpcDecoded(hostActor.client, "get_or_create_dm", await dmArgs(host, guest.id), decodeMutationAck);
-    await hostActor.createExpense(splitExpense(dm.groupId, [host.id, guest.id], [800, 800]));
-    await rpcOk(authenticateAs(guest), "decline_invitation", { p_group_id: dm.groupId });
+    const dmId = await createDm(host, guest.id);
+    await hostActor.createExpense(splitExpense(dmId, [host.id, guest.id], [800, 800]));
+    await rpcOk(authenticateAs(guest), "decline_invitation", { p_group_id: dmId });
 
     await expect(
-      rpcErrorCode(authenticateAs(host), "send_nudge", { p_group_id: dm.groupId, p_user_id: guest.id }),
+      rpcErrorCode(authenticateAs(host), "send_nudge", { p_group_id: dmId, p_user_id: guest.id }),
     ).resolves.toBe("dm_closed");
   });
 });

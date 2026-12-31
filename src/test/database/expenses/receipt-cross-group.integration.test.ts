@@ -3,24 +3,19 @@ import type { AppendNewExpenseInput } from "@/ledger/application/write-inputs";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, queryRows } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const CHAVE = "35".repeat(22);
 const LOCK_RECEIPT_SQL = "select pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))";
 
 describe.skipIf(!isIntegrationTestReady)("receipt keys across groups", () => {
-  async function receiptRows(creatorId: string, digest: string): Promise<Array<{ groupId: string; id: string }>> {
-    return withPg(
-      async (db) =>
-        (
-          await db.query<{ groupId: string; id: string }>(
-            `SELECT group_id AS "groupId", id FROM public.ledger_expenses
+  function receiptRows(creatorId: string, digest: string): Promise<Array<{ groupId: string; id: string }>> {
+    return queryRows<{ groupId: string; id: string }>(
+      `SELECT group_id AS "groupId", id FROM public.ledger_expenses
         WHERE creator_id = $1 AND receipt_digest = decode($2, 'hex') AND status = 'active'
         ORDER BY id`,
-            [creatorId, digest],
-          )
-        ).rows,
+      [creatorId, digest],
     );
   }
 
