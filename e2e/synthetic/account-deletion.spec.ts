@@ -8,9 +8,11 @@ test.describe("Account deletion", () => {
     newSession,
     adminClient,
   }) => {
-    const leaver = await seed.createUser({ name: "Leaver Conta" });
-    const survivor = await seed.createUser({ name: "Sobrevivente Silva" });
-    const group = await seed.createGroup(leaver.id, [survivor.id], "Grupo da exclusão");
+    const { users: [leaver, survivor], group } = await seed.createGroupOf(
+      "Grupo da exclusão",
+      "Leaver Conta",
+      "Sobrevivente Silva",
+    );
 
     await seed.createExpense(group.id, leaver.id, [leaver.id, survivor.id], {
       title: "Conta com acerto",
@@ -53,9 +55,7 @@ test.describe("Account deletion", () => {
     loginAs,
     adminClient,
   }) => {
-    const debtor = await seed.createUser({ name: "Devedor Conta" });
-    const creditor = await seed.createUser({ name: "Credor Conta" });
-    const group = await seed.createGroup(debtor.id, [creditor.id], "Grupo trancado");
+    const { users: [debtor], group } = await seed.createGroupOf("Grupo trancado", "Devedor Conta", "Credor Conta");
     const { error: unwrapError } = await adminClient
       .from("keyring_wraps")
       .delete()
@@ -100,9 +100,7 @@ test.describe("Account deletion", () => {
     loginAs,
     adminClient,
   }) => {
-    const leaver = await seed.createUser({ name: "Leaver Pendente" });
-    const survivor = await seed.createUser({ name: "Sobrevivente Pendente" });
-    await seed.createGroup(leaver.id, [survivor.id], "Grupo pendente");
+    const { users: [leaver] } = await seed.createGroupOf("Grupo pendente", "Leaver Pendente", "Sobrevivente Pendente");
 
     const { error } = await adminClient.rpc("delete_account", { p_user_id: leaver.id });
     expect(error).toBeNull();

@@ -1,31 +1,12 @@
 import { describe, it, expect } from "vitest";
-
-interface MinimalUser {
-  id: string;
-  email: string;
-  accessToken: string;
-  refreshToken: string;
-}
-
-function buildSessionCookie(user: MinimalUser): string {
-  const session = {
-    access_token: user.accessToken,
-    refresh_token: user.refreshToken || "noop",
-    token_type: "bearer",
-    expires_in: 3600,
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
-    user: { id: user.id, email: user.email },
-  };
-  const json = JSON.stringify(session);
-  return "base64-" + Buffer.from(json).toString("base64url");
-}
+import { buildSessionCookie } from "../../e2e/session-cookie";
 
 function decodeCookie(cookie: string): Record<string, unknown> {
   const base64 = cookie.replace("base64-", "");
   return JSON.parse(Buffer.from(base64, "base64url").toString());
 }
 
-function makeUser(overrides: Partial<MinimalUser> = {}): MinimalUser {
+function makeUser(overrides: { refreshToken?: string } = {}): Parameters<typeof buildSessionCookie>[0] {
   return {
     id: "user-123",
     email: "test@example.com",

@@ -1,3 +1,4 @@
+import { messageSenders } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 test.describe("DM text messages", () => {
@@ -5,15 +6,10 @@ test.describe("DM text messages", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Message" });
-    const bob = await seed.createUser({ name: "Bob Message" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice Message", "Bob Message");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     const input = page.getByTestId("chat-input");
     await expect(input).toBeVisible();
@@ -36,45 +32,30 @@ test.describe("DM text messages", () => {
     // to land before asserting what was persisted.
     await expect
       .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("chat_messages")
-            .select("id")
-            .eq("group_id", dm.id)
-            .eq("sender_id", alice.id);
-          return data?.length ?? 0;
-        },
+        async () => (await messageSenders(seed, dm.id)).filter((senderId) => senderId === alice.id).length,
         { timeout: 10000 },
       )
       .toBe(1);
 
-    const { data: messages } = await adminClient
-      .from("chat_messages")
-      .select("sender_id")
-      .eq("group_id", dm.id);
+    const senders = await messageSenders(seed, dm.id);
 
-    expect(messages).toHaveLength(1);
-    expect(messages![0].sender_id).toBe(alice.id);
+    expect(senders).toHaveLength(1);
+    expect(senders[0]).toBe(alice.id);
   });
 
   test("delivers a message to the counterparty over realtime", async ({
-    page,
     seed,
     loginAs,
     newSession,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Realtime" });
-    const bob = await seed.createUser({ name: "Bob Realtime" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice Realtime", "Bob Realtime");
 
     const { context: bobContext, page: bobPage } = await newSession(bob);
 
     await bobPage.goto(`/app/conversations/${alice.id}`);
     await bobPage.waitForLoadState("networkidle");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     await seed.sendChatMessage(dm.id, alice.id, "hello from realtime");
 
@@ -89,15 +70,10 @@ test.describe("DM text messages", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Empty" });
-    const bob = await seed.createUser({ name: "Bob Empty" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice Empty", "Bob Empty");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     const sendButton = page.getByTestId("send-button");
     await expect(sendButton).toBeDisabled();
@@ -109,12 +85,7 @@ test.describe("DM text messages", () => {
 
     await input.press("Enter");
 
-    const { data: messages } = await adminClient
-      .from("chat_messages")
-      .select("id")
-      .eq("group_id", dm.id);
-
-    expect(messages ?? []).toHaveLength(0);
+    expect(await messageSenders(seed, dm.id)).toHaveLength(0);
   });
 
   test("loads pre-existing messages when the thread opens", async ({
@@ -122,16 +93,12 @@ test.describe("DM text messages", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice History" });
-    const bob = await seed.createUser({ name: "Bob History" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice History", "Bob History");
 
     await seed.sendChatMessage(dm.id, alice.id, "message 1");
     await seed.sendChatMessage(dm.id, bob.id, "message 2");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     await expect(page.getByText("message 1")).toBeVisible({ timeout: 5000 });
     await expect(page.getByText("message 2")).toBeVisible({ timeout: 5000 });

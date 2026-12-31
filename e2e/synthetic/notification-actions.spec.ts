@@ -3,9 +3,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import type { SeedHelper } from "../seed-helper";
 
 async function seedNotifiedGroup(seed: SeedHelper, label: string) {
-  const owner = await seed.createUser({ name: `Alice ${label}` });
-  const other = await seed.createUser({ name: `Bob ${label}` });
-  const group = await seed.createGroup(owner.id, [other.id], `Grupo ${label}`);
+  const { users: [owner, other], group } = await seed.createGroupOf(`Grupo ${label}`, `Alice ${label}`, `Bob ${label}`);
   await seed.createExpense(group.id, owner.id, [owner.id, other.id], {
     title: `Conta ${label}`,
     totalCents: 6000,

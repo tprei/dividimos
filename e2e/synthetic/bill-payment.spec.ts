@@ -67,9 +67,7 @@ test.describe("Paying from the bill page", () => {
     loginAs,
     newSession,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Elo" });
-    const bob = await seed.createUser({ name: "Bob Elo" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Elo da Conta");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Elo da Conta", "Alice Elo", "Bob Elo");
     const bill = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Jantar",
       totalCents: 8400,
@@ -106,9 +104,7 @@ test.describe("Paying from the bill page", () => {
   });
 
   test("a paid bill can only be deleted after its payment is undone", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Trava" });
-    const bob = await seed.createUser({ name: "Bob Trava" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Conta Travada");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Conta Travada", "Alice Trava", "Bob Trava");
     const bill = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Teste",
       totalCents: 8400,
@@ -139,9 +135,7 @@ test.describe("Paying from the bill page", () => {
   });
 
   test("a bill paid in two halves reads paid after the second", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Metade" });
-    const bob = await seed.createUser({ name: "Bob Metade" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Duas Metades");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Duas Metades", "Alice Metade", "Bob Metade");
     const bill = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Jantar",
       totalCents: 8400,

@@ -61,18 +61,14 @@ test.describe("Group register payment", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Paga" });
-    const bob = await seed.createUser({ name: "Bob Recebe" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Pagamento");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Pagamento", "Alice Paga", "Bob Recebe");
     await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
       title: "Churrasco",
       totalCents: 10000,
       expenseType: "single_amount",
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     await openPayment(page);
     await typeAmount(page, "30,00");
@@ -96,10 +92,9 @@ test.describe("Group register payment", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Escolhe" });
-    const bob = await seed.createUser({ name: "Bob Primeiro" });
-    const carol = await seed.createUser({ name: "Carol Segunda" });
-    const group = await seed.createGroup(alice.id, [bob.id, carol.id], "Grupo Escolha");
+    const { users: [alice, bob, carol], group } = await seed.createGroupOf(
+      "Grupo Escolha", "Alice Escolhe", "Bob Primeiro", "Carol Segunda",
+    );
     // Alice owes both, so whichever one she picks has a debt to clear and the
     // amount never has to be typed past a cap of zero.
     await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
@@ -113,9 +108,7 @@ test.describe("Group register payment", () => {
       expenseType: "single_amount",
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     await openPayment(page);
 
@@ -137,10 +130,9 @@ test.describe("Group register payment", () => {
   });
 
   test("does not offer the same Pix again after whoever received it recorded it", async ({ seed, newSession }) => {
-    const ana = await seed.createUser({ name: "Ana Paga" });
-    const bia = await seed.createUser({ name: "Bia Recebe" });
-    const caio = await seed.createUser({ name: "Caio Espera" });
-    const group = await seed.createGroup(ana.id, [bia.id, caio.id], "Grupo Pix");
+    const { users: [ana, bia, caio], group } = await seed.createGroupOf(
+      "Grupo Pix", "Ana Paga", "Bia Recebe", "Caio Espera",
+    );
     for (const friend of [bia, caio]) {
       await seed.createExpense(group.id, friend.id, [ana.id, friend.id], {
         title: `Conta de ${friend.name}`, totalCents: 10000, expenseType: "single_amount",
@@ -176,9 +168,7 @@ test.describe("Group register payment", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Refaz" });
-    const bob = await seed.createUser({ name: "Bob Refaz" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Refazer");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Refazer", "Alice Refaz", "Bob Refaz");
     await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
       title: "Churrasco",
       totalCents: 10000,
@@ -186,9 +176,7 @@ test.describe("Group register payment", () => {
     });
     const sent = await dropFirstSettlementAnswer(page, { recorded: false });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     await registerPayment(page, "20,00");
     await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
@@ -208,9 +196,7 @@ test.describe("Group register payment", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Confirma" });
-    const bob = await seed.createUser({ name: "Bob Confirma" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Confirma");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Confirma", "Alice Confirma", "Bob Confirma");
     await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
       title: "Churrasco",
       totalCents: 10000,
@@ -225,9 +211,7 @@ test.describe("Group register payment", () => {
       },
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     const answerLost = page.waitForEvent("requestfailed", (request) => request.url().includes("/rpc/append_settlement"));
     await registerPayment(page, "20,00");
@@ -251,9 +235,7 @@ test.describe("Group register payment", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Insiste" });
-    const bob = await seed.createUser({ name: "Bob Insiste" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Insiste");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Insiste", "Alice Insiste", "Bob Insiste");
     await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
       title: "Churrasco",
       totalCents: 10000,
@@ -268,9 +250,7 @@ test.describe("Group register payment", () => {
       }),
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     await registerPayment(page, "20,00");
     await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
@@ -289,9 +269,7 @@ test.describe("Group register payment", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Repete" });
-    const bob = await seed.createUser({ name: "Bob Repete" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Repete");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Repete", "Alice Repete", "Bob Repete");
     await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
       title: "Churrasco",
       totalCents: 10000,
@@ -299,9 +277,7 @@ test.describe("Group register payment", () => {
     });
     const sent = await dropFirstSettlementAnswer(page, { recorded: true });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     await registerPayment(page, "20,00");
     await expect(page.getByText(/^Pagamento de R\$\s*20,00 pra Bob registrado$/)).toBeVisible({ timeout: 15000 });

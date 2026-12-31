@@ -1,3 +1,4 @@
+import { messageSenders } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 test.describe("Group chat", () => {
@@ -6,19 +7,14 @@ test.describe("Group chat", () => {
     seed,
     loginAs,
     newSession,
-    adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Group" });
-    const bob = await seed.createUser({ name: "Bob Group" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Chat Test Group");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Chat Test Group", "Alice Group", "Bob Group");
 
     const { context: bobContext, page: bobPage } = await newSession(bob);
     await bobPage.goto(`/app/groups/${group.id}/chat`);
     await bobPage.waitForLoadState("networkidle");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     const input = page.getByPlaceholder("Mensagem");
     await expect(input).toBeVisible();
@@ -33,14 +29,9 @@ test.describe("Group chat", () => {
     // The thread renders the message optimistically, so wait for the write
     // to land before asserting what was persisted.
     await expect
-      .poll(async () => {
-        const { data } = await adminClient
-          .from("chat_messages")
-          .select("id")
-          .eq("group_id", group.id)
-          .eq("sender_id", alice.id);
-        return data?.length ?? 0;
-      }, { timeout: 10000 })
+      .poll(async () => (await messageSenders(seed, group.id)).filter((sender) => sender === alice.id).length, {
+        timeout: 10000,
+      })
       .toBe(1);
 
     await expect(bobPage.getByText(testMessage)).toBeVisible({
@@ -56,9 +47,7 @@ test.describe("Group chat", () => {
     loginAs,
     newSession,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Conversa" });
-    const bob = await seed.createUser({ name: "Bob Conversa" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Sem Mensagem");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Sem Mensagem", "Alice Conversa", "Bob Conversa");
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], { title: "Pastel", totalCents: 4702 });
 
     await loginAs(alice, { navigate: false });
@@ -96,9 +85,9 @@ test.describe("Group chat", () => {
   });
 
   test("shows the last message of an open chat after its reads were lost", async ({ page, seed, loginAs }) => {
-    const zilda = await seed.createUser({ name: "Zilda Sinal" });
-    const raimundo = await seed.createUser({ name: "Raimundo Sinal" });
-    const group = await seed.createGroup(zilda.id, [raimundo.id], "Rodízio de domingo");
+    const { users: [zilda, raimundo], group } = await seed.createGroupOf(
+      "Rodízio de domingo", "Zilda Sinal", "Raimundo Sinal",
+    );
     await seed.sendChatMessage(group.id, raimundo.id, "Cheguei no rodízio");
     await loginAs(zilda, { navigate: false });
     await page.goto(`/app/groups/${group.id}/chat`);
@@ -122,14 +111,11 @@ test.describe("Group chat", () => {
   });
 
   test("splits a bill between some of the group from its chat", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Divide" });
-    const bob = await seed.createUser({ name: "Bob Divide" });
-    const carol = await seed.createUser({ name: "Carol Divide" });
-    const group = await seed.createGroup(alice.id, [bob.id, carol.id], "Grupo que Divide");
+    const { users: [alice], group } = await seed.createGroupOf(
+      "Grupo que Divide", "Alice Divide", "Bob Divide", "Carol Divide",
+    );
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
     await page.getByRole("button", { name: "Adicionar", exact: true }).click();
     await page.getByRole("button", { name: "Dividir conta", exact: true }).click();
 
@@ -186,9 +172,7 @@ test("someone who joins later still reads the name of a person who settled up an
 test("group chat keeps the composer reachable and receives another member's message", async ({
   page, seed, loginAs, newSession,
 }) => {
-  const alice = await seed.createUser({ name: "Alice Souza" });
-  const bob = await seed.createUser({ name: "João Pedro Almeida" });
-  const group = await seed.createGroup(alice.id, [bob.id], "Viagem de setembro");
+  const { users: [alice, bob], group } = await seed.createGroupOf("Viagem de setembro", "Alice Souza", "João Pedro Almeida");
   for (let index = 0; index < 32; index += 1) {
     await seed.sendChatMessage(group.id, index % 2 ? alice.id : bob.id, `Mensagem da viagem ${index}`);
   }

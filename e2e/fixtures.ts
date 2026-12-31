@@ -6,6 +6,7 @@ import {
 } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "./seed-helper";
+import { buildSessionCookie } from "./session-cookie";
 import { browserBundle, KEYSTORE_BUNDLE } from "./browser-bundle";
 import {
   createInvariantMonitor,
@@ -20,10 +21,10 @@ const APP_BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
 // Types
 // ---------------------------------------------------------------------------
 
-interface LoginAsOptions {
-  navigate?: boolean;
-  holdHintSeen?: boolean;
-}
+type LoginAsOptions = { holdHintSeen?: boolean } & (
+  | { at: string; navigate?: never }
+  | { at?: never; navigate?: boolean }
+);
 
 interface SessionOptions {
   installAccountKeys?: boolean;
@@ -57,19 +58,6 @@ function getSupabaseCookieName(supabaseUrl: string): string {
   const hostname = new URL(supabaseUrl).hostname;
   const ref = hostname.split(".")[0];
   return `sb-${ref}-auth-token`;
-}
-
-export function buildSessionCookie(user: SeededUser): string {
-  const session = {
-    access_token: user.accessToken,
-    refresh_token: user.refreshToken || "noop",
-    token_type: "bearer",
-    expires_in: 3600,
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
-    user: { id: user.id, email: user.email },
-  };
-  const json = JSON.stringify(session);
-  return "base64-" + Buffer.from(json).toString("base64url");
 }
 
 export async function loginInContext(
@@ -244,12 +232,12 @@ export const test = base.extend<SyntheticFixtures>({
       user: SeededUser,
       options: LoginAsOptions = {},
     ): Promise<void> => {
-      const { navigate = true, holdHintSeen } = options;
+      const { navigate = true, at = "/app", holdHintSeen } = options;
 
       await loginInContext(context, page, user, { holdHintSeen });
 
       if (navigate) {
-        await page.goto("/app");
+        await page.goto(at);
         await page.waitForLoadState("networkidle");
       }
     };

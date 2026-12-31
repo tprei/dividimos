@@ -5,10 +5,8 @@ test.use({ actionTimeout: 15_000 });
 
 test("a guest goes from a new bill to their own account", async ({ newSession, seed }) => {
   test.setTimeout(240_000);
-  const marina = await seed.createUser({ name: "Marina Costa" });
-  const bia = await seed.createUser({ name: "Bia Rocha" });
+  const { users: [marina], group } = await seed.createGroupOf("Casa em Floripa", "Marina Costa", "Bia Rocha");
   const joao = await seed.createUser({ name: "João Prado" });
-  const group = await seed.createGroup(marina.id, [bia.id], "Casa em Floripa");
   const { page, context } = await newSession(marina);
   await page.addInitScript(() => {
     navigator.clipboard.writeText = async (text) => {

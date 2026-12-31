@@ -1,3 +1,4 @@
+import { savedExpenseIds } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 test.describe("Fixed-amount exact inputs", () => {
@@ -6,14 +7,11 @@ test.describe("Fixed-amount exact inputs", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Fixed" });
-    const bob = await seed.createUser({ name: "Bob Fixed" });
-    const carol = await seed.createUser({ name: "Carol Fixed" });
-
-    const group = await seed.createGroup(
-      alice.id,
-      [bob.id, carol.id],
+    const { users: [alice, bob, carol], group } = await seed.createGroupOf(
       "Fixed Split Group",
+      "Alice Fixed",
+      "Bob Fixed",
+      "Carol Fixed",
     );
 
     await loginAs(alice, { navigate: false });
@@ -49,15 +47,7 @@ test.describe("Fixed-amount exact inputs", () => {
     });
 
     // Verify the expense landed active with the three R$ 50 shares
-    await expect
-      .poll(
-        async () => (await seed.expenseIds(group.id)).length,
-        { timeout: 10000 },
-      )
-      .toBeGreaterThan(0);
-
-    const expenseId = (await seed.expenseIds(group.id))[0];
-    if (typeof expenseId !== "string") throw new Error("No saved expense");
+    const [expenseId] = await savedExpenseIds(seed, group.id);
 
     const detail = await seed.getExpense(alice.id, expenseId);
     expect(detail.expense.status).toBe("active");

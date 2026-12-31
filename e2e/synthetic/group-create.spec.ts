@@ -9,8 +9,7 @@ test.describe("New group", () => {
     loginAs,
     adminClient,
   }) => {
-    const zuleide = await seed.createUser({ name: "Zuleide Sinal" });
-    const neighbours = await seed.createGroup(zuleide.id, [], "Vizinhos do 302");
+    const { users: [zuleide], group: neighbours } = await seed.createGroupOf("Vizinhos do 302", "Zuleide Sinal");
     await loginAs(zuleide, { navigate: false });
     await page.goto("/app/groups");
     await expect(page.getByRole("link", { name: /Vizinhos do 302/ })).toBeVisible({ timeout: 15000 });

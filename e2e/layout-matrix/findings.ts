@@ -9,21 +9,6 @@ export const MATRIX_REPORT_DIR = "layout-matrix-report";
 
 const LAYOUT_SHIFT = "layout-shift";
 
-export interface MatrixVisit {
-  screen: string;
-  findings: LayoutViolation[];
-  error: string | null;
-  screenshot: string | null;
-}
-
-export interface CellPart {
-  cell: string;
-  shape: string;
-  setting: string;
-  complete: boolean;
-  visits: MatrixVisit[];
-}
-
 export interface MatrixEntry {
   key: string;
   rule: string;
@@ -167,7 +152,10 @@ const CellPartSchema = z.object({
       screenshot: z.nullable(z.string()),
     }),
   ),
-}) satisfies z.ZodMiniType<CellPart>;
+});
+
+export type CellPart = z.infer<typeof CellPartSchema>;
+export type MatrixVisit = CellPart["visits"][number];
 
 function parsePart(text: string): CellPart {
   const part = decodeWire(CellPartSchema, JSON.parse(text));

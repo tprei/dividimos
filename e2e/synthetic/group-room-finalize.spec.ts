@@ -18,11 +18,7 @@ async function readReceipt(page: Page, path: string, createRoom = "Criar sala de
 
 test("the phone that disconnects the one that opened a room still records it and deletes an earlier room bill", async ({ newSession, seed }) => {
   test.setTimeout(180_000);
-  const [host, member] = await Promise.all([
-    seed.createUser({ name: "Ximena Barroso" }),
-    seed.createUser({ name: "Otávio Lins" }),
-  ]);
-  const group = await seed.createGroup(host.id, [member.id], "Rancho em Brotas");
+  const { users: [host, member], group } = await seed.createGroupOf("Rancho em Brotas", "Ximena Barroso", "Otávio Lins");
   const oldSession = await seed.createDeviceSession(host);
   const newPhoneSession = await seed.createDeviceSession(host);
   await seed.registerDevice(oldSession, "Celular antigo");
@@ -77,11 +73,7 @@ test("the phone that disconnects the one that opened a room still records it and
 
 test("a room on a new phone without a backup opens by itself once the host opens the app", async ({ newSession, seed }) => {
   test.setTimeout(150_000);
-  const [host, member] = await Promise.all([
-    seed.createUser({ name: "Dirceu Paiva" }),
-    seed.createUser({ name: "Elza Moura" }),
-  ]);
-  const group = await seed.createGroup(host.id, [member.id], "Sítio em Cunha");
+  const { users: [host, member], group } = await seed.createGroupOf("Sítio em Cunha", "Dirceu Paiva", "Elza Moura");
   const { context: hostContext, page: hostPage } = await newSession(host);
   await readReceipt(hostPage, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Sítio em Cunha");
   await hostPage.waitForURL(/\/room\//, { timeout: 20_000 });
@@ -138,11 +130,7 @@ test("lets someone who already uses the app pay from the closed room of a new co
 
 test("records a room opened in an existing group", async ({ loginAs, newSession, page, seed }) => {
   test.setTimeout(120_000);
-  const [host, member] = await Promise.all([
-    seed.createUser({ name: "Ivo Sampaio" }),
-    seed.createUser({ name: "Nádia Couto" }),
-  ]);
-  const group = await seed.createGroup(host.id, [member.id], "Vizinhos do 302");
+  const { users: [host, member], group } = await seed.createGroupOf("Vizinhos do 302", "Ivo Sampaio", "Nádia Couto");
   await loginAs(host, { navigate: false });
   await readReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, "Criar sala em Vizinhos do 302");
 
@@ -182,8 +170,7 @@ test("records a room opened in an existing group", async ({ loginAs, newSession,
 
 test("records somebody who comes into the room without an account as the guest the host picks, who then has nothing to claim there", async ({ context, loginAs, openContext, page, seed }) => {
   test.setTimeout(120_000);
-  const host = await seed.createUser({ name: "Cauê Brandão" });
-  const group = await seed.createGroup(host.id, [], "Pescaria no Pantanal");
+  const { users: [host], group } = await seed.createGroupOf("Pescaria no Pantanal", "Cauê Brandão");
   const bait = await seed.createExpense(group.id, host.id, [host.id], {
     title: "Isca",
     totalCents: 2_000,
@@ -233,11 +220,7 @@ test("records somebody who comes into the room without an account as the guest t
 
 test("records a room opened from a receipt with a voucher and a delivery fee", async ({ loginAs, newSession, page, seed }) => {
   test.setTimeout(120_000);
-  const [host, member] = await Promise.all([
-    seed.createUser({ name: "Zilda Campos" }),
-    seed.createUser({ name: "Heitor Lima" }),
-  ]);
-  const group = await seed.createGroup(host.id, [member.id], "Almoço de quarta");
+  const { users: [host, member], group } = await seed.createGroupOf("Almoço de quarta", "Zilda Campos", "Heitor Lima");
   await loginAs(host, { navigate: false });
   await scanReceipt(page, `/app/bill/new?scan=true&groupId=${group.id}`, {
     merchant: "Sabor do Sertão",
@@ -276,11 +259,7 @@ test("records a room opened from a receipt with a voucher and a delivery fee", a
 
 test("opens a room for a group picked after the receipt, with no code to share", async ({ loginAs, page, seed }) => {
   test.setTimeout(60_000);
-  const [host, member] = await Promise.all([
-    seed.createUser({ name: "Lia Barros" }),
-    seed.createUser({ name: "Otto Reis" }),
-  ]);
-  await seed.createGroup(host.id, [member.id], "Truco de quinta");
+  const { users: [host] } = await seed.createGroupOf("Truco de quinta", "Lia Barros", "Otto Reis");
   await loginAs(host, { navigate: false });
   await readReceipt(page, "/app/bill/new?scan=true");
 
@@ -299,11 +278,7 @@ test("opens a room for a group picked after the receipt, with no code to share",
 
 test("a room whose answer was lost is made once and opens on the next tap", async ({ adminClient, loginAs, page, seed }) => {
   test.setTimeout(60_000);
-  const [host, member] = await Promise.all([
-    seed.createUser({ name: "Valdirene Couto" }),
-    seed.createUser({ name: "Nivaldo Serra" }),
-  ]);
-  const group = await seed.createGroup(host.id, [member.id], "Boteco de sexta");
+  const { users: [host], group } = await seed.createGroupOf("Boteco de sexta", "Valdirene Couto", "Nivaldo Serra");
   await loginAs(host, { navigate: false });
   await loseNextAnswer(page, "create_assignment_room");
   await page.route("**/rest/v1/rpc/get_assignment_room", (route) => route.abort("connectionfailed"), { times: 1 });
@@ -320,11 +295,7 @@ test("a room whose answer was lost is made once and opens on the next tap", asyn
 
 test("records the bill in a new group with the name given before the room opened", async ({ loginAs, page, seed }) => {
   test.setTimeout(60_000);
-  const [host, member] = await Promise.all([
-    seed.createUser({ name: "Rui Prado" }),
-    seed.createUser({ name: "Iara Melo" }),
-  ]);
-  await seed.createGroup(host.id, [member.id], "Vizinhos do 302");
+  const { users: [host] } = await seed.createGroupOf("Vizinhos do 302", "Rui Prado", "Iara Melo");
   await loginAs(host, { navigate: false });
   await readReceipt(page, "/app/bill/new?scan=true");
 

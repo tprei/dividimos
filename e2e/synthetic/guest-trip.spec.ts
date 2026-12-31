@@ -19,10 +19,8 @@ async function changeBill(page: Page, bill: string, title: string, amount: strin
 
 test("a guest goes through a trip as one person, and is on every bill with an account at the end", async ({ newSession, seed }) => {
   test.setTimeout(180_000);
-  const ana = await seed.createUser({ name: "Ana Itamambuca" });
-  const bia = await seed.createUser({ name: "Bia Itamambuca" });
+  const { users: [ana, bia], group } = await seed.createGroupOf("Praia no feriado", "Ana Itamambuca", "Bia Itamambuca");
   const joao = await seed.createUser({ name: "João Itamambuca" });
-  const group = await seed.createGroup(ana.id, [bia.id], "Praia no feriado");
   const { id: marketId } = await seed.createExpense(group.id, ana.id, [ana.id], {
     title: "Mercado",
     totalCents: 9000,

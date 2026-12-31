@@ -2,18 +2,12 @@ import { test, expect } from "../fixtures";
 
 test.describe("Guest invite can be scanned", () => {
   test("offers a QR code alongside the link actions", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Anfitriã" });
-    const group = await seed.createGroup(alice.id, [], "Grupo Convidado");
-    const expense = await seed.createExpense(group.id, alice.id, [alice.id], {
+    const { users: [alice], group } = await seed.createGroupOf("Grupo Convidado", "Alice Anfitriã");
+    const expense = await seed.createGuestExpense(group.id, alice.id, {
       title: "Café com convidado",
-      totalCents: 5000,
-      expenseType: "single_amount",
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "guest", guestId: null, displayName: "Jj" },
-      ],
-      shares: [2500, 2500],
-      payers: [{ participantIndex: 0, amountCents: 5000 }],
+      guestName: "Jj",
+      hostShareCents: 2500,
+      guestShareCents: 2500,
     });
 
     await loginAs(alice);

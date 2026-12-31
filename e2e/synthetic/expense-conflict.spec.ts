@@ -8,9 +8,7 @@ test.describe("Expense edit conflict", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Editor" });
-    const bob = await seed.createUser({ name: "Bob Editor" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Conflict Test");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Conflict Test", "Alice Editor", "Bob Editor");
 
     const expense = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Jantar Conflituoso",
@@ -54,9 +52,7 @@ test.describe("Expense edit conflict", () => {
   });
 
   test("a total corrected after a lost answer is the one the group owes", async ({ page, seed, loginAs }) => {
-    const tereza = await seed.createUser({ name: "Tereza Quadra" });
-    const ivo = await seed.createUser({ name: "Ivo Quadra" });
-    const group = await seed.createGroup(tereza.id, [ivo.id], "Vôlei de quinta");
+    const { users: [tereza, ivo], group } = await seed.createGroupOf("Vôlei de quinta", "Tereza Quadra", "Ivo Quadra");
     const bill = await seed.createExpense(group.id, tereza.id, [tereza.id, ivo.id], {
       title: "Quadra",
       totalCents: 18000,

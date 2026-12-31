@@ -23,9 +23,7 @@ test.describe("Group profile behind the header", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Perfil" });
-    const bob = await seed.createUser({ name: "Bob Perfil" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Perfil");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Perfil", "Alice Perfil", "Bob Perfil");
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Conta do perfil",
       totalCents: 12000,
@@ -53,8 +51,7 @@ test.describe("Group profile behind the header", () => {
   });
 
   test("the browser back button closes the profile", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Voltar" });
-    const group = await seed.createGroup(alice.id, [], "Grupo Voltar");
+    const { users: [alice], group } = await seed.createGroupOf("Grupo Voltar", "Alice Voltar");
 
     await loginAs(alice);
     await page.goto(`/app/groups/${group.id}`);
@@ -68,9 +65,7 @@ test.describe("Group profile behind the header", () => {
   });
 
   test("leaving says when the request fails and goes to the group list once it works", async ({ page, seed, loginAs }) => {
-    const ana = await seed.createUser({ name: "Ana Aluguel" });
-    const caio = await seed.createUser({ name: "Caio Mudança" });
-    const group = await seed.createGroup(ana.id, [caio.id], "República Sete");
+    const { users: [ana, caio], group } = await seed.createGroupOf("República Sete", "Ana Aluguel", "Caio Mudança");
     await seed.createExpenseWithSettlements(group.id, ana.id, [ana.id, caio.id], {
       title: "Aluguel de março",
       totalCents: 204413,
@@ -98,8 +93,7 @@ test.describe("Group profile behind the header", () => {
     isMobile,
   }) => {
     test.skip(browserName !== "chromium" || !isMobile, "CDP touch input needs mobile Chromium");
-    const alice = await seed.createUser({ name: "Alice Puxa" });
-    const group = await seed.createGroup(alice.id, [], "Grupo Puxa");
+    const { users: [alice], group } = await seed.createGroupOf("Grupo Puxa", "Alice Puxa");
 
     await loginAs(alice);
     await page.goto(`/app/groups/${group.id}`);

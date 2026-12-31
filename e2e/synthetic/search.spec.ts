@@ -6,9 +6,7 @@ test.describe("Search", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Finder" });
-    const bob = await seed.createUser({ name: "Bob Findable" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Viagem Pipa");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Viagem Pipa", "Alice Finder", "Bob Findable");
 
     const expense = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Pousada do farol",

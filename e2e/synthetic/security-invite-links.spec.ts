@@ -1,10 +1,10 @@
+import { memberStatuses } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 test.describe("Security: invite links respect blocks and removals", () => {
   test("a user blocked by the group creator cannot enter through another member's link", async ({
     seed,
     newSession,
-    adminClient,
   }) => {
     const ana = await seed.createUser({ name: "Ana Bloqueio" });
     const carol = await seed.createUser({ name: "Carol Bloqueio" });
@@ -25,12 +25,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
     ).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(new RegExp(`/join/${token}$`));
 
-    const { data } = await adminClient
-      .from("group_members")
-      .select("user_id")
-      .eq("group_id", group.id)
-      .eq("user_id", bruno.id);
-    expect(data).toEqual([]);
+    expect(await memberStatuses(seed, group.id, bruno.id)).toEqual([]);
 
     await context.close();
   });
@@ -38,7 +33,6 @@ test.describe("Security: invite links respect blocks and removals", () => {
   test("a removed member's invite link stops admitting anyone", async ({
     seed,
     newSession,
-    adminClient,
   }) => {
     const ana = await seed.createUser({ name: "Ana Remocao" });
     const carol = await seed.createUser({ name: "Carol Removida" });
@@ -60,12 +54,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
     });
     await expect(page.getByRole("button", { name: "Entrar no grupo" })).not.toBeVisible();
 
-    const { data } = await adminClient
-      .from("group_members")
-      .select("user_id")
-      .eq("group_id", group.id)
-      .eq("user_id", sockpuppet.id);
-    expect(data).toEqual([]);
+    expect(await memberStatuses(seed, group.id, sockpuppet.id)).toEqual([]);
 
     await context.close();
   });

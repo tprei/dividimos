@@ -1,10 +1,10 @@
+import { memberStatuses } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 test.describe("Security: an invitation can always be declined", () => {
   test("a stranger made payer on a bill next to a departed member still declines the invitation", async ({
     seed,
     newSession,
-    adminClient,
   }) => {
     const mallory = await seed.createUser({ name: "Mallory Armadilha" });
     const frank = await seed.createUser({ name: "Frank Armadilha" });
@@ -61,14 +61,7 @@ test.describe("Security: an invitation can always be declined", () => {
     await expect(page.getByRole("button", { name: "Aceitar convite para Armadilha de convite" })).not.toBeVisible({ timeout: 10000 });
 
     await expect
-      .poll(async () => {
-        const { data } = await adminClient
-          .from("group_members")
-          .select("user_id")
-          .eq("group_id", group.id)
-          .eq("user_id", victim.id);
-        return data?.length ?? -1;
-      }, { timeout: 10000 })
+      .poll(async () => (await memberStatuses(seed, group.id, victim.id)).length, { timeout: 10000 })
       .toBe(0);
 
     await context.close();

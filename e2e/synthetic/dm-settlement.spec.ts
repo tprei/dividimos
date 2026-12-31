@@ -1,4 +1,10 @@
 import { test, expect } from "../fixtures";
+import type { SeedHelper } from "../seed-helper";
+
+async function netFor(seed: SeedHelper, dmId: string, userId: string): Promise<number> {
+  return (await seed.getBalances(userId, dmId))
+    .find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
+}
 
 test.describe("DM settlements", () => {
   test("shows the Pay button when the user owes money", async ({
@@ -6,9 +12,7 @@ test.describe("DM settlements", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Pagar" });
-    const bob = await seed.createUser({ name: "Bob DM Pagar" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Pagar", "Bob DM Pagar");
 
     // bob pays R$ 50 split equally, so alice owes bob R$ 25
     await seed.createExpense(dm.id, bob.id, [alice.id, bob.id], {
@@ -33,9 +37,7 @@ test.describe("DM settlements", () => {
   test("recording applies the payment to balances immediately", async ({
     seed,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM RPC" });
-    const bob = await seed.createUser({ name: "Bob DM RPC" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM RPC", "Bob DM RPC");
 
     // bob pays R$ 50 split equally, so alice owes bob R$ 25
     await seed.createExpense(dm.id, bob.id, [alice.id, bob.id], {
@@ -44,11 +46,8 @@ test.describe("DM settlements", () => {
       expenseType: "single_amount",
     });
 
-    const netFor = async (userId: string) => (await seed.getBalances(userId, dm.id))
-      .find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
-
-    expect(await netFor(alice.id)).toBe(-2500);
-    expect(await netFor(bob.id)).toBe(2500);
+    expect(await netFor(seed, dm.id, alice.id)).toBe(-2500);
+    expect(await netFor(seed, dm.id, bob.id)).toBe(2500);
 
     const operationId = crypto.randomUUID();
     const { settlementId } = await seed.recordPayment(alice.id, {
@@ -60,13 +59,13 @@ test.describe("DM settlements", () => {
       fromId: alice.id, toUserId: bob.id, amountCents: 2500, voided: false,
     });
 
-    expect(await netFor(alice.id)).toBe(0);
-    expect(await netFor(bob.id)).toBe(0);
+    expect(await netFor(seed, dm.id, alice.id)).toBe(0);
+    expect(await netFor(seed, dm.id, bob.id)).toBe(0);
 
     await seed.voidPayment(bob.id, { groupId: dm.id, settlementId });
 
-    expect(await netFor(alice.id)).toBe(-2500);
-    expect(await netFor(bob.id)).toBe(2500);
+    expect(await netFor(seed, dm.id, alice.id)).toBe(-2500);
+    expect(await netFor(seed, dm.id, bob.id)).toBe(2500);
 
     const events = await seed.groupEvents(dm.id, ["settlement_recorded", "settlement_voided"]);
     expect(events.map((e) => e.kind).sort()).toEqual([
@@ -88,9 +87,7 @@ test.describe("DM settlements", () => {
       seed,
       loginAs,
     }) => {
-      const alice = await seed.createUser({ name: "Alice Response Loss" });
-      const bob = await seed.createUser({ name: "Bob Response Loss" });
-      const dm = await seed.createDmGroup(alice, bob);
+      const { users: [alice, bob], dm } = await seed.createDmOf("Alice Response Loss", "Bob Response Loss");
 
       await seed.createExpense(dm.id, bob.id, [alice.id, bob.id], {
         title: "Lost response",
@@ -143,10 +140,8 @@ test.describe("DM settlements", () => {
       const events = await seed.groupEvents(dm.id, ["settlement_recorded"]);
       expect(events).toHaveLength(1);
 
-      const netFor = async (userId: string) => (await seed.getBalances(userId, dm.id))
-        .find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
-      expect(await netFor(alice.id)).toBe(0);
-      expect(await netFor(bob.id)).toBe(0);
+      expect(await netFor(seed, dm.id, alice.id)).toBe(0);
+      expect(await netFor(seed, dm.id, bob.id)).toBe(0);
     });
   });
 
@@ -155,9 +150,7 @@ test.describe("DM settlements", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Cobrar" });
-    const bob = await seed.createUser({ name: "Bob DM Cobrar" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Cobrar", "Bob DM Cobrar");
 
     // alice pays R$ 30 split equally, so bob owes alice R$ 15
     await seed.createExpense(dm.id, alice.id, [alice.id, bob.id], {
@@ -184,9 +177,7 @@ test.describe("DM settlements", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Recebimento" });
-    const bob = await seed.createUser({ name: "Bob DM Recebimento" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Recebimento", "Bob DM Recebimento");
 
     // alice pays R$ 30 split equally, so bob owes alice R$ 15
     await seed.createExpense(dm.id, alice.id, [alice.id, bob.id], {
@@ -195,11 +186,8 @@ test.describe("DM settlements", () => {
       expenseType: "single_amount",
     });
 
-    const netFor = async (userId: string) => (await seed.getBalances(userId, dm.id))
-      .find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
-
-    expect(await netFor(alice.id)).toBe(1500);
-    expect(await netFor(bob.id)).toBe(-1500);
+    expect(await netFor(seed, dm.id, alice.id)).toBe(1500);
+    expect(await netFor(seed, dm.id, bob.id)).toBe(-1500);
 
     await loginAs(alice);
     await page.goto(`/app/conversations/${bob.id}`);
@@ -210,9 +198,9 @@ test.describe("DM settlements", () => {
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
 
     await expect
-      .poll(async () => netFor(bob.id), { timeout: 10000 })
+      .poll(async () => netFor(seed, dm.id, bob.id), { timeout: 10000 })
       .toBe(0);
-    expect(await netFor(alice.id)).toBe(0);
+    expect(await netFor(seed, dm.id, alice.id)).toBe(0);
 
     await expect(
       page.getByRole("button", { name: /Cobrar.*R\$/i }),
@@ -224,9 +212,7 @@ test.describe("DM settlements", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Zero" });
-    const bob = await seed.createUser({ name: "Bob DM Zero" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Zero", "Bob DM Zero");
 
     // bob pays R$ 100 and alice settles her R$ 50, so the balance is zero
     await seed.createExpenseWithSettlements(

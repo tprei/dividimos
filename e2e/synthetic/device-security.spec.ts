@@ -20,8 +20,7 @@ test.describe("Device security", () => {
     adminClient,
   }) => {
     test.setTimeout(150_000);
-    const ana = await seed.createUser({ name: "Ana Segura" });
-    const group = await seed.createGroup(ana.id, [], "Grupo seguro");
+    const { users: [ana], group } = await seed.createGroupOf("Grupo seguro", "Ana Segura");
     await seed.createExpense(group.id, ana.id, [ana.id], { title: EXPENSE_TITLE, totalCents: 2_500 });
     const phone = await seed.createDeviceSession(ana);
     const tablet = await seed.createDeviceSession(ana);
@@ -69,8 +68,7 @@ test.describe("Device security", () => {
 
   test("a third device asks for the new keys after a disconnect and opens the group again", async ({ seed, newSession }) => {
     test.setTimeout(180_000);
-    const iracema = await seed.createUser({ name: "Iracema Duarte" });
-    const group = await seed.createGroup(iracema.id, [], "Chácara em Ibiúna");
+    const { users: [iracema], group } = await seed.createGroupOf("Chácara em Ibiúna", "Iracema Duarte");
     await seed.createExpense(group.id, iracema.id, [iracema.id], { title: EXPENSE_TITLE, totalCents: 12_284 });
     const phone = await seed.createDeviceSession(iracema);
     const tablet = await seed.createDeviceSession(iracema);

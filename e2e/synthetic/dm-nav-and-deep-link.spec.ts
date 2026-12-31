@@ -26,11 +26,8 @@ test.describe("DM navigation and deep links", () => {
     loginAs,
     adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Deeplink" });
-    const bob = await seed.createUser({ name: "Bob Deeplink" });
-
     // Create a regular group "Trip" with both members accepted
-    const trip = await seed.createGroup(alice.id, [bob.id], "Trip");
+    const { users: [alice, bob], group: trip } = await seed.createGroupOf("Trip", "Alice Deeplink", "Bob Deeplink");
 
     // Bob paid R$ 100, split equally → alice owes bob R$ 50
     await seed.createExpense(trip.id, bob.id, [alice.id, bob.id], {
@@ -77,10 +74,7 @@ test.describe("DM navigation and deep links", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Direct" });
-    const bob = await seed.createUser({ name: "Bob DM Direct" });
-
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Direct", "Bob DM Direct");
 
     // Create expense in DM: bob paid R$ 60, split equally → alice owes R$ 30
     await seed.createExpense(dm.id, bob.id, [alice.id, bob.id], {
@@ -115,10 +109,7 @@ test.describe("DM navigation and deep links", () => {
     seed,
     loginAs,
   }, testInfo) => {
-    const alice = await seed.createUser({ name: "Alice ConvTab" });
-    const bob = await seed.createUser({ name: "Bob ConvTab" });
-
-    await seed.createGroup(alice.id, [bob.id], "ConvTab Group");
+    const { users: [alice, bob] } = await seed.createGroupOf("ConvTab Group", "Alice ConvTab", "Bob ConvTab");
     const dm = await seed.createDmGroup(alice, bob);
     await seed.sendChatMessage(dm.id, bob.id, "Hello Alice!");
 

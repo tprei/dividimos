@@ -27,9 +27,9 @@ test.describe("Layout gutters on a small phone", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
   test("cards keep the page gutter and nothing scrolls sideways", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Margem" });
-    const bob = await seed.createUser({ name: "Bob Margem Com Um Nome Bem Comprido" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Churrasco de domingo na casa da Alice");
+    const { users: [alice, bob], group } = await seed.createGroupOf(
+      "Churrasco de domingo na casa da Alice", "Alice Margem", "Bob Margem Com Um Nome Bem Comprido",
+    );
     const expense = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Carne, carvão e cerveja pro churrasco inteiro",
       totalCents: 38750,

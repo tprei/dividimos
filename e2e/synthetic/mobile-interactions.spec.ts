@@ -11,18 +11,14 @@ test.describe("Mobile interactions", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Viewport" });
-    const bob = await seed.createUser({ name: "Bob Viewport" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Viewport");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo Viewport", "Alice Viewport", "Bob Viewport");
     await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
       title: "Jantar",
       totalCents: 10000,
       expenseType: "single_amount",
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}/chat`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}/chat` });
 
     await page.getByRole("button", { name: "Adicionar", exact: true }).click();
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
@@ -66,9 +62,7 @@ test.describe("Mobile interactions", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Preview" });
-    const bob = await seed.createUser({ name: "Bob Preview" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Preview");
+    const { users: [alice], group } = await seed.createGroupOf("Grupo Preview", "Alice Preview", "Bob Preview");
 
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/bill/new?groupId=${group.id}&title=Preview%20Dinner&amount=10000`);
@@ -88,9 +82,7 @@ test.describe("Mobile interactions", () => {
     loginAs,
   }) => {
     const alice = await seed.createUser({ name: "Alice Pull" });
-    await loginAs(alice, { navigate: false });
-    await page.goto("/app/bill/new");
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: "/app/bill/new" });
 
     const marker = await page.evaluate(() => {
       const token = `pull-${Date.now()}`;

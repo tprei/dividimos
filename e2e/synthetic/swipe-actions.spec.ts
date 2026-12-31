@@ -3,8 +3,7 @@ import type { Page } from "@playwright/test";
 import type { SeedHelper, SeededUser } from "../seed-helper";
 
 async function openBills(page: Page, seed: SeedHelper, loginAs: (user: SeededUser) => Promise<void>) {
-  const user = await seed.createUser({ name: "Ana Contas" });
-  const group = await seed.createGroup(user.id, [], "Contas da Ana");
+  const { users: [user], group } = await seed.createGroupOf("Contas da Ana", "Ana Contas");
   const expense = await seed.createExpense(group.id, user.id, [user.id], { title: "Compra compartilhada", totalCents: 12000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAs(user);

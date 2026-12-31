@@ -26,9 +26,7 @@ test.describe("Receipt review participants", () => {
       });
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto("/app/bill/new?scan=true");
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: "/app/bill/new?scan=true" });
 
     await page.locator('input[type="file"]:not([capture])').setInputFiles(RECEIPT_PHOTO);
     await page.getByRole("button", { name: "Processar" }).click();

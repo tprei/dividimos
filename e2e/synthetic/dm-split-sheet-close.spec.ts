@@ -5,9 +5,7 @@ import type { SeedHelper, SeededUser } from "../seed-helper";
 const DISCARD_QUESTION = "Descartar esta conta?";
 
 async function seedDm(seed: SeedHelper) {
-  const viewer = await seed.createUser({ name: "Vera Divisora" });
-  const peer = await seed.createUser({ name: "Dora Divisora" });
-  const dm = await seed.createDmGroup(viewer, peer);
+  const { users: [viewer, peer], dm } = await seed.createDmOf("Vera Divisora", "Dora Divisora");
   return { viewer, peer, dmId: dm.id };
 }
 
