@@ -4,6 +4,7 @@ import {
   openGuestClaimPreview,
   sealGuestClaimPreview,
   type GuestClaimPreview,
+  type OpenedClaimPreview,
 } from "@/groups/infrastructure/claim-preview-format";
 import { decodeIssuedLedgerClaim } from "@/groups/infrastructure/invite-wire";
 import type { Database } from "@/shared/backend/database";
@@ -15,7 +16,9 @@ import { actorRpcValue, openActorGroupMetadata } from "./e2ee-actor-rpc";
 
 export type ReadyActorClaim = Extract<LedgerClaimCapability, { status: "ready" }>;
 
-export type ClaimPreviewInput = Omit<GuestClaimPreview, "v" | "groupName">;
+/** What the guest reads. Left at one unpaid bill unless the test is about several. */
+export type ClaimPreviewInput = Pick<GuestClaimPreview, "displayName" | "expenseTitle" | "shareCents"> &
+  Partial<Pick<GuestClaimPreview, "owedCents">>;
 
 type IssueInput = {
   groupId: string;
@@ -37,11 +40,20 @@ async function sealOneBillPreview(actor: E2eeActor, linkKey: string, input: Omit
 }
 
 async function sealActorPreview(actor: E2eeActor, linkKey: string, input: Omit<IssueInput, "epoch">) {
-  const { group } = await openActorGroupMetadata(actor, input.groupId);
+  const [{ group }, { lastSeq }] = await Promise.all([
+    openActorGroupMetadata(actor, input.groupId),
+    actor.sync(input.groupId),
+  ]);
   return sealGuestClaimPreview({
     linkKey: fromBase64Url(linkKey),
     scope: { groupId: input.groupId, guestId: input.guestId, versionNo: input.versionNo },
-    preview: { v: 2, ...input.preview, groupName: group.name },
+    preview: {
+      v: 3,
+      owedCents: input.preview.shareCents,
+      ...input.preview,
+      groupName: group.name,
+      countedAtSeq: lastSeq,
+    },
   });
 }
 
@@ -105,7 +117,7 @@ export async function renewActorClaim(
   );
 }
 
-export function openActorClaimPreview(claim: ReadyActorClaim, linkKey: string): Promise<GuestClaimPreview> {
+export function openActorClaimPreview(claim: ReadyActorClaim, linkKey: string): Promise<OpenedClaimPreview> {
   return openGuestClaimPreview({
     linkKey: fromBase64Url(linkKey),
     scope: { groupId: claim.groupId, guestId: claim.guestId, versionNo: claim.versionNo },

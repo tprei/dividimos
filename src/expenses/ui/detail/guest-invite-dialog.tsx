@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import type { GroupSnapshot } from "@/groups/domain/group";
 import { claimerOf } from "@/groups/domain/membership";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
+import { guestOwedCents } from "@/ledger/domain/group-balances";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { formatBRL } from "@/shared/kernel/cents";
 import { fullDate } from "@/shared/kernel/dates";
@@ -13,13 +15,13 @@ import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState 
 import { useAppStore } from "@/store/app-store";
 import { useClaimLink, type ClaimLink } from "./use-claim-link";
 
-function missingNote(guest: GuestParticipant, { claimed, unconfirmed }: ClaimLink): string {
-  if (claimed) return `${guest.displayName} já entrou na conta.`;
+function missingNote(guest: GuestParticipant, { claimed, unconfirmed }: ClaimLink): string | undefined {
+  if (claimed) return `${guest.displayName} já entrou no grupo.`;
   if (unconfirmed) return "Não deu para confirmar se o link ainda vale.";
   if (guest.claimLinkGeneration > 0) {
     return "O link atual ficou no aparelho onde foi gerado. Se gerar outro, ele para de funcionar.";
   }
-  return `Quem abrir o link assume a parte de ${guest.displayName}.`;
+  return undefined;
 }
 
 function linkState(link: ClaimLink, guest: GuestParticipant): ShareLinkState {
@@ -40,14 +42,35 @@ function linkState(link: ClaimLink, guest: GuestParticipant): ShareLinkState {
   };
 }
 
+/** Speaks for all the guest's bills once there are several, because the link does. */
+function severalBills(group: GroupSnapshot | null, guestId: string): { detail: ReactNode; message: string } | null {
+  const billCount = group?.guests.find(({ id }) => id === guestId)?.billCount ?? 1;
+  if (group === null || billCount === 1) return null;
+  const owedCents = guestOwedCents(group.balances, guestId);
+  if (owedCents === 0) {
+    return {
+      detail: "Tudo acertado",
+      message: `Você está em ${billCount} contas de "${group.group.name}". Confirma aqui:`,
+    };
+  }
+  return {
+    detail: (
+      <>
+        Falta acertar <Money cents={owedCents} size="sm" tone="negative" />
+      </>
+    ),
+    message: `Sua parte em "${group.group.name}" está em ${formatBRL(owedCents)}. Confirma aqui:`,
+  };
+}
+
 interface GuestInviteDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   guest: GuestParticipant;
+  /** The guest's part of the bill the invite was opened from, which speaks for the link while it is their only one. */
   shareCents: number;
   expenseTitle: string;
   expenseId: string;
-  billVersionNo: number;
   groupId: string;
   /** Opens the conversation with this number when the guest came from the contacts. */
   phone?: string;
@@ -62,14 +85,15 @@ export function GuestInviteDialog({
   shareCents,
   expenseTitle,
   expenseId,
-  billVersionNo,
   groupId,
   phone,
   issueOnOpen = false,
 }: GuestInviteDialogProps) {
   const shareKeyed = useKeyedWhatsAppShare(open);
-  const claimed = useAppStore((state) => claimerOf(state.groups[groupId] ?? null, guest.id) !== undefined);
-  const link = useClaimLink({ open, guest, claimed, groupId, expenseId, billVersionNo });
+  const group = useAppStore((state) => state.groups[groupId]) ?? null;
+  const claimed = claimerOf(group, guest.id) !== undefined;
+  const all = severalBills(group, guest.id);
+  const link = useClaimLink({ open, guest, claimed, groupId, expenseId });
   const issued = useRef(false);
   const { issue } = link;
   const neverIssued = !claimed && guest.claimLinkGeneration === 0;
@@ -88,11 +112,13 @@ export function GuestInviteDialog({
           face={<GuestAvatar id={guest.id} name={guest.displayName} size="sm" />}
           name={guest.displayName}
           detail={
-            <>
-              Parte de <Money cents={shareCents} size="sm" />
-            </>
+            all?.detail ?? (
+              <>
+                Parte de <Money cents={shareCents} size="sm" />
+              </>
+            )
           }
-          message={`Sua parte em "${expenseTitle}" deu ${formatBRL(shareCents)}. Confirma aqui:`}
+          message={all?.message ?? `Sua parte em "${expenseTitle}" deu ${formatBRL(shareCents)}. Confirma aqui:`}
           onWhatsApp={(share) => void shareKeyed({ ...share, phone })}
           footer={
             (link.claimUrl !== null || link.unconfirmed) &&
@@ -108,7 +134,9 @@ export function GuestInviteDialog({
           }
         >
           {link.expiresAt && (
-            <p className="text-center text-xs text-muted-foreground">Expira em {fullDate(link.expiresAt)}</p>
+            <p className="text-center text-xs text-balance text-muted-foreground">
+              Expira em {fullDate(link.expiresAt)}
+            </p>
           )}
         </SharePanel>
       </ShareDialogContent>

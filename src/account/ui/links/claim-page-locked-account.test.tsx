@@ -52,7 +52,15 @@ beforeEach(async () => {
   const sealedPreview = await sealGuestClaimPreview({
     linkKey: keyring.linkKey,
     scope: { groupId: G1, guestId: GUEST, versionNo: 1 },
-    preview: { v: 2, displayName: "Davi", expenseTitle: "Açaí", shareCents: 3057, groupName: "Praia" },
+    preview: {
+      v: 3,
+      displayName: "Davi",
+      expenseTitle: "Açaí",
+      shareCents: 3057,
+      groupName: "Praia",
+      owedCents: 3057,
+      countedAtSeq: 3,
+    },
   });
   const proof = await signedProofRow(host, { groupId: G1, epoch: 1, creatorId: OTHER, raw: EPOCH_KEY });
   respondWith({

@@ -39,7 +39,7 @@ export const twoPaidOneLeft = {
 };
 export const paidOutsideTheBill = trucoWith({ marina: 0, caio: 8_400, bia: -4_200, rafa: -4_200 });
 
-const guestLeo = { id: "guest-leo", displayName: "Léo Andrade", expenseId: "truco-boteco" };
+const guestLeo = { id: "guest-leo", displayName: "Léo Andrade", expenseId: "truco-boteco", billCount: 3 };
 
 function trucoWithLeo(nets: Nets, leoCents: number): GroupSnapshot {
   const group = trucoWith(nets);

@@ -26,7 +26,28 @@ export const churrascoClaim = {
   currentEpoch: 1,
   sealedKeyring: "\\x00",
   sealedPreview:
-    "\\xee2d1ae856f056219d88ba038de3127898816cda66c37e5f2861b70fb79c92651841eb8ec7276a58105cd773f987880e6e3ad1dc89595bbbd27d85e30db8bceeb1c5262498181c66ac87f6002e5d055080cf0c84b5dfc93b233db0a70f659e354bf2b1c80acabdf7b6bfd3e4cc235ae63935b0827cbcd458362664501f7d783c2e1f78a44e5e853cdc70514262e2e35557e5",
+    "\\x1e487249f83661a7e2a5bc73819b9340197b0203e31c2f72232cdb377609dd9bfdf4f69bff8e60f94dedf01156ffa500357ff3e7de3105bcf7da2776933232c10e54c7ee950beffa6cf65e580e61b426a0715a4aa6bb088d6a74bf7e86e0af2ba9a2f2351061b76759f8238627579c651e3e67866492bb2b24666fc346a38ec1334b9110bd948c230b85d8673a646bf842c0cb9fc16f453c2e6a55bee21e23dcf54025d442e36a8cdf9d266eb7308edb0a4d44953a",
+  billCount: 1,
+  changedAtSeq: 40,
+};
+
+/** João on 14 bills of a trip. */
+export const floripaClaim = {
+  ...churrascoClaim,
+  guestId: "guest-joao",
+  groupId: "floripa",
+  sealedPreview:
+    "\\x7f4228d8f11ac11614128cfd1a03e18232bc2ade6fc519da1b7290995f9417c493ae4a5d1bfe6c969b62eac55e3cb24e48d562cc31b2489896d8165a72ed871c15062b1f95117f8d838c8f01ea86fe0cdea8e96c8891a7fcd0717955c6a1d40e78bf5e3e57c600b8bfb251ee89cec0294c74003776dfab0c1185eabcd05a88fb1491d95a66051168f03a373ccad32bf877aba292af5e59aa14d8f1a8df04c378a6d07e",
+  billCount: 14,
+};
+
+/** Something changed after the link was made, so its numbers are out. */
+export const oldFloripaClaim = { ...floripaClaim, changedAtSeq: 41 };
+
+export const settledClaim = {
+  ...floripaClaim,
+  sealedPreview:
+    "\\x01022e34712480263733ff2b86554896e5059ba0e91c7979f4e7db148ebdceb4b4409d75176f66904c96d3221c539300a01a21b71b49861ec9c65e14b76dbdbcf69ce9f771c8d26f62dcd734e30925e2c91e7ebc7f174c9051b61c873cd3d71ac13a692387f1fdfd3688686cec527846e83334c14ace0ed4215617806b303fbc219ff0502d3dca9040703b42ae88da9f1a47e23a74867931433287a1987c25",
 };
 
 export function visitLink(address: string): void {

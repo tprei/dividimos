@@ -13,7 +13,6 @@ interface InviteTarget {
   shareCents: number;
   expenseTitle: string;
   expenseId: string;
-  billVersionNo: number;
 }
 
 /** The invite's props as the store holds the bill now. */
@@ -25,7 +24,6 @@ function inviteOf(detail: ExpenseDetail | undefined, guestId: string, expenseId:
     shareCents: participant.shareCents,
     expenseTitle: detail.current.title,
     expenseId,
-    billVersionNo: detail.expense.currentVersionNo,
   };
 }
 

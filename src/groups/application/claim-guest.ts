@@ -6,6 +6,7 @@ import {
   openGuestClaimPreview,
   sealGuestClaimPreview,
   type GuestClaimPreview,
+  type OpenedClaimPreview,
 } from "@/groups/infrastructure/claim-preview-format";
 import { claimLinkCredentials } from "@/groups/infrastructure/invite-credentials";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
@@ -17,6 +18,7 @@ import {
 import { guestsOf } from "@/ledger/domain/ledger-views";
 import { useAppStore } from "@/store/app-store";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
+import { balancesOf, guestOwedCents } from "@/ledger/domain/group-balances";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { rpc } from "@/shared/backend/rpc";
 import { readGroup } from "./read-group";
@@ -44,9 +46,10 @@ export type GuestClaimPreviewOutcome =
       kind: "ready";
       guestId: string;
       displayName: string;
-      expenseTitle: string;
-      shareCents: number;
       groupName: string;
+      billCount: number;
+      /** Null once a bill or payment of the guest's changed after the link was made, because these would be wrong. */
+      numbers: { expenseTitle: string; shareCents: number; owedCents: number | null } | null;
       groupId: string;
       currentEpoch: number;
       sealedKeyring: string;
@@ -79,7 +82,7 @@ async function mintGuestClaim(input: {
       p_sealed_preview: toPgBytea(sealedPreview),
       p_expected_version_no: input.versionNo,
       p_current_epoch: keyring.epoch,
-      p_preview_schema: 2,
+      p_preview_schema: 3,
     },
     decodeIssuedLedgerClaim,
   );
@@ -103,13 +106,11 @@ export function issueGuestClaim(input: {
   return withCurrentEpoch(input.groupId, () => mintGuestClaim(input));
 }
 
-/** Issues a claim for a guest of the group's current verified fold, sealing the preview the fragment opens. */
-export async function createGuestClaimToken(input: {
-  guestId: string;
-  groupId: string;
-  onSend?: () => void;
-}): Promise<IssuedGuestClaim> {
-  const { guestId, groupId, onSend } = input;
+/** What the link tells the guest, from the group's current verified fold. */
+async function claimPreviewOf(
+  groupId: string,
+  guestId: string,
+): Promise<{ versionNo: number; preview: GuestClaimPreview }> {
   const session = currentSession();
   const state = await requireReadyLedger(groupId);
   const guest = guestsOf(state).find(({ id }) => id === guestId);
@@ -123,23 +124,73 @@ export async function createGuestClaimToken(input: {
   const profile = await groupProfileAtCurrentEpoch(groupId);
   session.assertCurrent();
   if (row === undefined) throw new RequestError("invalid_wire");
-  return issueGuestClaim({
-    groupId,
-    guestId,
+  return {
     versionNo: current.versionNo,
-    onSend,
     preview: {
-      v: 2,
+      v: 3,
       displayName: guest.displayName,
       expenseTitle: row.content.title,
       shareCents: current.money.shares[index],
       groupName: profile.value.name,
+      owedCents: guestOwedCents(balancesOf(state), guestId),
+      countedAtSeq: state.lastSeq,
     },
+  };
+}
+
+/** Issues a claim for a guest of the group, sealing the preview the fragment opens. */
+export async function createGuestClaimToken({
+  guestId,
+  groupId,
+  onSend,
+}: {
+  guestId: string;
+  groupId: string;
+  onSend?: () => void;
+}): Promise<IssuedGuestClaim> {
+  return issueGuestClaim({ groupId, guestId, onSend, ...(await claimPreviewOf(groupId, guestId)) });
+}
+
+/**
+ * Seals the numbers of today into a link this device made and starts its 30 days over. The link itself stays
+ * the same, so the message somebody already got keeps working. Returns when it expires now.
+ */
+export async function renewGuestClaimToken({
+  guestId,
+  groupId,
+  link,
+}: {
+  guestId: string;
+  groupId: string;
+  link: CachedClaimToken;
+}): Promise<string> {
+  const session = currentSession();
+  const credentials = await claimLinkCredentials(link);
+  if (credentials === null || link.versionNo === undefined) throw new RequestError("invalid_token");
+  const { preview } = await claimPreviewOf(groupId, guestId);
+  const sealed = await sealGuestClaimPreview({
+    linkKey: credentials.key,
+    scope: { groupId, guestId, versionNo: link.versionNo },
+    preview,
   });
+  session.assertCurrent();
+  const { expiresAt } = await rpc(
+    "renew_ledger_guest_claim",
+    { p_guest_id: guestId, p_token: credentials.token, p_sealed_preview: toPgBytea(sealed) },
+    decodeIssuedLedgerClaim,
+  );
+  return expiresAt;
 }
 
 export async function revokeGuestClaimToken(guestId: string): Promise<void> {
   await rpc("revoke_ledger_guest_claim", { p_guest_id: guestId }, decodeRevokedLedgerClaim);
+}
+
+/** A link from before says one bill's numbers, which hold while that is the guest's only bill. */
+function numbersOf(preview: OpenedClaimPreview, billCount: number, changedAtSeq: number) {
+  const { expenseTitle, shareCents } = preview;
+  if (preview.v === 2) return billCount > 1 ? null : { expenseTitle, shareCents, owedCents: null };
+  return changedAtSeq > preview.countedAtSeq ? null : { expenseTitle, shareCents, owedCents: preview.owedCents };
 }
 
 /** Resolves a claim fragment and opens its preview locally; what makes the key never leaves the device. */
@@ -151,7 +202,7 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
   try {
     capability = await rpc(
       "resolve_ledger_guest_claim",
-      { p_token: link.token, p_preview_version: 2 },
+      { p_token: link.token, p_preview_version: 3 },
       decodeLedgerClaimCapability,
     );
   } catch {
@@ -164,13 +215,14 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
       scope: { groupId: capability.groupId, guestId: capability.guestId, versionNo: capability.versionNo },
       sealed: fromPgBytea(capability.sealedPreview),
     });
+    const { billCount = 1, changedAtSeq = 0 } = capability;
     return {
       kind: "ready",
       guestId: capability.guestId,
       displayName: preview.displayName,
-      expenseTitle: preview.expenseTitle,
-      shareCents: preview.shareCents,
       groupName: preview.groupName,
+      billCount,
+      numbers: numbersOf(preview, billCount, changedAtSeq),
       groupId: capability.groupId,
       currentEpoch: capability.currentEpoch,
       sealedKeyring: capability.sealedKeyring,
@@ -183,7 +235,7 @@ export async function previewGuestClaim(fragment: string): Promise<GuestClaimPre
 async function resolveClaimCapability(token: string): Promise<ReadyClaimCapability> {
   const capability = await rpc(
     "resolve_ledger_guest_claim",
-    { p_token: token, p_preview_version: 2 },
+    { p_token: token, p_preview_version: 3 },
     decodeLedgerClaimCapability,
   );
   if (capability.status === "already_claimed") throw new RequestError("already_claimed");

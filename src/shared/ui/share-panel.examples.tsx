@@ -145,7 +145,6 @@ export const sharePanelExamples: ExampleSet = {
           <SharePanel
             link={{
               status: "missing",
-              note: "Quem abrir o link assume a parte de Duda.",
               creating: true,
               onCreate: () => {},
             }}

@@ -3,7 +3,9 @@ import type { Person } from "@/people/domain/person";
 export interface GroupGuest {
   id: string;
   displayName: string;
+  /** Of the active bills that list them, the one that changed last. */
   expenseId: string;
+  billCount: number;
 }
 
 /** Somebody claimed them, or no active bill lists them any more. */

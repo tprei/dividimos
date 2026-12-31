@@ -799,10 +799,10 @@ describe("guestsOf", () => {
       version(active, 1, A, money([{ u: A }, { g: G2 }], [500, 500], [[0, 1000]])),
     ]);
 
-    expect(guestsOf(state)).toEqual([{ id: G2, displayName: "Convidado", expenseId: active }]);
+    expect(guestsOf(state)).toEqual([{ id: G2, displayName: "Convidado", expenseId: active, billCount: 1 }]);
   });
 
-  it("lists a guest once, by their latest name and with the bill that changed last", () => {
+  it("lists a guest once, by their latest name, with the bill that changed last and how many they are on", () => {
     const [breakfast, boat, dinner] = [expense(1), expense(2), expense(3)];
     const withG1 = (displayName: string): MoneyV1 => ({
       ...money([{ u: A }, { g: G1 }], [500, 500], [[0, 1000]]),
@@ -820,11 +820,11 @@ describe("guestsOf", () => {
     ];
 
     expect(guestsOf(foldGroupLedger(GROUP, facts))).toEqual([
-      { id: G1, displayName: "João Pedro", expenseId: breakfast },
+      { id: G1, displayName: "João Pedro", expenseId: breakfast, billCount: 2 },
     ]);
     const withoutBreakfast = version(breakfast, 3, A, withG1("João Pedro"), { lifecycle: "deleted" });
     expect(guestsOf(foldGroupLedger(GROUP, [...facts, withoutBreakfast]))).toEqual([
-      { id: G1, displayName: "João Pedro", expenseId: boat },
+      { id: G1, displayName: "João Pedro", expenseId: boat, billCount: 1 },
     ]);
   });
 });

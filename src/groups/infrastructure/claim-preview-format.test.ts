@@ -16,11 +16,13 @@ const SCOPE = {
   versionNo: 2,
 };
 const PREVIEW: GuestClaimPreview = {
-  v: 2,
+  v: 3,
   displayName: "Convidada",
   expenseTitle: "Almoço",
   shareCents: 800,
   groupName: "Praia",
+  owedCents: 32_000,
+  countedAtSeq: 41,
 };
 
 describe("guest claim preview", () => {
@@ -73,28 +75,39 @@ describe("guest claim preview", () => {
       }),
     ).rejects.toMatchObject({ code: "decrypt_failed" });
   });
-  it("accepts only the canonical five keys in order", async () => {
+  it("accepts only the canonical keys in order", async () => {
     const raw = generateSymmetricKeyBytes();
     const key = await importAeadKey(raw);
+    const { v, displayName, countedAtSeq, ...numbers } = PREVIEW;
     const variants = [
-      JSON.stringify({ displayName: "Convidada", v: 2, expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
-      JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 }),
-      JSON.stringify({
-        v: 2,
-        displayName: "Convidada",
-        expenseTitle: "Almoço",
-        shareCents: 800,
-        groupName: "Praia",
-        extra: null,
-      }),
-      JSON.stringify(["Convidada", "Almoço", 800, "Praia"]),
-      JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
+      JSON.stringify({ displayName, v, ...numbers, countedAtSeq }),
+      JSON.stringify({ v, displayName, ...numbers }),
+      JSON.stringify({ ...PREVIEW, extra: null }),
+      JSON.stringify(Object.values(PREVIEW)),
+      JSON.stringify({ ...PREVIEW, v: 2 }),
+      JSON.stringify({ v: 3, displayName, expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
       "não sou json",
     ];
     for (const variant of variants) {
       const sealed = await aeadSeal(key, utf8(variant), claimPreviewAad(SCOPE));
       await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toBeInstanceOf(CryptoError);
     }
+  });
+
+  it("still opens what links from before were sealed with", async () => {
+    const raw = generateSymmetricKeyBytes();
+    const sealed = await aeadSeal(
+      await importAeadKey(raw),
+      utf8('{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia"}'),
+      claimPreviewAad(SCOPE),
+    );
+    await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).resolves.toEqual({
+      v: 2,
+      displayName: "Convidada",
+      expenseTitle: "Almoço",
+      shareCents: 800,
+      groupName: "Praia",
+    });
   });
 
   it("reports an unknown schema version as unsupported", async () => {
@@ -115,7 +128,7 @@ describe("guest claim preview", () => {
     const canonical = fromUtf8(encodeGuestClaimPreview(PREVIEW));
     for (const variant of [
       canonical.replace("{", '{"__proto__":null,'),
-      canonical.replace('"v":2,"displayName":"Convidada"', '"displayName":"Convidada","v":2'),
+      canonical.replace('"v":3,"displayName":"Convidada"', '"displayName":"Convidada","v":3'),
     ]) {
       const sealed = await aeadSeal(key, utf8(variant), claimPreviewAad(SCOPE));
       await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({
@@ -145,6 +158,8 @@ describe("guest claim preview", () => {
       { ...PREVIEW, shareCents: 800.5 },
       { ...PREVIEW, groupName: "   " },
       { ...PREVIEW, groupName: "🍕".repeat(81) },
+      { ...PREVIEW, owedCents: -1 },
+      { ...PREVIEW, countedAtSeq: 0 },
     ];
     for (const preview of bad) {
       expect(() => encodeGuestClaimPreview(preview)).toThrow(CryptoError);
@@ -155,7 +170,7 @@ describe("guest claim preview", () => {
     const bytes = encodeGuestClaimPreview(PREVIEW);
 
     expect(fromUtf8(bytes)).toBe(
-      '{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia"}',
+      '{"v":3,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia","owedCents":32000,"countedAtSeq":41}',
     );
     expect(encodeGuestClaimPreview(JSON.parse(fromUtf8(bytes)))).toEqual(bytes);
   });
