@@ -47,6 +47,10 @@ const receipt: ScannedReceipt = {
   totalCents: 2_100,
 };
 
+function openDraft(groupId: string | null) {
+  return renderHook(() => useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId }));
+}
+
 describe("useRoomEntry", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
@@ -55,12 +59,7 @@ describe("useRoomEntry", () => {
   });
 
   it("creates a one-host room from the reviewed receipt without touching a draft", async () => {
-    const { result } = renderHook(() =>
-      useOpenRoomFromDraft({
-        host: { id: "user-host", name: "Ana" },
-        groupId: null,
-      }),
-    );
+    const { result } = openDraft(null);
 
     await act(() => result.current.shareReceipt(receipt, "2026-09-19"));
 
@@ -114,9 +113,7 @@ describe("useRoomEntry", () => {
         }),
       },
     });
-    const { result } = renderHook(() =>
-      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
-    );
+    const { result } = openDraft(null);
     await act(() => result.current.shareReceipt(receipt, "2026-09-19", { kind: "existing", groupId: "group-7" }));
 
     expect(mocks.create).toHaveBeenCalledWith(
@@ -129,9 +126,7 @@ describe("useRoomEntry", () => {
   it("leaves the person where they went when the room opens after they left", async () => {
     const opening = Promise.withResolvers<typeof roomView>();
     mocks.create.mockReturnValue(opening.promise);
-    const { result, unmount } = renderHook(() =>
-      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
-    );
+    const { result, unmount } = openDraft(null);
     const sharing = result.current.shareReceipt(receipt, "2026-09-19");
     unmount();
     opening.resolve(roomView);
@@ -141,9 +136,7 @@ describe("useRoomEntry", () => {
   });
 
   it("names the new group with what was typed and keeps the restaurant as the bill's title", async () => {
-    const { result } = renderHook(() =>
-      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
-    );
+    const { result } = openDraft(null);
     await act(() => result.current.shareReceipt(receipt, "2026-09-19", { kind: "new", name: "Sexta no bar" }));
 
     expect(mocks.create).toHaveBeenCalledWith(
@@ -157,9 +150,7 @@ describe("useRoomEntry", () => {
   });
 
   it("creates one room when the button is tapped again while the room opens", async () => {
-    const { result } = renderHook(() =>
-      useOpenRoomFromDraft({ host: { id: "user-host", name: "Ana" }, groupId: null }),
-    );
+    const { result } = openDraft(null);
 
     await act(() => result.current.shareReceipt(receipt, "2026-09-19"));
     expect(result.current.pending).toBe(true);
@@ -169,12 +160,7 @@ describe("useRoomEntry", () => {
   });
 
   it("opens one item per unit for lines of several units", async () => {
-    const { result } = renderHook(() =>
-      useOpenRoomFromDraft({
-        host: { id: "user-host", name: "Ana" },
-        groupId: null,
-      }),
-    );
+    const { result } = openDraft(null);
     const twoLines = {
       ...receipt,
       items: [receipt.items[0], { description: "Pão", quantity: 1_000, unitPriceCents: 500, totalCents: 500 }],
@@ -203,12 +189,7 @@ describe("useRoomEntry", () => {
 
   it("uses an existing group target and surfaces creation failure", async () => {
     mocks.create.mockRejectedValue(new Error("offline"));
-    const { result } = renderHook(() =>
-      useOpenRoomFromDraft({
-        host: { id: "user-host", name: "Ana" },
-        groupId: "group-1",
-      }),
-    );
+    const { result } = openDraft("group-1");
 
     await act(() => result.current.shareReceipt({ ...receipt, merchant: null }, "2026-09-19"));
 

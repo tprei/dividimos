@@ -109,15 +109,13 @@ async function rejectsSeal(fixture: DraftFixture): Promise<void> {
   await expect(sealRoomDraft({ ...fixture, key } as SealInput)).rejects.toThrow(CryptoError);
 }
 
+function seal(key: CryptoKey, header: SealInput["header"]) {
+  return sealRoomDraft({ roomId: ROOM_ID, key, header, items: baseItems(), people: basePeople() });
+}
+
 async function sealedBase() {
   const key = await importAeadKey(generateSymmetricKeyBytes());
-  const out = await sealRoomDraft({
-    roomId: ROOM_ID,
-    key,
-    header: { ...HEADER },
-    items: baseItems(),
-    people: basePeople(),
-  });
+  const out = await seal(key, { ...HEADER });
   return { key, out };
 }
 
@@ -235,13 +233,7 @@ describe("canonical field rejection", () => {
     for (const name of ["", "x".repeat(81), "Comemora\u{D800}ção"])
       await rejectsSeal(draft({ header: { ...HEADER, newGroupName: name } }));
     const key = await importAeadKey(generateSymmetricKeyBytes());
-    const out = await sealRoomDraft({
-      roomId: ROOM_ID,
-      key,
-      header: { ...HEADER, title: "  Churrasco  " },
-      items: baseItems(),
-      people: basePeople(),
-    });
+    const out = await seal(key, { ...HEADER, title: "  Churrasco  " });
     await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: out.headerCt })).resolves.toEqual({
       ...HEADER,
       title: "  Churrasco  ",
@@ -292,8 +284,8 @@ describe("scope binding and tampering", () => {
 });
 
 describe("hardened capsule decode", () => {
-  async function resealHeader(key: CryptoKey, json: string): Promise<Uint8Array> {
-    return aeadSeal(key, utf8(json), HEADER_AAD);
+  async function openResealed(key: CryptoKey, json: string) {
+    return openRoomHeader({ roomId: ROOM_ID, key, ct: await aeadSeal(key, utf8(json), HEADER_AAD) });
   }
 
   it("rejects non-canonical, mis-keyed, unsupported and surrogate-escaped payloads", async () => {
@@ -314,21 +306,13 @@ describe("hardened capsule decode", () => {
       [plain.replace('"newGroupName":null', '"extra":null'), "malformed"],
     ];
     for (const [json, code] of variants) {
-      await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, json) })).rejects.toMatchObject({
-        code,
-      });
+      await expect(openResealed(key, json)).rejects.toMatchObject({ code });
     }
   });
 
   it("seals a header with a discount in its own version and takes it off the summary total", async () => {
     const key = await importAeadKey(generateSymmetricKeyBytes());
-    const out = await sealRoomDraft({
-      roomId: ROOM_ID,
-      key,
-      header: DISCOUNTED,
-      items: baseItems(),
-      people: basePeople(),
-    });
+    const out = await seal(key, DISCOUNTED);
     expect(fromUtf8(await aeadOpen(key, out.headerCt, HEADER_AAD))).toBe(DISCOUNTED_JSON);
     await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: out.headerCt })).resolves.toEqual(DISCOUNTED);
     await expect(openRoomSummary({ roomId: ROOM_ID, key, ct: out.summaryCt })).resolves.toMatchObject({
@@ -352,23 +336,13 @@ describe("hardened capsule decode", () => {
       [DISCOUNTED_JSON.replace('"v":2', '"v":3'), "unsupported"],
     ];
     for (const [json, code] of variants) {
-      await expect(
-        openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, json) }),
-        json,
-      ).rejects.toMatchObject({ code });
+      await expect(openResealed(key, json), json).rejects.toMatchObject({ code });
     }
   });
 
   it("seals a discount that covers every item, and refuses one cent more", async () => {
     const key = await importAeadKey(generateSymmetricKeyBytes());
-    const sealWith = (discountCents: number) =>
-      sealRoomDraft({
-        roomId: ROOM_ID,
-        key,
-        header: { ...DISCOUNTED, discountCents },
-        items: baseItems(),
-        people: basePeople(),
-      });
+    const sealWith = (discountCents: number) => seal(key, { ...DISCOUNTED, discountCents });
     const { summaryCt } = await sealWith(19_900);
     await expect(openRoomSummary({ roomId: ROOM_ID, key, ct: summaryCt })).resolves.toMatchObject({ totalCents: 2490 });
     await expect(sealWith(19_901)).rejects.toMatchObject({ code: "malformed" });
@@ -378,9 +352,7 @@ describe("hardened capsule decode", () => {
     const { key, out } = await sealedBase();
     const plain = fromUtf8(await aeadOpen(key, out.headerCt, HEADER_AAD));
     const pretty = JSON.stringify(JSON.parse(plain), null, 2);
-    await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, pretty) })).rejects.toMatchObject({
-      code: "malformed",
-    });
+    await expect(openResealed(key, pretty)).rejects.toMatchObject({ code: "malformed" });
   });
 
   it("rejects swapped keys and own extra keys", async () => {
@@ -390,9 +362,7 @@ describe("hardened capsule decode", () => {
       plain.replace("{", '{"__proto__":null,'),
       plain.replace('"v":1,"title":"Churrasco"', '"title":"Churrasco","v":1'),
     ]) {
-      await expect(
-        openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, variant) }),
-      ).rejects.toMatchObject({ code: "malformed" });
+      await expect(openResealed(key, variant)).rejects.toMatchObject({ code: "malformed" });
     }
   });
 });

@@ -83,51 +83,31 @@ describe("SplitPanel", () => {
     ]);
   });
 
-  it.each([
-    { people: "two", state: halves, release: "pointer up", end: (slider: HTMLElement) => fireEvent.pointerUp(slider) },
-    {
-      people: "two",
-      state: halves,
-      release: "pointer cancel",
-      end: (slider: HTMLElement) => fireEvent.pointerCancel(slider),
-    },
-    {
-      people: "two",
-      state: halves,
-      release: "key up",
-      end: (slider: HTMLElement) => fireEvent.keyUp(slider, { key: "ArrowRight" }),
-    },
-    { people: "two", state: halves, release: "blur", end: (slider: HTMLElement) => fireEvent.blur(slider) },
-    {
-      people: "three",
-      state: thirds,
-      release: "pointer up",
-      end: (slider: HTMLElement) => fireEvent.pointerUp(slider),
-    },
-    {
-      people: "three",
-      state: thirds,
-      release: "pointer cancel",
-      end: (slider: HTMLElement) => fireEvent.pointerCancel(slider),
-    },
-    {
-      people: "three",
-      state: thirds,
-      release: "key up",
-      end: (slider: HTMLElement) => fireEvent.keyUp(slider, { key: "ArrowRight" }),
-    },
-    { people: "three", state: thirds, release: "blur", end: (slider: HTMLElement) => fireEvent.blur(slider) },
-  ])("ends the adjustment between $people people on $release", ({ state, end }) => {
-    const heard: string[] = [];
-    render(<Panel state={state} onSplit={() => heard.push("split")} onSplitEnd={() => heard.push("end")} />);
-    const slider = screen.getByRole("slider", { name: "Sua parte em Pizza" });
+  const releases = [
+    { release: "pointer up", end: (slider: HTMLElement) => fireEvent.pointerUp(slider) },
+    { release: "pointer cancel", end: (slider: HTMLElement) => fireEvent.pointerCancel(slider) },
+    { release: "key up", end: (slider: HTMLElement) => fireEvent.keyUp(slider, { key: "ArrowRight" }) },
+    { release: "blur", end: (slider: HTMLElement) => fireEvent.blur(slider) },
+  ];
+  const sizes = [
+    { people: "two", state: halves },
+    { people: "three", state: thirds },
+  ];
 
-    fireEvent.change(slider, { target: { value: "70" } });
-    expect(heard).toEqual(["split"]);
-    end(slider);
+  it.each(sizes.flatMap((size) => releases.map((release) => ({ ...size, ...release }))))(
+    "ends the adjustment between $people people on $release",
+    ({ state, end }) => {
+      const heard: string[] = [];
+      render(<Panel state={state} onSplit={() => heard.push("split")} onSplitEnd={() => heard.push("end")} />);
+      const slider = screen.getByRole("slider", { name: "Sua parte em Pizza" });
 
-    expect(heard).toEqual(["split", "end"]);
-  });
+      fireEvent.change(slider, { target: { value: "70" } });
+      expect(heard).toEqual(["split"]);
+      end(slider);
+
+      expect(heard).toEqual(["split", "end"]);
+    },
+  );
 
   it("counts the snap on release as part of the same adjustment", () => {
     const heard: unknown[] = [];

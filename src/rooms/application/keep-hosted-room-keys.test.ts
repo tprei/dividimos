@@ -80,6 +80,26 @@ async function sealedRoomKeys(): Promise<Record<string, string>> {
   return { [OPEN_ROOM]: await seal(OPEN_ROOM, OPEN_KEY), [RECORDED_ROOM]: await seal(RECORDED_ROOM, RECORDED_KEY) };
 }
 
+function serveRoomKeys(sealed: Record<string, string>, list: () => unknown = hostedList) {
+  respondWith({
+    list_hosted_assignment_rooms: list,
+    get_assignment_room_key: () => ({ kind: "owner", ct: sealed[askedRoomId()] }),
+  });
+}
+
+function holdRoomKeys(sealed: Record<string, string>, others: Record<string, () => unknown> = {}) {
+  const answer = Promise.withResolvers<void>();
+  respondWith({
+    ...others,
+    get_assignment_room_key: async () => {
+      const ct = sealed[askedRoomId()];
+      await answer.promise;
+      return { kind: "owner", ct };
+    },
+  });
+  return answer.resolve;
+}
+
 async function replaceAccountKeys(generation = 2): Promise<void> {
   const keys = await makeKeys();
   useKeyStore
@@ -95,11 +115,7 @@ beforeEach(async () => {
   vi.stubGlobal("window", { localStorage });
   await resetKeysTest();
   await useLocalAccount();
-  const sealed = await sealedRoomKeys();
-  respondWith({
-    list_hosted_assignment_rooms: hostedList,
-    get_assignment_room_key: () => ({ kind: "owner", ct: sealed[askedRoomId()] }),
-  });
+  serveRoomKeys(await sealedRoomKeys());
   useAppStore.setState({
     groups: {
       [G1]: snapshot(G1, { members: [member(ME, "accepted")] }),
@@ -150,11 +166,7 @@ it("asks only for the rooms this person hosts, in the groups they are in", async
 });
 
 it("keeps an open room the server's list of the newest ones leaves out", async () => {
-  const sealed = await sealedRoomKeys();
-  respondWith({
-    list_hosted_assignment_rooms: () => ({ rooms: [] }),
-    get_assignment_room_key: () => ({ kind: "owner", ct: sealed[askedRoomId()] }),
-  });
+  serveRoomKeys(await sealedRoomKeys(), () => ({ rooms: [] }));
   useAppStore.setState({ assignmentRoomSummaries: { [OPEN_ROOM]: lockedRoomSummary(SUMMARY) } });
 
   await keepHostedRoomKeys();
@@ -164,21 +176,12 @@ it("keeps an open room the server's list of the newest ones leaves out", async (
 });
 
 it("keeps nothing that arrives after the account left this phone", async () => {
-  const sealed = await sealedRoomKeys();
-  const answer = Promise.withResolvers<void>();
-  respondWith({
-    list_hosted_assignment_rooms: hostedList,
-    get_assignment_room_key: async () => {
-      const ct = sealed[askedRoomId()];
-      await answer.promise;
-      return { kind: "owner", ct };
-    },
-  });
+  const release = holdRoomKeys(await sealedRoomKeys(), { list_hosted_assignment_rooms: hostedList });
 
   const keeping = keepHostedRoomKeys();
   await vi.waitFor(() => expect(askedRoomId()).toBeTruthy());
   startNewSession();
-  answer.resolve();
+  release();
   await keeping;
 
   expect(localStorage).toHaveLength(0);
@@ -186,12 +189,8 @@ it("keeps nothing that arrives after the account left this phone", async () => {
 
 it("keeps the recorded room when the list of open ones cannot be read", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const sealed = await sealedRoomKeys();
-  respondWith({
-    list_hosted_assignment_rooms: () => {
-      throw new RequestError("network");
-    },
-    get_assignment_room_key: () => ({ kind: "owner", ct: sealed[askedRoomId()] }),
+  serveRoomKeys(await sealedRoomKeys(), () => {
+    throw new RequestError("network");
   });
 
   await expect(keepHostedRoomKeys()).resolves.toBeUndefined();
@@ -201,20 +200,11 @@ it("keeps the recorded room when the list of open ones cannot be read", async ()
 });
 
 it("still counts a read that ends after the account keys were replaced", async () => {
-  const sealed = await sealedRoomKeys();
-  const answer = Promise.withResolvers<void>();
-  respondWith({
-    list_hosted_assignment_rooms: hostedList,
-    get_assignment_room_key: async () => {
-      const ct = sealed[askedRoomId()];
-      await answer.promise;
-      return { kind: "owner", ct };
-    },
-  });
+  const release = holdRoomKeys(await sealedRoomKeys(), { list_hosted_assignment_rooms: hostedList });
 
   const keeping = keepHostedRoomKeys();
   await replaceAccountKeys();
-  answer.resolve();
+  release();
   await keeping;
 
   expect(await readRoomKey(OPEN_ROOM, "host")).toEqual(new Uint8Array(32).fill(3));
@@ -283,10 +273,7 @@ describe("after the account keys were replaced", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     sealed = await sealedRoomKeys();
     refusals = [];
-    respondWith({
-      list_hosted_assignment_rooms: hostedList,
-      get_assignment_room_key: () => ({ kind: "owner", ct: sealed[askedRoomId()] }),
-    });
+    serveRoomKeys(sealed);
     vi.mocked(rpcVoid).mockImplementation(async (name, args) => {
       expect(name).toBe("put_assignment_room_owner_key");
       const { p_room_id, p_ct, p_account_generation, p_expected_ct } = args as OwnerKeyArgs;
@@ -369,19 +356,12 @@ describe("after the account keys were replaced", () => {
   );
 
   it("saves nothing for the account that signed in meanwhile", async () => {
-    const answer = Promise.withResolvers<void>();
-    respondWith({
-      get_assignment_room_key: async () => {
-        const ct = sealed[askedRoomId()];
-        await answer.promise;
-        return { kind: "owner", ct };
-      },
-    });
+    const release = holdRoomKeys(sealed);
     vi.mocked(rpcVoid).mockClear();
 
     const resealing = resealHostedRoomKeys();
     startNewSession();
-    answer.resolve();
+    release();
     await resealing;
 
     expect(rpcVoid).not.toHaveBeenCalled();

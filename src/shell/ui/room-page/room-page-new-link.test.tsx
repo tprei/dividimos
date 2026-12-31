@@ -5,11 +5,10 @@ import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { roomLinkFragment } from "@/rooms/domain/room-fragment";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
 import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
-import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
-import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import { toBase64Url } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
+import { sealRoom, type SealedSeat } from "@/test/sealed-room";
 import { RoomPageClient } from "./room-page-client";
-import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "31578282-1231-4578-8282-123157828212";
@@ -21,9 +20,7 @@ const NEW_TOKEN = `armj1_${"N".repeat(43)}`;
 const ROOM_KEY = new Uint8Array(32).fill(82);
 const NO_SIGNAL = { data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 };
 
-interface Seat {
-  id: unknown;
-  personCt: unknown;
+interface Seat extends SealedSeat {
   removed: boolean;
 }
 
@@ -37,10 +34,10 @@ const server = {
   seats: new Map<unknown, Seat>(),
   broadcasts: new Map<string, (message: { payload: unknown }) => void>(),
   ivone: "",
-  view: (seatId: unknown): unknown => seatId,
+  view: (seatId: string): unknown => seatId,
 };
 
-function accept(seatId: unknown) {
+function accept(seatId: string) {
   return { data: server.view(seatId), error: null, status: 200 };
 }
 
@@ -63,9 +60,14 @@ function handle(name: string, args: Record<string, unknown>) {
     case "join_assignment_room":
       if (seat) return seat.removed ? refuse("invalid_token") : accept(seat.id);
       if (args.p_join_token !== server.joinToken) return refuse("invalid_token");
-      server.seats.set(args.p_member_token, { id: args.p_participant_id, personCt: args.p_person_ct, removed: false });
+      server.seats.set(args.p_member_token, {
+        id: String(args.p_participant_id),
+        userId: null,
+        personCt: String(args.p_person_ct),
+        removed: false,
+      });
       server.revision += 1;
-      return accept(args.p_participant_id);
+      return accept(String(args.p_participant_id));
     case "get_assignment_room":
       if (!args.p_member_token) return server.viewerId === HOST_ID ? accept(HOST_SEAT) : refuse("unauthenticated");
       return seat && !seat.removed ? accept(seat.id) : refuse("invalid_token");
@@ -107,68 +109,32 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 async function seedRoom() {
-  const draft = await sealCreateRoomDraft(
-    {
-      groupTarget: { kind: "new", name: "Boteco do Genivaldo" },
-      header: roomHeader("Boteco do Genivaldo", { occurredOn: "2026-12-27", serviceFeeBasisPoints: 1_000 }),
-      items: [
-        roomLine("Pastel de queijo", 3_157, { splitMode: "shared" }),
-        roomLine("Moqueca", 8_282, { splitMode: "shared" }),
-      ],
-      participants: [
-        { id: HOST_SEAT, displayName: "Genivaldo Reis", userId: HOST_ID },
-        { id: IVONE_SEAT, displayName: "Ivone", userId: null },
-      ],
-    },
-    ROOM_ID,
-    ROOM_KEY,
-  );
-  server.ivone = toPgBytea(draft.people[1].ct);
+  const sealed = await sealRoom({
+    roomId: ROOM_ID,
+    roomKey: ROOM_KEY,
+    title: "Boteco do Genivaldo",
+    occurredOn: "2026-12-27",
+    serviceFeeBasisPoints: 1_000,
+    items: [
+      { description: "Pastel de queijo", cents: 3_157 },
+      { description: "Moqueca", cents: 8_282 },
+    ],
+    people: [
+      { id: HOST_SEAT, displayName: "Genivaldo Reis", userId: HOST_ID },
+      { id: IVONE_SEAT, displayName: "Ivone", userId: null },
+    ],
+  });
+  server.ivone = sealed.people[1].personCt;
   server.view = (seatId) => {
-    const people: Seat[] = [
-      { id: HOST_SEAT, personCt: toPgBytea(draft.people[0].ct), removed: false },
-      ...server.seats.values(),
-    ];
-    const room = {
-      id: ROOM_ID,
+    const people: Seat[] = [{ ...sealed.people[0], removed: false }, ...server.seats.values()];
+    const state = {
       revision: server.revision,
-      status: "open",
-      headerCt: toPgBytea(draft.headerCt),
-      summaryCt: toPgBytea(draft.summaryCt),
-      selfParticipantId: seatId,
-      items: draft.items.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        revision: 1,
-        quantityMilliunits: 1_000,
-        ct: toPgBytea(ct),
-        splitMode: "shared",
-      })),
-      participants: people.map(({ id, personCt, removed }, ordinal) => ({
-        id,
-        ordinal,
-        isGuest: id !== HOST_SEAT,
-        removed,
-        erased: false,
-        done: false,
-        personCt,
-      })),
+      people,
       claims: people
         .filter(({ id, removed }) => id === IVONE_SEAT && !removed)
-        .map(({ id }) => ({ itemId: draft.items[1].id, participantId: id, ticks: 120_000 })),
-      topic: `assignment:${ROOM_ID}:one`,
+        .map(({ id }) => ({ itemId: sealed.itemIds[1], participantId: id, ticks: 120_000 })),
     };
-    if (seatId !== HOST_SEAT) return { role: "participant", room };
-    return {
-      role: "host",
-      room,
-      groupTarget: { kind: "new" },
-      participantRefs: people.map(({ id }) =>
-        id === HOST_SEAT
-          ? { participantId: id, kind: "user", id: HOST_ID }
-          : { participantId: id, kind: "guest", id: null },
-      ),
-    };
+    return seatId === HOST_SEAT ? sealed.hostView(seatId, state) : sealed.memberView(seatId, state);
   };
 }
 
@@ -229,7 +195,8 @@ function openAsHost(): UserEvent {
 
 async function theBoardFollowsTheRoom() {
   await roomIsLive();
-  server.seats.set(`armm1_${"I".repeat(43)}`, { id: IVONE_SEAT, personCt: server.ivone, removed: false });
+  const ivone = { id: IVONE_SEAT, userId: null, personCt: server.ivone, removed: false };
+  server.seats.set(`armm1_${"I".repeat(43)}`, ivone);
   server.revision += 1;
   act(() => server.broadcasts.get("assignment")?.({ payload: { revision: server.revision } }));
   expect(await screen.findByText("De Ivone")).toBeInTheDocument();

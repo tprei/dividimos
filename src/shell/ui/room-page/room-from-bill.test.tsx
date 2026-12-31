@@ -16,15 +16,15 @@ import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
 import { sealRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
 import { sealRoomGroupKey } from "@/rooms/infrastructure/room-key";
-import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { startNewSession } from "@/shared/backend/session";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { keyRow, makeKeys, signedProofRow, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { router } from "@/test/next-navigation";
+import { sealRoom } from "@/test/sealed-room";
 import { RoomPageClient } from "./room-page-client";
-import { roomBill, roomHeader } from "@/test/room-domain-fixtures";
+import { roomBill } from "@/test/room-domain-fixtures";
 
 const ROOM_ID = "63452093-8634-4520-9386-345209386345";
 const GROUP_ID = "63452093-8634-4520-9386-3452093863a1";
@@ -142,53 +142,29 @@ const BILL: AssignmentBillBreakdown = roomBill({
 });
 
 async function recordTheRoom() {
-  const draft = await sealCreateRoomDraft(
-    {
-      groupTarget: { kind: "existing", groupId: GROUP_ID },
-      header: roomHeader(BILL.title, { occurredOn: BILL.occurredOn }),
-      items: BILL.items.map((item) => ({ ...item, splitMode: "shared" as const })),
-      participants: [
-        { id: SEVERINO_SEAT, displayName: severino.name, userId: SEVERINO_ID },
-        { id: NALVA_SEAT, displayName: nalva.name, userId: NALVA_ID },
-      ],
-    },
-    ROOM_ID,
-    ROOM_KEY,
-  );
-  const [casquinha, batida] = draft.items;
-  server.view = () => ({
-    role: "participant",
-    room: {
-      id: ROOM_ID,
+  const sealed = await sealRoom({
+    roomId: ROOM_ID,
+    roomKey: ROOM_KEY,
+    title: BILL.title,
+    occurredOn: BILL.occurredOn,
+    groupTarget: { kind: "existing", groupId: GROUP_ID },
+    items: BILL.items.map(({ description, totalPriceCents }) => ({ description, cents: totalPriceCents })),
+    people: [
+      { id: SEVERINO_SEAT, displayName: severino.name, userId: SEVERINO_ID },
+      { id: NALVA_SEAT, displayName: nalva.name, userId: NALVA_ID },
+    ],
+  });
+  const [casquinha, batida] = sealed.itemIds;
+  server.view = () =>
+    sealed.memberView(NALVA_SEAT, {
       revision: 6,
       status: "finalized",
-      headerCt: toPgBytea(draft.headerCt),
-      summaryCt: toPgBytea(draft.summaryCt),
-      selfParticipantId: NALVA_SEAT,
-      items: draft.items.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        revision: 2,
-        quantityMilliunits: 1_000,
-        ct: toPgBytea(ct),
-        splitMode: "shared",
-      })),
-      participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        isGuest: false,
-        removed: false,
-        erased: false,
-        done: false,
-        personCt: toPgBytea(ct),
-      })),
+      itemRevision: 2,
       claims: [
-        { itemId: casquinha.id, participantId: NALVA_SEAT, ticks: 120_000 },
-        { itemId: batida.id, participantId: SEVERINO_SEAT, ticks: 120_000 },
+        { itemId: casquinha, participantId: NALVA_SEAT, ticks: 120_000 },
+        { itemId: batida, participantId: SEVERINO_SEAT, ticks: 120_000 },
       ],
-      topic: `assignment:${ROOM_ID}:one`,
-    },
-  });
+    });
   const roomKeyCt = await sealRoomGroupKey({
     roomId: ROOM_ID,
     groupId: GROUP_ID,

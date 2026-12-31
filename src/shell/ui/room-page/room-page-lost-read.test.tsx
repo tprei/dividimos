@@ -5,14 +5,14 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type * as FinalizeRoomModule from "@/rooms/application/finalize-room";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { useRoomStore } from "@/rooms/application/room-store";
+import type { RoomStatus } from "@/rooms/domain/room";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
-import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { pendingLeavesSettled } from "@/shared/backend/realtime-channels";
-import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import { toBase64Url } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { RealtimeServer } from "@/test/realtime-server";
+import { sealRoom } from "@/test/sealed-room";
 import { RoomPageClient } from "./room-page-client";
-import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "25783253-6925-4783-8536-925783253692";
@@ -32,7 +32,7 @@ const mocks = vi.hoisted(() => ({ finalize: vi.fn<typeof FinalizeRoomModule.fina
 const realtime = new RealtimeServer();
 const server = {
   revision: 0,
-  status: "open",
+  status: "open" as RoomStatus,
   niltonPicked: false,
   offline: false,
   readsToLose: 0,
@@ -97,67 +97,36 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 async function seedRoom() {
-  const draft = await sealCreateRoomDraft(
-    {
-      groupTarget: { kind: "new", name: "Barraca da Rosalva" },
-      header: roomHeader("Barraca da Rosalva", { occurredOn: "2026-12-27" }),
-      items: [
-        roomLine("Moqueca de arraia", 25_783, { splitMode: "shared" }),
-        roomLine("Cachaça da casa", 2_536, { splitMode: "shared" }),
-      ],
-      participants: NAMES.map((displayName, index) => ({
-        id: SEATS[index],
-        displayName,
-        userId: index === 0 ? HOST_ID : null,
-      })),
-    },
-    ROOM_ID,
-    ROOM_KEY,
-  );
-  const [moqueca, cachaca] = draft.items;
-  server.view = () => ({
-    role: "host",
-    room: {
-      id: ROOM_ID,
+  const sealed = await sealRoom({
+    roomId: ROOM_ID,
+    roomKey: ROOM_KEY,
+    title: "Barraca da Rosalva",
+    occurredOn: "2026-12-27",
+    items: [
+      { description: "Moqueca de arraia", cents: 25_783 },
+      { description: "Cachaça da casa", cents: 2_536 },
+    ],
+    people: NAMES.map((displayName, index) => ({
+      id: SEATS[index],
+      displayName,
+      userId: index === 0 ? HOST_ID : null,
+    })),
+  });
+  const [moqueca, cachaca] = sealed.itemIds;
+  server.view = () =>
+    sealed.hostView(HOST_SEAT, {
       revision: server.revision,
       status: server.status,
-      headerCt: toPgBytea(draft.headerCt),
-      summaryCt: toPgBytea(draft.summaryCt),
-      selfParticipantId: HOST_SEAT,
-      items: draft.items.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        revision: 1,
-        quantityMilliunits: 1_000,
-        ct: toPgBytea(ct),
-        splitMode: "shared",
-      })),
-      participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        isGuest: id !== HOST_SEAT,
-        removed: false,
-        erased: false,
-        done: false,
-        personCt: toPgBytea(ct),
-      })),
       claims: [
         ...SEATS.map((participantId, index) => ({
-          itemId: moqueca.id,
+          itemId: moqueca,
           participantId,
           ticks: index < 6 ? 17_143 : 17_142,
         })),
-        ...(server.niltonPicked ? [{ itemId: cachaca.id, participantId: NILTON_SEAT, ticks: 120_000 }] : []),
+        ...(server.niltonPicked ? [{ itemId: cachaca, participantId: NILTON_SEAT, ticks: 120_000 }] : []),
       ],
       topic: SUBTOPIC,
-    },
-    groupTarget: { kind: "new" },
-    participantRefs: SEATS.map((participantId) =>
-      participantId === HOST_SEAT
-        ? { participantId, kind: "user", id: HOST_ID }
-        : { participantId, kind: "guest", id: null },
-    ),
-  });
+    });
 }
 
 function niltonPicksTheCachaca() {
