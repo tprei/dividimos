@@ -24,7 +24,7 @@ export function RoomFace({ face, people, className }: { face: PickFace; people: 
       person={person}
       size="md"
       className={cn(
-        "animate-in border-0 duration-150 fade-in-0 zoom-in-75 motion-reduce:zoom-in-100",
+        "animate-in duration-150 fade-in-0 zoom-in-75 motion-reduce:zoom-in-100",
         className,
         face.marked && "relative z-10 ring-2 ring-primary",
       )}

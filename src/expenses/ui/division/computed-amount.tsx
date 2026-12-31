@@ -11,6 +11,7 @@ import { cn } from "@/shared/ui/cn";
 export interface ComputedAmountPerson {
   displayName: string;
   avatarUrl: string | null;
+  isGuest?: boolean;
   isViewer?: boolean;
 }
 
@@ -108,10 +109,11 @@ function OperandRow({
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
               <div aria-hidden="true">
                 <AvatarStack
-                  people={sharers.map((person) => ({
-                    id: person.id,
-                    name: person.displayName,
-                    avatarUrl: person.avatarUrl,
+                  people={sharers.map(({ id, displayName, avatarUrl, isGuest }) => ({
+                    id,
+                    name: displayName,
+                    avatarUrl,
+                    isGuest,
                   }))}
                   surface="card"
                 />

@@ -10,6 +10,10 @@ export function itemsWithOwnerText(ownedItemCount: number, itemCount: number): s
   return `${ownedItemCount} de ${itemCount} ${itemCount === 1 ? "item" : "itens"} com dono`;
 }
 
+/**
+ * Guests show their initials here. Their animal depends on everybody in the room, and a room's summary only lists
+ * who marked something, so it could show another one.
+ */
 export function ClaimerAvatars({ claimers, max = 3 }: ClaimerAvatarsProps) {
   if (claimers.length === 0) return null;
 
@@ -19,12 +23,12 @@ export function ClaimerAvatars({ claimers, max = 3 }: ClaimerAvatarsProps) {
 
   return (
     <span role="img" aria-label={label} className="flex shrink-0 -space-x-1">
-      {shown.map((claimer) => (
+      {shown.map(({ participantId, userId, name, avatarUrl }) => (
         <UserAvatar
-          key={claimer.participantId}
-          id={claimer.userId ?? claimer.participantId}
-          name={claimer.name}
-          avatarUrl={claimer.avatarUrl}
+          key={participantId}
+          id={userId ?? participantId}
+          name={name}
+          avatarUrl={avatarUrl}
           size="xs"
           className="ring-2 ring-card"
         />

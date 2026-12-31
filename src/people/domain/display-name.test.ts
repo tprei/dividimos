@@ -180,15 +180,30 @@ describe("displayNames", () => {
     );
   });
 
-  it("numbers guests that stay identical after the convidado marker", () => {
+  it("numbers guests of the same name", () => {
     const people: PersonRef[] = [
       { id: "1", name: "Ana", isGuest: true },
       { id: "2", name: "Ana", isGuest: true },
     ];
     expect(displayNames(people, { style: "short" })).toEqual(
       new Map([
-        ["1", "Ana (convidado)"],
-        ["2", "Ana (convidado) 2"],
+        ["1", "Ana"],
+        ["2", "Ana 2"],
+      ]),
+    );
+  });
+
+  it("marks the guests as guests, and numbers them, while somebody with an account has their name", () => {
+    const people: PersonRef[] = [
+      { id: "1", name: "Ana", handle: "ana" },
+      { id: "2", name: "Ana", isGuest: true },
+      { id: "3", name: "Ana", isGuest: true },
+    ];
+    expect(displayNames(people, { style: "short" })).toEqual(
+      new Map([
+        ["1", "Ana (@ana)"],
+        ["2", "Ana (convidado)"],
+        ["3", "Ana (convidado) 2"],
       ]),
     );
   });

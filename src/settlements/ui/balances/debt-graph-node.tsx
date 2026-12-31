@@ -1,4 +1,6 @@
+import { useId } from "react";
 import { initialsOf } from "@/people/domain/display-name";
+import { guestLook } from "@/people/domain/guest-look";
 import { avatarStyle } from "@/people/ui/user-avatar";
 import { cn } from "@/shared/ui/cn";
 import styles from "./debt-graph.module.css";
@@ -21,7 +23,7 @@ interface GraphNodeProps {
 }
 
 export function GraphNode({ participant, position, label, accessibleLabel, onSelect }: GraphNodeProps) {
-  const initials = initialsOf(participant.name);
+  const faceId = useId();
   const tone = avatarStyle(participant.id);
 
   return (
@@ -41,18 +43,34 @@ export function GraphNode({ participant, position, label, accessibleLabel, onSel
         cy={position.y}
         r={NODE_RADIUS}
         style={{ fill: tone.backgroundColor, stroke: tone.color }}
-        strokeDasharray={participant.isGuest ? "3 3" : undefined}
         strokeWidth={1.5}
       />
-      <text
-        x={position.x}
-        y={position.y + 5}
-        textAnchor="middle"
-        className="text-sm font-semibold pointer-events-none"
-        style={{ fill: tone.color }}
-      >
-        {initials}
-      </text>
+      {participant.isGuest ? (
+        <>
+          <clipPath id={faceId}>
+            <circle cx={position.x} cy={position.y} r={NODE_RADIUS - 1} />
+          </clipPath>
+          <image
+            href={`/guest-animals/${guestLook(participant.id).animal}.svg`}
+            x={position.x - NODE_RADIUS}
+            y={position.y - NODE_RADIUS}
+            width={NODE_RADIUS * 2}
+            height={NODE_RADIUS * 2}
+            clipPath={`url(#${faceId})`}
+            className="pointer-events-none"
+          />
+        </>
+      ) : (
+        <text
+          x={position.x}
+          y={position.y + 5}
+          textAnchor="middle"
+          className="text-sm font-semibold pointer-events-none"
+          style={{ fill: tone.color }}
+        >
+          {initialsOf(participant.name)}
+        </text>
+      )}
       <text
         x={position.x}
         y={position.y + NODE_RADIUS + 13}

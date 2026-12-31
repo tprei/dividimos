@@ -1,6 +1,19 @@
-import type { ExampleSet } from "@/shared/ui/example";
+import { GUEST_ANIMALS, guestLook } from "@/people/domain/guest-look";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
+import type { ExampleSet } from "@/shared/ui/example";
+
+/** An example id for each animal, because the id is what chooses it. */
+function oneOfEach(): string[] {
+  const ids = new Map<string, string>();
+  for (let n = 0; ids.size < GUEST_ANIMALS.length; n += 1) {
+    const { animal } = guestLook(`guest-${n}`);
+    if (!ids.has(animal)) ids.set(animal, `guest-${n}`);
+  }
+  return GUEST_ANIMALS.map((animal) => ids.get(animal) ?? animal);
+}
+
+const EVERY_ANIMAL = oneOfEach();
 
 export const guestAvatarExamples: ExampleSet = {
   slug: "guest-avatar",
@@ -8,7 +21,7 @@ export const guestAvatarExamples: ExampleSet = {
   group: "shared",
   source: "src/people/ui/guest-avatar.tsx",
   useWhen:
-    "Use it for people added to a bill without an account, whose dashed ring sets them apart from members, and use UserAvatar for members.",
+    "Use it for people without an account, who are drawn as the animal their id chooses, and use UserAvatar for members.",
   examples: [
     {
       id: "sizes",
@@ -33,11 +46,24 @@ export const guestAvatarExamples: ExampleSet = {
       ),
     },
     {
-      id: "long-name",
-      title: "Long name initials",
+      id: "every-animal",
+      title: "Every animal",
       render: () => (
         <div className="flex flex-wrap items-center gap-3">
-          <GuestAvatar id="g-maria" name="Maria Fernanda da Silva Vasconcelos" />
+          {EVERY_ANIMAL.map((id) => (
+            <GuestAvatar key={id} id={id} name="Convidado" />
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "every-animal-small",
+      title: "Every animal at the smallest size",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-2">
+          {EVERY_ANIMAL.map((id) => (
+            <GuestAvatar key={id} id={id} name="Convidado" size="xs" />
+          ))}
         </div>
       ),
     },

@@ -16,7 +16,10 @@ export function useRoomPeople({ participants, selfParticipantId }: RoomSnapshot)
       active.map((person) => {
         const isViewer = person.id === selfParticipantId;
         const displayName = isViewer ? person.displayName : (labels.get(person.id) ?? person.displayName);
-        return [person.id, { displayName, avatarUrl: person.avatarUrl, isViewer }];
+        return [
+          person.id,
+          { displayName, avatarUrl: person.avatarUrl, isGuest: person.isGuest && !person.erased, isViewer },
+        ];
       }),
     );
     return { active, labels, byId };

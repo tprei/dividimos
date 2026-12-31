@@ -93,6 +93,7 @@ function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsG
       finished={{
         completion: {
           roomId: "room-1",
+          seats: [],
           selfParticipantIndex: 0,
           action,
           bill: {
