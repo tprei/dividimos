@@ -6,6 +6,12 @@ import { typedExpense } from "@/test/receipt-fixtures";
 
 const mockResult: TypedExpense = typedExpense({ title: "Uber", amountCents: 2500 });
 
+function stubParse(body: unknown, ok = true) {
+  const fetchMock = vi.fn().mockResolvedValue({ ok, json: () => Promise.resolve(body) });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 describe("useAiExpenseParse", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
@@ -23,11 +29,7 @@ describe("useAiExpenseParse", () => {
   });
 
   it("sets isParsing while fetching and populates result on success", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockResult),
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubParse(mockResult);
 
     const { result } = renderHook(() => useAiExpenseParse());
 
@@ -56,11 +58,7 @@ describe("useAiExpenseParse", () => {
   });
 
   it("passes members to the API", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockResult),
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubParse(mockResult);
 
     const { result } = renderHook(() => useAiExpenseParse());
     const members = [{ handle: "maria", name: "Maria" }];
@@ -78,13 +76,7 @@ describe("useAiExpenseParse", () => {
   });
 
   it("sets error when API returns non-ok response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false,
-        json: () => Promise.resolve({ error: "Chat parser nao configurado" }),
-      }),
-    );
+    stubParse({ error: "Chat parser nao configurado" }, false);
 
     const { result } = renderHook(() => useAiExpenseParse());
 
@@ -97,13 +89,7 @@ describe("useAiExpenseParse", () => {
   });
 
   it("sets fallback error when API returns no error field", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false,
-        json: () => Promise.resolve({}),
-      }),
-    );
+    stubParse({}, false);
 
     const { result } = renderHook(() => useAiExpenseParse());
 
@@ -115,13 +101,7 @@ describe("useAiExpenseParse", () => {
   });
 
   it("clears state on reset", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockResult),
-      }),
-    );
+    stubParse(mockResult);
 
     const { result } = renderHook(() => useAiExpenseParse());
 

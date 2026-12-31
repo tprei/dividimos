@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -35,22 +35,7 @@ import type * as ScanReceiptModule from "@/expenses/application/scan-receipt";
 import { RequestError } from "@/shared/kernel/request-error";
 import { signedInUser } from "@/test/store-fixtures";
 import { scannedReceipt, spokenExpense } from "@/test/receipt-fixtures";
-
-const stopTracks = vi.fn();
-function stubCamera(): Mock<() => Promise<MediaStream>> {
-  const getUserMedia = vi.fn(() => {
-    const stream = new MediaStream();
-    Object.defineProperty(stream, "getTracks", { value: () => [{ stop: stopTracks }] });
-    Object.defineProperty(stream, "getVideoTracks", { value: () => [{ stop: stopTracks }] });
-    Object.defineProperty(stream, "getAudioTracks", { value: () => [] });
-    return Promise.resolve(stream);
-  });
-  Object.defineProperty(window.navigator, "mediaDevices", {
-    configurable: true,
-    value: { getUserMedia },
-  });
-  return getUserMedia;
-}
+import { createFakeStream, stubMediaDevices } from "../camera-test-support";
 
 function makeMe(id: string): Me {
   return signedInUser({ id, handle: id, name: id });
@@ -93,7 +78,7 @@ function renderStep(overrides: Partial<TypeStepProps> = {}) {
 beforeEach(() => {
   processReceiptScanMock.mockReset();
   useAppStore.setState({ me: makeMe("user-a") });
-  stubCamera();
+  stubMediaDevices(() => Promise.resolve(createFakeStream().stream));
 });
 
 afterEach(() => {

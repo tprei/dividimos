@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -32,6 +32,7 @@ vi.mock("@/shared/device/haptics");
 
 import { ReceiptScanner, type ReceiptScannerProps } from "./receipt-scanner";
 import { signedInUser } from "@/test/store-fixtures";
+import { createFakeStream, stubMediaDevices, type GetUserMedia } from "../camera-test-support";
 
 function Scanner(props: Partial<ReceiptScannerProps>) {
   return (
@@ -49,35 +50,6 @@ function Scanner(props: Partial<ReceiptScannerProps>) {
 
 function createMockFile(name = "receipt.jpg", type = "image/jpeg"): File {
   return new File(["fake-image-data"], name, { type });
-}
-
-/** A MediaStream lookalike whose tracks record stop() calls. */
-function createFakeStream(trackCount = 1): {
-  stream: MediaStream;
-  stops: Mock<() => void>[];
-} {
-  const stops: Mock<() => void>[] = [];
-  const tracks = Array.from({ length: trackCount }, () => {
-    const stop = vi.fn<() => void>();
-    stops.push(stop);
-    return { stop };
-  });
-  // happy-dom's srcObject setter requires a real MediaStream instance, so
-  // the fake builds on it and shadows only the track accessors.
-  const stream = new MediaStream();
-  Object.defineProperty(stream, "getTracks", { value: () => tracks });
-  Object.defineProperty(stream, "getVideoTracks", { value: () => tracks });
-  Object.defineProperty(stream, "getAudioTracks", { value: () => [] });
-  return { stream, stops };
-}
-
-type GetUserMedia = (constraints: MediaStreamConstraints) => Promise<MediaStream>;
-
-function stubMediaDevices(getUserMedia: GetUserMedia): void {
-  Object.defineProperty(window.navigator, "mediaDevices", {
-    configurable: true,
-    value: { getUserMedia },
-  });
 }
 
 function stubCanvasCapture(blob: Blob): void {
@@ -142,24 +114,19 @@ function makeMe(id: string): Me {
   return signedInUser({ id, handle: id, name: id });
 }
 
+async function pickPhoto(props: Partial<ReceiptScannerProps> = {}) {
+  stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream)));
+  const user = userEvent.setup();
+  const { container, rerender } = render(<Scanner {...props} />);
+  const file = createMockFile();
+  await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
+  return { user, rerender, file };
+}
+
 describe("ReceiptScanner", () => {
   describe("after selecting a file", () => {
-    async function selectFile() {
-      const onProcess = vi.fn();
-      const user = userEvent.setup();
-      stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream)));
-      const { container } = render(<Scanner onProcess={onProcess} onBack={vi.fn()} />);
-
-      const galleryInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-
-      const mockFile = createMockFile();
-      await user.upload(galleryInput, mockFile);
-
-      return { onProcess, mockFile, container };
-    }
-
     it("shows image preview after file selection", async () => {
-      await selectFile();
+      await pickPhoto();
 
       const img = screen.getByAltText("Foto da nota fiscal");
       expect(img).toBeInTheDocument();
@@ -167,12 +134,13 @@ describe("ReceiptScanner", () => {
     });
 
     it("calls onProcess with the file when Processar is clicked", async () => {
-      const { onProcess, mockFile } = await selectFile();
+      const onProcess = vi.fn();
+      const { file } = await pickPhoto({ onProcess });
       const user = userEvent.setup();
 
       const processBtn = screen.getByText("Processar").closest("button")!;
       await user.click(processBtn);
-      expect(onProcess).toHaveBeenCalledWith(mockFile);
+      expect(onProcess).toHaveBeenCalledWith(file);
     });
 
     it("reopens the camera when retaking after a gallery pick", async () => {
@@ -195,12 +163,7 @@ describe("ReceiptScanner", () => {
 
     it("returns to the camera and gallery choice when going back from the photo", async () => {
       const onBack = vi.fn();
-      const user = userEvent.setup();
-      stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream)));
-      const { container } = render(<Scanner onProcess={vi.fn()} onBack={onBack} />);
-
-      const galleryInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-      await user.upload(galleryInput, createMockFile());
+      const { user } = await pickPhoto({ onBack });
 
       await user.click(screen.getByRole("button", { name: "Voltar" }));
       await flushMicrotasks();
@@ -214,7 +177,7 @@ describe("ReceiptScanner", () => {
     });
 
     it("revokes old object URL when clearing preview", async () => {
-      await selectFile();
+      await pickPhoto();
       const user = userEvent.setup();
 
       const changeBtn = screen.getByText("Trocar foto").closest("button")!;
@@ -225,14 +188,6 @@ describe("ReceiptScanner", () => {
   });
 
   describe("after the photo is sent", () => {
-    async function pickPhoto(props: Partial<ReceiptScannerProps>) {
-      stubMediaDevices(vi.fn<GetUserMedia>(() => Promise.resolve(createFakeStream().stream)));
-      const user = userEvent.setup();
-      const { container, rerender } = render(<Scanner {...props} />);
-      await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, createMockFile());
-      return { user, rerender };
-    }
-
     it("shows the reading alone, and going back only stops it", async () => {
       const onReset = vi.fn();
       const onBack = vi.fn();

@@ -75,11 +75,24 @@ function editExpenseDetail(editId: string, lastRecordedVersionNo = 3): ExpenseDe
   });
 }
 
+function modes(overrides: Partial<WizardModes>): WizardModes {
+  return {
+    dm: null,
+    chatDraft: null,
+    editExpenseId: null,
+    entryGroupId: null,
+    resumesDraft: false,
+    scansOnEntry: false,
+    readsSharedImage: false,
+    startsRoom: false,
+    ...overrides,
+  };
+}
+
 function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}) {
   return renderHook(() =>
     useWizardInit({
-      modes: {
-        dm: null,
+      modes: modes({
         chatDraft: {
           groupId: "group-1",
           title: "Jantar",
@@ -87,13 +100,8 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
           expenseType: "single_amount",
           actors: { participantIds: [me.id, other.id], payerId: other.id },
         },
-        editExpenseId: null,
         entryGroupId: "group-1",
-        resumesDraft: false,
-        scansOnEntry: false,
-        readsSharedImage: false,
-        startsRoom: false,
-      },
+      }),
       me,
       editAttempt: 0,
       resumedEditExpenseId: null,
@@ -103,6 +111,22 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
       onEditOverDraft: vi.fn(),
       onStartNew: (start) => start(),
       ...overrides,
+    }),
+  );
+}
+
+function renderLiveInit(readModes: () => WizardModes) {
+  return renderHook(() =>
+    useWizardInit({
+      modes: readModes(),
+      me,
+      editAttempt: 0,
+      resumedEditExpenseId: null,
+      onOpen: vi.fn(),
+      onStartEditing: vi.fn(),
+      onSetIsDmMode: vi.fn(),
+      onEditOverDraft: vi.fn(),
+      onStartNew: vi.fn(),
     }),
   );
 }
@@ -130,8 +154,7 @@ describe("useWizardInit chat actors", () => {
 
   it("fails closed before creating a draft when an actor is stale", () => {
     renderInit({
-      modes: {
-        dm: null,
+      modes: modes({
         chatDraft: {
           groupId: "group-1",
           title: "Jantar",
@@ -139,13 +162,8 @@ describe("useWizardInit chat actors", () => {
           expenseType: "single_amount",
           actors: { participantIds: [me.id, "stale-user"], payerId: me.id },
         },
-        editExpenseId: null,
         entryGroupId: "group-1",
-        resumesDraft: false,
-        scansOnEntry: false,
-        readsSharedImage: false,
-        startsRoom: false,
-      },
+      }),
     });
 
     expect(useDraftStore.getState().expense).toBeNull();
@@ -153,21 +171,10 @@ describe("useWizardInit chat actors", () => {
 
   it("seeds the group's accepted members when the URL names no actors", () => {
     renderInit({
-      modes: {
-        dm: null,
-        chatDraft: {
-          groupId: "group-1",
-          title: "Uber",
-          amountCents: 2500,
-          expenseType: "single_amount",
-        },
-        editExpenseId: null,
+      modes: modes({
+        chatDraft: { groupId: "group-1", title: "Uber", amountCents: 2500, expenseType: "single_amount" },
         entryGroupId: "group-1",
-        resumesDraft: false,
-        scansOnEntry: false,
-        readsSharedImage: false,
-        startsRoom: false,
-      },
+      }),
     });
 
     // Without an actor set there is nothing to reject, so the draft opens with
@@ -187,18 +194,7 @@ describe("useWizardInit chat actors", () => {
       });
     });
 
-    renderInit({
-      modes: {
-        dm: null,
-        chatDraft: null,
-        editExpenseId: editId,
-        entryGroupId: "group-1",
-        resumesDraft: false,
-        scansOnEntry: false,
-        readsSharedImage: false,
-        startsRoom: false,
-      },
-    });
+    renderInit({ modes: modes({ editExpenseId: editId, entryGroupId: "group-1" }) });
     await act(async () => {});
 
     expect(useDraftStore.getState().expense).toMatchObject({ id: editId, recordedVersionNo: 4 });
@@ -217,18 +213,7 @@ describe("useWizardInit chat actors", () => {
       });
     });
 
-    renderInit({
-      modes: {
-        dm: null,
-        chatDraft: null,
-        editExpenseId: editId,
-        entryGroupId: "group-1",
-        resumesDraft: false,
-        scansOnEntry: false,
-        readsSharedImage: false,
-        startsRoom: false,
-      },
-    });
+    renderInit({ modes: modes({ editExpenseId: editId, entryGroupId: "group-1" }) });
     await act(async () => {});
 
     expect(loadExpense).toHaveBeenCalledWith(editId);
@@ -244,41 +229,20 @@ describe("useWizardInit chat actors", () => {
         expenseHealth: { ...s.expenseHealth, [id]: readHealth(3) },
       }));
     });
-    let modes: WizardModes = {
-      dm: null,
-      chatDraft: null,
-      editExpenseId: firstId,
-      entryGroupId: null,
-      resumesDraft: false,
-      scansOnEntry: false,
-      readsSharedImage: false,
-      startsRoom: false,
-    };
-    const { rerender } = renderHook(() =>
-      useWizardInit({
-        modes,
-        me,
-        editAttempt: 0,
-        resumedEditExpenseId: null,
-        onOpen: vi.fn(),
-        onStartEditing: vi.fn(),
-        onSetIsDmMode: vi.fn(),
-        onEditOverDraft: vi.fn(),
-        onStartNew: vi.fn(),
-      }),
-    );
+    let current = modes({ editExpenseId: firstId });
+    const { rerender } = renderLiveInit(() => current);
     await act(async () => {});
     expect(useDraftStore.getState().expense).toMatchObject({ id: firstId, recordedVersionNo: 3 });
 
-    modes = { ...modes, editExpenseId: secondId };
+    current = { ...current, editExpenseId: secondId };
     rerender();
     await act(async () => {});
     expect(loadExpense).toHaveBeenCalledWith(secondId);
     expect(useDraftStore.getState().expense).toMatchObject({ id: secondId, recordedVersionNo: 3 });
 
-    modes = { ...modes, editExpenseId: null };
+    current = { ...current, editExpenseId: null };
     rerender();
-    modes = { ...modes, editExpenseId: firstId };
+    current = { ...current, editExpenseId: firstId };
     rerender();
     await act(async () => {});
     expect(useDraftStore.getState().expense).toMatchObject({ id: firstId, recordedVersionNo: 3 });
@@ -299,33 +263,11 @@ describe("useWizardInit chat actors", () => {
       expenseDetails: { [secondId]: editExpenseDetail(secondId) },
       expenseHealth: { [secondId]: readHealth(3) },
     });
-    const modes: WizardModes = {
-      dm: null,
-      chatDraft: null,
-      editExpenseId: firstId,
-      entryGroupId: null,
-      resumesDraft: false,
-      scansOnEntry: false,
-      readsSharedImage: false,
-      startsRoom: false,
-    };
-    const { rerender } = renderHook(
-      (editExpenseId: string) =>
-        useWizardInit({
-          modes: { ...modes, editExpenseId },
-          me,
-          editAttempt: 0,
-          resumedEditExpenseId: null,
-          onOpen: vi.fn(),
-          onStartEditing: vi.fn(),
-          onSetIsDmMode: vi.fn(),
-          onEditOverDraft: vi.fn(),
-          onStartNew: vi.fn(),
-        }),
-      { initialProps: firstId },
-    );
+    let editExpenseId = firstId;
+    const { rerender } = renderLiveInit(() => modes({ editExpenseId }));
 
-    rerender(secondId);
+    editExpenseId = secondId;
+    rerender();
     await act(async () => {
       resolve();
     });
@@ -340,18 +282,7 @@ describe("useWizardInit chat actors", () => {
       expenseHealth: {},
     });
 
-    renderInit({
-      modes: {
-        dm: null,
-        chatDraft: null,
-        editExpenseId: editId,
-        entryGroupId: "group-1",
-        resumesDraft: false,
-        scansOnEntry: false,
-        readsSharedImage: false,
-        startsRoom: false,
-      },
-    });
+    renderInit({ modes: modes({ editExpenseId: editId, entryGroupId: "group-1" }) });
     await act(async () => {});
 
     expect(loadExpense).toHaveBeenCalledWith(editId);
@@ -372,16 +303,7 @@ describe("draft ownership", () => {
 });
 
 describe("a draft another screen just filled", () => {
-  const resumed: WizardModes = {
-    dm: null,
-    chatDraft: null,
-    editExpenseId: null,
-    entryGroupId: "group-1",
-    resumesDraft: true,
-    scansOnEntry: false,
-    readsSharedImage: false,
-    startsRoom: false,
-  };
+  const resumed = modes({ entryGroupId: "group-1", resumesDraft: true });
 
   beforeEach(() => {
     useDraftStore.getState().reset();

@@ -48,6 +48,14 @@ function makeMe(id: string): Me {
   return signedInUser({ id, handle: id, name: id });
 }
 
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function answerParse(body: unknown, status = 200) {
+  return vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(body, status));
+}
+
 describe("VoiceExpenseButton", () => {
   it("renders nothing when voice is not supported", () => {
     mockVoiceInput.isSupported = false;
@@ -124,12 +132,7 @@ describe("VoiceExpenseButton", () => {
       expect(screen.queryByTestId("voice-review")).not.toBeInTheDocument();
       expect(screen.getByRole("region", { name: "Prévia da conta" })).toBeInTheDocument();
 
-      resolveFetch(
-        new Response(JSON.stringify(parsed), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      resolveFetch(jsonResponse(parsed));
 
       await waitFor(() => {
         expect(screen.getByTestId("voice-review")).toBeInTheDocument();
@@ -174,12 +177,7 @@ describe("VoiceExpenseButton", () => {
 
       unmount();
       await act(async () => {
-        resolveFetch(
-          new Response(JSON.stringify(parsed), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-        );
+        resolveFetch(jsonResponse(parsed));
       });
 
       expect(onResult).not.toHaveBeenCalled();
@@ -228,12 +226,7 @@ describe("VoiceExpenseButton", () => {
     }
 
     it("calls fetch with correct body and members when listening stops with transcript", async () => {
-      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify(mockResult), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      const fetchSpy = answerParse(mockResult);
 
       const members: MemberContext[] = [
         { handle: "joao", name: "João Silva" },
@@ -262,12 +255,7 @@ describe("VoiceExpenseButton", () => {
     });
 
     it("calls onResult with parsed result on successful fetch", async () => {
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify(mockResult), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      answerParse(mockResult);
 
       const onResult = vi.fn();
       renderAndTransition({ onResult });
@@ -299,12 +287,7 @@ describe("VoiceExpenseButton", () => {
       );
 
       // Resolve to clean up
-      resolveFetch(
-        new Response(JSON.stringify(mockResult), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      resolveFetch(jsonResponse(mockResult));
     });
 
     it("shows transcript text during parsing state", async () => {
@@ -324,21 +307,11 @@ describe("VoiceExpenseButton", () => {
       // The transcript is shown in quotes during parsing
       expect(screen.getByText(/pizza 30 reais/)).toBeInTheDocument();
 
-      resolveFetch(
-        new Response(JSON.stringify(mockResult), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      resolveFetch(jsonResponse(mockResult));
     });
 
     it("calls onError with server error message on non-ok response", async () => {
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify({ error: "Texto muito curto" }), {
-          status: 400,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      answerParse({ error: "Texto muito curto" }, 400);
 
       const onError = vi.fn();
       renderAndTransition({ onError });
@@ -382,36 +355,14 @@ describe("VoiceExpenseButton", () => {
 
     it("calls onError when transcript is empty and no voiceError on stop", () => {
       const onError = vi.fn();
-
-      mockVoiceInput.isListening = true;
-      mockVoiceInput.transcript = "";
-
-      const { rerender } = render(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
-
-      // Stop with empty transcript and no error
-      mockVoiceInput.isListening = false;
-      mockVoiceInput.transcript = "";
-      mockVoiceInput.error = null;
-
-      rerender(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
+      renderAndTransition({ onError, transcript: "", voiceError: null });
 
       expect(onError).toHaveBeenCalledWith("Nenhuma fala detectada. Tente novamente.");
     });
 
     it("does not call onError when transcript is empty but voiceError exists", () => {
       const onError = vi.fn();
-
-      mockVoiceInput.isListening = true;
-      mockVoiceInput.transcript = "";
-
-      const { rerender } = render(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
-
-      // Stop with empty transcript but a voice error already present
-      mockVoiceInput.isListening = false;
-      mockVoiceInput.transcript = "";
-      mockVoiceInput.error = "Permissão do microfone negada.";
-
-      rerender(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
+      renderAndTransition({ onError, transcript: "", voiceError: "Permissão do microfone negada." });
 
       expect(onError).not.toHaveBeenCalled();
     });
@@ -430,27 +381,13 @@ describe("VoiceExpenseButton", () => {
 
     it("trims whitespace-only transcript and treats it as empty", () => {
       const onError = vi.fn();
-
-      mockVoiceInput.isListening = true;
-
-      const { rerender } = render(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
-
-      mockVoiceInput.isListening = false;
-      mockVoiceInput.transcript = "   ";
-      mockVoiceInput.error = null;
-
-      rerender(<VoiceExpenseButton onResult={vi.fn()} onError={onError} onRecordStart={vi.fn()} />);
+      renderAndTransition({ onError, transcript: "   ", voiceError: null });
 
       expect(onError).toHaveBeenCalledWith("Nenhuma fala detectada. Tente novamente.");
     });
 
     it("trims transcript text before sending to API", async () => {
-      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify(mockResult), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      const fetchSpy = answerParse(mockResult);
 
       renderAndTransition({ transcript: "  uber com João  " });
 
@@ -463,12 +400,7 @@ describe("VoiceExpenseButton", () => {
     });
 
     it("returns to idle state after successful parse", async () => {
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify(mockResult), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      answerParse(mockResult);
 
       const onResult = vi.fn();
       renderAndTransition({ onResult });
@@ -504,12 +436,7 @@ describe("VoiceExpenseButton", () => {
     });
 
     it("sends undefined members when no members prop provided", async () => {
-      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify(mockResult), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      const fetchSpy = answerParse(mockResult);
 
       renderAndTransition({ members: undefined });
 

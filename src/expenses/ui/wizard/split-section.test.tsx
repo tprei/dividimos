@@ -33,10 +33,8 @@ function splitsFor(division: ItemDivisionValue | null, itemId: string): DraftIte
   }));
 }
 
-function renderSplitSection(props: Partial<SplitSectionProps> = {}) {
-  const onSaveDivision = vi.fn();
-  const onUnassign = vi.fn();
-  render(
+function sectionElement(props: Partial<SplitSectionProps> = {}) {
+  return (
     <SplitSection
       items={[]}
       people={[]}
@@ -46,13 +44,19 @@ function renderSplitSection(props: Partial<SplitSectionProps> = {}) {
       discountCents={0}
       expandedId={null}
       onToggleItem={vi.fn()}
-      onSaveDivision={onSaveDivision}
-      onUnassign={onUnassign}
+      onSaveDivision={vi.fn()}
+      onUnassign={vi.fn()}
       onAssignSelected={vi.fn()}
       onAddPerson={null}
       {...props}
-    />,
+    />
   );
+}
+
+function renderSplitSection(props: Partial<SplitSectionProps> = {}) {
+  const onSaveDivision = vi.fn();
+  const onUnassign = vi.fn();
+  render(sectionElement({ onSaveDivision, onUnassign, ...props }));
   return { onSaveDivision, onUnassign };
 }
 
@@ -122,39 +126,9 @@ describe("SplitSection", () => {
   });
 
   it("disables the bulk action without people or without items", () => {
-    const { rerender } = render(
-      <SplitSection
-        items={[item("a", "Pizza", 1000)]}
-        people={[]}
-        splits={[]}
-        serviceFeeCents={0}
-        fixedFees={0}
-        discountCents={0}
-        expandedId={null}
-        onToggleItem={vi.fn()}
-        onSaveDivision={vi.fn()}
-        onUnassign={vi.fn()}
-        onAssignSelected={vi.fn()}
-        onAddPerson={null}
-      />,
-    );
+    const { rerender } = render(sectionElement({ items: [item("a", "Pizza", 1000)], people: [] }));
     expect(splitAll()).toBeDisabled();
-    rerender(
-      <SplitSection
-        items={[]}
-        people={[YOU]}
-        splits={[]}
-        serviceFeeCents={0}
-        fixedFees={0}
-        discountCents={0}
-        expandedId={null}
-        onToggleItem={vi.fn()}
-        onSaveDivision={vi.fn()}
-        onUnassign={vi.fn()}
-        onAssignSelected={vi.fn()}
-        onAddPerson={null}
-      />,
-    );
+    rerender(sectionElement({ items: [], people: [YOU] }));
     expect(splitAll()).toBeDisabled();
   });
 

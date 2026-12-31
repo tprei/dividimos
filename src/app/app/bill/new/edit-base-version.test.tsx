@@ -122,6 +122,28 @@ function editDetail(
   });
 }
 
+function loadsOnce(detail: ExpenseDetail, recordedHead: number) {
+  mocks.loadExpense.mockImplementationOnce(async () => {
+    useAppStore.setState({
+      expenseDetails: { [EDIT_ID]: detail },
+      expenseHealth: { [EDIT_ID]: readHealth(recordedHead) },
+    });
+  });
+}
+
+function recordedHeadMovesTo(versionNo: number) {
+  act(() => {
+    useAppStore.setState({ expenseHealth: { [EDIT_ID]: readHealth(versionNo) } });
+  });
+}
+
+async function renameLoadedBill() {
+  const { rerender } = render(<NewBillPage />);
+  const user = userEvent.setup();
+  await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
+  return { user, rerender };
+}
+
 describe("edit base version", () => {
   beforeEach(async () => {
     window.history.replaceState(null, "", "?edit=exp-edit-1");
@@ -264,20 +286,8 @@ describe("edit base version", () => {
   });
 
   it("submits the version the wizard loaded, not a later one, until the conflict is accepted", async () => {
-    const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: loadedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(3) },
-      });
-    });
-    const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: arrivedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(6) },
-      });
-    });
+    loadsOnce(editDetail(3, 6000, "Almoço de Trabalho", userAlice.id), 3);
+    loadsOnce(editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id), 6);
     mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
     mocks.editExpense.mockResolvedValueOnce({
       groupId: "group-1",
@@ -286,17 +296,10 @@ describe("edit base version", () => {
       expenseId: EDIT_ID,
     });
 
-    render(<NewBillPage />);
-
-    const user = userEvent.setup();
-    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
+    const { user } = await renameLoadedBill();
     expect(useDraftStore.getState().expense).toMatchObject({ id: EDIT_ID, recordedVersionNo: 3 });
 
-    act(() => {
-      useAppStore.setState({
-        expenseHealth: { [EDIT_ID]: readHealth(6) },
-      });
-    });
+    recordedHeadMovesTo(6);
 
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
@@ -310,11 +313,7 @@ describe("edit base version", () => {
     expect(await screen.findByText("Bob Santos alterou esta conta enquanto você editava")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeDisabled();
 
-    act(() => {
-      useAppStore.setState({
-        expenseHealth: { [EDIT_ID]: readHealth(7) },
-      });
-    });
+    recordedHeadMovesTo(7);
 
     await user.click(screen.getByRole("button", { name: "Carregar versão mais recente" }));
 
@@ -333,20 +332,8 @@ describe("edit base version", () => {
   });
 
   it("accepts the conflict at the recorded head when the newest version is invalid", async () => {
-    const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: loadedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(3) },
-      });
-    });
-    const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 7);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: arrivedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(7) },
-      });
-    });
+    loadsOnce(editDetail(3, 6000, "Almoço de Trabalho", userAlice.id), 3);
+    loadsOnce(editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 7), 7);
     mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
     mocks.editExpense.mockResolvedValueOnce({
       groupId: "group-1",
@@ -355,16 +342,9 @@ describe("edit base version", () => {
       expenseId: EDIT_ID,
     });
 
-    render(<NewBillPage />);
+    const { user } = await renameLoadedBill();
 
-    const user = userEvent.setup();
-    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
-
-    act(() => {
-      useAppStore.setState({
-        expenseHealth: { [EDIT_ID]: readHealth(6) },
-      });
-    });
+    recordedHeadMovesTo(6);
 
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
@@ -383,26 +363,11 @@ describe("edit base version", () => {
   });
 
   it("reports a failed conflict load when the refreshed detail lags its recorded health", async () => {
-    const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: loadedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(3) },
-      });
-    });
-    const laggingDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 6);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: laggingDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(7) },
-      });
-    });
+    loadsOnce(editDetail(3, 6000, "Almoço de Trabalho", userAlice.id), 3);
+    loadsOnce(editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 6), 7);
     mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
-    render(<NewBillPage />);
-
-    const user = userEvent.setup();
-    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
+    const { user } = await renameLoadedBill();
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     expect(await screen.findByText("Não deu pra carregar a versão mais recente.")).toBeInTheDocument();
@@ -410,32 +375,14 @@ describe("edit base version", () => {
   });
 
   it("does not offer a conflict recorded for another expense as the latest version", async () => {
-    const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: loadedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(3) },
-      });
-    });
+    loadsOnce(editDetail(3, 6000, "Almoço de Trabalho", userAlice.id), 3);
     const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 7);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: arrivedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(7) },
-      });
-    });
+    loadsOnce(arrivedDetail, 7);
     mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
-    const { rerender } = render(<NewBillPage />);
+    const { user, rerender } = await renameLoadedBill();
 
-    const user = userEvent.setup();
-    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
-
-    act(() => {
-      useAppStore.setState({
-        expenseHealth: { [EDIT_ID]: readHealth(6) },
-      });
-    });
+    recordedHeadMovesTo(6);
 
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
@@ -461,13 +408,7 @@ describe("edit base version", () => {
   });
 
   it("discards a conflict refresh that finishes after the editor changed", async () => {
-    const loadedDetail = editDetail(3, 6000, "Almoço de Trabalho", userAlice.id);
-    mocks.loadExpense.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        expenseDetails: { [EDIT_ID]: loadedDetail },
-        expenseHealth: { [EDIT_ID]: readHealth(3) },
-      });
-    });
+    loadsOnce(editDetail(3, 6000, "Almoço de Trabalho", userAlice.id), 3);
     const arrivedDetail = editDetail(6, 7000, "Almoço de Trabalho atualizado", userBob.id, 7);
     let finishArrivedRefresh: () => void = () => undefined;
     mocks.loadExpense.mockImplementationOnce(
@@ -484,16 +425,9 @@ describe("edit base version", () => {
     );
     mocks.editExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
-    const { rerender } = render(<NewBillPage />);
+    const { user, rerender } = await renameLoadedBill();
 
-    const user = userEvent.setup();
-    await renameBill(user, "Almoço de Trabalho", "Almoço no mercado");
-
-    act(() => {
-      useAppStore.setState({
-        expenseHealth: { [EDIT_ID]: readHealth(6) },
-      });
-    });
+    recordedHeadMovesTo(6);
 
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 

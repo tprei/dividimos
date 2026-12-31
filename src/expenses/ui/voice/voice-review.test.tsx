@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VoiceReview } from "./voice-review";
@@ -31,13 +32,25 @@ const people = [
   { id: "user-maria", handle: "maria_s", name: "Maria Santos", avatarUrl: null, isBot: false },
 ];
 
+function renderReview(
+  props: Pick<ComponentProps<typeof VoiceReview>, "result"> & Partial<ComponentProps<typeof VoiceReview>>,
+) {
+  const onConfirm = vi.fn();
+  const onCancel = vi.fn();
+  const user = userEvent.setup();
+  const view = render(<VoiceReview me={signedInUser} onConfirm={onConfirm} onCancel={onCancel} {...props} />);
+  return { ...view, onConfirm, onCancel, user };
+}
+
+function unmatched(spokenName: string): SpokenExpense {
+  return { ...singleResult, participants: [{ spokenName, matchedHandle: null, confidence: "low" }] };
+}
+
+const noParticipants: SpokenExpense = { ...singleResult, participants: [] };
+
 describe("VoiceReview", () => {
   it("auto-resolves high-confidence member matches and confirms them", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <VoiceReview me={signedInUser} result={singleResult} people={people} onConfirm={onConfirm} onCancel={vi.fn()} />,
-    );
+    const { onConfirm, user } = renderReview({ result: singleResult, people });
 
     expect(screen.getByText("@joao123")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Alterar João" })).toBeInTheDocument();
@@ -56,11 +69,7 @@ describe("VoiceReview", () => {
   });
 
   it("blocks confirm and warns while participants are unresolved", () => {
-    const unmatched: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Maria", matchedHandle: null, confidence: "low" }],
-    };
-    render(<VoiceReview result={unmatched} me={signedInUser} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: unmatched("Maria") });
 
     expect(screen.getByText("Atribua todos os participantes antes de confirmar")).toBeInTheDocument();
     expect(screen.getByText("Confirmar").closest("button")).toBeDisabled();
@@ -166,21 +175,7 @@ describe("VoiceReview", () => {
   });
 
   it("opens the member picker from Atribuir", async () => {
-    const unmatched: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Pedro", matchedHandle: null, confidence: "low" }],
-    };
-    const user = userEvent.setup();
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={unmatched}
-        people={people}
-        inGroup
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { user } = renderReview({ result: unmatched("Pedro"), people, inGroup: true });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
 
@@ -192,15 +187,7 @@ describe("VoiceReview", () => {
   });
 
   it("passes the exact member when an unresolved participant is matched", async () => {
-    const unmatched: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Pedro", matchedHandle: null, confidence: "low" }],
-    };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <VoiceReview me={signedInUser} result={unmatched} people={people} onConfirm={onConfirm} onCancel={vi.fn()} />,
-    );
+    const { onConfirm, user } = renderReview({ result: unmatched("Pedro"), people });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
     await user.click(screen.getByText("Maria Santos"));
@@ -222,15 +209,7 @@ describe("VoiceReview", () => {
   });
 
   it("passes a guest when the participant is added as convidado", async () => {
-    const unmatched: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Pedro", matchedHandle: null, confidence: "low" }],
-    };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <VoiceReview me={signedInUser} result={unmatched} people={people} onConfirm={onConfirm} onCancel={vi.fn()} />,
-    );
+    const { onConfirm, user } = renderReview({ result: unmatched("Pedro"), people });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
     await user.click(screen.getByRole("button", { name: "Adicionar Pedro como convidado" }));
@@ -244,18 +223,14 @@ describe("VoiceReview", () => {
   });
 
   it("assigns a participant to the signed-in user from Sou eu and keeps one entry per person", async () => {
-    const unmatched: SpokenExpense = {
+    const selfAndMariana: SpokenExpense = {
       ...singleResult,
       participants: [
         { spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" },
         { spokenName: "Mariana", matchedHandle: null, confidence: "low" },
       ],
     };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <VoiceReview me={signedInUser} result={unmatched} people={people} onConfirm={onConfirm} onCancel={vi.fn()} />,
-    );
+    const { onConfirm, user } = renderReview({ result: selfAndMariana, people });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Mariana" }));
     await user.click(screen.getByRole("button", { name: /^Sou eu/ }));
@@ -268,10 +243,7 @@ describe("VoiceReview", () => {
   });
 
   it("clears a resolved match and blocks confirm again", async () => {
-    const user = userEvent.setup();
-    render(
-      <VoiceReview me={signedInUser} result={singleResult} people={people} onConfirm={vi.fn()} onCancel={vi.fn()} />,
-    );
+    const { user } = renderReview({ result: singleResult, people });
 
     await user.click(screen.getByRole("button", { name: "Alterar João" }));
 
@@ -288,17 +260,7 @@ describe("VoiceReview", () => {
         { spokenName: "Bruno", matchedHandle: null, confidence: "low" },
       ],
     };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={multiUnmatched}
-        people={people}
-        onConfirm={onConfirm}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { onConfirm, user } = renderReview({ result: multiUnmatched, people });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Ana" }));
     await user.click(screen.getByText("João Silva"));
@@ -319,13 +281,7 @@ describe("VoiceReview", () => {
   });
 
   it("reaches onConfirm with an edited title", async () => {
-    const noParticipantResult: SpokenExpense = {
-      ...singleResult,
-      participants: [],
-    };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(<VoiceReview me={signedInUser} result={noParticipantResult} onConfirm={onConfirm} onCancel={vi.fn()} />);
+    const { onConfirm, user } = renderReview({ result: noParticipants });
 
     await user.click(screen.getByRole("button", { name: "Nome da conta: Uber" }));
 
@@ -342,13 +298,7 @@ describe("VoiceReview", () => {
   });
 
   it("reaches onConfirm with an edited amount", async () => {
-    const noParticipantResult: SpokenExpense = {
-      ...singleResult,
-      participants: [],
-    };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(<VoiceReview me={signedInUser} result={noParticipantResult} onConfirm={onConfirm} onCancel={vi.fn()} />);
+    const { onConfirm, user } = renderReview({ result: noParticipants });
 
     await user.click(screen.getByRole("button", { name: /Valor total: R\$\s25,00/ }));
 
@@ -362,15 +312,7 @@ describe("VoiceReview", () => {
   });
 
   it("finishes a typed amount with its own OK", async () => {
-    const user = userEvent.setup();
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={{ ...singleResult, participants: [] }}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { user } = renderReview({ result: noParticipants });
 
     await user.click(screen.getByRole("button", { name: /Valor total: R\$\s25,00/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Valor total" }), { target: { value: "42,50" } });
@@ -381,13 +323,7 @@ describe("VoiceReview", () => {
   });
 
   it("passes the original title and amount when nothing was edited", async () => {
-    const noParticipantResult: SpokenExpense = {
-      ...singleResult,
-      participants: [],
-    };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(<VoiceReview me={signedInUser} result={noParticipantResult} onConfirm={onConfirm} onCancel={vi.fn()} />);
+    const { onConfirm, user } = renderReview({ result: noParticipants });
 
     await user.click(screen.getByText("Confirmar"));
     expect(onConfirm).toHaveBeenCalledOnce();
@@ -397,37 +333,19 @@ describe("VoiceReview", () => {
   });
 
   it("blocks zero amount only for single_amount", () => {
-    const zeroResult: SpokenExpense = {
-      ...singleResult,
-      amountCents: 0,
-      participants: [],
-    };
-    const { unmount } = render(
-      <VoiceReview result={zeroResult} me={signedInUser} onConfirm={vi.fn()} onCancel={vi.fn()} />,
-    );
+    const { unmount } = renderReview({ result: { ...noParticipants, amountCents: 0 } });
 
     expect(screen.getByText("Informe o valor antes de confirmar")).toBeInTheDocument();
     expect(screen.getByText("Confirmar").closest("button")).toBeDisabled();
     unmount();
 
-    const itemizedZero: SpokenExpense = {
-      ...itemizedResult,
-      amountCents: 0,
-    };
-    render(<VoiceReview result={itemizedZero} me={signedInUser} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: { ...itemizedResult, amountCents: 0 } });
     expect(screen.queryByText("Informe o valor antes de confirmar")).not.toBeInTheDocument();
     expect(screen.getByText("Confirmar").closest("button")).not.toBeDisabled();
   });
 
   it("reaches onConfirm with an edited merchant", async () => {
-    const merchantResult: SpokenExpense = {
-      ...singleResult,
-      merchantName: "Padaria Central",
-      participants: [],
-    };
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
-    render(<VoiceReview me={signedInUser} result={merchantResult} onConfirm={onConfirm} onCancel={vi.fn()} />);
+    const { onConfirm, user } = renderReview({ result: { ...noParticipants, merchantName: "Padaria Central" } });
 
     const merchantInput = screen.getByRole("textbox", { name: "Estabelecimento" });
     expect(merchantInput).toHaveValue("Padaria Central");
@@ -439,28 +357,17 @@ describe("VoiceReview", () => {
   });
 
   it("has no merchant field when the parser returned none", () => {
-    render(<VoiceReview result={singleResult} me={signedInUser} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: singleResult });
     expect(screen.queryByRole("textbox", { name: "Estabelecimento" })).not.toBeInTheDocument();
   });
 
   it("falls back to Sem título for an empty title", () => {
-    const emptyTitleResult: SpokenExpense = {
-      ...singleResult,
-      title: "",
-      participants: [],
-    };
-    render(<VoiceReview result={emptyTitleResult} me={signedInUser} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: { ...noParticipants, title: "" } });
     expect(screen.getByRole("button", { name: "Nome da conta: Sem título" })).toBeInTheDocument();
   });
 
   it("cancels right away when the review is untouched", async () => {
-    const noParticipantResult: SpokenExpense = {
-      ...singleResult,
-      participants: [],
-    };
-    const onCancel = vi.fn();
-    const user = userEvent.setup();
-    render(<VoiceReview me={signedInUser} result={noParticipantResult} onConfirm={vi.fn()} onCancel={onCancel} />);
+    const { onCancel, user } = renderReview({ result: noParticipants });
 
     await user.click(screen.getByText("Voltar"));
     expect(onCancel).toHaveBeenCalledOnce();
@@ -468,15 +375,7 @@ describe("VoiceReview", () => {
   });
 
   it("treats assigning a participant as an edit, so Voltar asks before discarding", async () => {
-    const unmatched: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Pedro", matchedHandle: null, confidence: "low" }],
-    };
-    const onCancel = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <VoiceReview me={signedInUser} result={unmatched} people={people} onConfirm={vi.fn()} onCancel={onCancel} />,
-    );
+    const { onCancel, user } = renderReview({ result: unmatched("Pedro"), people });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
     await user.click(screen.getByText("Maria Santos"));
@@ -487,11 +386,7 @@ describe("VoiceReview", () => {
   });
 
   it("finishes title editing on Enter", () => {
-    const noParticipantResult: SpokenExpense = {
-      ...singleResult,
-      participants: [],
-    };
-    render(<VoiceReview result={noParticipantResult} me={signedInUser} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: noParticipants });
 
     fireEvent.click(screen.getByRole("button", { name: "Nome da conta: Uber" }));
     const titleInput = screen.getByRole("textbox", { name: "Nome da conta" });
@@ -503,14 +398,7 @@ describe("VoiceReview", () => {
   });
 
   it("only cancels after the discard dialog confirms an edited review", async () => {
-    const merchantResult: SpokenExpense = {
-      ...singleResult,
-      merchantName: "Padaria Central",
-      participants: [],
-    };
-    const onCancel = vi.fn();
-    const user = userEvent.setup();
-    render(<VoiceReview me={signedInUser} result={merchantResult} onConfirm={vi.fn()} onCancel={onCancel} />);
+    const { onCancel, user } = renderReview({ result: { ...noParticipants, merchantName: "Padaria Central" } });
 
     fireEvent.change(screen.getByRole("textbox", { name: "Estabelecimento" }), {
       target: { value: "Boteco Legal" },
@@ -529,7 +417,7 @@ describe("VoiceReview", () => {
   });
 
   it("shows items and the quantity breakdown only for quantity above one", () => {
-    render(<VoiceReview result={itemizedResult} me={signedInUser} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: itemizedResult });
 
     expect(screen.getByText("Cerveja")).toBeInTheDocument();
     expect(screen.getByText("Pizza")).toBeInTheDocument();
@@ -543,32 +431,24 @@ describe("VoiceReview", () => {
       ...singleResult,
       participants: [{ spokenName: "Jo", matchedHandle: "joao123", confidence: "medium" }],
     };
-    render(<VoiceReview me={signedInUser} result={mediumResult} people={[]} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: mediumResult, people: [] });
 
     expect(screen.getByText("@joao123 ?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Atribuir Jo" })).toBeInTheDocument();
   });
 
   it("shows Não identificado for low confidence without a handle", () => {
-    const lowResult: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "???", matchedHandle: null, confidence: "low" }],
-    };
-    render(<VoiceReview me={signedInUser} result={lowResult} people={[]} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    renderReview({ result: unmatched("???"), people: [] });
 
     expect(screen.getByText("Não identificado")).toBeInTheDocument();
   });
 
   it("resolves a self mention to the signed-in user", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
     const selfResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" }],
     };
-    render(
-      <VoiceReview me={signedInUser} result={selfResult} people={people} onConfirm={onConfirm} onCancel={vi.fn()} />,
-    );
+    const { onConfirm, user } = renderReview({ result: selfResult, people });
 
     expect(screen.getByText("@marina")).toBeInTheDocument();
     expect(screen.queryByText(/SELF/)).not.toBeInTheDocument();
@@ -587,35 +467,15 @@ describe("VoiceReview", () => {
   });
 
   it("resolves a first-person word to the signed-in user even when the model returned no match", () => {
-    const unmatchedSelf: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Eu", matchedHandle: null, confidence: "low" }],
-    };
-    render(
-      <VoiceReview me={signedInUser} result={unmatchedSelf} people={people} onConfirm={vi.fn()} onCancel={vi.fn()} />,
-    );
+    renderReview({ result: unmatched("Eu"), people });
 
     expect(screen.getByText("@marina")).toBeInTheDocument();
     expect(screen.queryByText("Não identificado")).not.toBeInTheDocument();
   });
 
   it("offers the people list without a group and assigns from it", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
     const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: null, isBot: false };
-    const bergResult: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Lopes", matchedHandle: null, confidence: "low" }],
-    };
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={bergResult}
-        people={[...people, berg]}
-        onConfirm={onConfirm}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { onConfirm, user } = renderReview({ result: unmatched("Lopes"), people: [...people, berg] });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Lopes" }));
     expect(screen.getByText("Parece ser")).toBeInTheDocument();
@@ -635,20 +495,7 @@ describe("VoiceReview", () => {
   });
 
   it("does not offer the signed-in user as someone to assign", async () => {
-    const user = userEvent.setup();
-    const mariaResult: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Mari", matchedHandle: null, confidence: "low" }],
-    };
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={mariaResult}
-        people={[signedInUser, ...people]}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { user } = renderReview({ result: unmatched("Mari"), people: [signedInUser, ...people] });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Mari" }));
 
@@ -657,22 +504,8 @@ describe("VoiceReview", () => {
   });
 
   it("resolves an unresolved participant whose spoken first name matches exactly one person", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
     const berg = { id: "user-berg", handle: "berg", name: "Berg Lopes", avatarUrl: null, isBot: false };
-    const bergResult: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Berg", matchedHandle: null, confidence: "low" }],
-    };
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={bergResult}
-        people={[...people, berg]}
-        onConfirm={onConfirm}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { onConfirm, user } = renderReview({ result: unmatched("Berg"), people: [...people, berg] });
 
     expect(screen.getByText("@berg")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Atribuir Berg" })).not.toBeInTheDocument();
@@ -685,20 +518,7 @@ describe("VoiceReview", () => {
 
   it("lists the people whose name fits the spoken name first when several share it", async () => {
     const mariaClara = { id: "user-clara", handle: "mclara", name: "Maria Clara", avatarUrl: null, isBot: false };
-    const sharedResult: SpokenExpense = {
-      ...singleResult,
-      participants: [{ spokenName: "Maria", matchedHandle: null, confidence: "low" }],
-    };
-    const user = userEvent.setup();
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={sharedResult}
-        people={[people[0], mariaClara, people[1]]}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { user } = renderReview({ result: unmatched("Maria"), people: [people[0], mariaClara, people[1]] });
 
     await user.click(screen.getByRole("button", { name: "Atribuir Maria" }));
 
@@ -717,15 +537,7 @@ describe("VoiceReview", () => {
         { spokenName: "Maria", matchedHandle: null, confidence: "low" },
       ],
     };
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={sharedFirstName}
-        people={[signedInUser, ...people]}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
+    renderReview({ result: sharedFirstName, people: [signedInUser, ...people] });
 
     expect(screen.getByRole("button", { name: "Atribuir Marina" })).toBeInTheDocument();
     expect(screen.getByText("@maria_s")).toBeInTheDocument();
@@ -733,8 +545,6 @@ describe("VoiceReview", () => {
   });
 
   it("keeps one entry when the self mention and the signed-in handle name the same person", async () => {
-    const onConfirm = vi.fn();
-    const user = userEvent.setup();
     const bothResult: SpokenExpense = {
       ...singleResult,
       participants: [
@@ -742,15 +552,7 @@ describe("VoiceReview", () => {
         { spokenName: "Marina", matchedHandle: "marina", confidence: "high" },
       ],
     };
-    render(
-      <VoiceReview
-        me={signedInUser}
-        result={bothResult}
-        people={[signedInUser, ...people]}
-        onConfirm={onConfirm}
-        onCancel={vi.fn()}
-      />,
-    );
+    const { onConfirm, user } = renderReview({ result: bothResult, people: [signedInUser, ...people] });
 
     await user.click(screen.getByText("Confirmar"));
     expect(onConfirm.mock.calls[0][1]).toEqual([
@@ -765,14 +567,11 @@ describe("VoiceReview", () => {
   });
 
   it("clears a self mention back to unidentified without showing the raw token", async () => {
-    const user = userEvent.setup();
     const selfResult: SpokenExpense = {
       ...singleResult,
       participants: [{ spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" }],
     };
-    render(
-      <VoiceReview me={signedInUser} result={selfResult} people={people} onConfirm={vi.fn()} onCancel={vi.fn()} />,
-    );
+    const { user } = renderReview({ result: selfResult, people });
 
     await user.click(screen.getByRole("button", { name: "Alterar Eu" }));
 
