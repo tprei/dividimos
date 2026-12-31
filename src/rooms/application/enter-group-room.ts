@@ -10,7 +10,7 @@ import {
   writeCredentials,
 } from "@/rooms/infrastructure/room-credentials";
 import { readRoomKey } from "@/rooms/application/read-room-key";
-import { openRoomWire, openRoomView, mayBeLostResponse } from "@/rooms/application/load-room";
+import { openRoomWire, openRoomView, mayBeLostResponse, refreshSeat } from "@/rooms/application/load-room";
 import { getRoomJoinAccount, sealPerson, accountPerson } from "@/rooms/application/join-room";
 import { loadGroup } from "@/groups/application/load-group";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
@@ -38,11 +38,7 @@ export async function enterGroupRoom(input: EnterGroupRoomInput): Promise<void> 
   const existingMemberToken = readCredentials(input.roomId).memberToken;
   if (existingMemberToken) {
     try {
-      const wire = await rpc(
-        "refresh_assignment_room_member",
-        { p_room_id: input.roomId, p_member_token: existingMemberToken },
-        decodeSealedRoomView,
-      );
+      const wire = await refreshSeat(input.roomId, existingMemberToken);
       await openRoomWire(input.roomId, wire);
       markJoined();
       return;
@@ -59,10 +55,8 @@ export async function enterGroupRoom(input: EnterGroupRoomInput): Promise<void> 
   const participantId = randomUuid();
   const memberToken = randomToken("armm1");
   const personCt = await sealPerson(input.roomId, participantId, roomKey, await accountPerson());
-  writeCredentials(input.roomId, {
-    ...readCredentials(input.roomId),
-    memberToken,
-  });
+  const keepToken = () => writeCredentials(input.roomId, { ...readCredentials(input.roomId), memberToken });
+  keepToken();
   try {
     const wire = await rpc(
       "enter_group_assignment_room",
@@ -76,10 +70,7 @@ export async function enterGroupRoom(input: EnterGroupRoomInput): Promise<void> 
     );
     session.assertCurrent();
     await openRoomView(input.roomId, wire, roomKey);
-    writeCredentials(input.roomId, {
-      ...readCredentials(input.roomId),
-      memberToken,
-    });
+    keepToken();
     markJoined();
   } catch (error) {
     session.assertCurrent();
@@ -90,18 +81,11 @@ export async function enterGroupRoom(input: EnterGroupRoomInput): Promise<void> 
       void loadGroup(input.groupId).catch(() => undefined);
     }
     if (mayBeLostResponse(error)) {
-      const recovered = await rpc(
-        "refresh_assignment_room_member",
-        { p_room_id: input.roomId, p_member_token: memberToken },
-        decodeSealedRoomView,
-      ).catch(() => null);
+      const recovered = await refreshSeat(input.roomId, memberToken).catch(() => null);
       session.assertCurrent();
       if (recovered !== null) {
         await openRoomView(input.roomId, recovered, roomKey);
-        writeCredentials(input.roomId, {
-          ...readCredentials(input.roomId),
-          memberToken,
-        });
+        keepToken();
         markJoined();
         return;
       }

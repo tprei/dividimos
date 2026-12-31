@@ -101,7 +101,7 @@ type CurrentArgs<Fn extends keyof VersionedArg> = Extract<
 
 type SealedPixArgs = Omit<CurrentArgs<"put_my_pix">, "p_expected_ct"> & { p_expected_ct: string | null };
 
-type FunctionArgs<Fn extends keyof Functions> = Fn extends "put_my_pix"
+export type FunctionArgs<Fn extends keyof Functions> = Fn extends "put_my_pix"
   ? SealedPixArgs
   : Fn extends keyof VersionedArg
     ? CurrentArgs<Fn>
