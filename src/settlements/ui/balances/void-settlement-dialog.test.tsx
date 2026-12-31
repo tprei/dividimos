@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
@@ -12,6 +13,22 @@ function member(id: string, name: string): GroupMember {
 
 beforeEach(() => useAppStore.getState().reset());
 
+function renderDialog(props: Partial<ComponentProps<typeof VoidSettlementDialog>> = {}) {
+  return render(
+    <VoidSettlementDialog
+      open
+      amountCents={5000}
+      groupId="g1"
+      payerId="alice"
+      recipientId="bob"
+      busy={false}
+      onCancel={vi.fn()}
+      onConfirm={vi.fn()}
+      {...props}
+    />,
+  );
+}
+
 describe("VoidSettlementDialog", () => {
   it("calls onSkipFutureConfirmations before onConfirm when checkbox is checked", () => {
     const onSkipFutureConfirmations = vi.fn();
@@ -25,19 +42,7 @@ describe("VoidSettlementDialog", () => {
       calls.push("confirm");
     });
 
-    render(
-      <VoidSettlementDialog
-        open
-        amountCents={5000}
-        groupId="g1"
-        payerId="alice"
-        recipientId="bob"
-        busy={false}
-        onCancel={vi.fn()}
-        onConfirm={onConfirm}
-        onSkipFutureConfirmations={onSkipFutureConfirmations}
-      />,
-    );
+    renderDialog({ onConfirm, onSkipFutureConfirmations });
 
     const checkbox = screen.getByLabelText("Não perguntar de novo");
     expect(checkbox).not.toBeChecked();
@@ -56,19 +61,7 @@ describe("VoidSettlementDialog", () => {
     const onSkipFutureConfirmations = vi.fn();
     const onConfirm = vi.fn();
 
-    render(
-      <VoidSettlementDialog
-        open
-        amountCents={5000}
-        groupId="g1"
-        payerId="alice"
-        recipientId="bob"
-        busy={false}
-        onCancel={vi.fn()}
-        onConfirm={onConfirm}
-        onSkipFutureConfirmations={onSkipFutureConfirmations}
-      />,
-    );
+    renderDialog({ onConfirm, onSkipFutureConfirmations });
 
     fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
 
@@ -87,18 +80,7 @@ describe("VoidSettlementDialog", () => {
         } as unknown as GroupSnapshot,
       },
     });
-    render(
-      <VoidSettlementDialog
-        open
-        amountCents={5000}
-        groupId="g1"
-        payerId="alice"
-        recipientId="bob"
-        busy={false}
-        onCancel={vi.fn()}
-        onConfirm={vi.fn()}
-      />,
-    );
+    renderDialog({ payerId: "alice", recipientId: "bob" });
 
     expect(screen.getByText("Você")).toBeInTheDocument();
     expect(screen.getByText("AP")).toBeInTheDocument();
@@ -106,18 +88,7 @@ describe("VoidSettlementDialog", () => {
   });
 
   it("prevents repeated confirmation while busy", () => {
-    render(
-      <VoidSettlementDialog
-        open
-        amountCents={3500}
-        groupId="g1"
-        payerId="alice"
-        recipientId="bob"
-        busy
-        onCancel={vi.fn()}
-        onConfirm={vi.fn()}
-      />,
-    );
+    renderDialog({ amountCents: 3500, busy: true });
 
     expect(screen.getByRole("button", { name: "Desfazendo…" })).toHaveAttribute("aria-disabled", "true");
   });

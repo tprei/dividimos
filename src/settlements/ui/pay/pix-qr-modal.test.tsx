@@ -596,6 +596,18 @@ describe("PixQrModal", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  const showLanded = (id: string) =>
+    act(() =>
+      endLandedMemberPayments(
+        ledgerWithPayment("group-456", {
+          operationId: id,
+          authorId: storeMe.id,
+          toUserId: "user-123",
+          amountCents: 5000,
+        }),
+      ),
+    );
+
   it("closes once the ledger shows the half whose answer was lost, before the other half can reuse it", async () => {
     const onClose = vi.fn();
     const onMarkPaid = vi.fn(losePayment);
@@ -604,17 +616,6 @@ describe("PixQrModal", () => {
     fireEvent.click(await readyButton(/Já paguei/i));
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     const [[, operationId]] = onMarkPaid.mock.calls;
-    const showLanded = (id: string) =>
-      act(() =>
-        endLandedMemberPayments(
-          ledgerWithPayment("group-456", {
-            operationId: id,
-            authorId: storeMe.id,
-            toUserId: "user-123",
-            amountCents: 5000,
-          }),
-        ),
-      );
 
     await onMarkPaid(5000, "another-payment").catch(() => undefined);
     showLanded("another-payment");
@@ -641,16 +642,7 @@ describe("PixQrModal", () => {
     second.unmount();
 
     render(<PixQrModal {...defaultProps} onClose={onClose} onMarkPaid={onMarkPaid} />);
-    act(() =>
-      endLandedMemberPayments(
-        ledgerWithPayment("group-456", {
-          operationId: sent,
-          authorId: storeMe.id,
-          toUserId: "user-123",
-          amountCents: 5000,
-        }),
-      ),
-    );
+    showLanded(sent);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

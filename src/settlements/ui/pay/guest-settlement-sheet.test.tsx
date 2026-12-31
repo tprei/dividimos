@@ -174,17 +174,11 @@ describe("GuestSettlementSheet", () => {
     );
   });
 
-  it("refuses to record a guest whose edge is gone", async () => {
-    openSheet("guest-no-edge", { edgeCents: 0 });
-    expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
-      "Este convidado não tem valor a receber agora.",
-    );
-    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
-    expect(recordSettlement).not.toHaveBeenCalled();
-  });
-
-  it("refuses to record a former guest even while an edge is listed", async () => {
-    openSheet("guest-former", { former: true });
+  it.each([
+    ["a guest whose edge is gone", "guest-no-edge", { edgeCents: 0 }],
+    ["a former guest even while an edge is listed", "guest-former", { former: true }],
+  ])("refuses to record %s", async (_who, guestId, options) => {
+    openSheet(guestId, options);
     expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
       "Este convidado não tem valor a receber agora.",
     );

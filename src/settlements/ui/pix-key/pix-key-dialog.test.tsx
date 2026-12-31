@@ -21,10 +21,11 @@ import { signedInUser } from "@/test/store-fixtures";
 const me: Me = signedInUser({ id: "u1", name: "Ana Costa", handle: "anacosta", email: "ana@test.com" });
 
 function setup() {
+  const user = userEvent.setup();
   const onOpenChange = vi.fn();
   const onSaved = vi.fn();
   render(<PixKeyDialog open onOpenChange={onOpenChange} me={me} onSaved={onSaved} />);
-  return { onOpenChange, onSaved };
+  return { user, onOpenChange, onSaved };
 }
 
 beforeEach(() => {
@@ -43,8 +44,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("clears the typed value when the type changes", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
 
     await user.type(screen.getByLabelText("Chave"), "ana@test.com");
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
@@ -53,8 +53,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("formats phone input and submits the +55 prefixed key", async () => {
-    const user = userEvent.setup();
-    const { onSaved, onOpenChange } = setup();
+    const { user, onSaved, onOpenChange } = setup();
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
     expect(screen.getByLabelText("Chave")).toHaveValue("(11) 99999-8888");
@@ -70,8 +69,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("submits a CPF as digits only", async () => {
-    const user = userEvent.setup();
-    const { onSaved } = setup();
+    const { user, onSaved } = setup();
     await user.click(screen.getByRole("radio", { name: "CPF" }));
     await user.type(screen.getByPlaceholderText("000.000.000-00"), "52998224725");
     expect(screen.getByLabelText("Chave")).toHaveValue("529.982.247-25");
@@ -83,8 +81,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("rejects a CPF with wrong check digits without calling the server", async () => {
-    const user = userEvent.setup();
-    const { onSaved } = setup();
+    const { user, onSaved } = setup();
     await user.click(screen.getByRole("radio", { name: "CPF" }));
     await user.type(screen.getByPlaceholderText("000.000.000-00"), "12345678901");
 
@@ -96,8 +93,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("strips a pasted country code from a phone key", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "+5511999998888");
     expect(screen.getByLabelText("Chave")).toHaveValue("(11) 99999-8888");
@@ -108,8 +104,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("keeps only uuid characters for a random key", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await user.click(screen.getByRole("radio", { name: "Chave aleatória" }));
     await user.type(screen.getByPlaceholderText("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"), "ABC-123xyz!");
 
@@ -117,8 +112,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("pastes a copied key into the chosen type's format", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await navigator.clipboard.writeText(" +55 11 99999-8888 ");
     await user.click(screen.getByRole("button", { name: "Colar" }));
@@ -127,8 +121,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("selects CPF for a copied CPF instead of turning it into a phone", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await navigator.clipboard.writeText("529.982.247-25");
     await user.click(screen.getByRole("button", { name: "Colar" }));
@@ -138,8 +131,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("asks which one when a key pasted into the field could be a CPF or a phone", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await user.click(screen.getByLabelText("Chave"));
     await user.paste("11987654374");
 
@@ -153,8 +145,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("says what to do when the browser does not let the app read what was copied", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     vi.spyOn(navigator.clipboard, "readText").mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"));
     await user.click(screen.getByRole("button", { name: "Colar" }));
 
@@ -166,8 +157,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("offers the account's own e-mail", async () => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await user.click(screen.getByRole("button", { name: "Usar meu e-mail" }));
 
     expect(screen.getByLabelText("Chave")).toHaveValue("ana@test.com");
@@ -175,8 +165,7 @@ describe("PixKeyDialog", () => {
   });
 
   it("keeps the dialog open with the typed value and shows the error when the save fails", async () => {
-    const user = userEvent.setup();
-    const { onSaved, onOpenChange } = setup();
+    const { user, onSaved, onOpenChange } = setup();
     saveVaultProfilePixMock.mockRejectedValueOnce(new RequestError("invalid_argument"));
 
     await user.type(screen.getByLabelText("Chave"), "valid@example.com");
@@ -202,8 +191,7 @@ describe("PixKeyDialog", () => {
     ["CPF", "529982247250", "CPF", "CPF inválido. Confira os números."],
     ["Telefone", "119999988887", "Telefone", "Telefone inválido. Use DDD + número."],
   ])("cuts nothing off a %s typed with a digit too many", async (_, typed, type, message) => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await choose(user, type);
     await user.type(field(), typed);
 
@@ -214,8 +202,7 @@ describe("PixKeyDialog", () => {
   });
 
   it.each(["+55 11 99999-8888", "11999998888"])("saves a phone pasted as %s", async (pasted) => {
-    const user = userEvent.setup();
-    setup();
+    const { user } = setup();
     await choose(user, "Telefone");
     await pasteIntoField(user, pasted);
     await user.click(save());

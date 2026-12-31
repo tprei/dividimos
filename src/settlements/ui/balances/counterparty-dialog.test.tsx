@@ -82,6 +82,19 @@ const userRow: DebtRow = debtRow({
   direction: "owed",
 });
 
+function publishGuestEdge() {
+  act(() => {
+    useAppStore.setState({
+      groups: {
+        g1: {
+          ...snapshot(),
+          balances: [guestBalance(guestRow.counterpartyId, -302), balance(me.id, 302)],
+        },
+      },
+    });
+  });
+}
+
 function renderDialog(row: DebtRow, nudgeState: "idle" | "sending" | "sent" = "idle") {
   const user = userEvent.setup();
   const handlers = {
@@ -166,16 +179,7 @@ describe("CounterpartyDialog", () => {
     const { user, onClose, onReceiveGuest } = renderDialog(guestRow);
     expect(screen.queryByRole("button", { name: "Recebi do convidado" })).not.toBeInTheDocument();
 
-    act(() => {
-      useAppStore.setState({
-        groups: {
-          g1: {
-            ...snapshot(),
-            balances: [guestBalance(guestRow.counterpartyId, -302), balance(me.id, 302)],
-          },
-        },
-      });
-    });
+    publishGuestEdge();
     await user.click(await screen.findByRole("button", { name: "Recebi do convidado" }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onReceiveGuest).toHaveBeenCalledExactlyOnceWith();
@@ -183,16 +187,7 @@ describe("CounterpartyDialog", () => {
 
   it("withdraws the receipt offer when the money read goes stale", async () => {
     renderDialog(guestRow);
-    act(() => {
-      useAppStore.setState({
-        groups: {
-          g1: {
-            ...snapshot(),
-            balances: [guestBalance(guestRow.counterpartyId, -302), balance(me.id, 302)],
-          },
-        },
-      });
-    });
+    publishGuestEdge();
     expect(await screen.findByRole("button", { name: "Recebi do convidado" })).toBeInTheDocument();
 
     act(() => {

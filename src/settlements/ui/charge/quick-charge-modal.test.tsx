@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -43,6 +44,13 @@ vi.mock("@/settlements/application/charge-someone", () => ({
 vi.mock("@/settlements/application/pix-keys", () => ({
   generateSelfPixCode: vi.fn(),
 }));
+
+function startTwentyReaisCharge(props: Partial<ComponentProps<typeof QuickChargeModal>> = {}) {
+  const view = render(<QuickChargeModal anchor={null} onClose={vi.fn()} {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
+  fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+  return view;
+}
 
 describe("QuickChargeModal", () => {
   beforeEach(() => {
@@ -105,10 +113,7 @@ describe("QuickChargeModal", () => {
   it("keeps the QR hidden until it records, and shows it once a retry does", async () => {
     const insert = Promise.withResolvers<Charge>();
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge();
     expect(await screen.findByText("Registrando cobrança…")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /QR Pix/ })).not.toBeInTheDocument();
     expect(qrShape).not.toHaveBeenCalled();
@@ -130,9 +135,7 @@ describe("QuickChargeModal", () => {
   });
 
   it("draws the Pix code once the QR phase mounts", async () => {
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge();
 
     await waitFor(() => {
       expect(qrShape).toHaveBeenCalledWith("00020126580014br.gov.bcb.pix");
@@ -141,10 +144,7 @@ describe("QuickChargeModal", () => {
 
   it("confirms the charge and reports the confirmation once", async () => {
     const onConfirmed = vi.fn();
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} onChargeConfirmed={onConfirmed} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge({ onChargeConfirmed: onConfirmed });
 
     await waitFor(() => {
       expect(screen.getByText(/Já recebi/i)).toBeInTheDocument();
@@ -164,9 +164,7 @@ describe("QuickChargeModal", () => {
     const { promise: codePromise, resolve: resolveCode } = Promise.withResolvers<string>();
     vi.mocked(generateSelfPixCode).mockImplementationOnce(() => codePromise);
 
-    const view = render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    const view = startTwentyReaisCharge();
     await waitFor(() => expect(generateSelfPixCode).toHaveBeenCalledTimes(1));
 
     view.unmount();
@@ -179,9 +177,7 @@ describe("QuickChargeModal", () => {
     const insert = Promise.withResolvers<OpenCharge>();
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
 
-    const view = render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    const view = startTwentyReaisCharge();
     await waitFor(() => expect(recordCharge).toHaveBeenCalledTimes(1));
 
     view.unmount();
@@ -214,9 +210,7 @@ describe("QuickChargeModal", () => {
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
     vi.mocked(cancelCharge).mockRejectedValueOnce(new Error("falha"));
 
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge();
     await waitFor(() => expect(recordCharge).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Alterar valor" }));
@@ -231,9 +225,7 @@ describe("QuickChargeModal", () => {
     const insert = Promise.withResolvers<OpenCharge>();
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
 
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge();
     await waitFor(() => expect(recordCharge).toHaveBeenCalledTimes(1));
     const confirmButton = screen.getByRole("button", { name: "Já recebi" });
     expect(confirmButton).toHaveAttribute("aria-disabled", "true");
@@ -257,9 +249,7 @@ describe("QuickChargeModal", () => {
     vi.mocked(confirmCharge).mockRejectedValueOnce(new Error("offline"));
 
     const onConfirmed = vi.fn();
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} onChargeConfirmed={onConfirmed} />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge({ onChargeConfirmed: onConfirmed });
     await waitFor(() => expect(screen.getByText(/Já recebi/i)).toBeInTheDocument());
 
     fireEvent.click(screen.getByText(/Já recebi/i));
@@ -275,10 +265,7 @@ describe("QuickChargeModal", () => {
   it("falls back to a selectable code and keeps copy enabled when the clipboard rejects", async () => {
     const writeText = vi.fn().mockRejectedValue(new Error("Clipboard blocked"));
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge();
 
     const copyButton = await waitFor(() => {
       const button = screen.getByRole("button", { name: "Copiar código" });
@@ -301,10 +288,7 @@ describe("QuickChargeModal", () => {
   it("copies the code with success haptic when the clipboard resolves", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    startTwentyReaisCharge();
 
     const copyButton = await waitFor(() => {
       const button = screen.getByRole("button", { name: "Copiar código" });
