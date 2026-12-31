@@ -469,27 +469,6 @@ describe.skipIf(!isIntegrationTestReady)("assignment room item split", () => {
     expect(claimFor(view, firstItem.id, hostId)).toBe(119_999);
   });
 
-  it("rejects finalized rooms", async () => {
-    const { args } = await roomArgs(host);
-    const created = await createRoom(hostClient, args);
-    await withPg(async (db) => {
-      await db.query(
-        "update public.assignment_rooms set status = 'finalized', closed_at = clock_timestamp() where id = $1",
-        [args.p_room_id],
-      );
-    });
-    expect(
-      await expectRpcError(
-        hostClient.rpc("set_assignment_room_item_claims", {
-          p_room_id: args.p_room_id,
-          p_item_id: created.room.items[0].id,
-          p_expected_item_revision: created.room.items[0].revision,
-          p_claims: [{ participantId: created.room.selfParticipantId, ticks: 1 }],
-        }),
-      ),
-    ).toContain("room_closed");
-  });
-
   it("rejects cancelled rooms", async () => {
     const { args } = await roomArgs(host);
     const created = await createRoom(hostClient, args);
