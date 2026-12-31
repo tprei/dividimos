@@ -1,5 +1,4 @@
 import "fake-indexeddb/auto";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { editExpense } from "@/expenses/application/save-expense";
 import { readGroup } from "@/groups/application/read-group";
@@ -12,67 +11,22 @@ import { loadRoomGroup } from "@/rooms/application/load-room-group";
 import { roomGuestsOf } from "@/rooms/domain/room-guests";
 import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
 import { agreedCorrections, guestRefunds } from "@/settlements/domain/guest-refund";
-import type { Database } from "@/shared/backend/database";
-import type * as Backend from "@/shared/backend/rpc";
 import { startNewSession } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
-import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, closedActorRoom } from "@/test/e2ee-actor-room";
-import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
-import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
-import { createE2eeActor, createTestUsers, type TestUser } from "@/test/integration-helpers";
+import { closedActorRoom, hostPays } from "@/test/e2ee-actor-room";
+import { openBrowser, signInBrowser } from "@/test/e2ee-browser";
+import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { assertLedgerInvariants } from "@/test/ledger-invariants";
 
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
-
-vi.mock("@/shared/backend/rpc", async (importOriginal) => {
-  const original = await importOriginal<typeof Backend>();
-  const client = () => {
-    if (!browser.client) throw new Error("No browser session");
-    return browser.client;
-  };
-  return {
-    ...original,
-    getSupabase: client,
-    rpc: (async (name, args, decode) => actorRpcValue(await client().rpc(name, args), decode)) as typeof original.rpc,
-    rpcVoid: (async (name, args) => actorRpcVoid(await client().rpc(name, args))) as typeof original.rpcVoid,
-  };
-});
+vi.mock("@/shared/backend/rpc", async () => (await import("@/test/actor-browser")).browserRpc);
 vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({
   ...(await importOriginal<typeof Announcements>()),
   notify: vi.fn(),
 }));
-
-/** The app itself runs as this person. Everybody else is an actor with their own keys. */
-async function openAppAs(user: TestUser): Promise<E2eeActor> {
-  const items = new Map<string, string>();
-  vi.stubGlobal("window", {
-    localStorage: {
-      get length() {
-        return items.size;
-      },
-      clear: () => items.clear(),
-      getItem: (key: string) => items.get(key) ?? null,
-      key: (index: number) => [...items.keys()][index] ?? null,
-      removeItem: (key: string) => {
-        items.delete(key);
-      },
-      setItem: (key: string, value: string) => {
-        items.set(key, value);
-      },
-    } satisfies Storage,
-    location: new URL("http://localhost:3100"),
-  });
-  startNewSession();
-  browser.client = await browserSession(user);
-  const actor = await createE2eeActor(user);
-  await enterBrowserAs(actor);
-  return actor;
-}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -80,7 +34,9 @@ describe.skipIf(!isIntegrationTestReady)("a trip with somebody who has no accoun
   it("keeps João as one person, from his first bill to his own account", async () => {
     const [marinaUser, caioUser, joaoUser] = await createTestUsers(3);
     const groupId = await createKeyedGroup({ owner: marinaUser, accepted: [caioUser] });
-    const marina = await openAppAs(marinaUser);
+    // The app itself runs as Marina. Everybody else is an actor with their own keys.
+    openBrowser();
+    const marina = await signInBrowser(marinaUser);
     const caio = await createE2eeActor(caioUser);
     const joao = { guestId: crypto.randomUUID(), displayName: "João" };
     const netOf = async (personId: string, people = [marina, caio]) =>
@@ -107,7 +63,6 @@ describe.skipIf(!isIntegrationTestReady)("a trip with somebody who has no accoun
       groupTarget: { kind: "existing", groupId },
       accounts: [],
       guests: ["joao", "Léo"],
-      anon: anonymousVisitor(),
     });
     // The room is reviewed on a page of its own, which starts without the keys of the groups.
     startNewSession();
@@ -126,11 +81,7 @@ describe.skipIf(!isIntegrationTestReady)("a trip with somebody who has no accoun
       { kind: "known", guest: { id: joao.guestId } },
       { kind: "new" },
     ]);
-    const { payload } = await marina.prepareRoomFinalize({
-      view: room.view,
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 6_000 }],
-    });
+    const { payload } = await marina.prepareRoomFinalize(hostPays(room, room.view, 6_000));
     await finalizeRoom({
       roomId: room.roomId,
       expectedRevision: room.view.room.revision,

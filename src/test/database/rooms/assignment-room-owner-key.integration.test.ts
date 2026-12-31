@@ -1,11 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-wire";
-import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
+import { dispatchInOrder, raceOnRoomLock } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { type ActorRoom, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
+import { type ActorRoom, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { cancelRoomCall } from "@/test/room-rpc";
 import {
+  anonymousVisitor,
   createE2eeActor,
   createTestUsers,
   expectRpcError,
@@ -87,10 +89,7 @@ describe.skipIf(!isIntegrationTestReady)("sealing a hosted room's key again", ()
     ).toBeNull();
 
     // The host's next write still names the revision they had seen.
-    expect(
-      (await host.client.rpc("cancel_assignment_room", { p_room_id: room.roomId, p_expected_revision: revision }))
-        .error,
-    ).toBeNull();
+    expect((await cancelRoomCall(host.client, room.roomId, revision)).error).toBeNull();
     expect(
       await expectRpcError(
         put(host.client, {
@@ -141,15 +140,9 @@ describe.skipIf(!isIntegrationTestReady)("sealing a hosted room's key again", ()
     const args = { p_room_id: roomId, p_account_generation: generation, p_expected_ct: await storedKey(roomId) };
     const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
 
-    const { result, contention } = await forceLockContentionRace(
+    const { result, contention } = await raceOnRoomLock(
       databaseUrl,
-      {
-        lockSql: "select id from public.assignment_rooms where id = $1 for update",
-        lockParams: [roomId],
-        queryContains: ["put_assignment_room_owner_key"],
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      },
+      { roomId, queryContains: ["put_assignment_room_owner_key"], expectedLockWaiters: 2 },
       () =>
         dispatchInOrder({
           databaseUrl,

@@ -2,22 +2,21 @@ import { describe, expect, it } from "vitest";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import type { CreateRoomInput } from "@/rooms/domain/room";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   createE2eeActor,
   createTestUsers,
   dmArgs,
   expectRpcError,
+  queryRows,
   rpcDecoded,
-  withPg,
+  serviceClient,
 } from "@/test/integration-helpers";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
-
-function memberToken(): string {
-  return `armm1_${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")}`;
-}
+import { hostPays, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
+import { randomMemberToken } from "@/test/room-rpc";
 
 const header = {
   title: "Almoço",
@@ -63,11 +62,7 @@ async function finalizedGuestRoom() {
     { participantId: room.hostParticipantId, ticks: 60_000 },
     { participantId: guest.participantId, ticks: 60_000 },
   ]);
-  const prepared = await host.prepareRoomFinalize({
-    view: await room.close(),
-    roomKey: room.roomKey,
-    payers: [{ participantIndex: 0, amountCents: 4_000 }],
-  });
+  const prepared = await host.prepareRoomFinalize(hostPays(room, await room.close(), 4_000));
   await prepared.send();
   return { host: ana, claimer, room, guest };
 }
@@ -98,7 +93,7 @@ describe.skipIf(!isIntegrationTestReady)("salas de rateio selada", () => {
     const { data, error } = await anonymousVisitor().rpc("join_assignment_room", {
       p_room_id: room.roomId,
       p_join_token: room.joinToken,
-      p_member_token: memberToken(),
+      p_member_token: randomMemberToken(),
       p_participant_id: crypto.randomUUID(),
       p_person_ct: toPgBytea(crypto.getRandomValues(new Uint8Array(64))),
     });
@@ -116,7 +111,7 @@ describe.skipIf(!isIntegrationTestReady)("salas de rateio selada", () => {
       anonymousVisitor().rpc("join_assignment_room", {
         p_room_id: room.roomId,
         p_join_token: room.joinToken,
-        p_member_token: memberToken(),
+        p_member_token: randomMemberToken(),
         p_participant_id: crypto.randomUUID(),
         p_person_ct: toPgBytea(crypto.getRandomValues(new Uint8Array(10))),
       }),
@@ -127,25 +122,21 @@ describe.skipIf(!isIntegrationTestReady)("salas de rateio selada", () => {
   it("não expõe texto claro do cabeçalho nem dos itens nas linhas da sala", async () => {
     const { room } = await openSealedRoom();
 
-    const { rows: columns } = await withPg((pg) =>
-      pg.query<{ table_name: string; column_name: string }>(
-        `SELECT table_name, column_name
+    const columns = await queryRows<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name
            FROM information_schema.columns
           WHERE table_schema = 'public'
             AND ((table_name = 'assignment_rooms' AND column_name = 'header')
               OR (table_name = 'assignment_room_items' AND column_name IN ('description', 'unit_price_cents', 'total_price_cents', 'icon'))
               OR (table_name = 'assignment_room_participants' AND column_name = 'display_name'))`,
-      ),
     );
     expect(columns).toEqual([]);
 
-    const { rows } = await withPg((pg) =>
-      pg.query<{ row: unknown }>(
-        `SELECT to_jsonb(r) AS row FROM public.assignment_rooms r WHERE r.id = $1
+    const rows = await queryRows<{ row: unknown }>(
+      `SELECT to_jsonb(r) AS row FROM public.assignment_rooms r WHERE r.id = $1
          UNION ALL SELECT to_jsonb(i) FROM public.assignment_room_items i WHERE i.room_id = $1
          UNION ALL SELECT to_jsonb(p) FROM public.assignment_room_participants p WHERE p.room_id = $1`,
-        [room.roomId],
-      ),
+      [room.roomId],
     );
     expect(rows.length).toBeGreaterThan(1);
     const body = JSON.stringify(rows);
@@ -156,15 +147,16 @@ describe.skipIf(!isIntegrationTestReady)("salas de rateio selada", () => {
   it("apaga a identidade selada do participante quando a conta é excluída", async () => {
     const { host, room } = await finalizedGuestRoom();
 
-    if (!adminClient) throw new Error("admin client unavailable");
-    const { error } = await adminClient.rpc("delete_account", { p_user_id: host.id });
+    const { error } = await serviceClient().rpc("delete_account", { p_user_id: host.id });
     expect(error).toBeNull();
 
-    const { rows } = await withPg((pg) =>
-      pg.query<{ person_ct: Buffer | null; identity_erased_at: Date | null; removed_at: Date | null }>(
-        "SELECT person_ct, identity_erased_at, removed_at FROM public.assignment_room_participants WHERE room_id = $1 AND user_id = $2",
-        [room.roomId, host.id],
-      ),
+    const rows = await queryRows<{
+      person_ct: Buffer | null;
+      identity_erased_at: Date | null;
+      removed_at: Date | null;
+    }>(
+      "SELECT person_ct, identity_erased_at, removed_at FROM public.assignment_room_participants WHERE room_id = $1 AND user_id = $2",
+      [room.roomId, host.id],
     );
     expect(rows).toEqual([{ person_ct: null, identity_erased_at: expect.any(Date), removed_at: expect.any(Date) }]);
   });

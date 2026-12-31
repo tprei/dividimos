@@ -1,18 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
-import * as z from "zod/mini";
 import { splitTicksEvenly } from "@/rooms/domain/claims";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { randomBytes } from "@/keys/infrastructure/hash";
-import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
-import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom, type ActorRoom } from "@/test/e2ee-actor-room";
-import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
+import { openActorRoom, prepareHostRoom, type ActorRoom } from "@/test/e2ee-actor-room";
+import { actorRpcVoid } from "@/test/e2ee-actor-rpc";
+import { joinWithOwnSlot, removeParticipantCall, sealedRoomView, withItemSplitMode } from "@/test/room-rpc";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
@@ -22,7 +19,6 @@ import {
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;
-type CreateArgs = Database["public"]["Functions"]["create_assignment_room"]["Args"];
 type RpcName = keyof Database["public"]["Functions"];
 
 const HEADER = {
@@ -50,21 +46,6 @@ const ITEMS: CreateRoomInput["items"] = [
 ];
 const CAPACITY_TICKS = 120_000;
 
-const ItemPayload = z.object({
-  id: z.string(),
-  ordinal: z.number(),
-  quantityMilliunits: z.number(),
-  ct: z.string(),
-});
-
-function withItemSplitMode(args: CreateArgs, ordinal: number, splitMode: string): CreateArgs {
-  const items = z.array(ItemPayload).parse(args.p_items);
-  return {
-    ...args,
-    p_items: items.map((item) => (item.ordinal === ordinal ? { ...item, splitMode } : item)),
-  };
-}
-
 function call(client: Client, name: RpcName, args: Record<string, unknown>) {
   return client.rpc(name, args as never);
 }
@@ -75,37 +56,8 @@ async function roomView(
   args: Record<string, unknown>,
   roomKey: Uint8Array,
 ): Promise<RoomView> {
-  const wire = actorRpcValue(await call(client, name, args), decodeSealedRoomView);
+  const wire = await sealedRoomView(call(client, name, args));
   return openSealedRoomView(wire, await importAeadKey(roomKey));
-}
-
-async function joinGuest(
-  client: Client,
-  args: CreateArgs,
-  roomKey: Uint8Array,
-  displayName: string,
-): Promise<{ participantId: string; memberToken: string }> {
-  const participantId = crypto.randomUUID();
-  const memberToken = `armm1_${toBase64Url(randomBytes(32))}`;
-  const person = await sealRoomPerson({
-    roomId: args.p_room_id,
-    slotId: participantId,
-    key: await importAeadKey(roomKey),
-    person: { v: 1, displayName, avatarUrl: null },
-  });
-  await roomView(
-    client,
-    "join_assignment_room",
-    {
-      p_room_id: args.p_room_id,
-      p_join_token: args.p_join_token,
-      p_member_token: memberToken,
-      p_participant_id: participantId,
-      p_person_ct: toPgBytea(person),
-    },
-    roomKey,
-  );
-  return { participantId, memberToken };
 }
 
 function leftoverArgs(
@@ -159,16 +111,6 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
     });
   }
 
-  async function prepareRoom(): Promise<{ args: CreateArgs; roomKey: Uint8Array }> {
-    const prepared = await prepareActorKeyedRoom(await createE2eeActor(host), {
-      groupTarget: { kind: "new", name: "Conta compartilhada" },
-      header: HEADER,
-      items: ITEMS,
-      participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
-    });
-    return { args: prepared.args, roomKey: prepared.roomKey };
-  }
-
   it("splits leftovers per unit in ordinal order and adds them to existing ticks", async () => {
     const room = await openRoom();
     const hostId = room.hostParticipantId;
@@ -213,34 +155,39 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
   });
 
   it("gives a memberless shared item evenly to the chosen participants only", async () => {
-    const { args, roomKey } = await prepareRoom();
+    const prepared = await prepareHostRoom(host, {
+      groupTarget: { kind: "new", name: "Conta compartilhada" },
+      header: HEADER,
+      items: ITEMS,
+    });
+    const { args, roomKey } = prepared;
     const created = await roomView(hostClient, "create_assignment_room", withItemSplitMode(args, 0, "shared"), roomKey);
     const hostId = created.room.selfParticipantId;
     const [shared] = created.room.items;
     expect(created.room.items.map((item) => item.splitMode)).toEqual(["shared", "per_unit"]);
     expect(created.room.claims).toEqual([]);
 
-    const ana = await joinGuest(anonymousVisitor(), args, roomKey, "Ana");
-    const bia = await joinGuest(anonymousVisitor(), args, roomKey, "Bia");
+    const anaId = await joinWithOwnSlot(anonymousVisitor(), prepared, "Ana");
+    const biaId = await joinWithOwnSlot(anonymousVisitor(), prepared, "Bia");
     const split = await roomView(
       hostClient,
       "split_assignment_room_leftovers",
-      leftoverArgs(args.p_room_id, [shared], [hostId, ana.participantId]),
+      leftoverArgs(args.p_room_id, [shared], [hostId, anaId]),
       roomKey,
     );
 
-    expect(splitTicksEvenly(CAPACITY_TICKS, [hostId, ana.participantId])).toEqual([
+    expect(splitTicksEvenly(CAPACITY_TICKS, [hostId, anaId])).toEqual([
       { participantId: hostId, ticks: 60_000 },
-      { participantId: ana.participantId, ticks: 60_000 },
+      { participantId: anaId, ticks: 60_000 },
     ]);
     expect(split.room.claims).toHaveLength(2);
     expect(split.room.claims).toEqual(
       expect.arrayContaining([
         { itemId: shared.id, participantId: hostId, ticks: 60_000 },
-        { itemId: shared.id, participantId: ana.participantId, ticks: 60_000 },
+        { itemId: shared.id, participantId: anaId, ticks: 60_000 },
       ]),
     );
-    expect(split.room.claims.map((claim) => claim.participantId)).not.toContain(bia.participantId);
+    expect(split.room.claims.map((claim) => claim.participantId)).not.toContain(biaId);
   });
 
   it("applies nothing when one item's expected revision is stale", async () => {
@@ -298,11 +245,10 @@ describe.skipIf(!isIntegrationTestReady)("assignment room leftovers and done", (
     const hostId = room.hostParticipantId;
     const bia = await room.join(anonymousVisitor(), "Bia");
     actorRpcVoid(
-      await call(hostClient, "remove_assignment_room_participant", {
-        p_room_id: room.roomId,
-        p_participant_id: bia.participantId,
-        p_expected_revision: room.snapshot().revision,
-        p_join_token: room.joinToken,
+      await removeParticipantCall(hostClient, room.roomId, {
+        participantId: bia.participantId,
+        revision: room.snapshot().revision,
+        joinToken: room.joinToken,
       }),
     );
     const [itemA, itemB] = room.snapshot().items;

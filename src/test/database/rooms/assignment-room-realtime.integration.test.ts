@@ -1,31 +1,42 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { toPgBytea } from "@/shared/kernel/bytes";
-import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openSealedRoomSummary, openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import {
-  decodeSealedRoomSummary,
-  decodeSealedRoomView,
-  type SealedRoomView,
-} from "@/rooms/infrastructure/sealed-room-wire";
+import { decodeSealedRoomSummary } from "@/rooms/infrastructure/sealed-room-wire";
 import type { Database } from "@/shared/backend/database";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
-  rpcDecoded,
+  queryRows,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
+import { hostPays, openActorRoom, prepareHostRoom, roomRetitle } from "@/test/e2ee-actor-room";
+import {
+  channelObserver,
+  expectNoBroadcast,
+  joinOutcome,
+  joinSubscribed,
+  nextBroadcast,
+} from "@/test/realtime-channel";
+import {
+  claimCall,
+  closeRoomCall,
+  joinRoomCall,
+  joinToken,
+  memberToken,
+  readRoomCall,
+  removeParticipantCall,
+  sealedRoomView,
+} from "@/test/room-rpc";
 
 type Client = SupabaseClient<Database>;
-type RoomView = SealedRoomView;
 
 const HEADER = {
   title: "Conta em tempo real",
@@ -44,111 +55,11 @@ const ITEMS: CreateRoomInput["items"] = [
   },
 ];
 
-function capability(prefix: "armj1" | "armm1", fill: string): string {
-  return `${prefix}_${fill.repeat(43)}`;
-}
-
-async function rpcRoom(
-  client: Client,
-  name: keyof Database["public"]["Functions"],
-  args: Record<string, unknown>,
-): Promise<RoomView> {
-  return rpcDecoded(client, name, args, decodeSealedRoomView);
-}
-
-async function personArgs(roomId: string, roomKey: Uint8Array, displayName: string) {
-  const participantId = crypto.randomUUID();
-  const person = await sealRoomPerson({
-    roomId,
-    slotId: participantId,
-    key: await importAeadKey(roomKey),
-    person: { v: 1, displayName, avatarUrl: null },
-  });
-  return { p_participant_id: participantId, p_person_ct: toPgBytea(person) };
-}
-
 function roomTopic(view: { room: { topic: string | null } }): string {
   if (view.room.topic === null) {
     throw new Error("expected the room view to carry a realtime topic");
   }
   return view.room.topic;
-}
-
-function joinOutcome(channel: RealtimeChannel, timeoutMs = 6_000): Promise<"subscribed" | "denied"> {
-  const { promise, resolve } = Promise.withResolvers<"subscribed" | "denied">();
-  // Realtime policy denial is transport-level and has no deterministic clock hook.
-  const timer = setTimeout(() => resolve("denied"), timeoutMs);
-  channel.subscribe((status) => {
-    if (status === "SUBSCRIBED") {
-      clearTimeout(timer);
-      resolve("subscribed");
-    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-      clearTimeout(timer);
-      resolve("denied");
-    }
-  });
-  return promise;
-}
-
-async function joinSubscribed(makeChannel: () => RealtimeChannel): Promise<RealtimeChannel> {
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const channel = makeChannel();
-    if ((await joinOutcome(channel, 4_000)) === "subscribed") return channel;
-    await channel.unsubscribe();
-  }
-  throw new Error("private room channel did not subscribe");
-}
-
-function nextBroadcast(
-  channel: RealtimeChannel,
-  event: "assignment" | "access_changed" | "assignment_room",
-  timeoutMs = 8_000,
-): Promise<{ payload: Record<string, unknown>; receivedAt: number }> {
-  const { promise, resolve, reject } = Promise.withResolvers<{
-    payload: Record<string, unknown>;
-    receivedAt: number;
-  }>();
-  // This exercises a real Realtime socket, so only a wall-clock deadline can
-  // distinguish a missing platform delivery from an indefinitely pending test.
-  const timer = setTimeout(() => reject(new Error(`missing ${event} broadcast`)), timeoutMs);
-  channel.on("broadcast", { event }, ({ payload }) => {
-    clearTimeout(timer);
-    resolve({ payload, receivedAt: performance.now() });
-  });
-  return promise;
-}
-
-function nextRevisionBroadcast(
-  channel: RealtimeChannel,
-  revision: number,
-  timeoutMs = 8_000,
-): Promise<{ payload: Record<string, unknown>; receivedAt: number }> {
-  const { promise, resolve, reject } = Promise.withResolvers<{
-    payload: Record<string, unknown>;
-    receivedAt: number;
-  }>();
-  const timer = setTimeout(() => reject(new Error(`missing assignment revision ${revision}`)), timeoutMs);
-  channel.on("broadcast", { event: "assignment" }, ({ payload }) => {
-    if (payload.revision !== revision) return;
-    clearTimeout(timer);
-    resolve({ payload, receivedAt: performance.now() });
-  });
-  return promise;
-}
-
-function expectNoBroadcast(
-  channel: RealtimeChannel,
-  event: "assignment" | "access_changed" | "assignment_room",
-  timeoutMs = 1_000,
-): Promise<void> {
-  const { promise, resolve, reject } = Promise.withResolvers<void>();
-  // Absence of delivery is the contract, and Realtime exposes no negative ack.
-  const timer = setTimeout(resolve, timeoutMs);
-  channel.on("broadcast", { event }, () => {
-    clearTimeout(timer);
-    reject(new Error(`unexpected ${event} broadcast`));
-  });
-  return promise;
 }
 
 function expectRevisionPayload(payload: Record<string, unknown>, revision: number): void {
@@ -158,40 +69,21 @@ function expectRevisionPayload(payload: Record<string, unknown>, revision: numbe
   expect(Object.keys(payload).sort()).toEqual(["id", "revision"]);
 }
 
-function channelObserver(channel: RealtimeChannel, event: string) {
-  const seen: Array<Record<string, unknown>> = [];
-  const waiters: Array<(payload: Record<string, unknown>) => void> = [];
-  channel.on("broadcast", { event }, ({ payload }) => {
-    seen.push(payload);
-    for (const wake of waiters.splice(0)) wake(payload);
+async function emitUnrelatedGroupEvent(groupId: string, actorId: string): Promise<void> {
+  await withPg(async (db) => {
+    await db.query("begin");
+    try {
+      const event = await db.query<{ id: string }>(
+        "insert into public.group_events (group_id, actor_id, kind, payload) values ($1, $2, 'member_joined', '{}'::jsonb) returning id::text",
+        [groupId, actorId],
+      );
+      await db.query("select public.broadcast_group($1, $2, $3)", [groupId, 1, event.rows[0].id]);
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
   });
-  return {
-    next(timeoutMs = 8_000): Promise<Record<string, unknown>> {
-      const { promise, resolve, reject } = Promise.withResolvers<Record<string, unknown>>();
-      if (seen.length > 0) {
-        resolve(seen[0]!);
-        return promise;
-      }
-      const timer = setTimeout(() => reject(new Error(`missing ${event} broadcast`)), timeoutMs);
-      waiters.push((payload) => {
-        clearTimeout(timer);
-        resolve(payload);
-      });
-      return promise;
-    },
-    expectNone(): Promise<void> {
-      if (seen.length > 0) {
-        return Promise.reject(new Error(`unexpected ${event} broadcast`));
-      }
-      const { promise, resolve, reject } = Promise.withResolvers<void>();
-      const timer = setTimeout(resolve, 1_500);
-      waiters.push(() => {
-        clearTimeout(timer);
-        reject(new Error(`unexpected ${event} broadcast`));
-      });
-      return promise;
-    },
-  };
 }
 
 describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () => {
@@ -202,34 +94,24 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
   beforeAll(async () => {
     [host] = await createTestUsers(1);
     hostClient = authenticateAs(host);
-    anonClient = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-    const postgresVersion = await withPg(
-      async (db) => (await db.query<{ version: string }>("select version()")).rows[0].version,
-    );
+    anonClient = anonymousVisitor();
+    const [{ version: postgresVersion }] = await queryRows<{ version: string }>("select version()");
     console.info("room realtime platform", { postgresVersion });
   });
 
   async function roomWithGuest(fill: string) {
-    const prepared = await prepareActorKeyedRoom(await createE2eeActor(host), {
+    const prepared = await prepareHostRoom(host, {
       groupTarget: { kind: "new", name: "Conta compartilhada" },
       header: HEADER,
       items: ITEMS,
-      participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
     });
-    const { roomId, joinToken, roomKey } = prepared;
+    const { roomId, roomKey } = prepared;
     const { view: created } = await prepared.send();
-    const memberToken = capability("armm1", fill.toLowerCase());
-    const guest = await rpcRoom(anonClient, "join_assignment_room", {
-      p_room_id: roomId,
-      p_join_token: joinToken,
-      p_member_token: memberToken,
-      ...(await personArgs(roomId, roomKey, "Convidada")),
-    });
-    return { roomId, joinToken, roomKey, memberToken, created, guest, topic: roomTopic(guest) };
+    const guestToken = memberToken(fill.toLowerCase());
+    const guest = await sealedRoomView(
+      joinRoomCall(anonClient, prepared, { memberToken: guestToken, displayName: "Convidada" }),
+    );
+    return { roomId, roomKey, created, guest, topic: roomTopic(guest) };
   }
 
   it("delivers revision-only invalidations to an anonymous capability holder", async () => {
@@ -247,16 +129,10 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
     // claim repeats until one invalidation lands; every claim bumps the room
     // revision, and the payload must match one of them.
     for (let attempt = 1; ; attempt += 1) {
-      const message = nextBroadcast(channel, "assignment", 4_000);
+      const message = nextBroadcast(channel, "assignment", { timeoutMs: 4_000 });
       const startedAt = performance.now();
-      const updated = await rpcRoom(hostClient, "set_assignment_room_claim", {
-        p_room_id: setup.roomId,
-        p_member_token: null,
-        p_item_id: item.id,
-        p_participant_id: setup.created.room.selfParticipantId,
-        p_expected_item_revision: item.revision,
-        p_ticks: ticks,
-      });
+      const claim = { memberToken: null, item, participantId: setup.created.room.selfParticipantId, ticks };
+      const updated = await sealedRoomView(claimCall(hostClient, setup.roomId, claim));
       claimedRevisions.push(updated.room.revision);
       const received = await message.catch(() => null);
       if (received) {
@@ -297,16 +173,16 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
     ).resolves.not.toBe("ok");
 
     const publicChannel = anonClient.channel(setup.topic);
-    const publicAbsence = expectNoBroadcast(publicChannel, "assignment");
+    const publicAbsence = expectNoBroadcast(publicChannel, "assignment", 1_000);
     await joinOutcome(publicChannel, 2_000);
-    await rpcRoom(hostClient, "set_assignment_room_claim", {
-      p_room_id: setup.roomId,
-      p_member_token: null,
-      p_item_id: setup.created.room.items[0].id,
-      p_participant_id: setup.created.room.selfParticipantId,
-      p_expected_item_revision: setup.created.room.items[0].revision,
-      p_ticks: 120_000,
-    });
+    await sealedRoomView(
+      claimCall(hostClient, setup.roomId, {
+        memberToken: null,
+        item: setup.created.room.items[0],
+        participantId: setup.created.room.selfParticipantId,
+        ticks: 120_000,
+      }),
+    );
     await publicAbsence;
 
     const { data, error } = await anonClient.rpc("assignment_room_topic_allowed", {
@@ -325,59 +201,50 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
       }),
     );
     const accessChanged = nextBroadcast(oldChannel, "access_changed");
-    const removed = await rpcRoom(hostClient, "remove_assignment_room_participant", {
-      p_room_id: setup.roomId,
-      p_participant_id: setup.guest.room.selfParticipantId,
-      p_expected_revision: setup.guest.room.revision,
-      p_join_token: capability("armj1", "U"),
-    });
+    const removed = await sealedRoomView(
+      removeParticipantCall(hostClient, setup.roomId, {
+        participantId: setup.guest.room.selfParticipantId,
+        revision: setup.guest.room.revision,
+        joinToken: joinToken("U"),
+      }),
+    );
     const rotationMessage = await accessChanged;
     expectRevisionPayload(rotationMessage.payload, removed.room.revision);
     expect(removed.room.topic).not.toBe(setup.topic);
 
-    const oldTopicAbsence = expectNoBroadcast(oldChannel, "assignment");
-    await rpcRoom(hostClient, "set_assignment_room_claim", {
-      p_room_id: setup.roomId,
-      p_member_token: null,
-      p_item_id: setup.created.room.items[0].id,
-      p_participant_id: setup.created.room.selfParticipantId,
-      p_expected_item_revision: setup.created.room.items[0].revision,
-      p_ticks: 120_000,
-    });
+    const oldTopicAbsence = expectNoBroadcast(oldChannel, "assignment", 1_000);
+    await sealedRoomView(
+      claimCall(hostClient, setup.roomId, {
+        memberToken: null,
+        item: setup.created.room.items[0],
+        participantId: setup.created.room.selfParticipantId,
+        ticks: 120_000,
+      }),
+    );
     await oldTopicAbsence;
 
-    const recovered = await rpcRoom(hostClient, "get_assignment_room", {
-      p_room_id: setup.roomId,
-      p_member_token: null,
-    });
+    const recovered = await sealedRoomView(readRoomCall(hostClient, setup.roomId, null));
     expect(recovered.room.revision).toBeGreaterThan(removed.room.revision);
     await oldChannel.unsubscribe();
   }, 180_000);
 
   it("invalidates a finalized room for its bill edit but not an unrelated group event", async () => {
     const setup = await roomWithGuest("V");
-    const claimed = await rpcRoom(hostClient, "set_assignment_room_claim", {
-      p_room_id: setup.roomId,
-      p_member_token: null,
-      p_item_id: setup.created.room.items[0].id,
-      p_participant_id: setup.created.room.selfParticipantId,
-      p_expected_item_revision: setup.created.room.items[0].revision,
-      p_ticks: 120_000,
-    });
-    const closed = await rpcRoom(hostClient, "close_assignment_room", {
-      p_room_id: setup.roomId,
-      p_expected_revision: claimed.room.revision,
-    });
+    const claimed = await sealedRoomView(
+      claimCall(hostClient, setup.roomId, {
+        memberToken: null,
+        item: setup.created.room.items[0],
+        participantId: setup.created.room.selfParticipantId,
+        ticks: 120_000,
+      }),
+    );
+    const closed = await sealedRoomView(closeRoomCall(hostClient, setup.roomId, claimed.room.revision));
     const hostView = await openSealedRoomView(closed, await importAeadKey(setup.roomKey));
     if (hostView.role !== "host") {
       throw new Error("expected a host view to build the expense payload");
     }
     const actor = await createE2eeActor(host);
-    const prepared = await actor.prepareRoomFinalize({
-      view: hostView,
-      roomKey: setup.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 4_000 }],
-    });
+    const prepared = await actor.prepareRoomFinalize(hostPays(setup, hostView, 4_000));
     const channel = await joinSubscribed(() =>
       anonClient.channel(roomTopic(closed), {
         config: { private: true },
@@ -385,71 +252,50 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
     );
     // Consume finalization first so the freshly subscribed socket has
     // delivered a room invalidation before the bill edit under test.
-    const finalizationMessage = nextRevisionBroadcast(channel, closed.room.revision + 1);
+    const finalizationMessage = nextBroadcast(channel, "assignment", {
+      matching: ({ revision }) => revision === closed.room.revision + 1,
+    });
     const finalized = await prepared.send();
     expectRevisionPayload((await finalizationMessage).payload, closed.room.revision + 1);
     const expenseId = finalized.ack.expenseId;
     if (!expenseId) throw new Error("finalize_assignment_room ack has no expenseId");
 
-    const editMessage = nextRevisionBroadcast(channel, finalized.room.room.revision + 1);
-    const edit = await actor.prepareRoomVersion({
-      roomId: setup.roomId,
-      roomKey: setup.roomKey,
-      participantIndexes: prepared.participantIndexes,
-      bill: { ...prepared.bill, title: "Conta corrigida" },
-      write: {
-        kind: "edit",
-        input: {
-          groupId: finalized.ack.groupId,
-          expenseId,
-          expectedVersionNo: 1,
-          header: { ...prepared.header, title: "Conta corrigida" },
-          payload: prepared.payload,
-        },
-      },
+    const editMessage = nextBroadcast(channel, "assignment", {
+      matching: ({ revision }) => revision === finalized.room.room.revision + 1,
     });
+    const edit = await actor.prepareRoomVersion(
+      roomRetitle("Conta corrigida", {
+        room: { roomId: expenseId, roomKey: setup.roomKey },
+        prepared,
+        groupId: finalized.ack.groupId,
+        expectedVersionNo: 1,
+      }),
+    );
     await edit.send();
     const editedMessage = await editMessage;
     expectRevisionPayload(editedMessage.payload, finalized.room.room.revision + 1);
     // The expense trigger is the sole invalidation owner for bill edits,
     // so the room revision advanced exactly once even though
     // broadcast_group also carried the expense_edited group event.
-    const editedRoom = await rpcRoom(hostClient, "get_assignment_room", {
-      p_room_id: setup.roomId,
-      p_member_token: null,
-    });
+    const editedRoom = await sealedRoomView(readRoomCall(hostClient, setup.roomId, null));
     expect(editedRoom.room.revision).toBe(finalized.room.room.revision + 1);
 
     // Composing the absence window with the group-event transaction in a
     // single await surfaces an unexpected delivery here instead of leaving
     // a floating rejection while the transaction is still pending.
     await Promise.all([
-      expectNoBroadcast(channel, "assignment"),
-      withPg(async (db) => {
-        await db.query("begin");
-        try {
-          const event = await db.query<{ id: string }>(
-            "insert into public.group_events (group_id, actor_id, kind, payload) values ($1, $2, 'member_joined', '{}'::jsonb) returning id::text",
-            [finalized.ack.groupId, host.id],
-          );
-          await db.query("select public.broadcast_group($1, $2, $3)", [finalized.ack.groupId, 1, event.rows[0].id]);
-          await db.query("commit");
-        } catch (error) {
-          await db.query("rollback");
-          throw error;
-        }
-      }),
+      expectNoBroadcast(channel, "assignment", 1_000),
+      emitUnrelatedGroupEvent(finalized.ack.groupId, host.id),
     ]);
 
     await channel.unsubscribe();
   }, 180_000);
 
   async function createGroupRoom(groupId: string) {
-    const prepared = await prepareActorKeyedRoom(await createE2eeActor(host), {
+    const prepared = await prepareHostRoom(host, {
       groupTarget: { kind: "existing", groupId },
       header: HEADER,
       items: ITEMS,
-      participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
     });
     const { view: created } = await prepared.send();
     return { roomId: prepared.roomId, created, roomKey: prepared.roomKey };
@@ -473,14 +319,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
     participantId: string,
     item: { id: string; revision: number },
   ): Promise<void> {
-    await rpcRoom(hostClient, "set_assignment_room_claim", {
-      p_room_id: roomId,
-      p_member_token: null,
-      p_item_id: item.id,
-      p_participant_id: participantId,
-      p_expected_item_revision: item.revision,
-      p_ticks: 120_000,
-    });
+    await sealedRoomView(claimCall(hostClient, roomId, { memberToken: null, item, participantId, ticks: 120_000 }));
   }
 
   it("fans the room summary out to accepted members' user topics and never onto the group topic", async () => {
@@ -503,7 +342,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
     try {
       await claimHostItem(roomId, created.room.selfParticipantId, created.room.items[0]);
       await expectRoomSummaryPayload(await memberSummaries.next(), roomId, groupId, roomKey);
-      await groupSummaries.expectNone();
+      await groupSummaries.expectNone(1_500);
     } finally {
       await Promise.all(channels.map((channel) => channel.unsubscribe()));
     }
@@ -540,7 +379,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
     try {
       await claimHostItem(roomId, created.room.selfParticipantId, created.room.items[0]);
       await expectRoomSummaryPayload(await memberSummaries.next(), roomId, groupId, roomKey);
-      await formerSummaries.expectNone();
+      await formerSummaries.expectNone(1_500);
     } finally {
       await Promise.all(channels.map((channel) => channel.unsubscribe()));
     }
@@ -575,7 +414,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
     try {
       await claimHostItem(roomId, created.room.selfParticipantId, created.room.items[0]);
       await expectRoomSummaryPayload(await memberSummaries.next(), roomId, groupId, roomKey);
-      await inviteeSummaries.expectNone();
+      await inviteeSummaries.expectNone(1_500);
     } finally {
       await Promise.all(channels.map((channel) => channel.unsubscribe()));
     }
@@ -583,11 +422,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room private realtime", () 
 });
 
 async function roomInvalidations(topic: string): Promise<unknown[]> {
-  const { rows } = await withPg((db) =>
-    db.query<{ payload: unknown }>(
-      "select payload from realtime.messages where topic = $1 and event = 'assignment' order by (payload->>'revision')::bigint",
-      [topic],
-    ),
+  const rows = await queryRows<{ payload: unknown }>(
+    "select payload from realtime.messages where topic = $1 and event = 'assignment' order by (payload->>'revision')::bigint",
+    [topic],
   );
   return rows.map(({ payload }) => payload);
 }
@@ -606,54 +443,20 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room invalidation
     await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
     const closed = await room.close();
     const topic = roomTopic(closed);
-    const prepared = await host.prepareRoomFinalize({
-      view: closed,
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 4_000 }],
-    });
+    const prepared = await host.prepareRoomFinalize(hostPays(room, closed, 4_000));
     const { room: finalized, ack } = await prepared.send();
     expect(finalized.room.revision).toBe(closed.room.revision + 1);
     expect((await roomInvalidations(topic)).at(-1)).toMatchObject({ revision: finalized.room.revision });
 
-    const title = "Conta corrigida";
-    await (
-      await host.prepareRoomVersion({
-        roomId: room.roomId,
-        roomKey: room.roomKey,
-        participantIndexes: prepared.participantIndexes,
-        bill: { ...prepared.bill, title },
-        write: {
-          kind: "edit",
-          input: {
-            groupId: ack.groupId,
-            expenseId: room.roomId,
-            expectedVersionNo: 1,
-            header: { ...prepared.header, title },
-            payload: prepared.payload,
-          },
-        },
-      })
-    ).send();
+    const retitle = roomRetitle("Conta corrigida", { room, prepared, groupId: ack.groupId, expectedVersionNo: 1 });
+    await (await host.prepareRoomVersion(retitle)).send();
     const afterEdit = await roomInvalidations(topic);
     expect(afterEdit.slice(-2)).toMatchObject([
       { revision: finalized.room.revision },
       { revision: finalized.room.revision + 1 },
     ]);
 
-    await withPg(async (db) => {
-      await db.query("begin");
-      try {
-        const event = await db.query<{ id: string }>(
-          "insert into public.group_events (group_id, actor_id, kind, payload) values ($1, $2, 'member_joined', '{}'::jsonb) returning id::text",
-          [ack.groupId, ana.id],
-        );
-        await db.query("select public.broadcast_group($1, $2, $3)", [ack.groupId, 1, event.rows[0].id]);
-        await db.query("commit");
-      } catch (error) {
-        await db.query("rollback");
-        throw error;
-      }
-    });
+    await emitUnrelatedGroupEvent(ack.groupId, ana.id);
     expect(await roomInvalidations(topic)).toEqual(afterEdit);
   });
 });

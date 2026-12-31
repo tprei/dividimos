@@ -1,19 +1,31 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
-import { forceLockContentionRace } from "@/test/db-race-barrier";
+import { raceOnRoomLock } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { type ActorRoom, type ActorRoomSlot, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
-import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { type ActorRoom, type ActorRoomSlot, hostPays, openActorRoom } from "@/test/e2ee-actor-room";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
+import {
+  anonymousVisitor,
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  queryRows,
+} from "@/test/integration-helpers";
+import {
+  cancelRoomCall,
+  claimCall,
+  closeRoomCall,
+  itemClaimsCall,
+  memberToken,
+  readRoomCall,
+  sealedRoomView,
+} from "@/test/room-rpc";
 import type { Database } from "@/shared/backend/database";
 
 type Client = SupabaseClient<Database>;
-type RpcResult = Parameters<typeof actorRpcValue>[0];
 
 const HOST_NAME = "Ana";
 const HEADER = {
@@ -37,7 +49,7 @@ const CHURRASCO: CreateRoomInput["items"][number] = {
   totalPriceCents: 20_000,
   splitMode: "per_unit",
 };
-const UNKNOWN_TOKEN = `armm1_${"A".repeat(43)}`;
+const UNKNOWN_TOKEN = memberToken("A");
 
 let host: E2eeActor;
 let joiner: E2eeActor;
@@ -52,8 +64,8 @@ function openRoom(item: typeof PIZZA): Promise<ActorRoom> {
   });
 }
 
-async function viewOf(room: ActorRoom, call: PromiseLike<RpcResult>): Promise<RoomView> {
-  const wire = actorRpcValue(await call, decodeSealedRoomView);
+async function viewOf(room: ActorRoom, call: Parameters<typeof sealedRoomView>[0]): Promise<RoomView> {
+  const wire = await sealedRoomView(call);
   return room.track(await openSealedRoomView(wire, await importAeadKey(room.roomKey)));
 }
 
@@ -178,15 +190,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     const bia = await room.join(anon, "Bia");
     const caio = await room.join(anon, "Caio");
     const revisionBefore = itemRevision(room);
-    const race = await forceLockContentionRace(
+    const race = await raceOnRoomLock(
       process.env.SUPABASE_DB_URL!,
-      {
-        lockSql: "select id from public.assignment_rooms where id = $1 for update",
-        lockParams: [room.roomId],
-        queryContains: ["set_assignment_room_share_member"],
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      },
+      { roomId: room.roomId, queryContains: ["set_assignment_room_share_member"], expectedLockWaiters: 2 },
       () =>
         Promise.all([
           shareCall(anon, room, bia.memberToken, bia.participantId, true),
@@ -195,13 +201,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     );
     expect(race.contention.observed).toBe(true);
     expect(race.result.map((response) => response.error)).toEqual([null, null]);
-    await viewOf(
-      room,
-      host.client.rpc("get_assignment_room", {
-        p_room_id: room.roomId,
-        p_member_token: null as never,
-      }),
-    );
+    await viewOf(room, readRoomCall(host.client, room.roomId, null));
     expect(ticksOf(room)).toEqual({ [bia.participantId]: 60_000, [caio.participantId]: 60_000 });
     expect(itemRevision(room)).toBe(revisionBefore + 2);
   });
@@ -219,11 +219,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     expect(ticksOf(room)).toEqual({ [bia.participantId]: 120_000 });
     await setShare(anon, room, bia.memberToken, bia.participantId, false);
     expect(ticksOf(room)).toEqual({});
-    const { rows } = await withPg((db) =>
-      db.query<{ count: number }>(
-        "select count(*)::int as count from public.assignment_room_claims where room_id = $1",
-        [room.roomId],
-      ),
+    const rows = await queryRows<{ count: number }>(
+      "select count(*)::int as count from public.assignment_room_claims where room_id = $1",
+      [room.roomId],
     );
     expect(rows).toEqual([{ count: 0 }]);
   });
@@ -271,12 +269,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     await switchMode(room, "shared");
     expect(
       await expectRpcError(
-        host.client.rpc("set_assignment_room_item_claims", {
-          p_room_id: room.roomId,
-          p_item_id: itemId(room),
-          p_expected_item_revision: itemRevision(room),
-          p_claims: [{ participantId: room.hostParticipantId, ticks: 120_000 }],
-        }),
+        itemClaimsCall(host.client, room.roomId, room.snapshot().items[0], [
+          { participantId: room.hostParticipantId, ticks: 120_000 },
+        ]),
       ),
     ).toBe("invalid_operation");
   });
@@ -372,25 +367,21 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     await markDone(anon, room, bia.memberToken, true);
     await viewOf(
       room,
-      host.client.rpc("set_assignment_room_claim", {
-        p_room_id: room.roomId,
-        p_item_id: itemId(room),
-        p_member_token: null as never,
-        p_participant_id: bia.participantId,
-        p_expected_item_revision: itemRevision(room),
-        p_ticks: 60_000,
+      claimCall(host.client, room.roomId, {
+        memberToken: null,
+        item: room.snapshot().items[0],
+        participantId: bia.participantId,
+        ticks: 60_000,
       }),
     );
     expect(participantOf(room, bia.participantId)).toMatchObject({ done: true });
     await viewOf(
       room,
-      anon.rpc("set_assignment_room_claim", {
-        p_room_id: room.roomId,
-        p_item_id: itemId(room),
-        p_member_token: bia.memberToken,
-        p_participant_id: bia.participantId,
-        p_expected_item_revision: itemRevision(room),
-        p_ticks: 30_000,
+      claimCall(anon, room.roomId, {
+        memberToken: bia.memberToken,
+        item: room.snapshot().items[0],
+        participantId: bia.participantId,
+        ticks: 30_000,
       }),
     );
     expect(participantOf(room, bia.participantId)).toMatchObject({ done: false });
@@ -413,13 +404,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     const room = await openRoom(PIZZA);
     await switchMode(room, "shared");
     const bia = await room.join(anon, "Bia");
-    await viewOf(
-      room,
-      host.client.rpc("cancel_assignment_room", {
-        p_room_id: room.roomId,
-        p_expected_revision: room.snapshot().revision,
-      }),
-    );
+    await viewOf(room, cancelRoomCall(host.client, room.roomId, room.snapshot().revision));
     expect(await expectRpcError(shareCall(anon, room, bia.memberToken, bia.participantId, true))).toBe("invalid_token");
     expect(await expectRpcError(shareCall(host.client, room, null, room.hostParticipantId, true))).toBe(
       "room_cancelled",
@@ -429,14 +414,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
   it("refuses to close an empty shared item and finalizes one split between two members", async () => {
     const empty = await openRoom(PIZZA);
     await switchMode(empty, "shared");
-    expect(
-      await expectRpcError(
-        host.client.rpc("close_assignment_room", {
-          p_room_id: empty.roomId,
-          p_expected_revision: empty.snapshot().revision,
-        }),
-      ),
-    ).toBe("room_incomplete");
+    expect(await expectRpcError(closeRoomCall(host.client, empty.roomId, empty.snapshot().revision))).toBe(
+      "room_incomplete",
+    );
 
     const room = await openRoom(PIZZA);
     await switchMode(room, "shared");
@@ -444,11 +424,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room share membership", () 
     await setShare(host.client, room, null, room.hostParticipantId, true);
     await setShare(anon, room, bia.memberToken, bia.participantId, true);
     const closed = await room.close();
-    const prepared = await host.prepareRoomFinalize({
-      view: closed,
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 4_000 }],
-    });
+    const prepared = await host.prepareRoomFinalize(hostPays(room, closed, 4_000));
     expect(prepared.payload.itemAssignments).toEqual([
       { itemIndex: 0, participantIndex: 0, amountCents: 2_000 },
       { itemIndex: 0, participantIndex: 1, amountCents: 2_000 },

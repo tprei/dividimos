@@ -7,7 +7,7 @@ import {
   createE2eeActor,
   createTestUsers,
   expectRpcError,
-  withPg,
+  queryRows,
   type TestUser,
 } from "@/test/integration-helpers";
 import { decodeAnnounceRoomResult } from "@/rooms/infrastructure/room-wire";
@@ -16,11 +16,13 @@ import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import type { CreateRoomInput, AssignmentGroupTarget } from "@/rooms/domain/room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom, type ActorRoom } from "@/test/e2ee-actor-room";
+import { hostPays, openActorRoom, prepareHostRoom, type ActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
+import { anonymousVisitor } from "@/test/integration-helpers";
+import { cancelRoomCall, claimCall, closeRoomCall, sealedRoomView, type CreateRoomArgs } from "@/test/room-rpc";
 
 type Client = SupabaseClient<Database>;
-type CreateArgs = Database["public"]["Functions"]["create_assignment_room"]["Args"];
 
 const HEADER = {
   title: "Conta do grupo",
@@ -44,79 +46,27 @@ function existingTarget(groupId: string): AssignmentGroupTarget {
   return { kind: "existing", groupId };
 }
 
-async function roomArgs(host: TestUser, groupTarget: AssignmentGroupTarget): Promise<CreateArgs> {
-  const prepared = await prepareActorKeyedRoom(await createE2eeActor(host), {
-    groupTarget,
-    header: HEADER,
-    items: ITEMS,
-    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
-  });
-  return prepared.args;
+async function roomArgs(host: TestUser, groupTarget: AssignmentGroupTarget): Promise<CreateRoomArgs> {
+  return (await prepareHostRoom(host, { groupTarget, header: HEADER, items: ITEMS })).args;
 }
 
-async function rpc<T>(
-  client: Client,
-  name: keyof Database["public"]["Functions"],
-  args: Record<string, unknown>,
-): Promise<T> {
-  const { data, error } = await client.rpc(name, args as never);
-  if (error) throw new Error(error.message);
-  return data as T;
-}
-
-async function createRoom(client: Client, args: CreateArgs): Promise<SealedRoomView> {
-  return rpc<SealedRoomView>(client, "create_assignment_room", args);
-}
-
-async function claimItem(
-  client: Client,
-  roomId: string,
-  itemId: string,
-  itemRevision: number,
-  participantId: string,
-  ticks: number,
-): Promise<SealedRoomView> {
-  return rpc<SealedRoomView>(client, "set_assignment_room_claim", {
-    p_room_id: roomId,
-    p_member_token: null,
-    p_item_id: itemId,
-    p_participant_id: participantId,
-    p_expected_item_revision: itemRevision,
-    p_ticks: ticks,
-  });
-}
-
-async function closeRoom(client: Client, roomId: string, expectedRevision: number): Promise<SealedRoomView> {
-  return rpc<SealedRoomView>(client, "close_assignment_room", {
-    p_room_id: roomId,
-    p_expected_revision: expectedRevision,
-  });
+function createRoom(client: Client, args: CreateRoomArgs): Promise<SealedRoomView> {
+  return sealedRoomView(client.rpc("create_assignment_room", args));
 }
 
 async function claimEveryItemAsHost(hostClient: Client, created: SealedRoomView): Promise<SealedRoomView> {
+  const participantId = created.room.selfParticipantId;
   let view = created;
   for (const item of created.room.items) {
-    view = await claimItem(
-      hostClient,
-      created.room.id,
-      item.id,
-      item.revision,
-      created.room.selfParticipantId,
-      120_000,
+    view = await sealedRoomView(
+      claimCall(hostClient, created.room.id, { memberToken: null, item, participantId, ticks: 120_000 }),
     );
   }
   return view;
 }
 
 async function readRoomEvents(roomId: string): Promise<Array<{ kind: string; payload: Record<string, unknown> }>> {
-  return withPg((client) =>
-    client
-      .query<{ kind: string; payload: Record<string, unknown> }>(
-        "select kind, payload from public.group_events where payload->>'roomId' = $1",
-        [roomId],
-      )
-      .then((result) => result.rows),
-  );
+  return queryRows("select kind, payload from public.group_events where payload->>'roomId' = $1", [roomId]);
 }
 
 type RoomEventRow = {
@@ -129,13 +79,9 @@ type RoomEventRow = {
 };
 
 async function readRoomEventRows(roomId: string): Promise<RoomEventRow[]> {
-  return withPg((client) =>
-    client
-      .query<RoomEventRow>(
-        "select kind, actor_id, subject_user_id, ledger_expense_id, ledger_settlement_id, ledger_seq from public.group_events where payload->>'roomId' = $1",
-        [roomId],
-      )
-      .then((result) => result.rows),
+  return queryRows(
+    "select kind, actor_id, subject_user_id, ledger_expense_id, ledger_settlement_id, ledger_seq from public.group_events where payload->>'roomId' = $1",
+    [roomId],
   );
 }
 
@@ -153,7 +99,7 @@ describe.skipIf(!isIntegrationTestReady)("announce assignment room", () => {
   it("announces once with the documented payload and replays the same event id", async () => {
     const created = await createRoom(hostClient, await roomArgs(host, existingTarget(groupId)));
 
-    const ack = await rpc<{ eventId: number }>(hostClient, "announce_assignment_room", {
+    const ack = await rpcOk<{ eventId: number }>(hostClient, "announce_assignment_room", {
       p_room_id: created.room.id,
     });
     expect(Number.isInteger(ack.eventId)).toBe(true);
@@ -175,7 +121,7 @@ describe.skipIf(!isIntegrationTestReady)("announce assignment room", () => {
       },
     ]);
 
-    const replay = await rpc<{ eventId: number }>(hostClient, "announce_assignment_room", {
+    const replay = await rpcOk<{ eventId: number }>(hostClient, "announce_assignment_room", {
       p_room_id: created.room.id,
     });
     expect(replay.eventId).toBe(ack.eventId);
@@ -185,16 +131,13 @@ describe.skipIf(!isIntegrationTestReady)("announce assignment room", () => {
   it("refuses to announce closed and cancelled rooms", async () => {
     const closed = await createRoom(hostClient, await roomArgs(host, existingTarget(groupId)));
     const claimed = await claimEveryItemAsHost(hostClient, closed);
-    await closeRoom(hostClient, closed.room.id, claimed.room.revision);
+    await sealedRoomView(closeRoomCall(hostClient, closed.room.id, claimed.room.revision));
     await expect(
       expectRpcError(hostClient.rpc("announce_assignment_room", { p_room_id: closed.room.id })),
     ).resolves.toContain("room_closed");
 
     const cancelled = await createRoom(hostClient, await roomArgs(host, existingTarget(groupId)));
-    await rpc(hostClient, "cancel_assignment_room", {
-      p_room_id: cancelled.room.id,
-      p_expected_revision: cancelled.room.revision,
-    });
+    await sealedRoomView(cancelRoomCall(hostClient, cancelled.room.id, cancelled.room.revision));
     await expect(
       expectRpcError(hostClient.rpc("announce_assignment_room", { p_room_id: cancelled.room.id })),
     ).resolves.toContain("room_cancelled");
@@ -209,13 +152,7 @@ async function keyedAnnounceGroup() {
     openActorRoom(host, { hostName: ana.name, groupTarget, header: HEADER, items: ITEMS });
   async function finalize(room: ActorRoom) {
     await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
-    await (
-      await host.prepareRoomFinalize({
-        view: await room.close(),
-        roomKey: room.roomKey,
-        payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
-      })
-    ).send();
+    await (await host.prepareRoomFinalize(hostPays(room, await room.close(), ROOM_TOTAL_CENTS))).send();
   }
   return { host, member, outsider, groupId, existing: { kind: "existing", groupId } as const, open, finalize };
 }

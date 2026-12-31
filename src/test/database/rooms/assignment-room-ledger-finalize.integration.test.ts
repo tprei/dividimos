@@ -1,4 +1,3 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/claim-ticks";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
@@ -7,51 +6,30 @@ import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import { decodeRoomFinalizationParticipants } from "@/rooms/infrastructure/room-wire";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import { forceLockContentionRace } from "@/test/db-race-barrier";
-import type { ActorProjection, E2eeActor } from "@/test/e2ee-actor";
-import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { forceLockContentionRace, raceOnGroupLock, raceOnRoomLock, waitForLockWaiter } from "@/test/db-race-barrier";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { closedActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
+import { closedActorRoom, prepareHostRoom, roomDeletion } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
+import {
+  anonymousVisitor,
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  queryRows,
+} from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { Database } from "@/shared/backend/database";
+import { itemClaimsCall, sealedRoomView } from "@/test/room-rpc";
 
 const HOST_PAYS = [{ participantIndex: 0, amountCents: 6_000 }];
 
-function anonClient(): SupabaseClient<Database> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
-  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
-function nets({ balances }: ActorProjection): Map<string, number> {
-  return new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]));
-}
-
 async function roomRow(roomId: string) {
-  const { rows } = await withPg((db) =>
-    db.query<{ status: string; revision: number; ledger_expense_id: string | null }>(
-      "select status, revision::int, ledger_expense_id from public.assignment_rooms where id = $1",
-      [roomId],
-    ),
+  const [row] = await queryRows<{ status: string; revision: number; ledger_expense_id: string | null }>(
+    "select status, revision::int, ledger_expense_id from public.assignment_rooms where id = $1",
+    [roomId],
   );
-  return rows[0];
-}
-
-/** Resolves once a backend running `query` waits on a lock, so the next racer queues behind it. */
-async function queuedOnLock(query: string): Promise<void> {
-  for (let attempt = 0; attempt < 500; attempt++) {
-    const { rows } = await withPg((db) =>
-      db.query<{ queued: boolean }>(
-        "select exists (select 1 from pg_stat_activity where state = 'active' and wait_event_type = 'Lock' and query ilike $1) as queued",
-        [`%${query}%`],
-      ),
-    );
-    if (rows[0].queued) return;
-  }
-  throw new Error(`${query} never queued behind the held lock`);
+  return row;
 }
 
 async function memberAndRoom(guests: readonly string[], owner?: "member") {
@@ -66,9 +44,8 @@ async function memberAndRoom(guests: readonly string[], owner?: "member") {
     groupTarget: { kind: "existing", groupId },
     accounts: [member],
     guests,
-    anon: anonClient(),
   });
-  return { host, member, third, groupId, room, hostName: ana.name };
+  return { host, member, third, groupId, room, ana };
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
@@ -88,7 +65,6 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       groupTarget: { kind: "existing", groupId },
       accounts: [member, joiner],
       guests: ["Dani"],
-      anon: anonClient(),
     });
     const prepared = await host.prepareRoomFinalize({ view: room.view, roomKey: room.roomKey, payers: HOST_PAYS });
     const { room: finalized, ack } = await prepared.send();
@@ -98,7 +74,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     expect(finalized.room).toMatchObject({ status: "finalized", revision: room.view.room.revision + 1 });
     expect(finalized.room).not.toHaveProperty("currentBill");
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
-    expect(nets(await expectActorsAgree([host, member, joiner], groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host, member, joiner], groupId))).toEqual(
       new Map([
         [ana.id, 4_500],
         [bruno.id, -1_500],
@@ -107,17 +83,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       ]),
     );
 
-    const stored = await withPg((db) =>
-      db.query<{ room_bill_ct: string; guest_keyring_epoch: number; ledger_guest_id: string }>(
-        `select v.room_bill_ct::text, r.guest_keyring_epoch, p.ledger_guest_id
+    const stored = await queryRows<{ room_bill_ct: string; guest_keyring_epoch: number; ledger_guest_id: string }>(
+      `select v.room_bill_ct::text, r.guest_keyring_epoch, p.ledger_guest_id
        from public.ledger_expense_versions v
        join public.assignment_rooms r on r.ledger_expense_id = v.expense_id
        join public.assignment_room_participants p on p.room_id = r.id and p.ledger_guest_id is not null
        where v.expense_id = $1`,
-        [room.roomId],
-      ),
+      [room.roomId],
     );
-    expect(stored.rows).toEqual([
+    expect(stored).toEqual([
       {
         room_bill_ct: expect.stringMatching(/^\\x/),
         guest_keyring_epoch: 1,
@@ -131,7 +105,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
           key: await importAeadKey(roomKey),
           versionNo: 1,
           lifecycle: "active",
-          ct: fromPgBytea(stored.rows[0].room_bill_ct),
+          ct: fromPgBytea(stored[0].room_bill_ct),
         }),
       ).toEqual({ bill: prepared.bill, participantIndexes: prepared.participantIndexes });
     }
@@ -145,24 +119,21 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       groupTarget: { kind: "new", name: "Viagem" },
       accounts: [joiner],
       guests: [],
-      anon: anonClient(),
     });
     const prepared = await host.prepareRoomFinalize({ view: room.view, roomKey: room.roomKey, payers: HOST_PAYS });
 
     expect((await prepared.send()).ack).toMatchObject({ groupId: prepared.groupId, versionNo: 1 });
     expect(prepared.guestKeyring).toBeNull();
-    expect(nets(await expectActorsAgree([host, joiner], prepared.groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host, joiner], prepared.groupId))).toEqual(
       new Map([
         [ana.id, 3_000],
         [bruno.id, -3_000],
       ]),
     );
-    const { rows } = await withPg((db) =>
-      db.query(
-        `select gm.user_id, gm.status::text, (select count(*)::int from public.group_epochs e where e.group_id = gm.group_id) as epochs
+    const rows = await queryRows(
+      `select gm.user_id, gm.status::text, (select count(*)::int from public.group_epochs e where e.group_id = gm.group_id) as epochs
        from public.group_members gm where gm.group_id = $1`,
-        [prepared.groupId],
-      ),
+      [prepared.groupId],
     );
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
@@ -174,8 +145,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
   });
 
   it("keeps finalization with the host and refuses stale, mismatched or malformed preparations", async () => {
-    const { host, member, groupId, room, hostName } = await memberAndRoom(["Dani"]);
-    const anon = anonClient();
+    const { host, member, groupId, room, ana } = await memberAndRoom(["Dani"]);
+    const anon = anonymousVisitor();
     const prepared = await host.prepareRoomFinalize({ view: room.view, roomKey: room.roomKey, payers: HOST_PAYS });
     const { args, ledger, bindings, guestKeyring } = prepared;
     const routes = { p_room_id: room.roomId, p_expected_revision: room.view.room.revision };
@@ -204,15 +175,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     }
 
     const [item] = room.view.room.items;
-    const emptied = actorRpcValue(
-      await host.client.rpc("set_assignment_room_item_claims", {
-        p_room_id: room.roomId,
-        p_item_id: item.id,
-        p_expected_item_revision: item.revision,
-        p_claims: room.view.room.participants.map(({ id }) => ({ participantId: id, ticks: 0 })),
-      }),
-      decodeSealedRoomView,
-    );
+    const nobody = room.view.room.participants.map(({ id }) => ({ participantId: id, ticks: 0 }));
+    const emptied = await sealedRoomView(itemClaimsCall(host.client, room.roomId, item, nobody));
     expect(
       await expectRpcError(
         host.client.rpc("finalize_assignment_room", {
@@ -222,7 +186,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       ),
     ).toBe("room_incomplete");
 
-    const open = await prepareActorKeyedRoom(host, {
+    const open = await prepareHostRoom(ana, {
       groupTarget: { kind: "existing", groupId },
       header: { title: "Café", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
       items: [
@@ -234,7 +198,6 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
           splitMode: "per_unit",
         },
       ],
-      participants: [{ id: crypto.randomUUID(), displayName: hostName, userId: host.userId }],
     });
     const openRoutes = { p_room_id: open.roomId, p_expected_revision: (await open.send()).view.room.revision };
     expect(await expectRpcError(host.client.rpc("get_room_finalization_participants", openRoutes))).toBe(
@@ -276,7 +239,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     expect(await expectRpcError(member.client.rpc("append_room_expense_version", outsiderVersion))).toBe(
       "room_host_required",
     );
-    expect(await expectRpcError(anonClient().rpc("append_room_expense_version", outsiderVersion))).toMatch(
+    expect(await expectRpcError(anonymousVisitor().rpc("append_room_expense_version", outsiderVersion))).toMatch(
       /permission denied/i,
     );
     expect((await expectActorsAgree([host, member], groupId)).balances).toEqual([]);
@@ -284,22 +247,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     expect(replayed).toMatchObject({ ack: { ...ack, eventId: null } });
     expect(replayed.room).not.toHaveProperty("currentBill");
 
-    await (
-      await host.prepareRoomVersion({
-        ...roomBill,
-        participantIndexes: [],
-        bill: {
-          ...prepared.bill,
-          items: [],
-          itemAssignments: null,
-          participants: [],
-          shares: [],
-          payers: [],
-          totalCents: 0,
-        },
-        write: { kind: "lifecycle", lifecycle: "deleted", input: expense },
-      })
-    ).send();
+    await (await host.prepareRoomVersion(roomDeletion({ room, prepared, groupId }))).send();
     expect(await expectRpcError(host.client.rpc("finalize_assignment_room", prepared.args))).toBe("expense_deleted");
     await (
       await host.prepareRoomVersion({
@@ -338,7 +286,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     expect(acks.filter(({ eventId }) => eventId !== null)).toHaveLength(1);
     expect(acks[1 - created]).toEqual({ ...acks[created], eventId: null });
     const [guest] = attempts[created].bindings.filter(({ kind }) => kind === "guest");
-    expect(nets(await expectActorsAgree([host, member], groupId)).get(guest.participantId)).toBe(-2_000);
+    expect(netsOf(await expectActorsAgree([host, member], groupId)).get(guest.participantId)).toBe(-2_000);
   });
 
   it("holds each linked edit, deletion and restore behind an in-flight finalization and replays without a second bump", async () => {
@@ -377,20 +325,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     expect(await edit.send()).toEqual({ ...edited.result, eventId: null });
     expect(await roomRow(room.roomId)).toMatchObject({ revision: finalized.room.revision + 1 });
 
-    const deletion = await host.prepareRoomVersion({
-      ...roomBill,
-      participantIndexes: [],
-      bill: {
-        ...prepared.bill,
-        items: [],
-        itemAssignments: null,
-        participants: [],
-        shares: [],
-        payers: [],
-        totalCents: 0,
-      },
-      write: { kind: "lifecycle", lifecycle: "deleted", input: expense },
-    });
+    const deletion = await host.prepareRoomVersion(roomDeletion({ room, prepared, groupId }));
     const deleted = await holdFinalize(() => deletion.send());
     expect(deleted.contention.observed).toBe(true);
     expect(deleted.result).toMatchObject({ expenseId: room.roomId, versionNo: 3 });
@@ -415,28 +350,23 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       const [item] = room.view.room.items;
       const lead = finalizeFirst ? "finalize_assignment_room" : "set_assignment_room_item_claims";
 
-      const { result, contention } = await forceLockContentionRace(
+      const hostTakesAll = room.view.room.participants.map(({ id }, index) => ({
+        participantId: id,
+        ticks: index === 0 ? ROOM_TICKS_PER_UNIT : 0,
+      }));
+
+      const { result, contention } = await raceOnRoomLock(
         databaseUrl,
         {
-          lockSql: "select id from public.assignment_rooms where id = $1 for update",
-          lockParams: [room.roomId],
+          roomId: room.roomId,
           queryContains: ["finalize_assignment_room", "set_assignment_room_item_claims"],
-          expectedRacers: 2,
           expectedLockWaiters: 2,
         },
         () =>
           Promise.allSettled([
-            (finalizeFirst ? Promise.resolve() : queuedOnLock(lead)).then(() => prepared.send()),
-            (finalizeFirst ? queuedOnLock(lead) : Promise.resolve()).then(() =>
-              host.client.rpc("set_assignment_room_item_claims", {
-                p_room_id: room.roomId,
-                p_item_id: item.id,
-                p_expected_item_revision: item.revision,
-                p_claims: room.view.room.participants.map(({ id }, index) => ({
-                  participantId: id,
-                  ticks: index === 0 ? ROOM_TICKS_PER_UNIT : 0,
-                })),
-              }),
+            (finalizeFirst ? Promise.resolve() : waitForLockWaiter(databaseUrl, lead)).then(() => prepared.send()),
+            (finalizeFirst ? waitForLockWaiter(databaseUrl, lead) : Promise.resolve()).then(() =>
+              itemClaimsCall(host.client, room.roomId, item, hostTakesAll),
             ),
           ]),
       );
@@ -447,7 +377,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       if (finalizeFirst) {
         expect(finalize.status).toBe("fulfilled");
         expect(correction.value.error?.message).toBe("room_closed");
-        expect(nets(await expectActorsAgree([host, member], groupId))).toEqual(
+        expect(netsOf(await expectActorsAgree([host, member], groupId))).toEqual(
           new Map([
             [host.userId, 3_000],
             [member.userId, -3_000],
@@ -473,19 +403,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       const prepared = await host.prepareRoomFinalize({ view: room.view, roomKey: room.roomKey, payers: HOST_PAYS });
       const lead = finalizeFirst ? "finalize_assignment_room" : "remove_member";
 
-      const { result, contention } = await forceLockContentionRace(
+      const { result, contention } = await raceOnGroupLock(
         databaseUrl,
-        {
-          lockSql: "select id from public.groups where id = $1 for update",
-          lockParams: [groupId],
-          queryContains: ["finalize_assignment_room", "remove_member"],
-          expectedRacers: 2,
-          expectedLockWaiters: 2,
-        },
+        { groupId, queryContains: ["finalize_assignment_room", "remove_member"], expectedLockWaiters: 2 },
         () =>
           Promise.allSettled([
-            (finalizeFirst ? Promise.resolve() : queuedOnLock(lead)).then(() => prepared.send()),
-            (finalizeFirst ? queuedOnLock(lead) : Promise.resolve()).then(() =>
+            (finalizeFirst ? Promise.resolve() : waitForLockWaiter(databaseUrl, lead)).then(() => prepared.send()),
+            (finalizeFirst ? waitForLockWaiter(databaseUrl, lead) : Promise.resolve()).then(() =>
               creator.client.rpc("remove_member", { p_group_id: groupId, p_user_id: member.userId }),
             ),
           ]),
@@ -497,7 +421,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
       const agreeing: E2eeActor[] = [host, creator];
       if (finalizeFirst) {
         expect(finalize.status).toBe("fulfilled");
-        expect(nets(await expectActorsAgree(agreeing, groupId))).toEqual(
+        expect(netsOf(await expectActorsAgree(agreeing, groupId))).toEqual(
           new Map([
             [host.userId, 3_000],
             [member.userId, -3_000],

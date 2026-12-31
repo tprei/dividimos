@@ -1,20 +1,15 @@
 import "fake-indexeddb/auto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildRoomUrl } from "@/rooms/domain/room-link";
 import { ROOM_TICKS_PER_UNIT } from "../domain/claim-ticks";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
+import { joinRoomCall, joinWithOwnSlot, randomMemberToken, sealedRoomView } from "@/test/room-rpc";
 import { registerGeneration } from "@/test/rpc-group-keyring-test-support";
-import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { randomBytes } from "@/keys/infrastructure/hash";
+import { fromPgBytea, toBase64Url } from "@/shared/kernel/bytes";
 import { advancePin } from "@/keys/infrastructure/key-pin-storage";
-import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { openRoomView } from "@/rooms/application/load-room";
 import { closeRoom } from "@/rooms/application/close-room";
 import { joinRoom } from "@/rooms/application/join-room";
 import { setRoomItemClaims, setRoomShareMember } from "@/rooms/application/claim-item";
-import type * as Client from "@/shared/backend/rpc";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
 import { roomGuestsOf } from "@/rooms/domain/room-guests";
 import { guestLook } from "@/people/domain/guest-look";
@@ -32,86 +27,37 @@ import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/appli
 import { guestsOf } from "@/ledger/domain/ledger-views";
 import { readRoomKey } from "./read-room-key";
 import { useRoomStore } from "@/rooms/application/room-store";
-import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { browser } from "@/test/actor-browser";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
-import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
-import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
-import { anonymousVisitor, closedActorRoom, openActorRoom } from "@/test/e2ee-actor-room";
+import { openBrowser, signInBrowser } from "@/test/e2ee-browser";
+import { closedActorRoom, hostPays, openActorRoom } from "@/test/e2ee-actor-room";
 import {
   createE2eeActor,
   createTestUsers,
   expectRpcError,
   inviteArgs,
-  withPg,
+  anonymousVisitor,
+  memberStatuses,
+  queryRows,
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { Database } from "@/shared/backend/database";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { startNewSession } from "@/shared/backend/session";
 
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
-
-vi.mock("@/shared/backend/rpc", async (importOriginal) => {
-  const original = await importOriginal<typeof Client>();
-  const client = () => {
-    if (!browser.client) throw new Error("No browser session");
-    return browser.client;
-  };
-  return {
-    ...original,
-    getSupabase: client,
-    rpc: (async (name, args, decode) => actorRpcValue(await client().rpc(name, args), decode)) as typeof original.rpc,
-    rpcVoid: (async (name, args) => actorRpcVoid(await client().rpc(name, args))) as typeof original.rpcVoid,
-  };
-});
+vi.mock("@/shared/backend/rpc", async () => (await import("@/test/actor-browser")).browserRpc);
 
 vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({
   ...(await importOriginal<typeof MutationOutcome>()),
   notify: vi.fn(),
 }));
 
-function openBrowser() {
-  let location = new URL("http://localhost:3100");
-  const items = new Map<string, string>();
-  const localStorage: Storage = {
-    get length() {
-      return items.size;
-    },
-    clear: () => items.clear(),
-    getItem: (key) => items.get(key) ?? null,
-    key: (index) => [...items.keys()][index] ?? null,
-    removeItem: (key) => {
-      items.delete(key);
-    },
-    setItem: (key, value) => {
-      items.set(key, value);
-    },
-  };
-  const window = {
-    localStorage,
-    get location() {
-      return location;
-    },
-    history: {
-      state: null,
-      replaceState: (_state: unknown, _title: string, url: string) => {
-        location = new URL(url, location);
-      },
-    },
-  };
-  vi.stubGlobal("window", window);
-  return window;
-}
-
-async function signIn(user: TestUser) {
-  startNewSession();
-  browser.client = await browserSession(user);
+function signIn(user: TestUser) {
   useRoomStore.getState().reset();
-  const actor = await createE2eeActor(user);
-  await enterBrowserAs(actor);
-  return actor;
+  return signInBrowser(user);
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -155,11 +101,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const fragment = getRoomJoinToken(roomId);
     if (!fragment) throw new Error("No room invite");
     const guestWindow = openBrowser();
-    const anon = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    const anon = anonymousVisitor();
     browser.client = anon;
     guestWindow.history.replaceState(null, "", buildRoomUrl(roomId, fragment));
     const joinToken = captureRoomLink(roomId);
@@ -170,25 +112,9 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       code: "invalid_argument",
     });
     const guest = await joinRoom({ roomId, joinToken, displayName: "Dani" });
-    const memberToken = `armm1_${toBase64Url(randomBytes(32))}`;
     const roomKey = await host.openRoomKey(roomId);
-    const participantId = crypto.randomUUID();
-    const personCt = await sealRoomPerson({
-      roomId,
-      slotId: participantId,
-      key: await importAeadKey(roomKey),
-      person: { v: 1, displayName: bruno.name, avatarUrl: null },
-    });
-    const accountWire = actorRpcValue(
-      await member.client.rpc("join_assignment_room", {
-        p_room_id: roomId,
-        p_join_token: joinToken,
-        p_member_token: memberToken,
-        p_participant_id: participantId,
-        p_person_ct: toPgBytea(personCt),
-      }),
-      decodeSealedRoomView,
-    );
+    const person = { memberToken: randomMemberToken(), displayName: bruno.name };
+    const accountWire = await sealedRoomView(joinRoomCall(member.client, { roomId, joinToken, roomKey }, person));
     const accountView = await openRoomView(roomId, accountWire, roomKey);
     vi.stubGlobal("window", hostWindow);
     await signIn(ana);
@@ -308,11 +234,9 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
         "receipt-1",
       );
       const roomId = draft.room.id;
-      const { rows: pinned } = await withPg((db) =>
-        db.query<{ key: string }>(
-          "select '\\x' || encode(identity_public_key, 'hex') as key from public.account_keys where user_id = $1",
-          [bruno.id],
-        ),
+      const pinned = await queryRows<{ key: string }>(
+        "select '\\x' || encode(identity_public_key, 'hex') as key from public.account_keys where user_id = $1",
+        [bruno.id],
       );
       await advancePin(ana.id, { userId: bruno.id, generation: 1, identityPublicRaw: fromPgBytea(pinned[0].key) });
       await registerGeneration(bruno, 2, "Outro aparelho");
@@ -320,23 +244,8 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       const fragment = getRoomJoinToken(roomId);
       if (!fragment) throw new Error("No room invite");
       const [joinToken] = fragment.replace("#", "").split("~");
-      const participantId = crypto.randomUUID();
-      const personCt = await sealRoomPerson({
-        roomId,
-        slotId: participantId,
-        key: await importAeadKey(await host.openRoomKey(roomId)),
-        person: { v: 1, displayName: bruno.name, avatarUrl: null },
-      });
-      actorRpcValue(
-        await joiner.client.rpc("join_assignment_room", {
-          p_room_id: roomId,
-          p_join_token: joinToken,
-          p_member_token: `armm1_${toBase64Url(randomBytes(32))}`,
-          p_participant_id: participantId,
-          p_person_ct: toPgBytea(personCt),
-        }),
-        decodeSealedRoomView,
-      );
+      const room = { roomId, joinToken, roomKey: await host.openRoomKey(roomId) };
+      const participantId = await joinWithOwnSlot(joiner.client, room, bruno.name);
 
       const [item] = draft.room.items;
       await setRoomShareMember({ roomId, itemId: item.id, participantId: draft.room.selfParticipantId, member: true });
@@ -352,13 +261,11 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       const { ack } = await finalizeRoom({ roomId, expectedRevision: closed.room.revision, payload: planned.payload });
 
       expect(ack).toMatchObject({ expenseId: roomId, versionNo: 1 });
-      const { rows } = await withPg((db) =>
-        db.query<{ status: string; wraps: number }>(
-          `select gm.status::text, (select count(*)::int from public.keyring_wraps w
+      const rows = await queryRows<{ status: string; wraps: number }>(
+        `select gm.status::text, (select count(*)::int from public.keyring_wraps w
          where w.group_id = gm.group_id and w.recipient_id = gm.user_id) as wraps
        from public.group_members gm where gm.group_id = $1 and gm.user_id = $2`,
-          [ack.groupId, bruno.id],
-        ),
+        [ack.groupId, bruno.id],
       );
       expect(rows).toEqual([{ status: "accepted", wraps: 1 }]);
     },
@@ -407,29 +314,18 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       })),
     );
     const closed = await room.close();
-    const { payload } = await host.prepareRoomFinalize({
-      view: closed,
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 6_000 }],
-    });
+    const { payload } = await host.prepareRoomFinalize(hostPays(room, closed, 6_000));
 
     const { ack } = await finalizeRoom({ roomId: room.roomId, expectedRevision: closed.room.revision, payload });
 
     expect(ack).toMatchObject({ groupId, expenseId: room.roomId, versionNo: 1 });
-    const { balances } = await expectActorsAgree([host, joiner], groupId);
-    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+    expect(netsOf(await expectActorsAgree([host, joiner], groupId))).toEqual(
       new Map([
         [ana.id, 3_000],
         [bruno.id, -3_000],
       ]),
     );
-    const { rows } = await withPg((db) =>
-      db.query<{ status: string }>(
-        "select status::text from public.group_members where group_id = $1 and user_id = $2",
-        [groupId, bruno.id],
-      ),
-    );
-    expect(rows).toEqual([{ status: "accepted" }]);
+    expect((await memberStatuses(groupId)).get(bruno.id)).toBe("accepted");
   });
 
   it("records somebody the host tied to a guest of the group as that guest", async () => {
@@ -467,13 +363,8 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       groupTarget: { kind: "existing", groupId },
       accounts: [],
       guests: ["Jô"],
-      anon: anonymousVisitor(),
     });
-    const { payload } = await host.prepareRoomFinalize({
-      view,
-      roomKey,
-      payers: [{ participantIndex: 0, amountCents: 6_000 }],
-    });
+    const { payload } = await host.prepareRoomFinalize(hostPays({ roomKey }, view, 6_000));
     const seats = view.room.participants.filter(({ isGuest }) => isGuest).map(({ id }) => id);
 
     await finalizeRoom({
@@ -486,8 +377,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     expect(guestsOf((await loadLedger(groupId)).state)).toMatchObject([
       { id: joao.id, displayName: "João", billCount: 2 },
     ]);
-    const { balances } = await expectActorsAgree([host], groupId);
-    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+    expect(netsOf(await expectActorsAgree([host], groupId))).toEqual(
       new Map([
         [ana.id, 8_000],
         [joao.id, -8_000],
@@ -516,7 +406,6 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       groupTarget: { kind: "existing", groupId },
       accounts: [],
       guests: ["Ana"],
-      anon: anonymousVisitor(),
     });
     await loadRoomGroup(groupId);
     const people = roomGuestsOf(
@@ -528,11 +417,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       new Map(),
     );
     expect(people).toMatchObject([{ newName: "Ana 2", place: { kind: "new" } }]);
-    const { payload } = await host.prepareRoomFinalize({
-      view,
-      roomKey,
-      payers: [{ participantIndex: 0, amountCents: 6_000 }],
-    });
+    const { payload } = await host.prepareRoomFinalize(hostPays({ roomKey }, view, 6_000));
 
     await finalizeRoom({ roomId, expectedRevision: view.room.revision, payload, knownGuests: new Map() });
 
@@ -544,13 +429,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     expect(first).toMatchObject({ id: ana.guestId, displayName: "Ana", billCount: 1 });
     expect(second).toMatchObject({ displayName: "Ana 2", billCount: 1 });
     expect(guestLook(second.id).animal).not.toBe(guestLook(first.id).animal);
-    const balancesOf = async (people: Awaited<ReturnType<typeof createE2eeActor>>[]) =>
-      new Map(
-        (await expectActorsAgree(people, groupId)).balances.map(({ participantId, netCents }) => [
-          participantId,
-          netCents,
-        ]),
-      );
+    const balancesOf = async (people: E2eeActor[]) => netsOf(await expectActorsAgree(people, groupId));
     expect(await balancesOf([host])).toEqual(
       new Map([
         [bia.id, 8_000],
@@ -591,14 +470,9 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       groupTarget: { kind: "existing", groupId },
       accounts: [],
       guests: ["Ana"],
-      anon: anonymousVisitor(),
     });
     await loadRoomGroup(groupId);
-    const { payload } = await host.prepareRoomFinalize({
-      view,
-      roomKey,
-      payers: [{ participantIndex: 0, amountCents: 6_000 }],
-    });
+    const { payload } = await host.prepareRoomFinalize(hostPays({ roomKey }, view, 6_000));
     const second = { guestId: crypto.randomUUID(), displayName: "Ana 2" };
     await host.createExpense(splitExpense(groupId, [bia.id, second], [1_000, 1_000]));
     expect(useAppStore.getState().groups[groupId].guests).toHaveLength(1);
@@ -630,14 +504,9 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       groupTarget: { kind: "existing", groupId },
       accounts: [],
       guests: ["joao"],
-      anon: anonymousVisitor(),
     });
     await loadLedger(groupId);
-    const { payload } = await host.prepareRoomFinalize({
-      view,
-      roomKey,
-      payers: [{ participantIndex: 0, amountCents: 6_000 }],
-    });
+    const { payload } = await host.prepareRoomFinalize(hostPays({ roomKey }, view, 6_000));
     const seat = view.room.participants.find(({ isGuest }) => isGuest)?.id ?? "";
     const claimant = await createE2eeActor(carla);
     await claimant.claimGuest(link);
@@ -654,8 +523,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     await recordAs(true);
 
     expect(guestsOf((await loadLedger(groupId)).state)).toEqual([]);
-    const { balances } = await expectActorsAgree([host, claimant], groupId);
-    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+    expect(netsOf(await expectActorsAgree([host, claimant], groupId))).toEqual(
       new Map([
         [ana.id, 8_000],
         [carla.id, -8_000],
@@ -672,11 +540,9 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
 
     await vi.waitFor(
       async () => {
-        const { rows } = await withPg((db) =>
-          db.query<{ epoch: number }>(
-            "select epoch from public.keyring_wraps where group_id = $1 and recipient_id = $2 and recipient_generation = 2",
-            [groupId, bruno.id],
-          ),
+        const rows = await queryRows<{ epoch: number }>(
+          "select epoch from public.keyring_wraps where group_id = $1 and recipient_id = $2 and recipient_generation = 2",
+          [groupId, bruno.id],
         );
         expect(rows).toEqual([{ epoch: 1 }]);
       },

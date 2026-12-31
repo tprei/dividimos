@@ -4,16 +4,18 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
 import { toPgBytea } from "@/shared/kernel/bytes";
-import { anonymousVisitor, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
+import { prepareHostRoom } from "@/test/e2ee-actor-room";
 import {
+  anonymousVisitor,
   authenticateAs,
-  createE2eeActor,
   createTestUsers,
   expectRpcError,
+  queryRows,
   type TestUser,
   withPg,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { joinToken } from "@/test/room-rpc";
 
 type Client = SupabaseClient<Database>;
 
@@ -32,11 +34,10 @@ function randomBytea(length: number): string {
 }
 
 async function openRoom(host: TestUser, client: Client): Promise<string> {
-  const { args } = await prepareActorKeyedRoom(await createE2eeActor(host), {
+  const { args } = await prepareHostRoom(host, {
     groupTarget: { kind: "new", name: "Pizza" },
     header: { title: "Pizza", occurredOn: "2026-12-29", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
     items: ITEMS,
-    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
   });
   const { error } = await client.rpc("create_assignment_room", args);
   if (error) throw new Error(error.message);
@@ -115,8 +116,7 @@ describe.skipIf(!isIntegrationTestReady)("the number of a room", () => {
     await setNumber(hostClient, roomId, second);
     expect((await findNumber(visitor(), first)).data).toEqual({ inviteCt: null });
 
-    const joinToken = `armj1_${"W".repeat(43)}`;
-    await hostClient.rpc("rotate_assignment_room_join", { p_room_id: roomId, p_join_token: joinToken });
+    await hostClient.rpc("rotate_assignment_room_join", { p_room_id: roomId, p_join_token: joinToken("W") });
     expect((await findNumber(visitor(), second)).data).toEqual({ inviteCt: null });
 
     expect((await setNumber(hostClient, roomId, third)).error).toBeNull();
@@ -133,15 +133,12 @@ describe.skipIf(!isIntegrationTestReady)("the number of a room", () => {
     const roomId = await openRoom(host, hostClient);
     expect((await setNumber(hostClient, roomId, randomBytea(32))).data).toEqual({ lifetimeSeconds: 300 });
 
-    const seconds = await withPg(async (db) => {
-      const result = await db.query<{ seconds: number }>(
-        "select extract(epoch from expires_at - now())::int as seconds from guest_credentials.assignment_room_numbers where room_id = $1",
-        [roomId],
-      );
-      return result.rows[0]?.seconds;
-    });
-    expect(seconds).toBeGreaterThan(330);
-    expect(seconds).toBeLessThanOrEqual(360);
+    const rows = await queryRows<{ seconds: number }>(
+      "select extract(epoch from expires_at - now())::int as seconds from guest_credentials.assignment_room_numbers where room_id = $1",
+      [roomId],
+    );
+    expect(rows[0]?.seconds).toBeGreaterThan(330);
+    expect(rows[0]?.seconds).toBeLessThanOrEqual(360);
   });
 
   it("frees a number that expired", async () => {
