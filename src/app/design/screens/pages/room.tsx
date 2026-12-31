@@ -9,7 +9,7 @@ import { RoomPageClient } from "@/shell/ui/room-page/room-page-client";
 import { unitsCrowd, unitsPair, unitsPairGuest, unitsTable } from "../sample/breakfast";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { discountedBill } from "../sample/bills";
-import { completionOf, endedBill, endedRoom } from "../sample/ended-room";
+import { completionOf, endedBill, endedRoom, guestCompletionOf } from "../sample/ended-room";
 import { groupsState } from "../sample/groups";
 import { answerGroupKey } from "../sample/keys";
 import { marina } from "../sample/people";
@@ -63,6 +63,24 @@ function endedScreen(group: GroupSnapshot, bill: ExpenseDetail = endedBill): Ren
   };
 }
 
+function guestEndedScreen(kind: "claim_guest" | "unavailable"): RenderedScreen {
+  return {
+    ...address,
+    shell: "none",
+    render: () => (
+      <RoomLayout>
+        <RoomFinished
+          view={endedRoom}
+          finished={guestCompletionOf(endedBill, kind)}
+          pageError={null}
+          justRecorded={false}
+          onBack={undefined}
+        />
+      </RoomLayout>
+    ),
+  };
+}
+
 export const screens: Screens = {
   filled: roomScreen(busyRoom),
   empty: roomScreen(newRoom),
@@ -101,6 +119,8 @@ export const screens: Screens = {
   ended: endedScreen(roomOwed),
   "ended-settled": endedScreen(roomSettled),
   "ended-locked": { ...endedScreen(roomOwed), prepare: undefined },
+  "ended-guest": guestEndedScreen("claim_guest"),
+  "ended-tied": guestEndedScreen("unavailable"),
   "ended-discount": endedScreen(roomSettled, discountedBill),
   review: {
     ...roomScreen(closedRoom),

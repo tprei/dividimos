@@ -174,6 +174,14 @@ describe("paying from a finished room", () => {
     expect(mocks.loadExpense).not.toHaveBeenCalled();
   });
 
+  it("has no button that can only fail for whoever was tied to a guest from before the room", async () => {
+    show({ kind: "unavailable" });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.getByRole("region", { name: "Sua parte" })).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("offers whoever paid the bill to charge the other person", async () => {
     seed(iPaid, 4200);
     show(viewExpense, 0);

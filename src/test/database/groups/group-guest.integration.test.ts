@@ -205,9 +205,7 @@ describe.skipIf(!isIntegrationTestReady)("a guest of the group", () => {
     const other = newGuest("Outra");
     await host.createExpense(splitExpense(groupId, [ana.id, other, guest], [200, 200, 200]));
     const link = await linkFor(host, groupId, guest);
-    expect(await expectRpcError(friend.client.rpc("redeem_ledger_guest_claim", { p_token: link.token }))).toBe(
-      "already_participant",
-    );
+    await expect(friend.claimGuest(link)).rejects.toMatchObject({ code: "already_participant" });
     await claimant.claimGuest(link);
 
     const secondLink = await linkFor(host, groupId, other);
@@ -224,9 +222,7 @@ describe.skipIf(!isIntegrationTestReady)("a guest of the group", () => {
     const { carla, groupId, host, friend, claimant, guest } = await trip();
     const link = await linkFor(host, groupId, guest);
     expect((await friend.client.rpc("block_user", { p_user_id: carla.id })).error).toBeNull();
-    expect(await expectRpcError(claimant.client.rpc("redeem_ledger_guest_claim", { p_token: link.token }))).toBe(
-      "member_excluded",
-    );
+    await expect(claimant.claimGuest(link)).rejects.toMatchObject({ code: "member_excluded" });
     expect((await host.sync(groupId)).guestClaims.size).toBe(0);
   });
 
