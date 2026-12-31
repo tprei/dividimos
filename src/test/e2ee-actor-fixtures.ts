@@ -4,8 +4,10 @@ import type { AppendNewExpenseInput, AppendSettlementInput } from "@/ledger/appl
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import {
   acceptInvitation,
+  authenticateAs,
   createE2eeActor,
   createGroupArgs,
+  dmArgs,
   equalSplitPayload,
   rpcDecoded,
   withPg,
@@ -14,8 +16,8 @@ import {
 
 export async function createKeyedGroup(input: {
   owner: TestUser;
-  accepted: TestUser[];
-  invited?: TestUser[];
+  accepted: readonly TestUser[];
+  invited?: readonly TestUser[];
   name?: string;
 }): Promise<string> {
   const invitees = [...input.accepted, ...(input.invited ?? [])].map(({ id }) => id);
@@ -24,6 +26,19 @@ export async function createKeyedGroup(input: {
   const { groupId } = await rpcDecoded(client, "create_group", args, decodeMutationAck);
   await Promise.all(input.accepted.map((user) => acceptInvitation(user, groupId)));
   return groupId;
+}
+
+/** The conversation `opener` starts, or already has, with `peerId`. The peer stays invited until they accept. */
+export async function createDm(opener: TestUser, peerId: string): Promise<string> {
+  const args = await dmArgs(opener, peerId);
+  return (await rpcDecoded(authenticateAs(opener), "get_or_create_dm", args, decodeMutationAck)).groupId;
+}
+
+/** Marks a conversation closed the way a departure leaves it, without going through one. */
+export async function closeDm(groupId: string): Promise<void> {
+  await withPg((db) =>
+    db.query("UPDATE public.groups SET dm_closed_at = now() WHERE id = $1 AND kind = 'dm'", [groupId]),
+  );
 }
 
 export function lunchExpense(groupId: string, userIds: string[]): AppendNewExpenseInput {

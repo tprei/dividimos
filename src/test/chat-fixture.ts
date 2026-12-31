@@ -20,6 +20,16 @@ import { createTestChatActor, type TestUser } from "./integration-helpers";
 
 type ChatClient = ActorSession["client"];
 
+/** What the server keeps of an erased message besides who sent it and when. */
+export const TOMBSTONE = {
+  erased: true,
+  epoch: null,
+  senderGeneration: null,
+  ct: null,
+  commitment: null,
+  signature: null,
+} as const;
+
 export type FixtureMessageInput = { groupId: string; text: string; clientId?: string; epoch?: number };
 
 export type FixturePage = { limit?: number; message?: PageCursor | null; event?: PageCursor | null };

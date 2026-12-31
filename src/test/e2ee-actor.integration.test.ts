@@ -23,7 +23,6 @@ import {
   rpcDecoded,
   requireGroupRotation,
   withPg,
-  wrapsForActive,
 } from "./integration-helpers";
 import { isIntegrationTestReady } from "./integration-setup";
 
@@ -284,7 +283,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     await expect(owner.rotate(groupId)).resolves.toBe(2);
     await upgraded.sync(groupId);
     expect((await upgraded.wrapEpochs(groupId, [upgraded.publicKey()])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
-    expect((await wrapsForActive(owner, groupId, [carla.id])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
+    expect((await owner.wrapsForActive(groupId, [carla.id])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
     const link = await inviteLinkArgs(owner, groupId, { maxUses: 1 });
     const { token } = await rpcDecoded(owner.client, "create_invite_link", link.args, decodeInviteLink);
     const linkJoiner = await createE2eeActor(diego);

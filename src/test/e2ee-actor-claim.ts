@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromBase64Url, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import {
   claimPreviewAad,
@@ -6,7 +7,7 @@ import {
   type GuestClaimPreview,
   type OpenedClaimPreview,
 } from "@/groups/infrastructure/claim-preview-format";
-import { decodeIssuedLedgerClaim } from "@/groups/infrastructure/invite-wire";
+import { decodeIssuedLedgerClaim, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import type { Database } from "@/shared/backend/database";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
 import { aeadSeal, importAeadKey } from "@/keys/infrastructure/encryption";
@@ -114,6 +115,17 @@ export async function renewActorClaim(
       p_sealed_preview: toPgBytea(sealedPreview),
     }),
     decodeIssuedLedgerClaim,
+  );
+}
+
+/** What a guest's link answers to this version of the app. */
+export async function resolveActorClaim(
+  client: SupabaseClient<Database>,
+  token: string,
+): Promise<LedgerClaimCapability> {
+  return actorRpcValue(
+    await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 3 }),
+    decodeLedgerClaimCapability,
   );
 }
 
