@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./chave.module.css";
 
 const CORPO =
@@ -8,16 +8,12 @@ const OLHOS =
 
 export function Chave() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={211} height={378} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={154} height={54} decoding="sync" />
-        </span>
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.corpo} src={CORPO} width={211} height={378}>
+        <Layer className={styles.olhos} src={OLHOS} width={154} height={54} />
+      </Layer>
       <b className={styles.glint1} />
       <b className={styles.glint2} />
-    </span>
+    </Piece>
   );
 }

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./orelhao.module.css";
 
 const CORPO =
@@ -10,17 +10,11 @@ const OLHOS =
 
 export function Orelhao() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={285} height={403} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={118} height={36} decoding="sync" />
-        </span>
-      </span>
-      <span className={styles.fone}>
-        <Image src={FONE} alt="" width={64} height={212} decoding="sync" />
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.corpo} src={CORPO} width={285} height={403}>
+        <Layer className={styles.olhos} src={OLHOS} width={118} height={36} />
+      </Layer>
+      <Layer className={styles.fone} src={FONE} width={64} height={212} />
+    </Piece>
   );
 }

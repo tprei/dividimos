@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./bau.module.css";
 
 const BASE =
@@ -12,20 +12,12 @@ const TAMPA =
 
 export function Bau() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.base}>
-        <Image src={BASE} alt="" width={322} height={204} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={116} height={47} decoding="sync" />
-        </span>
-      </span>
-      <span className={styles.traca}>
-        <Image src={TRACA} alt="" width={119} height={82} decoding="sync" />
-      </span>
-      <span className={styles.tampa}>
-        <Image src={TAMPA} alt="" width={310} height={150} decoding="sync" />
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.base} src={BASE} width={322} height={204}>
+        <Layer className={styles.olhos} src={OLHOS} width={116} height={47} />
+      </Layer>
+      <Layer className={styles.traca} src={TRACA} width={119} height={82} />
+      <Layer className={styles.tampa} src={TAMPA} width={310} height={150} />
+    </Piece>
   );
 }

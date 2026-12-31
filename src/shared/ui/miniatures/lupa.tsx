@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./lupa.module.css";
 
 const LENTE =
@@ -8,14 +8,10 @@ const OLHOS =
 
 export function Lupa() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.lente}>
-        <Image src={LENTE} alt="" width={308} height={312} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={156} height={48} decoding="sync" />
-        </span>
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.lente} src={LENTE} width={308} height={312}>
+        <Layer className={styles.olhos} src={OLHOS} width={156} height={48} />
+      </Layer>
+    </Piece>
   );
 }

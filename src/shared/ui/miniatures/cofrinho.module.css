@@ -1,27 +1,4 @@
-.piece {
-  position: absolute;
-  inset: 0;
-  display: block;
-}
-
-.piece img {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.ground,
-.rabo,
-.moeda,
-.corpo,
-.olhos {
-  position: absolute;
-  display: block;
-}
-
 .ground {
-  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
   left: 9%;
   width: 80%;
   bottom: 4%;
@@ -180,10 +157,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-celebrate=off]) .piece {
-    animation: arrive 240ms ease-out;
-  }
-
   :root:not([data-celebrate=off]) .rabo {
     animation: rabo 2s ease-in-out 1;
   }
@@ -433,15 +406,5 @@
   to {
     transform: rotate(80deg) scale(0);
     opacity: 0;
-  }
-}
-
-@keyframes arrive {
-  0% {
-    opacity: 0;
-  }
-
-  100% {
-    opacity: 1;
   }
 }

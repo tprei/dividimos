@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./cofrinho.module.css";
 
 const RABO =
@@ -12,20 +12,12 @@ const OLHOS =
 
 export function Cofrinho() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.rabo}>
-        <Image src={RABO} alt="" width={58} height={61} decoding="sync" />
-      </span>
-      <span className={styles.moeda}>
-        <Image src={MOEDA} alt="" width={87} height={86} decoding="sync" />
-      </span>
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={230} height={253} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={103} height={44} decoding="sync" />
-        </span>
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.rabo} src={RABO} width={58} height={61} />
+      <Layer className={styles.moeda} src={MOEDA} width={87} height={86} />
+      <Layer className={styles.corpo} src={CORPO} width={230} height={253}>
+        <Layer className={styles.olhos} src={OLHOS} width={103} height={44} />
+      </Layer>
       <b className={styles.ring1} data-impact="" />
       <b className={styles.star1} />
       <b className={styles.star2} />
@@ -33,6 +25,6 @@ export function Cofrinho() {
       <b className={styles.dot2} />
       <b className={styles.dot3} />
       <b className={styles.glint1} />
-    </span>
+    </Piece>
   );
 }

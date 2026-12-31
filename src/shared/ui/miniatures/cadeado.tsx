@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./cadeado.module.css";
 
 const ARCO =
@@ -10,22 +10,16 @@ const OLHOS =
 
 export function Cadeado() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.arco}>
-        <Image src={ARCO} alt="" width={156} height={198} decoding="sync" />
-      </span>
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={255} height={215} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={158} height={61} decoding="sync" />
-        </span>
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.arco} src={ARCO} width={156} height={198} />
+      <Layer className={styles.corpo} src={CORPO} width={255} height={215}>
+        <Layer className={styles.olhos} src={OLHOS} width={158} height={61} />
+      </Layer>
       <b className={styles.star1} />
       <b className={styles.star2} />
       <b className={styles.dot1} />
       <b className={styles.dot2} />
       <b className={styles.glint1} />
-    </span>
+    </Piece>
   );
 }
