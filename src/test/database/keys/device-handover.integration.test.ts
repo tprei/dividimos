@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { disconnectArgs, keyProposal, type KeyProposal, registerKeys } from "@/test/rpc-key-directory-test-support";
 import {
+  anonymousVisitor,
   authenticateAs,
   createTestUser,
   createTestUsers,
@@ -15,35 +17,6 @@ import {
 } from "@/test/integration-helpers";
 import type { Database } from "@/shared/backend/database";
 
-async function registerKeys(user: TestUser): Promise<SupabaseClient> {
-  const client = authenticateAs(user);
-  await rpcOk(client, "register_account_keys", {
-    p_identity_public_key: hex(32),
-    p_encryption_public_key: hex(32),
-    p_endorsement: null,
-    p_device_label: "Celular",
-  });
-  return client;
-}
-
-type KeyProposal = { identity: string; encryption: string; endorsement: string };
-
-const keyProposal = (): KeyProposal => ({
-  identity: hex(32),
-  encryption: hex(32),
-  endorsement: hex(64),
-});
-
-function disconnectArgs(deviceId: string, next: KeyProposal, expectedGeneration: number) {
-  return {
-    p_device_id: deviceId,
-    p_identity_public_key: next.identity,
-    p_encryption_public_key: next.encryption,
-    p_endorsement: next.endorsement,
-    p_expected_generation: expectedGeneration,
-  };
-}
-
 function successorRow(generation: number, next: KeyProposal) {
   return {
     generation,
@@ -52,13 +25,6 @@ function successorRow(generation: number, next: KeyProposal) {
     endorsement: next.endorsement,
     superseded: false,
   };
-}
-
-function anonClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) throw new Error("Supabase anon environment missing");
-  return createClient(url, anonKey, { auth: { persistSession: false } });
 }
 
 interface DisconnectFixture {
@@ -226,7 +192,8 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device with an expected generat
   it("denies outsiders, the calling session and a stale or absent generation without side effects", async () => {
     const f = await disconnectFixture();
     const before = await disconnectState(f);
-    const strangerClient = await registerKeys(await createTestUser());
+    const strangerClient = authenticateAs(await createTestUser());
+    await registerKeys(strangerClient, "Celular");
 
     await expect(
       rpcErrorCode(strangerClient, "revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1)),
@@ -246,7 +213,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device with an expected generat
       ).resolves.toBe("invalid_argument");
     }
     await expect(
-      expectRpcError(anonClient().rpc("revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1))),
+      expectRpcError(anonymousVisitor().rpc("revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1))),
     ).resolves.toMatch(/permission denied/);
     expect(await disconnectState(f)).toEqual(before);
 

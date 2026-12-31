@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { anonClient, registerKeys } from "@/test/rpc-key-directory-test-support";
-import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
+import { disconnectArgs, keyProposal, registerKeys } from "@/test/rpc-key-directory-test-support";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createTestUsers,
   expectRpcError,
@@ -23,12 +24,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
 
     await expect(rpcErrorCode(client, "register_device", { p_label: "Celular" })).resolves.toBe("no_account_keys");
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Primeiro",
-    });
+    await registerKeys(client, "Primeiro");
     const second = await signInSecondSession(user);
     const secondDevice = await rpcOk<{ deviceId: string }>(second, "register_device", {
       p_label: "Segundo",
@@ -77,7 +73,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     expect(await marks(outsiderClient)).toEqual([[outsiderDevice, true]]);
     const [row] = await rpcOk<Array<Record<string, unknown>>>(first, "list_my_devices", {});
     expect(Object.keys(row).sort()).toEqual(["createdAt", "current", "id", "label", "lastSeenAt", "revokedAt"]);
-    await expect(expectRpcError(anonClient().rpc("list_my_devices", {}))).resolves.toMatch(/permission denied/);
+    await expect(expectRpcError(anonymousVisitor().rpc("list_my_devices", {}))).resolves.toMatch(/permission denied/);
 
     const claimless = await withPg(async (db) => {
       await db.query("begin");
@@ -125,7 +121,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     await expect(rpcErrorCode(novel, "register_device", { p_label: "Vigésimo primeiro" })).resolves.toBe(
       "too_many_devices",
     );
-    await expect(expectRpcError(anonClient().rpc("register_device", { p_label: "Sem conta" }))).resolves.toMatch(
+    await expect(expectRpcError(anonymousVisitor().rpc("register_device", { p_label: "Sem conta" }))).resolves.toMatch(
       /permission denied/,
     );
 
@@ -143,21 +139,10 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
   it("refuses to revoke the device of the current session", async () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
-    const device = await rpcOk<{ deviceId: string }>(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Sessão atual",
-    });
+    const device = await registerKeys(client, "Sessão atual");
 
     await expect(
-      rpcErrorCode(client, "revoke_device", {
-        p_device_id: device.deviceId,
-        p_identity_public_key: hex(32),
-        p_encryption_public_key: hex(32),
-        p_endorsement: hex(64),
-        p_expected_generation: 1,
-      }),
+      rpcErrorCode(client, "revoke_device", disconnectArgs(device.deviceId, keyProposal(), 1)),
     ).resolves.toBe("invalid_operation");
 
     const row = await withPg(async (db) =>
@@ -172,12 +157,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     const user = (await createTestUsers(1))[0];
     const first = authenticateAs(user);
 
-    await rpcOk(first, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Sessão original",
-    });
+    await registerKeys(first, "Sessão original");
 
     const second = await signInSecondSession(user);
     const device = await rpcOk<{ deviceId: string }>(second, "register_device", {
@@ -205,20 +185,8 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     const live = await withPg(async (db) => db.query("select 1 from auth.sessions where id = $1", [secondSession]));
     expect(live.rowCount).toBe(1);
 
-    await rpcOk(first, "revoke_device", {
-      p_device_id: device.deviceId,
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_expected_generation: maxGeneration.rows[0].max,
-    });
-    await rpcOk(first, "revoke_device", {
-      p_device_id: device.deviceId,
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_expected_generation: maxGeneration.rows[0].max,
-    });
+    await rpcOk(first, "revoke_device", disconnectArgs(device.deviceId, keyProposal(), maxGeneration.rows[0].max));
+    await rpcOk(first, "revoke_device", disconnectArgs(device.deviceId, keyProposal(), maxGeneration.rows[0].max));
 
     const after = await withPg(async (db) => {
       const session = await db.query("select 1 from auth.sessions where id = $1", [secondSession]);
@@ -248,25 +216,14 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Sessão original",
-    });
+    await registerKeys(client, "Sessão original");
 
     const second = await signInSecondSession(user);
     const device = await rpcOk<{ deviceId: string }>(second, "register_device", {
       p_label: "Sessão nova",
     });
 
-    await rpcOk(client, "revoke_device", {
-      p_device_id: device.deviceId,
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_expected_generation: 1,
-    });
+    await rpcOk(client, "revoke_device", disconnectArgs(device.deviceId, keyProposal(), 1));
 
     await expect(rpcErrorCode(second, "get_account_keys", { p_user_ids: [user.id] })).resolves.toBe("session_revoked");
   });
@@ -274,14 +231,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
   it("refuses to touch or list another user's devices", async () => {
     const [user, stranger] = await createTestUsers(2);
     const userClient = authenticateAs(user);
-    const deviceId = (
-      await rpcOk<{ generation: number; deviceId: string }>(userClient, "register_account_keys", {
-        p_identity_public_key: hex(32),
-        p_encryption_public_key: hex(32),
-        p_endorsement: null,
-        p_device_label: "Celular",
-      })
-    ).deviceId;
+    const { deviceId } = await registerKeys(userClient, "Celular");
 
     const strangerClient = authenticateAs(stranger);
     await expect(rpcErrorCode(strangerClient, "touch_device", { p_device_id: deviceId })).resolves.toBe(

@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   decodeAllGroups,
@@ -11,6 +11,7 @@ import { decodeGroupExpenseContents, decodeLedgerSince } from "@/ledger/infrastr
 import { readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import {
+  anonymousVisitor,
   createE2eeActor,
   createTestUsers,
   expectRpcError,
@@ -23,13 +24,6 @@ import type { Database } from "@/shared/backend/database";
 const DIGEST = /^[0-9a-f]{32}$/;
 const ROW = { groupId: "5f0c2a7e-3b1d-4e8a-9c6f-1a2b3c4d5e6f", afterSeq: 0, digest: "0".repeat(32) };
 const VALID_ARGS = { p_known: [ROW], p_fact_limit: 100, p_chat_version: 1 };
-
-function anonClient(): SupabaseClient<Database> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
-  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
 
 const clientOf = async (user: TestUser) => (await createE2eeActor(user)).client;
 
@@ -259,7 +253,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger portfolio", () => {
     const [ana] = await createTestUsers(1);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
     const denied = await expectRpcError(
-      anonClient().rpc("get_ledger_portfolio_since", {
+      anonymousVisitor().rpc("get_ledger_portfolio_since", {
         p_known: knownGroups([groupId]),
         p_fact_limit: 100,
         p_chat_version: 1,

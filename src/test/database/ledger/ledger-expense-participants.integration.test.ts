@@ -8,6 +8,7 @@ import { validateAccountBundle } from "@/keys/infrastructure/key-storage";
 import { expenseVersionHash, openExpenseMoney, sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { ContentV1, MoneyV1 } from "@/ledger/domain/facts";
 import {
+  appendVersion,
   type AppendVersionResult,
   setupLedgerFactUsers,
   sortedIds,
@@ -15,15 +16,8 @@ import {
 } from "@/test/rpc-ledger-facts-test-support";
 import { expenseVersionArgs } from "@/ledger/infrastructure/append-wire";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import {
-  acceptInvitation,
-  createE2eeActor,
-  createTestUsers,
-  expectRpcError,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
-import { rpcOk } from "@/test/e2ee-rpc-test-support";
+import { acceptInvitation, createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
@@ -44,13 +38,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno]);
 
       await expect(
-        expectRpcError(
-          Promise.resolve(
-            aliceClient.rpc(
-              "append_expense_version",
-              versionArgs(groupId, { participants: sortedIds([alice.id, dora.id]) }),
-            ),
-          ),
+        rpcErrorCode(
+          aliceClient,
+          "append_expense_version",
+          versionArgs(groupId, { participants: sortedIds([alice.id, dora.id]) }),
         ),
       ).resolves.toBe("participant_not_member");
     });
@@ -65,25 +56,18 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       });
       await rpcOk(carlaClient, "block_user", { p_user_id: alice.id });
 
-      const created = await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { participants: sortedIds([alice.id, bruno.id]) }),
-      );
+      const created = await appendVersion(aliceClient, groupId, { participants: sortedIds([alice.id, bruno.id]) });
 
       await expect(
-        expectRpcError(
-          Promise.resolve(
-            aliceClient.rpc(
-              "append_expense_version",
-              versionArgs(groupId, {
-                expenseId: created.expenseId,
-                versionNo: 2,
-                expected: 1,
-                participants: sortedIds([alice.id, bruno.id, carla.id]),
-              }),
-            ),
-          ),
+        rpcErrorCode(
+          aliceClient,
+          "append_expense_version",
+          versionArgs(groupId, {
+            expenseId: created.expenseId,
+            versionNo: 2,
+            expected: 1,
+            participants: sortedIds([alice.id, bruno.id, carla.id]),
+          }),
         ),
       ).resolves.toBe("member_excluded");
 
@@ -99,25 +83,18 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         );
       });
 
-      const created = await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { participants: sortedIds([alice.id, bruno.id]) }),
-      );
+      const created = await appendVersion(aliceClient, groupId, { participants: sortedIds([alice.id, bruno.id]) });
 
       await expect(
-        expectRpcError(
-          Promise.resolve(
-            carlaClient.rpc(
-              "append_expense_version",
-              versionArgs(groupId, {
-                expenseId: created.expenseId,
-                versionNo: 2,
-                expected: 1,
-                participants: sortedIds([alice.id, bruno.id]),
-              }),
-            ),
-          ),
+        rpcErrorCode(
+          carlaClient,
+          "append_expense_version",
+          versionArgs(groupId, {
+            expenseId: created.expenseId,
+            versionNo: 2,
+            expected: 1,
+            participants: sortedIds([alice.id, bruno.id]),
+          }),
         ),
       ).resolves.toBe("not_expense_party");
     });
@@ -224,47 +201,29 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
     it("can carry a departed participant but cannot re-add them after removal", async () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno]);
       const participants = sortedIds([alice.id, bruno.id]);
-      const { expenseId } = await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { participants }),
-      );
+      const { expenseId } = await appendVersion(aliceClient, groupId, { participants });
       await withPg(async (db) => {
         await db.query("delete from public.group_members where group_id = $1 and user_id = $2", [groupId, bruno.id]);
       });
-      await rpcOk(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { expenseId, versionNo: 2, expected: 1, participants }),
-      );
-      await rpcOk(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { expenseId, versionNo: 3, expected: 2, participants: [alice.id] }),
-      );
+      await appendVersion(aliceClient, groupId, { expenseId, versionNo: 2, expected: 1, participants });
+      await appendVersion(aliceClient, groupId, { expenseId, versionNo: 3, expected: 2, participants: [alice.id] });
       const reAdd = versionArgs(groupId, { expenseId, versionNo: 4, expected: 3, participants });
-      await expect(expectRpcError(Promise.resolve(aliceClient.rpc("append_expense_version", reAdd)))).resolves.toBe(
-        "participant_not_member",
-      );
+      await expect(rpcErrorCode(aliceClient, "append_expense_version", reAdd)).resolves.toBe("participant_not_member");
     });
 
     it("requires even retained invitees to accept before restoring", async () => {
       const groupId = await createKeyedGroup({ owner: alice, accepted: [], invited: [bruno], name: "Restauro" });
       const participants = sortedIds([alice.id, bruno.id]);
-      const { expenseId } = await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { participants }),
-      );
-      await rpcOk(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { expenseId, versionNo: 2, expected: 1, participants, lifecycle: "deleted" }),
-      );
+      const { expenseId } = await appendVersion(aliceClient, groupId, { participants });
+      await appendVersion(aliceClient, groupId, {
+        expenseId,
+        versionNo: 2,
+        expected: 1,
+        participants,
+        lifecycle: "deleted",
+      });
       const args = versionArgs(groupId, { expenseId, versionNo: 3, expected: 2, participants });
-      await expect(expectRpcError(Promise.resolve(aliceClient.rpc("append_expense_version", args)))).resolves.toBe(
-        "participant_not_member",
-      );
+      await expect(rpcErrorCode(aliceClient, "append_expense_version", args)).resolves.toBe("participant_not_member");
       await acceptInvitation(bruno, groupId);
       const restored = await rpcOk<AppendVersionResult>(aliceClient, "append_expense_version", args);
       expect(restored.versionNo).toBe(3);

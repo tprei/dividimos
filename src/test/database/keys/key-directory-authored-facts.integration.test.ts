@@ -1,15 +1,14 @@
-import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import type { Database } from "@/shared/backend/database";
-import { serviceClient } from "@/test/rpc-key-directory-test-support";
 import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import { rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
   expectRpcError,
+  serviceClient,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
@@ -88,13 +87,8 @@ describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", 
 
   it("denies anon callers", async () => {
     const [someone] = await createTestUsers(1);
-    const anon = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-    await expect(expectRpcError(anon.rpc("get_account_keys", { p_user_ids: [someone.id] }))).resolves.toMatch(
-      /permission denied/i,
-    );
+    await expect(
+      expectRpcError(anonymousVisitor().rpc("get_account_keys", { p_user_ids: [someone.id] })),
+    ).resolves.toMatch(/permission denied/i);
   });
 });

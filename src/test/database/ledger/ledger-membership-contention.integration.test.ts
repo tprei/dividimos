@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
+import { dispatchInOrder, forceLockContentionRace, raceOnGroupLock } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree, fulfilled } from "@/test/e2ee-actor-assertions";
 import { expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
@@ -11,13 +11,13 @@ import {
   createGroupArgs,
   createTestUsers,
   dmArgs,
+  memberStatuses,
   signInSecondSession,
   withPg,
   type KeyedDmCreateArgs,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
-const LOCK_GROUP_SQL = "select id from public.groups where id = $1 for update";
 /** Opening a group or DM share-locks both users' rows against a concurrent block; holding them queues every opener. */
 const LOCK_CONTACTS_SQL = "select id from public.users where id = any($1::uuid[]) order by id for update";
 
@@ -70,16 +70,6 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
     });
   }
 
-  async function memberStatuses(groupId: string) {
-    return withPg(async (db) => {
-      const members = await db.query<{ userId: string; status: string }>(
-        `SELECT user_id AS "userId", status::text AS status FROM public.group_members WHERE group_id = $1`,
-        [groupId],
-      );
-      return Object.fromEntries(members.rows.map(({ userId, status }) => [userId, status] as const));
-    });
-  }
-
   it("keeps one keyed group and one first expense under the draft ids when two clients of the owner race both steps", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const [first, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
@@ -115,13 +105,16 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
       versions: [],
       events: [invited],
     });
-    expect(await memberStatuses(groupId)).toEqual({ [ana.id]: "accepted", [bruno.id]: "invited" });
+    expect(await memberStatuses(groupId)).toEqual(
+      new Map([
+        [ana.id, "accepted"],
+        [bruno.id, "invited"],
+      ]),
+    );
 
     const attempts = await Promise.all([first.prepareExpense(meal), second.prepareExpense(meal)]);
-    const appended = await forceLockContentionRace(
-      databaseUrl,
-      { lockSql: LOCK_GROUP_SQL, lockParams: [groupId], queryContains: ["append_expense_version"], expectedRacers: 2 },
-      () => Promise.allSettled(attempts.map((attempt) => attempt.send())),
+    const appended = await raceOnGroupLock(databaseUrl, { groupId, queryContains: ["append_expense_version"] }, () =>
+      Promise.allSettled(attempts.map((attempt) => attempt.send())),
     );
 
     expect(appended.contention.observed).toBe(true);
@@ -167,7 +160,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
       epochs: [{ groupId: dmId, epoch: 1, createdBy: creator.userId, commitment: creatorArgs.p_commitment }],
       optOuts: 0,
     });
-    expect(await memberStatuses(dmId)).toEqual({ [creator.userId]: "accepted", [other.userId]: "invited" });
+    expect(await memberStatuses(dmId)).toEqual(
+      new Map([
+        [creator.userId, "accepted"],
+        [other.userId, "invited"],
+      ]),
+    );
     const meal = lunchExpense(dmId, [creator.userId, other.userId]);
     await creator.createExpense(meal);
     await expectActorsAgree([creator, other], dmId, [expenseFact(meal)]);
@@ -180,15 +178,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
     expect(dm.created).toBe(true);
     const reopen = await dmArgs(inviter, decliner.id);
 
-    const { result, contention } = await forceLockContentionRace(
+    const { result, contention } = await raceOnGroupLock(
       databaseUrl,
-      {
-        lockSql: LOCK_GROUP_SQL,
-        lockParams: [dm.groupId],
-        queryContains: ["decline_invitation", "get_or_create_dm"],
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      },
+      { groupId: dm.groupId, queryContains: ["decline_invitation", "get_or_create_dm"], expectedLockWaiters: 2 },
       () =>
         dispatchInOrder({
           databaseUrl,

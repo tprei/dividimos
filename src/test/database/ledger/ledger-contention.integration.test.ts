@@ -1,29 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { ExpenseFact } from "@/test/ledger-model";
 import type { AppendExpenseEditInput, AppendNewExpenseInput } from "@/ledger/application/write-inputs";
-import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
+import { dispatchInOrder, forceLockContentionRace, raceOnGroupLock } from "@/test/db-race-barrier";
 import { expectActorsAgree, fulfilled } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, equalSplitPayload, queryRows, withPg } from "@/test/integration-helpers";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
-const LOCK_GROUP_SQL = "select id from public.groups where id = $1 for update";
 /** The advisory key that a create or restore carrying a receipt digest takes before the group lock. */
 const LOCK_RECEIPT_SQL = "select pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))";
 const CHAVE = "35".repeat(22);
 
 describe.skipIf(!isIntegrationTestReady)("encrypted actors racing for expenses, payments and receipts", () => {
-  async function race<T>(groupId: string, startRace: () => Promise<T>) {
-    return forceLockContentionRace(
+  function race<T>(groupId: string, startRace: () => Promise<T>) {
+    return raceOnGroupLock(
       process.env.SUPABASE_DB_URL ?? "",
-      {
-        lockSql: LOCK_GROUP_SQL,
-        lockParams: [groupId],
-        queryContains: ["append_expense_version", "append_settlement"],
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      },
+      { groupId, queryContains: ["append_expense_version", "append_settlement"], expectedLockWaiters: 2 },
       startRace,
     );
   }
@@ -70,16 +63,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing for expenses, 
     });
   }
 
-  async function activeReceipts(groupId: string): Promise<Array<{ id: string; creatorId: string; digest: string }>> {
-    return withPg(
-      async (db) =>
-        (
-          await db.query<{ id: string; creatorId: string; digest: string }>(
-            `SELECT id, creator_id AS "creatorId", encode(receipt_digest, 'hex') AS digest FROM public.ledger_expenses
+  function activeReceipts(groupId: string) {
+    return queryRows<{ id: string; creatorId: string; digest: string }>(
+      `SELECT id, creator_id AS "creatorId", encode(receipt_digest, 'hex') AS digest FROM public.ledger_expenses
         WHERE group_id = $1 AND status = 'active' AND receipt_digest IS NOT NULL ORDER BY created_at`,
-            [groupId],
-          )
-        ).rows,
+      [groupId],
     );
   }
 

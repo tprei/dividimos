@@ -1,4 +1,3 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { openFixtureMessage, readFixtureBootstrap, readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
@@ -14,6 +13,7 @@ import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
+  anonymousVisitor,
   createE2eeActor,
   createTestUsers,
   dmArgs,
@@ -23,14 +23,6 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { Database } from "@/shared/backend/database";
-
-function anonClient(): SupabaseClient<Database> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
-  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
 
 const clientOf = async (user: TestUser) => (await createE2eeActor(user)).client;
 
@@ -108,7 +100,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger metadata", () => {
       ),
     ).toBe("not_a_member");
     expect(
-      await expectRpcError(anonClient().rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 })),
+      await expectRpcError(
+        anonymousVisitor().rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }),
+      ),
     ).toMatch(/permission denied/i);
   });
 
@@ -134,7 +128,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger metadata", () => {
     const invitedDm = await metadataOf(carla, dm.groupId);
     expect(invitedDm.dmCounterparty?.id).toBe(ana.id);
     expect(invitedDm.members.map(({ userId }) => userId).sort()).toEqual([ana.id, carla.id].sort());
-    expect(await expectRpcError(anonClient().rpc("bootstrap_ledger", { p_chat_version: 1 }))).toMatch(
+    expect(await expectRpcError(anonymousVisitor().rpc("bootstrap_ledger", { p_chat_version: 1 }))).toMatch(
       /permission denied/i,
     );
   });
@@ -262,10 +256,10 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
       );
     }
     expect(
-      await expectRpcError(anonClient().rpc("get_ledger_expense_context", { p_expense_id: expense.expenseId })),
+      await expectRpcError(anonymousVisitor().rpc("get_ledger_expense_context", { p_expense_id: expense.expenseId })),
     ).toMatch(/permission denied/i);
     expect(
-      await expectRpcError(anonClient().rpc("get_ledger_settlement_group", { p_settlement_id: settlementId })),
+      await expectRpcError(anonymousVisitor().rpc("get_ledger_settlement_group", { p_settlement_id: settlementId })),
     ).toMatch(/permission denied/i);
   });
 
@@ -364,7 +358,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
     }
     expect(
       await expectRpcError(
-        anonClient().rpc("get_expense_content_versions", {
+        anonymousVisitor().rpc("get_expense_content_versions", {
           p_group_id: groupId,
           p_versions: [tuple],
         }),

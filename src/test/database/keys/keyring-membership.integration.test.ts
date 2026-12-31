@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { epochProofArgs } from "@/test/e2ee-actor-keyring";
+import { epochProofArgs, rotationArgs } from "@/test/e2ee-actor-keyring";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createGroupArgs,
@@ -17,25 +19,6 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
-  return data as T;
-}
-
-function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
-}
-
-function anonClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
 
 async function currentEpoch(groupId: string): Promise<number | null> {
   const result = await withPg((db) =>
@@ -57,13 +40,8 @@ async function wrapCount(groupId: string, recipientId: string): Promise<number> 
 async function rotateTo(actor: TestUser, groupId: string, members: readonly TestUser[], epoch: number): Promise<void> {
   const owner = await createE2eeActor(actor);
   const recipients = await Promise.all(members.map(async (member) => (await createE2eeActor(member)).publicKey()));
-  const { proof, wraps } = await owner.prepareKeyring({ groupId, epoch, recipients });
-  await rpcOk(authenticateAs(actor), "rotate_group_epoch", {
-    p_group_id: groupId,
-    p_expected_epoch: epoch - 1,
-    p_wraps: wraps,
-    ...epochProofArgs(proof),
-  });
+  const prepared = await owner.prepareKeyring({ groupId, epoch, recipients });
+  await rpcOk(authenticateAs(actor), "rotate_group_epoch", rotationArgs(groupId, epoch - 1, prepared));
 }
 
 async function rotationRequiredAt(groupId: string): Promise<string | null> {
@@ -359,7 +337,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
         "create_invite_link",
         rawLinkArgs(groupId, sealed),
       );
-      const preview = await rpcOk<Record<string, unknown>>(anonClient(), "preview_invite_link", {
+      const preview = await rpcOk<Record<string, unknown>>(anonymousVisitor(), "preview_invite_link", {
         p_token: link.token,
         p_preview_version: 1,
       });
@@ -381,7 +359,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       const client = authenticateAs(ana);
       const first = await rpcOk<{ token: string }>(client, "create_invite_link", rawLinkArgs(groupId, sealed));
       await rpcOk(client, "create_invite_link", rawLinkArgs(groupId, sealed));
-      const preview = await rpcOk<Record<string, unknown>>(anonClient(), "preview_invite_link", {
+      const preview = await rpcOk<Record<string, unknown>>(anonymousVisitor(), "preview_invite_link", {
         p_token: first.token,
         p_preview_version: 1,
       });

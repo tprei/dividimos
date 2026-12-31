@@ -1,13 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Client } from "pg";
-import { forceLockContentionRace } from "@/test/db-race-barrier";
+import { raceOnGroupLock, whileHoldingGroupLock } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
-const LOCK_GROUP_SQL = "select id from public.groups where id = $1 for update";
 const PREVIEW = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
 /** A Postgres-level failure reaching the client is a bug, never an outcome. */
@@ -36,24 +34,6 @@ function expectNoLeakedInternals(outcomes: readonly Settled[]): void {
   for (const outcome of outcomes) {
     expect(outcome.message).not.toMatch(LEAKED_INTERNALS);
   }
-}
-
-/** Proves a backend is genuinely queued on a lock (not just slow). */
-async function waitForLockWait(monitor: Client, queryPattern: string, timeoutMs = 5000): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const { rows } = await monitor.query<{ wait_event_type: string | null }>(
-      "select wait_event_type from pg_stat_activity " +
-        "where pid <> pg_backend_pid() and state = 'active' and query ilike $1",
-      [`%${queryPattern}%`],
-    );
-    if (rows.some((row) => row.wait_event_type === "Lock")) return true;
-    const { promise, resolve } = Promise.withResolvers<void>();
-    // Lock waits advance on the Postgres server clock; fake timers cannot drive them.
-    setTimeout(resolve, 5);
-    await promise;
-  }
-  return false;
 }
 
 describe.skipIf(!isIntegrationTestReady)("ledger RPCs under forced lock contention", () => {
@@ -97,14 +77,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger RPCs under forced lock contenti
   it("lets exactly one of two concurrent claimants win the same token", async () => {
     const { groupId, guestId, token, claimant, rival } = await guestWithClaimant({ rivalIsMember: false });
 
-    const { result, contention } = await forceLockContentionRace(
+    const { result, contention } = await raceOnGroupLock(
       databaseUrl,
-      {
-        lockSql: LOCK_GROUP_SQL,
-        lockParams: [groupId],
-        queryContains: ["redeem_ledger_guest_claim"],
-        expectedRacers: 2,
-      },
+      { groupId, queryContains: ["redeem_ledger_guest_claim"] },
       () =>
         Promise.allSettled([
           claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token }),
@@ -134,29 +109,19 @@ describe.skipIf(!isIntegrationTestReady)("ledger RPCs under forced lock contenti
     const { owner, claimant, rival, groupId, guestId, token } = await guestWithClaimant({ rivalIsMember: true });
     const balancesBefore = (await expectActorsAgree([owner], groupId)).balances;
 
-    const holder = new Client(databaseUrl);
-    const monitor = new Client(databaseUrl);
-    await holder.connect();
-    await monitor.connect();
-    try {
-      await holder.query("begin");
-      await holder.query(LOCK_GROUP_SQL, [groupId]);
-      const claimPromise = Promise.resolve().then(() =>
-        claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token }),
-      );
-      expect(await waitForLockWait(monitor, "redeem_ledger_guest_claim")).toBe(true);
-
-      await holder.query("select set_config('request.jwt.claim.sub', $1, true)", [rival.userId]);
-      await holder.query("select public.revoke_ledger_guest_claim($1)", [guestId]);
-      await holder.query("commit");
-
-      const claim = await claimPromise;
-      expect(claim.error?.message).toBe("invalid_token");
-    } finally {
-      await holder.query("rollback").catch(() => {});
-      await holder.end();
-      await monitor.end();
-    }
+    const claim = await whileHoldingGroupLock(
+      databaseUrl,
+      {
+        groupId,
+        queryContains: "redeem_ledger_guest_claim",
+        send: () => claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token }),
+      },
+      async (holder) => {
+        await holder.query("select set_config('request.jwt.claim.sub', $1, true)", [rival.userId]);
+        await holder.query("select public.revoke_ledger_guest_claim($1)", [guestId]);
+      },
+    );
+    expect(claim.error?.message).toBe("invalid_token");
 
     expect(await claimState(groupId, guestId, claimant.userId)).toEqual({ claimedBy: null, memberRows: 0 });
     expect((await expectActorsAgree([owner], groupId)).balances).toEqual(balancesBefore);

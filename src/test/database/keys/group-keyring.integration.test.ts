@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { epochProofArgs } from "@/test/e2ee-actor-keyring";
+import { rotationArgs } from "@/test/e2ee-actor-keyring";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
@@ -114,12 +114,7 @@ describe.skipIf(!isIntegrationTestReady)("group keyring lifecycle", () => {
     await requireGroupRotation(groupId);
 
     await expect(
-      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", {
-        p_group_id: groupId,
-        p_expected_epoch: 1,
-        p_wraps: wraps,
-        ...epochProofArgs(proof),
-      }),
+      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", rotationArgs(groupId, 1, { wraps, proof })),
     ).resolves.toBe("incomplete_wraps");
   });
 
@@ -144,12 +139,7 @@ describe.skipIf(!isIntegrationTestReady)("group keyring lifecycle", () => {
     });
     await requireGroupRotation(rotateGroupId);
     await expect(
-      rpcErrorCode(bobClient, "rotate_group_epoch", {
-        p_group_id: rotateGroupId,
-        p_expected_epoch: 1,
-        p_wraps: twoGenerations.wraps,
-        ...epochProofArgs(twoGenerations.proof),
-      }),
+      rpcErrorCode(bobClient, "rotate_group_epoch", rotationArgs(rotateGroupId, 1, twoGenerations)),
     ).resolves.toBe("incomplete_wraps");
 
     const pair = await bobActor.prepareKeyring({
@@ -159,12 +149,11 @@ describe.skipIf(!isIntegrationTestReady)("group keyring lifecycle", () => {
     });
     const aliceFirstWrap = pair.wraps.find((wrap) => wrap.recipientId === alice.id)!;
     await expect(
-      rpcErrorCode(bobClient, "rotate_group_epoch", {
-        p_group_id: rotateGroupId,
-        p_expected_epoch: 1,
-        p_wraps: [...pair.wraps, aliceFirstWrap],
-        ...epochProofArgs(pair.proof),
-      }),
+      rpcErrorCode(
+        bobClient,
+        "rotate_group_epoch",
+        rotationArgs(rotateGroupId, 1, { wraps: [...pair.wraps, aliceFirstWrap], proof: pair.proof }),
+      ),
     ).resolves.toBe("incomplete_wraps");
   });
 
@@ -181,12 +170,11 @@ describe.skipIf(!isIntegrationTestReady)("group keyring lifecycle", () => {
     });
 
     const client = authenticateAs(alice);
-    const rotated = await rpcOk<{ epoch: number }>(client, "rotate_group_epoch", {
-      p_group_id: groupId,
-      p_expected_epoch: 1,
-      p_wraps: wraps,
-      ...epochProofArgs(proof),
-    });
+    const rotated = await rpcOk<{ epoch: number }>(
+      client,
+      "rotate_group_epoch",
+      rotationArgs(groupId, 1, { wraps, proof }),
+    );
     expect(rotated.epoch).toBe(2);
 
     const state = await rpcOk<{ pending: Array<{ userId: string; generation: number }> }>(
@@ -210,12 +198,7 @@ describe.skipIf(!isIntegrationTestReady)("group keyring lifecycle", () => {
     });
 
     await expect(
-      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", {
-        p_group_id: groupId,
-        p_expected_epoch: 1,
-        p_wraps: wraps,
-        ...epochProofArgs(proof),
-      }),
+      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", rotationArgs(groupId, 1, { wraps, proof })),
     ).resolves.toBe("incomplete_wraps");
   });
 
@@ -233,12 +216,7 @@ describe.skipIf(!isIntegrationTestReady)("group keyring lifecycle", () => {
     });
 
     await expect(
-      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", {
-        p_group_id: groupId,
-        p_expected_epoch: 1,
-        p_wraps: wraps,
-        ...epochProofArgs(proof),
-      }),
+      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", rotationArgs(groupId, 1, { wraps, proof })),
     ).resolves.toBe("incomplete_wraps");
   });
 });

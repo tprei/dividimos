@@ -3,10 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
-import { authenticateAs, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
+import { anonymousVisitor, authenticateAs, expectRpcError, queryRows, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
-  anonymousClient,
   setupLedgerFactUsers,
   sortedIds,
   versionArgs,
@@ -66,16 +65,14 @@ describe.skipIf(!isIntegrationTestReady)("correcting payments", () => {
 
   /** Every fact of the group in order: what it is, and whether it was undone. */
   async function stored(groupId: string) {
-    return withPg(async (db) => {
-      const { rows } = await db.query<{ id: string; undone: boolean }>(
-        `select id::text, void_seq is not null as undone from public.ledger_settlements where group_id = $1
-         union all
-         select 'version ' || version_no, false from public.ledger_expense_versions where group_id = $1
-         order by 1`,
-        [groupId],
-      );
-      return new Map(rows.map(({ id, undone }) => [id, undone]));
-    });
+    const rows = await queryRows<{ id: string; undone: boolean }>(
+      `select id::text, void_seq is not null as undone from public.ledger_settlements where group_id = $1
+       union all
+       select 'version ' || version_no, false from public.ledger_expense_versions where group_id = $1
+       order by 1`,
+      [groupId],
+    );
+    return new Map(rows.map(({ id, undone }) => [id, undone]));
   }
 
   it("undoes every payment and records what stays of the last one", async () => {
@@ -122,13 +119,10 @@ describe.skipIf(!isIntegrationTestReady)("correcting payments", () => {
       p_corrections: [own.p_corrections[0], correction(second.settlementId, payment)],
     });
     const secondAs = (payment: Partial<Payment>) => secondIs({ ...kept, ...payment });
-    const { p_operation_id: usedOperation } = await withPg(async (db) => {
-      const { rows } = await db.query<{ p_operation_id: string }>(
-        "select operation_id::text as p_operation_id from public.ledger_settlements where id = $1",
-        [first.settlementId],
-      );
-      return rows[0];
-    });
+    const [{ operation_id: usedOperation }] = await queryRows<{ operation_id: string }>(
+      "select operation_id::text from public.ledger_settlements where id = $1",
+      [first.settlementId],
+    );
     const refusals: [object, string][] = [
       [secondAs({ p_from_id: carla.id }), "invalid_argument"],
       [secondAs({ p_to_user_id: carla.id }), "invalid_argument"],
@@ -177,8 +171,9 @@ describe.skipIf(!isIntegrationTestReady)("correcting payments", () => {
       ["append_corrected_expense_version", withBill],
     ];
     const doraClient: SupabaseClient = authenticateAs(dora);
+    const anon: SupabaseClient = anonymousVisitor();
     for (const [name, args] of calls) {
-      expect((await anonymousClient().rpc(name, args)).error?.message).toMatch(/permission denied/i);
+      expect((await anon.rpc(name, args)).error?.message).toMatch(/permission denied/i);
       expect(await expectRpcError(doraClient.rpc(name, args))).toBe("not_a_member");
       expect(await expectRpcError(carlaClient.rpc(name, args))).toBe("settlement_not_found");
       expect(await expectRpcError(brunoClient.rpc(name, args))).toBe("settlement_not_found");

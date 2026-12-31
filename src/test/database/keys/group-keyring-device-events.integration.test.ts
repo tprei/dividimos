@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
+import { disconnectArgs, keyProposal } from "@/test/rpc-key-directory-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -38,7 +39,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
       name: "Só convite",
     });
 
-    const generations = await activeGenerations([alice.id]);
+    const generation = (await activeGenerations([alice.id])).get(alice.id)!;
 
     // The caller's own session cannot be revoked (invalid_operation, covered
     // by the device tests), so a second signed-in device provides the target.
@@ -48,13 +49,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
       p_label: "Tablet",
     });
 
-    await rpcOk(client, "revoke_device", {
-      p_device_id: device.deviceId,
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_expected_generation: generations.get(alice.id),
-    });
+    await rpcOk(client, "revoke_device", disconnectArgs(device.deviceId, keyProposal(), generation));
 
     const groups = await withPg((db) =>
       db.query<{ id: string; rotation_required_at: string | null }>(
@@ -70,23 +65,11 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
     expect(flags.get(invitedGroupId)).toEqual(expect.any(String));
 
     // Revoking an already-revoked device succeeds without error.
-    await rpcOk(client, "revoke_device", {
-      p_device_id: device.deviceId,
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_expected_generation: generations.get(alice.id),
-    });
+    await rpcOk(client, "revoke_device", disconnectArgs(device.deviceId, keyProposal(), generation));
 
     const stranger = await createTestUser();
     await expect(
-      rpcErrorCode(authenticateAs(stranger), "revoke_device", {
-        p_device_id: device.deviceId,
-        p_identity_public_key: hex(32),
-        p_encryption_public_key: hex(32),
-        p_endorsement: hex(64),
-        p_expected_generation: 1,
-      }),
+      rpcErrorCode(authenticateAs(stranger), "revoke_device", disconnectArgs(device.deviceId, keyProposal(), 1)),
     ).resolves.toBe("device_not_found");
   });
 });

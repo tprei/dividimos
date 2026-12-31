@@ -1,17 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  anonymousClient,
-  type AppendVersionResult,
-  setupLedgerFactUsers,
-  sortedIds,
-  versionArgs,
-} from "@/test/rpc-ledger-facts-test-support";
-import { settlementArgs, type SettlementResult, type VoidResult } from "@/test/rpc-ledger-settlement-test-support";
+import { appendVersion, setupLedgerFactUsers, sortedIds } from "@/test/rpc-ledger-facts-test-support";
+import { appendSettlement, voidArgs, type VoidResult } from "@/test/rpc-ledger-settlement-test-support";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
-import { authenticateAs, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
-import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
+import { anonymousVisitor, authenticateAs, queryRows, withPg, type TestUser } from "@/test/integration-helpers";
+import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
@@ -30,11 +24,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
 
   describe("append_settlement_void", () => {
     async function recordSettlement(groupId: string): Promise<string> {
-      const result = await rpcOk<SettlementResult>(
-        brunoClient,
-        "append_settlement",
-        settlementArgs(groupId, { fromId: bruno.id, toUserId: alice.id }),
-      );
+      const result = await appendSettlement(brunoClient, groupId, { fromId: bruno.id, toUserId: alice.id });
       return result.settlementId;
     }
 
@@ -42,24 +32,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno]);
       const settlementId = await recordSettlement(groupId);
 
-      const result = await rpcOk<VoidResult>(aliceClient, "append_settlement_void", {
-        p_settlement_id: settlementId,
-        p_author_generation: 1,
-        p_signature: hex(64),
-      });
+      const result = await rpcOk<VoidResult>(aliceClient, "append_settlement_void", voidArgs(settlementId));
       expect(result.eventId).not.toBeNull();
 
-      const rows = await withPg(
-        async (db) =>
-          (
-            await db.query<{ void_seq: string; void_author_id: string; event_kind: string | null }>(
-              "select s.void_seq::text, s.void_author_id::text, e.kind::text as event_kind " +
-                "from public.ledger_settlements s " +
-                "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
-                "where s.id = $1",
-              [settlementId],
-            )
-          ).rows,
+      const rows = await queryRows<{ void_seq: string; void_author_id: string; event_kind: string | null }>(
+        "select s.void_seq::text, s.void_author_id::text, e.kind::text as event_kind " +
+          "from public.ledger_settlements s " +
+          "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
+          "where s.id = $1",
+        [settlementId],
       );
       expect(rows[0].void_seq).toBe(result.ledgerVersion.toString());
       expect(rows[0].void_author_id).toBe(alice.id);
@@ -69,69 +50,34 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
     it("denies non-parties, non-members, double voids and stale generations", async () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno, carla]);
       const settlementId = await recordSettlement(groupId);
-      const args = { p_settlement_id: settlementId, p_author_generation: 1, p_signature: hex(64) };
-      const anonymous = await anonymousClient().rpc("append_settlement_void", args);
+      const args = voidArgs(settlementId);
+      const anonymous = await anonymousVisitor().rpc("append_settlement_void", args);
       expect(anonymous.error?.message).toMatch(/permission denied/i);
+      await expect(rpcErrorCode(authenticateAs(dora), "append_settlement_void", args)).resolves.toBe("not_a_member");
       await expect(
-        expectRpcError(Promise.resolve(authenticateAs(dora).rpc("append_settlement_void", args))),
-      ).resolves.toBe("not_a_member");
-      await expect(
-        expectRpcError(Promise.resolve(aliceClient.rpc("append_settlement_void", { ...args, p_signature: hex(63) }))),
+        rpcErrorCode(aliceClient, "append_settlement_void", { ...args, p_signature: hex(63) }),
       ).resolves.toBe("invalid_argument");
 
-      await expect(
-        expectRpcError(
-          Promise.resolve(
-            carlaClient.rpc("append_settlement_void", {
-              p_settlement_id: settlementId,
-              p_author_generation: 1,
-              p_signature: hex(64),
-            }),
-          ),
-        ),
-      ).resolves.toBe("not_party");
+      await expect(rpcErrorCode(carlaClient, "append_settlement_void", voidArgs(settlementId))).resolves.toBe(
+        "not_party",
+      );
+
+      await expect(rpcErrorCode(carlaClient, "append_settlement_void", voidArgs(randomUUID()))).resolves.toBe(
+        "settlement_not_found",
+      );
 
       await expect(
-        expectRpcError(
-          Promise.resolve(
-            carlaClient.rpc("append_settlement_void", {
-              p_settlement_id: randomUUID(),
-              p_author_generation: 1,
-              p_signature: hex(64),
-            }),
-          ),
-        ),
-      ).resolves.toBe("settlement_not_found");
-
-      await expect(
-        expectRpcError(
-          Promise.resolve(
-            aliceClient.rpc("append_settlement_void", {
-              p_settlement_id: settlementId,
-              p_author_generation: 4,
-              p_signature: hex(64),
-            }),
-          ),
-        ),
+        rpcErrorCode(aliceClient, "append_settlement_void", {
+          ...voidArgs(settlementId),
+          p_author_generation: 4,
+        }),
       ).resolves.toBe("stale_account_key");
 
-      await rpcOk<VoidResult>(aliceClient, "append_settlement_void", {
-        p_settlement_id: settlementId,
-        p_author_generation: 1,
-        p_signature: hex(64),
-      });
+      await rpcOk<VoidResult>(aliceClient, "append_settlement_void", voidArgs(settlementId));
 
-      await expect(
-        expectRpcError(
-          Promise.resolve(
-            brunoClient.rpc("append_settlement_void", {
-              p_settlement_id: settlementId,
-              p_author_generation: 1,
-              p_signature: hex(64),
-            }),
-          ),
-        ),
-      ).resolves.toBe("settlement_voided");
+      await expect(rpcErrorCode(brunoClient, "append_settlement_void", voidArgs(settlementId))).resolves.toBe(
+        "settlement_voided",
+      );
     });
 
     it("keeps refusing voids from members who left", async () => {
@@ -142,36 +88,24 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         await db.query("delete from public.group_members where group_id = $1 and user_id = $2", [groupId, alice.id]);
       });
 
-      await expect(
-        expectRpcError(
-          Promise.resolve(
-            aliceClient.rpc("append_settlement_void", {
-              p_settlement_id: settlementId,
-              p_author_generation: 1,
-              p_signature: hex(64),
-            }),
-          ),
-        ),
-      ).resolves.toBe("not_a_member");
+      await expect(rpcErrorCode(aliceClient, "append_settlement_void", voidArgs(settlementId))).resolves.toBe(
+        "not_a_member",
+      );
     });
 
     it("lets the guest's claimer void settlements recorded before the claim", async () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno, carla]);
       const guestId = randomUUID();
-      await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, {
-          participants: sortedIds([alice.id, bruno.id]),
-          guestIds: [guestId],
-        }),
-      );
+      await appendVersion(aliceClient, groupId, {
+        participants: sortedIds([alice.id, bruno.id]),
+        guestIds: [guestId],
+      });
 
-      const settled = await rpcOk<SettlementResult>(
-        aliceClient,
-        "append_settlement",
-        settlementArgs(groupId, { fromKind: "guest", fromId: guestId, toUserId: alice.id }),
-      );
+      const settled = await appendSettlement(aliceClient, groupId, {
+        fromKind: "guest",
+        fromId: guestId,
+        toUserId: alice.id,
+      });
       expect(settled.eventId).not.toBeNull();
 
       await withPg(async (db) => {
@@ -182,24 +116,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         );
       });
 
-      const result = await rpcOk<VoidResult>(carlaClient, "append_settlement_void", {
-        p_settlement_id: settled.settlementId,
-        p_author_generation: 1,
-        p_signature: hex(64),
-      });
+      const result = await rpcOk<VoidResult>(carlaClient, "append_settlement_void", voidArgs(settled.settlementId));
       expect(result.eventId).not.toBeNull();
 
-      const rows = await withPg(
-        async (db) =>
-          (
-            await db.query<{ void_author_id: string; event_kind: string | null }>(
-              "select s.void_author_id::text, e.kind::text as event_kind " +
-                "from public.ledger_settlements s " +
-                "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
-                "where s.id = $1",
-              [settled.settlementId],
-            )
-          ).rows,
+      const rows = await queryRows<{ void_author_id: string; event_kind: string | null }>(
+        "select s.void_author_id::text, e.kind::text as event_kind " +
+          "from public.ledger_settlements s " +
+          "left join lateral (select kind from public.group_events where ledger_settlement_id = s.id and kind = 'settlement_voided') e on true " +
+          "where s.id = $1",
+        [settled.settlementId],
       );
       expect(rows[0]).toMatchObject({ void_author_id: carla.id, event_kind: "settlement_voided" });
     });
@@ -212,17 +137,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         await db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]);
       });
 
-      await expect(
-        expectRpcError(
-          Promise.resolve(
-            aliceClient.rpc("append_settlement_void", {
-              p_settlement_id: settlementId,
-              p_author_generation: 1,
-              p_signature: hex(64),
-            }),
-          ),
-        ),
-      ).resolves.toBe("epoch_rotation_required");
+      await expect(rpcErrorCode(aliceClient, "append_settlement_void", voidArgs(settlementId))).resolves.toBe(
+        "epoch_rotation_required",
+      );
     });
   });
 });

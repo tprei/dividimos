@@ -7,11 +7,11 @@ import { endorsementMessage } from "@/keys/infrastructure/labels";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { WireString } from "@/shared/kernel/wire";
 import { decodeRegisteredKeys } from "@/keys/infrastructure/key-directory-wire";
-import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
+import { dispatchInOrder, raceOnGroupLock } from "@/test/db-race-barrier";
 import { openE2eeActor, type E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } from "@/test/e2ee-actor-fixtures";
-import { epochProofArgs } from "@/test/e2ee-actor-keyring";
+import { rotationArgs } from "@/test/e2ee-actor-keyring";
 import { deriveTestActorGenerationKeys } from "@/test/e2ee-actor-keys";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {
@@ -26,24 +26,13 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
-const LOCK_GROUP_SQL = "select id from public.groups where id = $1 for update";
 const UPGRADE_SEED = new Uint8Array(32).fill(7);
 
 describe.skipIf(!isIntegrationTestReady)("encrypted actors racing keyring changes", () => {
   const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
 
   function race<T>(groupId: string, queryContains: string[], startRace: () => Promise<T>) {
-    return forceLockContentionRace(
-      databaseUrl,
-      {
-        lockSql: LOCK_GROUP_SQL,
-        lockParams: [groupId],
-        queryContains,
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      },
-      startRace,
-    );
+    return raceOnGroupLock(databaseUrl, { groupId, queryContains, expectedLockWaiters: 2 }, startRace);
   }
 
   async function threeMembers() {
@@ -58,12 +47,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing keyring change
   }
 
   async function prepareRotation(actor: E2eeActor, groupId: string, members: readonly E2eeActor[]) {
-    const { proof, wraps } = await actor.prepareKeyring({
+    const prepared = await actor.prepareKeyring({
       groupId,
       epoch: 2,
       recipients: members.map((member) => member.publicKey()),
     });
-    const args = { p_group_id: groupId, p_expected_epoch: 1, p_wraps: wraps, ...epochProofArgs(proof) };
+    const args = rotationArgs(groupId, 1, prepared);
     return async () => actorRpcVoid(await actor.client.rpc("rotate_group_epoch", args));
   }
 
