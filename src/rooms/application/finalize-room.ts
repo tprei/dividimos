@@ -13,7 +13,7 @@ import { confirmExpenseVersion } from "@/expenses/application/append-expense";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import { emptyGroupLedgerState, applyFacts } from "@/ledger/domain/fold";
 import type { DecryptedExpenseVersion } from "@/ledger/domain/facts";
-import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
+import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { notify } from "@/notifications/application/announce-event";
@@ -156,7 +156,7 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
       moneyJson: encodeMoneyV1(money),
       signatureValid: true,
     };
-    const verdict = validateExpenseVersion(preflight, candidate);
+    const verdict = checkNewExpenseVersion(preflight, candidate);
     if (!verdict.ok && state.expenses.get(roomId)?.v1AssignmentRoomId !== roomId) {
       throw new RequestError("fact_rejected", { cause: verdict.reason });
     }

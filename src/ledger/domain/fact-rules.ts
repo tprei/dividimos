@@ -28,7 +28,9 @@ export type FactInvalidReason =
   | "restore_participant_not_accepted"
   | "departed_member_net_change"
   | "guest_id_collision"
-  | "guest_owned_elsewhere"
+  | "guest_already_claimed"
+  | "person_listed_twice"
+  | "guest_would_be_owed"
   | "duplicate_settlement"
   | "self_settlement"
   | "settlement_author_not_party"
@@ -53,7 +55,7 @@ export type EditRefusal = Extract<FactInvalidReason, "editor_not_allowed" | "ass
 export type FactValidation = { ok: true } | { ok: false; reason: FactInvalidReason };
 
 const ok: FactValidation = { ok: true };
-const invalid = (reason: FactInvalidReason): FactValidation => ({ ok: false, reason });
+export const invalid = (reason: FactInvalidReason): FactValidation => ({ ok: false, reason });
 
 function userParticipantIdsOf(money: MoneyV1): string[] {
   const ids: string[] = [];
@@ -63,12 +65,20 @@ function userParticipantIdsOf(money: MoneyV1): string[] {
   return ids;
 }
 
-function guestIdsOf(money: MoneyV1): string[] {
+export function guestIdsOf(money: MoneyV1): string[] {
   const ids: string[] = [];
   for (const participant of money.participants) {
     if (participant.kind === "guest") ids.push(participant.guestId);
   }
   return ids;
+}
+
+/** Everyone a bill lists who has an account. Whoever claimed a guest is on every bill that guest is on. */
+export function accountsOn(state: GroupLedgerState, money: MoneyV1): string[] {
+  return money.participants.flatMap((participant) => {
+    const userId = participant.kind === "user" ? participant.userId : state.guestClaims.get(participant.guestId);
+    return userId === undefined ? [] : [userId];
+  });
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -78,7 +88,7 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return left.every((id, index) => id === right[index]);
 }
 
-function isAccepted(state: GroupLedgerState, userId: string): boolean {
+export function isAccepted(state: GroupLedgerState, userId: string): boolean {
   return state.members.get(userId) === "accepted";
 }
 
@@ -122,12 +132,16 @@ function movesFormerMemberNet(
 }
 
 /** Why this person cannot edit, delete or restore the expense. Null when they can. */
-export function editRefusalOf(entry: ExpenseFoldEntry, userId: string): EditRefusal | null {
+export function editRefusalOf(state: GroupLedgerState, entry: ExpenseFoldEntry, userId: string): EditRefusal | null {
   if (entry.creatorId === userId) return null;
-  if (entry.current?.participantUserIds.includes(userId) !== true) return "editor_not_allowed";
+  if (entry.current === null || !accountsOn(state, entry.current.money).includes(userId)) return "editor_not_allowed";
   return entry.v1AssignmentRoomId === null ? null : "assignment_room_editor";
 }
 
+/**
+ * What the validate functions refuse never counts, on any device. Each release replays the whole history through them,
+ * so refusing more here changes balances people already have. A limit for new writes goes in new-fact-rules.ts.
+ */
 export function validateExpenseVersion(state: GroupLedgerState, fact: DecryptedExpenseVersion): FactValidation {
   if (!fact.signatureValid) return invalid("bad_signature");
   if (fact.schemaVersion !== 1) return invalid("unsupported_schema");
@@ -151,22 +165,20 @@ export function validateExpenseVersion(state: GroupLedgerState, fact: DecryptedE
     return invalid("expense_not_created");
   }
 
-  const carriedOver = entry?.current?.participantUserIds ?? [];
+  const current = entry?.current ?? null;
+  const accountsBefore = current === null ? [] : accountsOn(state, current.money);
   for (const userId of userIds) {
-    if (carriedOver.includes(userId)) continue;
+    if (accountsBefore.includes(userId)) continue;
     const status = state.members.get(userId);
     if (status !== "accepted" && status !== "invited") return invalid("participant_not_member");
   }
 
   for (const guestId of guestIds) {
     if (state.members.has(guestId)) return invalid("guest_id_collision");
-    const owner = state.guestOwners.get(guestId);
-    if (owner !== undefined && owner !== fact.expenseId) return invalid("guest_owned_elsewhere");
   }
 
-  const current = entry?.current ?? null;
   if (entry !== undefined && current !== null) {
-    const refusal = editRefusalOf(entry, fact.authorId);
+    const refusal = editRefusalOf(state, entry, fact.authorId);
     if (refusal === "editor_not_allowed") return invalid(refusal);
     if (money.assignmentRoomId !== entry.v1AssignmentRoomId) return invalid("assignment_room_changed");
     if (refusal !== null) return invalid(refusal);
@@ -197,15 +209,11 @@ function displayedUserNet(state: GroupLedgerState, userId: string): number {
   return net;
 }
 
-function activeGuestExpense(state: GroupLedgerState, guestId: string) {
-  const owner = state.guestOwners.get(guestId);
-  if (owner === undefined) return null;
-  const current = state.expenses.get(owner)?.current ?? null;
-  if (current?.lifecycle !== "active") return null;
-  const listed = current.money.participants.some(
-    (participant) => participant.kind === "guest" && participant.guestId === guestId,
+/** What each active bill that lists the guest divides. */
+function activeBillsWith(state: GroupLedgerState, guestId: string): MoneyV1[] {
+  return [...state.expenses.values()].flatMap(({ current }) =>
+    current?.lifecycle === "active" && guestIdsOf(current.money).includes(guestId) ? [current.money] : [],
   );
-  return listed ? current : null;
 }
 
 /** Whether the debtor still owes, and the creditor is still owed, at least this much. */
@@ -238,9 +246,9 @@ export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettl
     if (!isAccepted(state, fact.fromId)) return invalid("settlement_participant_not_member");
   } else {
     if (fact.authorId !== fact.toUserId) return invalid("guest_settlement_author");
-    if (!state.guestOwners.has(fact.fromId)) return invalid("settlement_guest_unknown");
+    if (!state.guestLabels.has(fact.fromId)) return invalid("settlement_guest_unknown");
     if (state.guestClaims.has(fact.fromId)) return invalid("settlement_guest_claimed");
-    if (activeGuestExpense(state, fact.fromId) === null) return invalid("settlement_guest_former");
+    if (activeBillsWith(state, fact.fromId).length === 0) return invalid("settlement_guest_former");
   }
   if (!isAccepted(state, fact.toUserId)) return invalid("settlement_participant_not_member");
 
@@ -274,13 +282,11 @@ export function validateSettlementVoid(state: GroupLedgerState, fact: DecryptedS
 }
 
 export function validateGuestClaim(state: GroupLedgerState, fact: DecryptedGuestClaim): FactValidation {
-  const owner = state.guestOwners.get(fact.guestId);
-  if (owner === undefined) return invalid("claim_guest_unknown");
   if (state.guestClaims.has(fact.guestId)) return invalid("claim_guest_claimed");
   if (!isAccepted(state, fact.userId)) return invalid("claim_user_not_accepted");
-  const current = activeGuestExpense(state, fact.guestId);
-  if (current === null) return invalid("claim_guest_unknown");
-  if (current.participantUserIds.includes(fact.userId)) {
+  const bills = activeBillsWith(state, fact.guestId);
+  if (bills.length === 0) return invalid("claim_guest_unknown");
+  if (bills.some((money) => userParticipantIdsOf(money).includes(fact.userId))) {
     return invalid("claim_user_already_participant");
   }
   return ok;

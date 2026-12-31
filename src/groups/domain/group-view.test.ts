@@ -616,6 +616,39 @@ describe("projectGroup edit refusals", () => {
     expect(refusalsFor(B)).toEqual({ [E1]: "assignment_room_editor" });
     expect(refusalsFor(C)).toEqual({ [E1]: "editor_not_allowed", [E2]: "editor_not_allowed" });
   });
+
+  it("lets whoever claimed a guest change the bills that guest is on", () => {
+    const guestId = uid("10000000", 1);
+    const withGuest: MoneyV1 = {
+      ...split(A, [
+        [A, 500],
+        [guestId, 500],
+      ]),
+      participants: [
+        { kind: "user", userId: A },
+        { kind: "guest", guestId, displayName: "Carlinha" },
+      ],
+    };
+    const facts = [
+      membership(A),
+      membership(C),
+      version({ expenseId: E1, versionNo: 1, authorId: A, money: withGuest, minute: 1 }),
+    ];
+    const refusalsOf = (ledger: CachedGroupLedger) =>
+      projectGroup({
+        meta: metadata(),
+        ledger,
+        shown: ledger.state,
+        contents: new Map(),
+        viewerId: C,
+        moneyConfirmed: true,
+      }).snapshot.editRefusals;
+
+    expect(refusalsOf(ledgerOf(facts))).toEqual({ [E1]: "editor_not_allowed" });
+    seq += 1;
+    const claim: DecryptedFact = { kind: "guest_claim", seq, groupId: GROUP, guestId, userId: C, createdAt: at(2) };
+    expect(refusalsOf(ledgerOf([...facts, claim]))).toEqual({});
+  });
 });
 
 describe("storeEventOf", () => {

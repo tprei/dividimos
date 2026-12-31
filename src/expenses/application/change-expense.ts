@@ -37,7 +37,7 @@ import {
   assertValid,
 } from "@/ledger/application/append-fact";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
-import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
+import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
 
 function currentEntry(
   state: GroupLedgerState,
@@ -354,7 +354,7 @@ async function sealExpense(
     money: base.money,
     moneyJson: base.moneyJson,
   });
-  assertValid(validateExpenseVersion(state, candidate));
+  assertValid(checkNewExpenseVersion(state, candidate));
   const sealed = await sealExpenseVersion({
     metadata: expenseVersionMetadata(candidate),
     money: base.money,

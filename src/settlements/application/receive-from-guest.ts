@@ -35,8 +35,9 @@ export function onReceiptLanded(listener: (receipt: LandedReceipt) => void): () 
 
 function couldStillCount(state: GroupLedgerState, receipt: HeldReceipt): boolean {
   if (state.settlements.has(receipt.id)) return false;
-  const { guestId, creditorId, amountCents, allowOverpay } = receipt;
-  return allowOverpay || debtCovers(state, { fromKind: "guest", fromId: guestId, toUserId: creditorId }, amountCents);
+  if (receipt.allowOverpay) return true;
+  const parties = { fromKind: "guest", fromId: receipt.guestId, toUserId: receipt.creditorId } as const;
+  return debtCovers(state, parties, receipt.amountCents);
 }
 
 /**

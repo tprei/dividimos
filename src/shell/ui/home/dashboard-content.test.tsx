@@ -1174,8 +1174,7 @@ describe("DashboardContent", () => {
     expect(screen.queryByRole("button", { name: "Lembrar" })).not.toBeInTheDocument();
   });
 
-  it("records an above-cap guest receipt only after choosing the override", async () => {
-    mutations.recordSettlement.mockResolvedValue({});
+  it("never records more than a guest owes me", () => {
     seedStore([
       snapshot({
         balances: [
@@ -1194,24 +1193,7 @@ describe("DashboardContent", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Digitar outro valor/ }));
     fireEvent.change(within(sheet).getByRole("textbox", { name: "Valor recebido" }), { target: { value: "45,00" } });
     expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Recebi a mais" }));
-    const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
-    expect(
-      within(sheet).getByText("Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."),
-    ).toBeVisible();
-    fireEvent.change(amount, { target: { value: "45,01" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Registrar/ }));
-
-    await waitFor(() =>
-      expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
-        groupId: "g1",
-        operationId: expect.any(String),
-        from: { kind: "guest", id: "guest-1" },
-        toUserId: me.id,
-        amountCents: 4501,
-        allowOverpay: true,
-      }),
-    );
+    expect(within(sheet).queryByRole("button", { name: "Recebi a mais" })).not.toBeInTheDocument();
   });
 
   it("displays the frozen balance of a former guest as a static row", () => {

@@ -59,7 +59,7 @@ export function projectGroup(input: {
     if (entry.current?.lifecycle !== "active") continue;
     expenseVersions[expenseId] = entry.current.versionNo;
     if (!entry.unsupported) expenseCount += 1;
-    const refusal = editRefusalOf(entry, viewerId);
+    const refusal = editRefusalOf(state, entry, viewerId);
     if (refusal !== null) editRefusals[expenseId] = refusal;
   }
   const settlements = settlementsOf(state);

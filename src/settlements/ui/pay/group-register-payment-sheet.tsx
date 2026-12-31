@@ -224,7 +224,7 @@ export function GroupRegisterPaymentSheet({
               isConfirming={isConfirming}
               amountCents={amountCents}
               isDisabled={isDisabled}
-              overpayLabel={formDisabled ? null : overpayLabel}
+              overpayLabel={formDisabled || guest ? null : overpayLabel}
               onToggleOverpaying={() => {
                 startOver();
                 setOverpaying(!overpaying);
