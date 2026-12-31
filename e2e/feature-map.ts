@@ -710,6 +710,9 @@ export const features: Feature[] = [
     proofs: [
       vitest("src/app/app/bill/new/group-guests.test.tsx", "comes with who was on the last one, as the same guest, who needs no new link"),
       vitest("src/app/app/bill/new/group-guests.test.tsx", "waits to know who was on the last one before it can be saved"),
+      vitest("src/expenses/ui/wizard/group-people.test.tsx", "suggests the group's guests apart from its members"),
+      vitest("src/expenses/ui/wizard/group-people.test.tsx", "creates a new guest, even with the name of one the group has"),
+      vitest("src/expenses/ui/wizard/people-picker.test.tsx", "offers the group's guests with the typed name, told apart, and always a new one"),
       synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
       synthetic("expense-payer-cleanup", "removing a guest deletes guest/share references and preserves the valid registered payer when total is unchanged (#495 item 25)"),
     ],

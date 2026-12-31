@@ -62,7 +62,6 @@ export function FindPerson({
         selectedIds={selectedIds}
         showSuggestions={showSuggestions}
         autoFocus
-        emptyHint="Quem não tem conta entra só com o nome e recebe a parte por um link."
         onAddPerson={onAddPerson}
         onAddGuest={onAddGuest}
       />

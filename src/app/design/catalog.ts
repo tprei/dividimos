@@ -47,6 +47,8 @@ import { moneyExamples } from "@/shared/ui/money.examples";
 import { myPartExamples } from "@/shared/ui/my-part.examples";
 import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
 import { personToggleExamples } from "@/expenses/ui/wizard/person-toggle.examples";
+import { groupPeopleExamples } from "@/expenses/ui/wizard/group-people.examples";
+import { whoIsInExamples } from "@/expenses/ui/wizard/who-is-in.examples";
 import { quantityPriceExamples } from "@/expenses/ui/quantity-price.examples";
 import { quantityStepperExamples } from "@/expenses/ui/quantity-stepper.examples";
 import { peopleRailExamples } from "@/rooms/ui/board/people-rail.examples";
@@ -126,6 +128,7 @@ export const CATALOG: readonly ExampleSet[] = [
   deleteBillDialogExamples,
   emptyStateExamples,
   groupAvatarExamples,
+  groupPeopleExamples,
   groupPickListExamples,
   guestAvatarExamples,
   heroChromeButtonExamples,
@@ -177,6 +180,7 @@ export const CATALOG: readonly ExampleSet[] = [
   unreadBadgeExamples,
   userAvatarExamples,
   viewLayerExamples,
+  whoIsInExamples,
 ];
 
 export interface FoundExample {

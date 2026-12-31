@@ -190,6 +190,46 @@ describe("PeoplePicker", () => {
     expect(onAddPerson).not.toHaveBeenCalled();
   });
 
+  it("offers the group's guests with the typed name, told apart, and always a new one", async () => {
+    seedStore([]);
+    const user = userEvent.setup();
+    const onAddGroupGuest = vi.fn();
+    const { onAddGuest } = renderPicker({
+      groupGuests: [
+        { id: "g-joao", name: "João", label: "João" },
+        { id: "g-joao-2", name: "João", label: "João 2" },
+        { id: "g-lu", name: "Lu", label: "Lu" },
+      ],
+      onAddGroupGuest,
+    });
+
+    await user.type(field(), "joao");
+    expect(screen.queryByRole("button", { name: /Lu/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Adicionar João 2, convidado existente" }));
+    expect(onAddGroupGuest).toHaveBeenCalledExactlyOnceWith("g-joao-2");
+
+    await user.type(field(), "João");
+    await user.click(screen.getByRole("button", { name: "Adicionar João como convidado" }));
+    expect(onAddGuest).toHaveBeenCalledExactlyOnceWith("João");
+  });
+
+  it("adds the existing guest on Enter, and a new one only when no guest matches", async () => {
+    seedStore([]);
+    const user = userEvent.setup();
+    const onAddGroupGuest = vi.fn();
+    const { onAddGuest } = renderPicker({
+      groupGuests: [{ id: "g-joao", name: "João", label: "João" }],
+      onAddGroupGuest,
+    });
+
+    await user.type(field(), "joao{Enter}");
+    expect(onAddGroupGuest).toHaveBeenCalledExactlyOnceWith("g-joao");
+    expect(onAddGuest).not.toHaveBeenCalled();
+
+    await user.type(field(), "João Pedro{Enter}");
+    expect(onAddGuest).toHaveBeenCalledExactlyOnceWith("João Pedro");
+  });
+
   it("adds the known person explicitly on click when the typed name matches, not a guest", async () => {
     const ana = person("user-2", "anapaula", "Ana Paula");
     seedStore([snapshot("g1", "group", [member("g1", meProfile, "accepted"), member("g1", ana, "accepted")])]);

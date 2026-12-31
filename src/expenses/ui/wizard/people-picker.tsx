@@ -8,15 +8,23 @@ import type { Me, Person } from "@/people/domain/person";
 import { usePeoplePicker } from "./use-people-picker";
 import { PeoplePickerResults } from "./people-picker-results";
 
+export interface GroupGuestOption {
+  id: string;
+  name: string;
+  /** The name that already tells two guests apart. */
+  label: string;
+}
+
 export interface PeoplePickerProps {
   me: Me;
   selectedIds: readonly string[];
   showSuggestions: boolean;
   autoFocus?: boolean;
-  /** Shown under the field until something is typed. */
-  emptyHint?: string;
+  /** People with no account who are already in the bill's group. */
+  groupGuests?: readonly GroupGuestOption[];
   onAddPerson: (profile: Person) => void;
   onAddGuest: (name: string) => void;
+  onAddGroupGuest?: (id: string) => void;
 }
 
 export function PeoplePicker({
@@ -24,11 +32,20 @@ export function PeoplePicker({
   selectedIds,
   showSuggestions,
   autoFocus = false,
-  emptyHint,
+  groupGuests,
   onAddPerson,
   onAddGuest,
+  onAddGroupGuest,
 }: PeoplePickerProps): React.JSX.Element {
-  const picker = usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson, onAddGuest });
+  const picker = usePeoplePicker({
+    me,
+    selectedIds,
+    showSuggestions,
+    groupGuests,
+    onAddPerson,
+    onAddGuest,
+    onAddGroupGuest,
+  });
   const {
     query,
     setQuery,
@@ -43,8 +60,10 @@ export function PeoplePicker({
     lookup,
     foundProfile,
     showGuest,
+    guestMatches,
     addPerson,
     addGuest,
+    addGroupGuest,
   } = picker;
 
   return (
@@ -82,6 +101,9 @@ export function PeoplePicker({
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventDefault();
+              const firstGuest = guestMatches.find((guest) => !selected.has(guest.id));
+              if (firstGuest) addGroupGuest(firstGuest);
+              if (guestMatches.length > 0) return;
               if (handleQuery.kind === "explicit") {
                 const knownExact = knownPeople.find((profile) => profile.handle.toLowerCase() === handleQuery.handle);
                 if (knownExact) addPerson(knownExact);
@@ -100,7 +122,7 @@ export function PeoplePicker({
           />
         </div>
       </div>
-      <PeoplePickerResults picker={picker} emptyHint={emptyHint} />
+      <PeoplePickerResults picker={picker} />
     </motion.div>
   );
 }
