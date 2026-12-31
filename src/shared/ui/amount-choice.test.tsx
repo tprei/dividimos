@@ -86,6 +86,28 @@ describe("AmountChoice", () => {
     expect(onChange).toHaveBeenLastCalledWith(17238);
   });
 
+  it("has nothing to offer when nothing is owed, so the person types the amount", async () => {
+    const onChange = vi.fn();
+    render(
+      <AmountChoice
+        maxCents={5000}
+        wholeCents={0}
+        valueCents={0}
+        onChange={onChange}
+        tone="negative"
+        label="Valor do pagamento"
+        leftLabel="Depois disso, faltam"
+      />,
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByText(/O máximo é/)).toHaveTextContent("O máximo é R$ 50,00");
+
+    const field = screen.getByRole("textbox", { name: "Valor do pagamento" });
+    expect(field).not.toHaveFocus();
+    await userEvent.setup().type(field, "7");
+    expect(onChange).toHaveBeenLastCalledWith(700);
+  });
+
   it("offers no half of a tiny amount", () => {
     setup(150);
     expect(screen.queryByRole("button", { name: /Metade/ })).not.toBeInTheDocument();

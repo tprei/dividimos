@@ -136,6 +136,41 @@ test.describe("Group register payment", () => {
     });
   });
 
+  test("does not offer the same Pix again after whoever received it recorded it", async ({ seed, newSession }) => {
+    const ana = await seed.createUser({ name: "Ana Paga" });
+    const bia = await seed.createUser({ name: "Bia Recebe" });
+    const caio = await seed.createUser({ name: "Caio Espera" });
+    const group = await seed.createGroup(ana.id, [bia.id, caio.id], "Grupo Pix");
+    for (const friend of [bia, caio]) {
+      await seed.createExpense(group.id, friend.id, [ana.id, friend.id], {
+        title: `Conta de ${friend.name}`, totalCents: 10000, expenseType: "single_amount",
+      });
+    }
+
+    const { page: biasPhone } = await newSession(bia);
+    await biasPhone.goto(`/app/groups/${group.id}/chat`);
+    await biasPhone.waitForLoadState("networkidle");
+    await openPayment(biasPhone);
+    const received = biasPhone.getByTestId("group-payment-sheet");
+    await expect(received.getByRole("radio", { name: "Ana pagou" })).toBeChecked();
+    await expect(shownDebt(biasPhone, "50,00")).toBeVisible();
+    await biasPhone.getByTestId("group-payment-confirm").click();
+    const id = await paymentId(seed, group.id);
+
+    const { page } = await newSession(ana);
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await page.waitForLoadState("networkidle");
+    await openPayment(page);
+    const people = page.getByRole("radiogroup", { name: "Com quem?" });
+    await expect(people.getByRole("radio", { name: caio.name })).toBeChecked();
+    await people.getByRole("radio", { name: bia.name }).click();
+    const sheet = page.getByTestId("group-payment-sheet");
+    await expect(sheet.getByRole("textbox", { name: "Valor do pagamento" })).toHaveValue("");
+    await expect(sheet).toContainText(/O máximo é R\$\s50,00/);
+    await expect(sheet.getByTestId("group-payment-confirm")).toBeDisabled();
+    expect(await seed.settlementIds(group.id)).toEqual([id]);
+  });
+
   test("sends a payment redone after a reload under the same operation id", async ({
     page,
     seed,

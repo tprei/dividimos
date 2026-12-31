@@ -1174,12 +1174,14 @@ describe("DashboardContent", () => {
     expect(screen.queryByRole("button", { name: "Lembrar" })).not.toBeInTheDocument();
   });
 
-  it("never records more than a guest owes me", () => {
+  it("records more than a guest owes me, up to all they owe in the group", async () => {
+    mutations.recordSettlement.mockResolvedValue({});
     seedStore([
       snapshot({
         balances: [
-          { kind: "guest", participantId: "guest-1", netCents: -4000 },
+          { kind: "guest", participantId: "guest-1", netCents: -6000 },
           { kind: "user", participantId: me.id, netCents: 4000 },
+          { kind: "user", participantId: carol.id, netCents: 2000 },
         ],
         guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
       }),
@@ -1191,9 +1193,19 @@ describe("DashboardContent", () => {
     const sheet = screen.getByRole("dialog", { name: "Registrar recebimento" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Outro valor" }));
     fireEvent.click(within(sheet).getByRole("button", { name: /^Digitar outro valor/ }));
-    fireEvent.change(within(sheet).getByRole("textbox", { name: "Valor recebido" }), { target: { value: "45,00" } });
-    expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
-    expect(within(sheet).queryByRole("button", { name: "Recebi a mais" })).not.toBeInTheDocument();
+    fireEvent.change(within(sheet).getByRole("textbox", { name: "Valor recebido" }), { target: { value: "60,00" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Registrar R\$\s60,00$/ }));
+
+    await waitFor(() =>
+      expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
+        groupId: "g1",
+        operationId: expect.any(String),
+        from: { kind: "guest", id: "guest-1" },
+        toUserId: me.id,
+        amountCents: 6000,
+        allowOverpay: true,
+      }),
+    );
   });
 
   it("displays the frozen balance of a former guest as a static row", () => {

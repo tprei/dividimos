@@ -2,11 +2,12 @@
 
 import { useMemo, useRef } from "react";
 import { displayNames, firstNameOf } from "@/people/domain/display-name";
+import { selectMemberDebtCents } from "@/settlements/application/amount-owed";
 import { unansweredPayment } from "@/settlements/application/landed-payments";
 import { haptics } from "@/shared/device/haptics";
-import { formatBRL } from "@/shared/kernel/cents";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
+import { useAppStore } from "@/store/app-store";
 import { GroupPaymentBody } from "./group-payment-body";
 import { GroupPaymentFooter } from "./group-payment-footer";
 import { GroupPaymentHeader } from "./group-payment-header";
@@ -35,6 +36,8 @@ export interface GroupGuestReceipt {
   id: string;
   name: string;
   amountCents: number;
+  /** Everything the guest owes in the group, the most they can pay. */
+  groupDebtCents: number;
   /** The balance cannot be read: nothing can be sent yet, and what was chosen stays. */
   unread: boolean;
   refused: boolean;
@@ -127,15 +130,20 @@ export function GroupRegisterPaymentSheet({
   const registered = registeredCents !== undefined;
   const refused = guestReceipt?.refused === true;
   const blocked = refused || guestReceipt?.unread === true;
+  const pairDebtCents =
+    guestReceipt?.amountCents ??
+    (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0);
+  const payerDebtCents = useAppStore((state) =>
+    groupId && fromId ? selectMemberDebtCents(state, groupId, fromId) : 0,
+  );
   const amount = useGroupPaymentAmount({
-    liveDebtCents:
-      guestReceipt?.amountCents ??
-      (counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0),
+    pairDebtCents,
+    groupDebtCents: guestReceipt?.groupDebtCents ?? payerDebtCents,
     unanswered,
     refused: refused || registered,
     confirming: isConfirming,
   });
-  const { debtCents, amountCents, amountValid, overpaying, uncapped, hasDraft, startOver, setOverpaying } = amount;
+  const { amountCents, amountValid, allowOverpay, hasDraft, startOver } = amount;
 
   const { confirm, confirmation } = useConfirmation();
   const { showPending, guardedDismiss } = usePendingOperation(status, async () => {
@@ -153,11 +161,6 @@ export function GroupRegisterPaymentSheet({
   const formDisabled = isConfirming || blocked;
   const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !otherId;
   const choosesPerson = counterparties.length > 1;
-
-  let overpayLabel: string;
-  if (overpaying) overpayLabel = debtCents > 0 ? `Voltar pra dívida de ${formatBRL(debtCents)}` : "Cancelar";
-  else if (debtCents === 0) overpayLabel = "Registrar pagamento mesmo assim";
-  else overpayLabel = payerIsSelf ? "Paguei a mais" : "Recebi a mais";
 
   return (
     <Dialog
@@ -192,7 +195,6 @@ export function GroupRegisterPaymentSheet({
             {proof && <PaymentProof url={proof.url} />}
 
             <GroupPaymentBody
-              guest={guest}
               asksWhoPaid={!guest && proof === undefined}
               refused={blocked}
               counterparties={counterparties}
@@ -208,12 +210,11 @@ export function GroupRegisterPaymentSheet({
               onPickCounterparty={(member) => {
                 if (member.id === counterparty?.id) return;
                 haptics.selectionChanged();
-                amount.startWithOtherPerson();
+                startOver();
                 pickCounterparty(member);
               }}
               onPickDirection={(next) => {
-                // Without a limit the number is the person's own; with one it belongs to the debt that just changed.
-                if (!uncapped) startOver();
+                startOver();
                 pickDirection(next);
               }}
             />
@@ -224,15 +225,10 @@ export function GroupRegisterPaymentSheet({
               isConfirming={isConfirming}
               amountCents={amountCents}
               isDisabled={isDisabled}
-              overpayLabel={formDisabled || guest ? null : overpayLabel}
-              onToggleOverpaying={() => {
-                startOver();
-                setOverpaying(!overpaying);
-              }}
               onConfirm={() => {
                 if (!otherId || isDisabled) return;
                 amount.keepSent();
-                onConfirm({ counterpartyId: otherId, payerIsSelf, amountCents, allowOverpay: overpaying });
+                onConfirm({ counterpartyId: otherId, payerIsSelf, amountCents, allowOverpay });
               }}
               onLeavePending={onLeavePending}
             />
