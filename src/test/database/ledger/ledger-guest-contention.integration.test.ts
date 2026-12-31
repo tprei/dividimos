@@ -53,7 +53,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
   async function resolveReady(actor: E2eeActor, token: string): Promise<void> {
     const capability = actorRpcValue(
-      await actor.client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }),
+      await actor.client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 3 }),
       decodeLedgerClaimCapability,
     );
     expect(capability.status).toBe("ready");
@@ -210,7 +210,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
     expect(await claimState(groupId, guestId, claimant.userId)).toEqual({ claimedBy: null, member: false });
     const capability = actorRpcValue(
-      await claimant.client.rpc("resolve_ledger_guest_claim", { p_token: credential.token, p_preview_version: 2 }),
+      await claimant.client.rpc("resolve_ledger_guest_claim", { p_token: credential.token, p_preview_version: 3 }),
       decodeLedgerClaimCapability,
     );
     expect(capability).toEqual({ status: "not_found" });

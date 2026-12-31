@@ -28,6 +28,10 @@ export type LedgerClaimCapability =
       currentEpoch: number;
       sealedKeyring: string;
       sealedPreview: string;
+      /** The active bills that list the guest now. A database without migration 620 says neither this nor the next. */
+      billCount?: number;
+      /** Where in the ledger a bill or payment of theirs changed last. */
+      changedAtSeq?: number;
     };
 
 export type IssuedLedgerClaim = { token: string; expiresAt: string };

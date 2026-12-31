@@ -75,6 +75,8 @@ beforeEach(async () => {
       currentEpoch: 1,
       sealedKeyring: toPgBytea(keyring.sealed),
       sealedPreview: toPgBytea(sealedPreview),
+      billCount: 1,
+      changedAtSeq: 3,
     }),
     redeem_ledger_guest_claim: () => {
       redeemed += 1;

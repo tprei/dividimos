@@ -231,7 +231,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       { auth: { persistSession: false, autoRefreshToken: false } },
-    ).rpc("resolve_ledger_guest_claim", { p_token: claim.token, p_preview_version: 2 });
+    ).rpc("resolve_ledger_guest_claim", { p_token: claim.token, p_preview_version: 3 });
     expect(resolved).toEqual({ status: "not_found" });
     await expectActorsAgree([owner], groupId);
   });

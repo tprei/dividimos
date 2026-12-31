@@ -47,7 +47,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest claim keyrings"
       await rpcDecoded(
         anonClient(),
         "resolve_ledger_guest_claim",
-        { p_token: token, p_preview_version: 2 },
+        { p_token: token, p_preview_version: 3 },
         decodeLedgerClaimCapability,
       ),
     ).toMatchObject({
