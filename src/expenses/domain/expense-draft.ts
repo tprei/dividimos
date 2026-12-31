@@ -66,8 +66,10 @@ export interface DraftSplit {
 export interface Guest {
   /** Local ID with "guest_" prefix to distinguish from user IDs. */
   id: string;
-  /** Display name entered by the expense creator. */
+  /** What everybody sees. "Ana 2" for a new guest when the group already has an Ana. */
   name: string;
+  /** What was typed, when the name had to change. */
+  typedName?: string;
   /** Phone number from contact picker, used for WhatsApp claim link delivery. */
   phone?: string;
   /** Persisted guest UUID when loaded from server; null for locally-created guests. */

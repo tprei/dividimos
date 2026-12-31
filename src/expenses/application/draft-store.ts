@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { ExpenseAllocationIssue } from "@/expenses/domain/allocation-summary";
 import { handOverGuestPlace } from "@/expenses/domain/claimed-guest";
+import { tellGuestsApart } from "@/expenses/domain/group-guest";
+import type { GroupGuest } from "@/ledger/domain/spending";
 import { sharesByPerson } from "@/expenses/domain/division";
 import { draftFromDetail } from "@/expenses/domain/draft-from-detail";
 import { equalBillSplits, fixedBillSplits, percentBillSplits, sameBillSplits } from "@/expenses/domain/edit-bill-split";
@@ -120,9 +122,12 @@ function withRecordedGuestIds({ expense, guests }: Pick<ExpenseDraft, "expense" 
 }
 
 /** Who a new guest is seen next to: the other guests of the bill and of its group. */
-function guestIdsAround({ expense, guests }: Pick<ExpenseDraft, "expense" | "guests">): string[] {
-  const group = useAppStore.getState().groups[expense?.groupId ?? ""];
-  return [...guests, ...(group?.guests ?? [])].map(({ id }) => id);
+function guestIdsAround(draft: Pick<ExpenseDraft, "expense" | "guests">): string[] {
+  return [...draft.guests, ...guestsOfGroup(draft)].map(({ id }) => id);
+}
+
+function guestsOfGroup({ expense }: Pick<ExpenseDraft, "expense">): readonly GroupGuest[] {
+  return useAppStore.getState().groups[expense?.groupId ?? ""]?.guests ?? [];
 }
 
 const NO_DISCOUNT = { discountCents: 0 };
@@ -245,13 +250,18 @@ export const useDraftStore = create<DraftState>()(
               : {},
           ),
         replacePeople: (groupSelection, people) => edit((state) => withPeople(state, groupSelection, people)),
-        stopAwaitingGuests: () => edit(() => ({ awaitsGroupGuests: false })),
+        stopAwaitingGuests: () =>
+          edit((state) => ({
+            awaitsGroupGuests: false,
+            guests: tellGuestsApart(state.guests, guestsOfGroup(state)),
+          })),
         addGuest: (name, phone) => {
           let id = "";
           edit((state) => {
             const mintedId = newGuestId(guestIdsAround(state), () => crypto.randomUUID());
             id = draftGuestId(mintedId);
-            return { guests: [...state.guests, { id, name, phone, remoteId: null, mintedId }] };
+            const guest = { id, name, phone, remoteId: null, mintedId };
+            return { guests: tellGuestsApart([...state.guests, guest], guestsOfGroup(state)) };
           });
           return id;
         },
