@@ -6,7 +6,13 @@ import React from "react";
 // Ensure DOM cleanup between tests
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
 });
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...(await import("./next-navigation")),
+}));
 
 // Mock framer-motion to render plain elements (avoids animation-related
 // duplicate renders and timing issues in happy-dom)
