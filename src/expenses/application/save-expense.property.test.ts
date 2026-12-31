@@ -3,15 +3,12 @@ import {
   awaitProjectionRefreshes,
   bindServer,
   cleanupMutationRace,
+  editTo,
   foldServer,
-  headerFor,
-  payloadFor,
-  projectionRefresh,
+  openBill,
   resetMutationRace,
-  seedServer,
   setupMutationRaceKeys,
-  startSession,
-  uuid,
+  type Bill,
   type Server,
 } from "@/test/encrypted-mutations-race-test-support";
 import fc from "fast-check";
@@ -20,7 +17,6 @@ import { readGroup } from "@/groups/application/read-group";
 import {
   createWriteSlot,
   newDeleteIntent,
-  newEditIntent,
   newRestoreIntent,
   type DeleteIntent,
   type EditIntent,
@@ -34,7 +30,6 @@ import { deleteExpense, editExpense, restoreExpense } from "./save-expense";
 
 /** A lost request never reaches the server. A lost answer does, so the change is stored and the phone sees an error. */
 type Signal = "good" | "request lost" | "answer lost";
-type Bill = { groupId: string; expenseId: string; server: Server };
 
 const signal = fc.constantFrom<Signal>("good", "request lost", "answer lost");
 const anotherPhone = fc.record({
@@ -45,36 +40,14 @@ const anotherPhone = fc.record({
 /** The nightly soak runs each of these 5,000 times, which takes longer than a test usually may. */
 const SOAK = { timeout: 300_000 };
 
-let runs = 0;
-
 beforeAll(setupMutationRaceKeys);
 beforeEach(resetMutationRace);
 afterEach(cleanupMutationRace);
-
-async function openBill(): Promise<Bill> {
-  runs += 1;
-  projectionRefresh.mockClear();
-  const groupId = uuid(2, runs);
-  const expenseId = uuid(3, runs);
-  const server = await seedServer({ groupId, expenseId });
-  await startSession(server);
-  return { groupId, expenseId, server };
-}
 
 function storedBill({ expenseId, server }: Bill) {
   const stored = server.expenses.get(expenseId);
   if (stored === undefined) throw new Error("the server lost the bill");
   return stored;
-}
-
-function editTo({ groupId, expenseId }: Bill, totalCents: number, expectedVersionNo: number): EditIntent {
-  return newEditIntent({
-    groupId,
-    expenseId,
-    expectedVersionNo,
-    header: headerFor(totalCents),
-    payload: payloadFor(totalCents),
-  });
 }
 
 /** Once the signal drops it stays gone until the next tap. */

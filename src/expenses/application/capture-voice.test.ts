@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseVoiceExpenseCommand, transcribeVoiceAudio } from "./capture-voice";
 import type { SpokenExpense } from "../domain/parsed-expense";
 import { spokenExpense } from "@/test/receipt-fixtures";
+import { jsonResponse } from "./json-response-test-support";
 
 const result: SpokenExpense = spokenExpense({
   title: "Uber",
@@ -15,12 +16,7 @@ describe("parseVoiceExpenseCommand", () => {
   });
 
   it("POSTs the trimmed transcript and members and returns the parsed result", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(result), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(result));
     vi.stubGlobal("fetch", fetchMock);
 
     const members = [{ handle: "joao", name: "João Silva" }];
@@ -39,15 +35,7 @@ describe("parseVoiceExpenseCommand", () => {
   });
 
   it("throws the route's message on a refusal", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "Texto muito curto" }), {
-          status: 400,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "Texto muito curto" }, 400)));
 
     await expect(parseVoiceExpenseCommand({ text: "oi" })).rejects.toThrow("Texto muito curto");
   });
@@ -61,8 +49,7 @@ describe("parseVoiceExpenseCommand", () => {
   it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    const error = await parseVoiceExpenseCommand({ text: "oi" }).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: "network" });
+    await expect(parseVoiceExpenseCommand({ text: "oi" })).rejects.toMatchObject({ code: "network" });
   });
 });
 
@@ -72,12 +59,7 @@ describe("transcribeVoiceAudio", () => {
   });
 
   it("POSTs the blob as multipart form data and returns the transcript", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ transcript: "Uber com João 25 reais" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ transcript: "Uber com João 25 reais" }));
     vi.stubGlobal("fetch", fetchMock);
 
     const controller = new AbortController();
@@ -92,15 +74,8 @@ describe("transcribeVoiceAudio", () => {
   });
 
   it("throws the route's message on a refusal", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "Não ouvi nada. Tente de novo." }), {
-          status: 422,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
+    const refusal = jsonResponse({ error: "Não ouvi nada. Tente de novo." }, 422);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(refusal));
 
     await expect(transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal)).rejects.toThrow(
       "Não ouvi nada. Tente de novo.",
@@ -118,36 +93,25 @@ describe("transcribeVoiceAudio", () => {
   it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    const error = await transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal).catch(
-      (caught: unknown) => caught,
-    );
-    expect(error).toMatchObject({ code: "network" });
+    await expect(transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal)).rejects.toMatchObject({
+      code: "network",
+    });
   });
 
   it("lets an aborted request pass through as AbortError", async () => {
     const abort = new DOMException("aborted", "AbortError");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
 
-    const error = await transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal).catch(
-      (caught: unknown) => caught,
-    );
-    expect((error as Error).name).toBe("AbortError");
+    await expect(transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
   });
 
   it("throws RequestError(invalid_wire) when the transcript is missing", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ nope: true }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ nope: true })));
 
-    const error = await transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal).catch(
-      (caught: unknown) => caught,
-    );
-    expect(error).toMatchObject({ code: "invalid_wire" });
+    await expect(transcribeVoiceAudio(new Blob(["x"]), new AbortController().signal)).rejects.toMatchObject({
+      code: "invalid_wire",
+    });
   });
 });

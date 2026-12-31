@@ -8,6 +8,7 @@ import {
   awaitProjectionRefreshes,
   bindServer,
   cleanupMutationRace,
+  editTo,
   foldServer,
   headerFor,
   notified,
@@ -34,7 +35,7 @@ import { recordSettlement, voidSettlement } from "@/settlements/application/save
 import { RequestError } from "@/shared/kernel/request-error";
 import { readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
-import { newDeleteIntent, newEditIntent, newVoidIntent } from "@/ledger/application/write-intent";
+import { newDeleteIntent, newVoidIntent } from "@/ledger/application/write-intent";
 
 let runSeq = 0;
 
@@ -103,15 +104,8 @@ describe("encrypted mutations under interleaved responses", () => {
               }
               case "edit": {
                 const shown = useAppStore.getState().expenses[expenseId]?.versionNo ?? 1;
-                return editExpense(
-                  newEditIntent({
-                    groupId,
-                    expenseId,
-                    expectedVersionNo: next.stale ? shown - 1 : shown,
-                    header: headerFor(next.totalCents),
-                    payload: payloadFor(next.totalCents),
-                  }),
-                ).catch(() => undefined);
+                const expected = next.stale ? shown - 1 : shown;
+                return editExpense(editTo({ groupId, expenseId }, next.totalCents, expected)).catch(() => undefined);
               }
               case "delete":
                 return deleteExpense(newDeleteIntent({ groupId, expenseId })).catch(() => undefined);
@@ -223,17 +217,10 @@ describe("encrypted mutations under interleaved responses", () => {
       },
     });
 
-    await expect(
-      editExpense(
-        newEditIntent({
-          groupId,
-          expenseId,
-          expectedVersionNo: 1,
-          header: headerFor(20_000),
-          payload: payloadFor(20_000),
-        }),
-      ),
-    ).rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
+    await expect(editExpense(editTo({ groupId, expenseId }, 20_000, 1))).rejects.toMatchObject({
+      code: "fact_rejected",
+      cause: "departed_member_net_change",
+    });
     await awaitProjectionRefreshes();
 
     const cached = await readCachedLedger(groupId);

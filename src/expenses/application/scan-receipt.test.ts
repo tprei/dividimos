@@ -11,6 +11,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { scanFailure, scanReceipt, ReceiptTimeoutError, ReceiptInvalidError } from "./scan-receipt";
 import type { ScannedReceipt } from "../domain/receipt";
 import { scannedReceipt } from "@/test/receipt-fixtures";
+import { jsonResponse } from "./json-response-test-support";
 
 const mockOcrResult: ScannedReceipt = scannedReceipt({
   merchant: "Bar do Zeca",
@@ -37,14 +38,17 @@ function createMockFile(name = "receipt.jpg", type = "image/jpeg"): File {
   return new File(["fake-image-data"], name, { type });
 }
 
+function answerOcr(body: unknown, status = 200) {
+  return vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(body, status));
+}
+
 describe("scanReceipt", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("compresses the image, sends base64 to OCR API, and returns result", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(mockOcrResult), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const fetchSpy = answerOcr(mockOcrResult);
 
     const file = createMockFile();
     const result = await scanReceipt(file);
@@ -61,44 +65,30 @@ describe("scanReceipt", () => {
     expect(body.mimeType).toBe("image/jpeg");
     expect(typeof body.image).toBe("string");
     expect(body.image.length).toBeGreaterThan(0);
-
-    fetchSpy.mockRestore();
   });
 
   it("throws on non-ok response with error message from body", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ error: "Imagem muito grande (max 4MB)" }), {
-        status: 413,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    answerOcr({ error: "Imagem muito grande (max 4MB)" }, 413);
 
     const file = createMockFile();
     await expect(scanReceipt(file)).rejects.toThrow("Imagem muito grande (max 4MB)");
-
-    fetchSpy.mockRestore();
   });
 
   it("never shows a status code when the response body is not JSON", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response("Internal Server Error", { status: 500 }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Internal Server Error", { status: 500 }));
 
     const file = createMockFile();
     await expect(scanReceipt(file)).rejects.toThrow("Algo deu errado. Você pode tentar de novo.");
-
-    fetchSpy.mockRestore();
   });
 
   it("says the connection failed when the request never leaves the phone", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
     const error = await scanReceipt(createMockFile()).catch((cause: unknown) => cause);
 
     expect(error).toBeInstanceOf(RequestError);
     expect((error as RequestError).code).toBe("network");
     expect(scanFailure(error).photoIsTheProblem).toBe(false);
-    fetchSpy.mockRestore();
   });
 
   it("points at the photo only when another one would help", () => {
@@ -110,40 +100,23 @@ describe("scanReceipt", () => {
   });
 
   it("throws ReceiptTimeoutError when response has timeout flag", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          error: "Não foi possível processar. Tente novamente ou adicione manualmente.",
-          timeout: true,
-        }),
-        { status: 504, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    answerOcr({ error: "Não foi possível processar. Tente novamente ou adicione manualmente.", timeout: true }, 504);
 
     const file = createMockFile();
     const err = await scanReceipt(file).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ReceiptTimeoutError);
     expect((err as ReceiptTimeoutError).timeout).toBe(true);
     expect((err as ReceiptTimeoutError).message).toContain("Tente novamente");
-
-    fetchSpy.mockRestore();
   });
 
   it("passes compressed file mimeType to API", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(mockOcrResult), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const fetchSpy = answerOcr(mockOcrResult);
 
     const pngFile = createMockFile("receipt.png", "image/png");
     await scanReceipt(pngFile);
 
     const body = JSON.parse(fetchSpy.mock.calls[0][1]?.body as string);
     expect(body.mimeType).toBe("image/png");
-
-    fetchSpy.mockRestore();
   });
 
   it("aborts the OCR request when the caller aborts", async () => {
@@ -164,54 +137,32 @@ describe("scanReceipt", () => {
     await assertion;
 
     expect(fetchSpy.mock.calls[0][1]?.signal?.aborted).toBe(true);
-    fetchSpy.mockRestore();
   });
 
   it("rejects an OCR result with zero items and a positive total (#477 637k: never inferred as single_amount)", async () => {
     const emptyItemsResult: ScannedReceipt = scannedReceipt({ merchant: "Bar do Zeca", totalCents: 5390 });
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(emptyItemsResult), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    answerOcr(emptyItemsResult);
 
     const file = createMockFile();
     await expect(scanReceipt(file)).rejects.toBeInstanceOf(ReceiptInvalidError);
-
-    fetchSpy.mockRestore();
   });
 
   it("rejects an OCR result with zero items and a zero total", async () => {
     const emptyResult: ScannedReceipt = scannedReceipt({ merchant: "Bar do Zeca", totalCents: 0 });
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(emptyResult), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    answerOcr(emptyResult);
 
     const file = createMockFile();
     const pending = scanReceipt(file);
     await expect(pending).rejects.toBeInstanceOf(ReceiptInvalidError);
     await expect(pending).rejects.toThrow("Não encontramos itens nessa foto");
-
-    fetchSpy.mockRestore();
   });
 
   it("accepts a receipt whose printed total disagrees with the item sum", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ ...mockOcrResult, totalCents: 4999 }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    answerOcr({ ...mockOcrResult, totalCents: 4999 });
 
     const file = createMockFile();
     const result = await scanReceipt(file);
     expect(result.totalCents).toBe(4999);
-
-    fetchSpy.mockRestore();
   });
 
   it.each([
@@ -226,17 +177,11 @@ describe("scanReceipt", () => {
       ],
       totalCents: 699,
     };
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(JSON.stringify(receipt), { status: 200, headers: { "Content-Type": "application/json" } }),
-      );
+    answerOcr(receipt);
 
     const pending = scanReceipt(createMockFile());
     if (accepted) await expect(pending).resolves.toEqual(receipt);
     else await expect(pending).rejects.toBeInstanceOf(ReceiptInvalidError);
-
-    fetchSpy.mockRestore();
   });
 
   it("rejects a receipt whose line arithmetic is broken", async () => {
@@ -252,17 +197,10 @@ describe("scanReceipt", () => {
       ],
       totalCents: 2500,
     });
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(brokenLineResult), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    answerOcr(brokenLineResult);
 
     const file = createMockFile();
     await expect(scanReceipt(file)).rejects.toBeInstanceOf(ReceiptInvalidError);
-
-    fetchSpy.mockRestore();
   });
 });
 

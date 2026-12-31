@@ -59,6 +59,9 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
 
 vi.mock("@/groups/application/read-group", () => ({
   showPendingFacts: vi.fn(async () => undefined),
+  readGroup: vi.fn(async () => {
+    throw new Error("unexpected readGroup");
+  }),
 }));
 
 vi.mock("@/ledger/infrastructure/fact-envelope", async (importOriginal) => {

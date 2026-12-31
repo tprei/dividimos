@@ -6,6 +6,7 @@ import type { Person } from "@/people/domain/person";
 import { buildScanDraftCandidate } from "./scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
 import { person } from "@/test/store-fixtures";
+import { okValue } from "@/test/result";
 
 const userAlice: Person = person({ id: "user-alice", handle: "alice", name: "Alice Silva" });
 
@@ -202,20 +203,20 @@ describe("scan-replacement & scan-commit", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), store.occurredOn!);
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
+    const value = okValue(result);
 
     // Items total: 2400 + 4500 = 6900
     // 10% fee on 6900 = 690
     // Fixed fee = 200
     // Grand total = 7790
-    expect(result.value.header.expenseType).toBe("itemized");
-    expect(result.value.header.totalCents).toBe(7790);
-    expect(result.value.header.serviceFeeBasisPoints).toBe(1000);
-    expect(result.value.header.fixedFeeCents).toBe(200);
-    expect(result.value.header.title).toBe("Bar do Zé");
-    expect(result.value.payload.items).toHaveLength(2);
-    expect(result.value.payload.items[0].totalPriceCents).toBe(2400);
-    expect(result.value.payload.items[1].totalPriceCents).toBe(4500);
-    expect(result.value.payload.items.map((item) => item.icon)).toEqual(["beer", undefined]);
+    expect(value.header.expenseType).toBe("itemized");
+    expect(value.header.totalCents).toBe(7790);
+    expect(value.header.serviceFeeBasisPoints).toBe(1000);
+    expect(value.header.fixedFeeCents).toBe(200);
+    expect(value.header.title).toBe("Bar do Zé");
+    expect(value.payload.items).toHaveLength(2);
+    expect(value.payload.items[0].totalPriceCents).toBe(2400);
+    expect(value.payload.items[1].totalPriceCents).toBe(4500);
+    expect(value.payload.items.map((item) => item.icon)).toEqual(["beer", undefined]);
   });
 });

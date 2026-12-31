@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseChatExpenseMessage } from "./capture-text";
 import type { TypedExpense } from "../domain/parsed-expense";
 import { typedExpense } from "@/test/receipt-fixtures";
+import { jsonResponse } from "./json-response-test-support";
 
 const result: TypedExpense = typedExpense({
   title: "Pizza",
@@ -17,12 +18,7 @@ describe("parseChatExpenseMessage", () => {
 
   it("POSTs the message and members with the abort signal", async () => {
     const controller = new AbortController();
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(result), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(result));
     vi.stubGlobal("fetch", fetchMock);
 
     const members = [{ handle: "maria", name: "Maria" }];
@@ -37,29 +33,14 @@ describe("parseChatExpenseMessage", () => {
   });
 
   it("throws the route's message on a refusal", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "Chat parser nao configurado" }), {
-          status: 503,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
+    const refusal = jsonResponse({ error: "Chat parser nao configurado" }, 503);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(refusal));
 
     await expect(parseChatExpenseMessage({ text: "pizza" })).rejects.toThrow("Chat parser nao configurado");
   });
 
   it("falls back to the fixed message when the refusal carries no error", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({}), {
-          status: 400,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, 400)));
 
     await expect(parseChatExpenseMessage({ text: "pizza" })).rejects.toThrow("Erro ao processar mensagem");
   });
@@ -67,8 +48,7 @@ describe("parseChatExpenseMessage", () => {
   it("throws RequestError(network) when offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    const error = await parseChatExpenseMessage({ text: "pizza" }).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: "network" });
+    await expect(parseChatExpenseMessage({ text: "pizza" })).rejects.toMatchObject({ code: "network" });
   });
 
   it("lets an abort propagate untouched", async () => {

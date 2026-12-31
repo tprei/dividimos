@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { selectPreviewDebts } from "@/test/preview-debts";
-import { userAlice, userBob, userCarlos } from "@/test/fixtures";
+import { userBob, userCarlos } from "@/test/fixtures";
 import type { Person } from "@/people/domain/person";
 import { person } from "@/test/store-fixtures";
+import { addDish, aliceItemizedDraft, aliceSingleAmountDraft } from "@/test/draft-fixtures";
 
 function makeUser(id: string, name: string): Person {
   return person({ id, handle: id, name });
@@ -15,11 +16,7 @@ describe("Edge cases", () => {
   });
 
   it("payer consumed nothing → full debt transfer to consumer", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Gift", "single_amount");
-    store.updateExpense({ totalAmountInput: 5000 });
-    store.addParticipant(userBob);
+    const store = aliceSingleAmountDraft("Gift", 5000, userBob);
 
     store.splitBillByFixed([{ userId: "user-bob", amountCents: 5000 }]);
     store.setPayerFull("user-alice");
@@ -32,12 +29,7 @@ describe("Edge cases", () => {
   });
 
   it("everyone consumed and paid equally → no debts", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Split", "single_amount");
-    store.updateExpense({ totalAmountInput: 9000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Split", 9000, userBob, userCarlos);
 
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
     store.splitPaymentEqually(["user-alice", "user-bob", "user-carlos"]);
@@ -47,12 +39,7 @@ describe("Edge cases", () => {
   });
 
   it("R$0.01 between 3 people → handles sub-cent gracefully", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Tiny", "single_amount");
-    store.updateExpense({ totalAmountInput: 1 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Tiny", 1, userBob, userCarlos);
 
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
     const splits = useDraftStore.getState().billSplits;
@@ -67,13 +54,9 @@ describe("Edge cases", () => {
   });
 
   it("switching expense type clears data properly", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "itemized");
-    store.addParticipant(userBob);
+    const store = aliceItemizedDraft("Test", userBob);
 
-    store.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 5000, totalPriceCents: 5000 });
-    const itemId = useDraftStore.getState().items[0].id;
+    const itemId = addDish("Pizza", 5000);
     store.assignItemsEqually([itemId], ["user-alice", "user-bob"]);
     store.setPayerFull("user-alice");
 
@@ -93,11 +76,7 @@ describe("Edge cases", () => {
   });
 
   it("switching from single_amount to itemized clears billSplits", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "single_amount");
-    store.updateExpense({ totalAmountInput: 10000 });
-    store.addParticipant(userBob);
+    const store = aliceSingleAmountDraft("Test", 10000, userBob);
     store.splitBillEqually(["user-alice", "user-bob"]);
     expect(useDraftStore.getState().billSplits).toHaveLength(2);
 
@@ -107,12 +86,7 @@ describe("Edge cases", () => {
   });
 
   it("large expense: R$10,000 split 5 ways", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Expensive", "single_amount");
-    store.updateExpense({ totalAmountInput: 1000000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Expensive", 1000000, userBob, userCarlos);
     const dave = makeUser("dave", "Dave");
     const eve = makeUser("eve", "Eve");
     store.addParticipant(dave);
@@ -128,12 +102,7 @@ describe("Edge cases", () => {
   });
 
   it("no payers set → produces no preview debts", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "single_amount");
-    store.updateExpense({ totalAmountInput: 6000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Test", 6000, userBob, userCarlos);
 
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
 
@@ -141,12 +110,7 @@ describe("Edge cases", () => {
   });
 
   it("rounding: 3-way split totals match", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "single_amount");
-    store.updateExpense({ totalAmountInput: 10000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Test", 10000, userBob, userCarlos);
 
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
 
@@ -156,14 +120,9 @@ describe("Edge cases", () => {
   });
 
   it("itemized rounding: service fee on odd split", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "itemized");
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceItemizedDraft("Test", userBob, userCarlos);
 
-    store.addItem({ description: "Shared", quantity: 1000, unitPriceCents: 10000, totalPriceCents: 10000 });
-    const itemId = useDraftStore.getState().items[0].id;
+    const itemId = addDish("Shared", 10000);
     store.assignItemsEqually([itemId], ["user-alice", "user-bob", "user-carlos"]);
 
     const splits = useDraftStore.getState().splits;
@@ -177,11 +136,8 @@ describe("Edge cases", () => {
   });
 
   it("reset clears everything", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "itemized");
-    store.addParticipant(userBob);
-    store.addItem({ description: "Pizza", quantity: 1000, unitPriceCents: 5000, totalPriceCents: 5000 });
+    const store = aliceItemizedDraft("Test", userBob);
+    addDish("Pizza", 5000);
 
     store.reset();
 

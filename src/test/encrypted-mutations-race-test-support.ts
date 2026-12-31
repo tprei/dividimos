@@ -30,6 +30,7 @@ import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
 import { startNewSession } from "@/shared/backend/session";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
 import { expensePayload, expenseHeader } from "@/test/fixtures";
 import { membership } from "@/test/store-fixtures";
 import { sealedMetadata } from "@/test/wire-fixtures";
@@ -588,7 +589,36 @@ async function startSession(server: Server, user: Me = ME): Promise<void> {
   await readGroup(server.groupId);
 }
 
-export type { Server };
+type Bill = { groupId: string; expenseId: string; server: Server; seq: number };
+
+let openedBills = 0;
+
+async function openBill(): Promise<Bill> {
+  openedBills += 1;
+  const seq = openedBills;
+  projectionRefresh.mockClear();
+  const groupId = uuid(2, seq);
+  const expenseId = uuid(3, seq);
+  const server = await seedServer({ groupId, expenseId });
+  await startSession(server);
+  return { groupId, expenseId, server, seq };
+}
+
+function editTo(
+  { groupId, expenseId }: Pick<Bill, "groupId" | "expenseId">,
+  totalCents: number,
+  expectedVersionNo: number,
+): EditIntent {
+  return newEditIntent({
+    groupId,
+    expenseId,
+    expectedVersionNo,
+    header: headerFor(totalCents),
+    payload: payloadFor(totalCents),
+  });
+}
+
+export type { Bill, Server };
 export {
   AT,
   ME,
@@ -599,9 +629,11 @@ export {
   awaitProjectionRefreshes,
   bindServer,
   cleanupMutationRace,
+  editTo,
   foldServer,
   headerFor,
   notified,
+  openBill,
   payloadFor,
   projectionRefresh,
   resetMutationRace,

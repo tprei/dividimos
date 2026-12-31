@@ -4,6 +4,7 @@ import { buildExpensePayload, withoutBystanders } from "./draft-to-expense";
 import { makeExpenseDetail, makeExpenseVersion, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
 import type { Person } from "@/people/domain/person";
 import { person } from "@/test/store-fixtures";
+import { issueOf, okValue } from "@/test/result";
 
 const userAlice: Person = person({ id: "user-alice", handle: "alice", name: "Alice Silva" });
 
@@ -19,8 +20,7 @@ describe("buildExpensePayload", () => {
   it("returns incomplete_expense when expense is null", () => {
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.issue).toEqual({ code: "incomplete_expense" });
+    expect(issueOf(result)).toEqual({ code: "incomplete_expense" });
   });
 
   it("returns incomplete_expense when total amount is 0", () => {
@@ -30,8 +30,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.issue).toEqual({ code: "incomplete_expense" });
+    expect(issueOf(result)).toEqual({ code: "incomplete_expense" });
   });
 
   it("builds an itemized expense with 10% fee correctly", () => {
@@ -62,9 +61,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    const { header, payload } = result.value;
+    const { header, payload } = okValue(result);
 
     expect(header).toEqual({
       occurredOn: "2026-09-05",
@@ -126,8 +123,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.header.receiptAccessKey).toBe("12345678901234567890123456789012345678901234");
+    expect(okValue(result).header.receiptAccessKey).toBe("12345678901234567890123456789012345678901234");
   });
 
   it("records a new guest under the id they were given in the draft", () => {
@@ -149,9 +145,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    const { payload } = result.value;
+    const { payload } = okValue(result);
     expect(payload.participants).toEqual([
       { kind: "user", userId: "user-alice" },
       { kind: "guest", guestId: guestId.slice("guest_".length), displayName: "Daniel" },
@@ -194,9 +188,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    const { payload } = result.value;
+    const { payload } = okValue(result);
     expect(payload.participants).toEqual([
       { kind: "user", userId: "user-alice" },
       { kind: "guest", guestId: "uuid-guest-helena", displayName: "Helena" },
@@ -241,8 +233,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.payload.items.map((item) => item.icon)).toEqual(["caviar", undefined]);
+    expect(okValue(result).payload.items.map((item) => item.icon)).toEqual(["caviar", undefined]);
   });
 
   it("builds a single_amount expense split equally", () => {
@@ -258,9 +249,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    const { header, payload } = result.value;
+    const { header, payload } = okValue(result);
     expect(header.totalCents).toBe(6000);
     expect(header.merchantName).toBeNull();
     expect(header.serviceFeeBasisPoints).toBe(0);
@@ -286,9 +275,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    const { payload } = result.value;
+    const { payload } = okValue(result);
     expect(payload.shares).toEqual([7000, 3000]);
     expect(payload.payers).toEqual([
       { participantIndex: 0, amountCents: 5000 },
@@ -311,9 +298,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    const { payload } = result.value;
+    const { payload } = okValue(result);
     expect(payload.shares).toEqual([3500, 1500]);
     expect(payload.payers).toEqual([{ participantIndex: 1, amountCents: 5000 }]);
   });
@@ -362,8 +347,7 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.issue).toEqual({ code: "payer_total_mismatch" });
+    expect(issueOf(result)).toEqual({ code: "payer_total_mismatch" });
   });
 
   it("rejects share total mismatch with share_total_mismatch code", () => {
@@ -380,7 +364,6 @@ describe("buildExpensePayload", () => {
 
     const result = buildExpensePayload(useDraftStore.getState(), "2026-09-05");
     expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.issue).toEqual({ code: "share_total_mismatch" });
+    expect(issueOf(result)).toEqual({ code: "share_total_mismatch" });
   });
 });

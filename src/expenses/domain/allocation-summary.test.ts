@@ -10,6 +10,7 @@ import {
 } from "@/expenses/domain/allocation-summary";
 import { ZERO_SERVICE_FEE_BASIS_POINTS } from "@/shared/kernel/service-fee";
 import { ZERO_EXPENSE_CENTS, brandExpenseCents } from "@/shared/kernel/cents";
+import { issueOf, okValue } from "@/test/result";
 
 // Build a single_amount CompleteExpenseMoney with the given total (no fees).
 function singleAmount(total: number): CompleteExpenseMoney {
@@ -59,9 +60,7 @@ describe("summarizeExpenseAllocations — identity/order", () => {
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.issue).toMatchObject({ code: "invalid_allocation_identity", reason: "participant_order" });
-    }
+    expect(issueOf(r)).toMatchObject({ code: "invalid_allocation_identity", reason: "participant_order" });
   });
 
   it("rejects a user participant with no matching share (and vice versa)", () => {
@@ -74,9 +73,7 @@ describe("summarizeExpenseAllocations — identity/order", () => {
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.issue).toMatchObject({ code: "invalid_allocation_identity", reason: "share" });
-    }
+    expect(issueOf(r)).toMatchObject({ code: "invalid_allocation_identity", reason: "share" });
   });
 
   it("rejects an unknown/ungrouped payer as ineligible_payer with its index", () => {
@@ -89,9 +86,7 @@ describe("summarizeExpenseAllocations — identity/order", () => {
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.issue).toMatchObject({ code: "ineligible_payer", payerIndex: 0 });
-    }
+    expect(issueOf(r)).toMatchObject({ code: "ineligible_payer", payerIndex: 0 });
   });
 
   it("rejects duplicate payer rows before their amounts are aggregated", () => {
@@ -104,9 +99,7 @@ describe("summarizeExpenseAllocations — identity/order", () => {
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.issue).toMatchObject({ code: "duplicate_payer", payerIndex: 1 });
-    }
+    expect(issueOf(r)).toMatchObject({ code: "duplicate_payer", payerIndex: 1 });
   });
 
   it("rejects a guest identity as an ineligible payer", () => {
@@ -119,9 +112,7 @@ describe("summarizeExpenseAllocations — identity/order", () => {
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.issue).toMatchObject({ code: "ineligible_payer", payerIndex: 0 });
-    }
+    expect(issueOf(r)).toMatchObject({ code: "ineligible_payer", payerIndex: 0 });
   });
 });
 
@@ -138,11 +129,9 @@ describe("summarizeExpenseAllocations — aggregate_only allocation state", () =
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      const s = r.value as ExpenseAllocationSummary;
-      expect(s.shareState).toBe("exact");
-      expect(s.payerState).toBe("exact");
-    }
+    const s = okValue(r) as ExpenseAllocationSummary;
+    expect(s.shareState).toBe("exact");
+    expect(s.payerState).toBe("exact");
   });
 
   it("is underallocated for one cent short", () => {
@@ -155,9 +144,7 @@ describe("summarizeExpenseAllocations — aggregate_only allocation state", () =
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect((r.value as ExpenseAllocationSummary).shareState).toBe("underallocated");
-    }
+    expect((okValue(r) as ExpenseAllocationSummary).shareState).toBe("underallocated");
   });
 
   it("is overallocated for one cent over", () => {
@@ -170,9 +157,7 @@ describe("summarizeExpenseAllocations — aggregate_only allocation state", () =
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect((r.value as ExpenseAllocationSummary).shareState).toBe("overallocated");
-    }
+    expect((okValue(r) as ExpenseAllocationSummary).shareState).toBe("overallocated");
   });
 
   it("counts user and guest shares together against the total", () => {
@@ -185,9 +170,7 @@ describe("summarizeExpenseAllocations — aggregate_only allocation state", () =
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect((r.value as ExpenseAllocationSummary).shareState).toBe("exact");
-    }
+    expect((okValue(r) as ExpenseAllocationSummary).shareState).toBe("exact");
   });
 });
 
@@ -205,9 +188,8 @@ describe("summarizeExpenseAllocations — detailed item assignment", () => {
       "draft",
     );
     expect(money.ok).toBe(true);
-    if (!money.ok) return;
     const r = summarizeExpenseAllocations({
-      money: money.value,
+      money: okValue(money),
       participantOrder: [userEntry("a")],
       shares: [share("a", 100)],
       guestShares: [],
@@ -215,9 +197,7 @@ describe("summarizeExpenseAllocations — detailed item assignment", () => {
       itemAssignments: { kind: "detailed", itemIds: ["i1", "i2"], rows: [] },
     });
     expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.issue).toMatchObject({ code: "invalid_item_assignment", reason: "item_ids" });
-    }
+    expect(issueOf(r)).toMatchObject({ code: "invalid_item_assignment", reason: "item_ids" });
   });
 });
 
@@ -232,8 +212,7 @@ describe("summarizeExpenseAllocations — immutability", () => {
       itemAssignments: { kind: "aggregate_only" },
     });
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    const s = r.value as ExpenseAllocationSummary;
+    const s = okValue(r) as ExpenseAllocationSummary;
     expect(Object.isFrozen(s)).toBe(true);
     expect(() => Object.assign(s, { shareState: "overallocated" })).toThrow();
     expect(s.shareState).toBe("exact");
