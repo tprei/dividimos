@@ -13,7 +13,7 @@ import { registerNativePushToken } from "@/notifications/application/native-push
 import { selectNotificationTapsOpen } from "@/notifications/application/notification-taps";
 import { takeHeldNotificationDestination } from "@/notifications/domain/notification-destination";
 import { hasNativePushConsent } from "@/notifications/infrastructure/push-consent";
-import { logSyncFailure, RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { logSyncFailure, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import type { AccountSignIn } from "./use-account-session";
 
@@ -22,14 +22,12 @@ export function useAccountStartup({
   knownGood,
   readyAccountId,
   reportBootstrapError,
-  routeOnUnauthenticated,
   recaptureSession,
 }: {
   signIn: AccountSignIn | null;
   knownGood: boolean;
   readyAccountId: string | null;
   reportBootstrapError: (err: unknown) => void;
-  routeOnUnauthenticated: () => string;
   recaptureSession: () => void;
 }) {
   const router = useRouter();
@@ -119,16 +117,9 @@ export function useAccountStartup({
     }
     setRetrying(true);
     startUp()
-      .catch((err) => {
-        if (err instanceof RequestError && err.code === "account_deleted") return;
-        if (err instanceof RequestError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
-          router.replace(routeOnUnauthenticated());
-          return;
-        }
-        toast.error(requestErrorMessage(err));
-      })
+      .catch(reportBootstrapError)
       .finally(() => setRetrying(false));
-  }, [bootstrapErrorCode, router, routeOnUnauthenticated, recaptureSession]);
+  }, [bootstrapErrorCode, reportBootstrapError, recaptureSession]);
 
   const retryKeyDetection = useCallback(() => {
     const userId = useAppStore.getState().me?.id ?? null;

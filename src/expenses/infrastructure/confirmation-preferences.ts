@@ -1,7 +1,8 @@
+import * as z from "zod/mini";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
-import { JsonObject } from "@/shared/kernel/wire";
 
-export type ScanDraftChoice = "ask" | "replace" | "keep";
+const ScanDraftChoiceValue = z.enum(["ask", "replace", "keep"]);
+export type ScanDraftChoice = z.output<typeof ScanDraftChoiceValue>;
 
 export interface ConfirmationPreferences {
   confirmVoidSettlement: boolean;
@@ -13,10 +14,13 @@ const DEFAULT_CONFIRMATION_PREFERENCES: ConfirmationPreferences = {
   scanDraftChoice: "ask",
 };
 
-const VALID_SCAN_DRAFT_CHOICES: Set<ScanDraftChoice> = new Set(["ask", "replace", "keep"]);
+const StoredPreferences = z.object({
+  confirmVoidSettlement: z.catch(z.boolean(), DEFAULT_CONFIRMATION_PREFERENCES.confirmVoidSettlement),
+  scanDraftChoice: z.catch(ScanDraftChoiceValue, DEFAULT_CONFIRMATION_PREFERENCES.scanDraftChoice),
+});
 
 export function isScanDraftChoice(value: string): value is ScanDraftChoice {
-  return VALID_SCAN_DRAFT_CHOICES.has(value as ScanDraftChoice);
+  return ScanDraftChoiceValue.safeParse(value).success;
 }
 
 function getStorageKey(userId: string): string {
@@ -33,34 +37,9 @@ export function readConfirmationPreferences(userId: string): ConfirmationPrefere
   }
 
   try {
-    const key = getStorageKey(userId);
-    const raw = window.localStorage.getItem(key);
-    if (!raw) {
-      return { ...DEFAULT_CONFIRMATION_PREFERENCES };
-    }
-
-    const parsed: unknown = JSON.parse(raw);
-    const stored = JsonObject.safeParse(parsed);
-    if (!stored.success) {
-      return { ...DEFAULT_CONFIRMATION_PREFERENCES };
-    }
-
-    const record = stored.data;
-
-    const confirmVoidSettlement =
-      typeof record.confirmVoidSettlement === "boolean"
-        ? record.confirmVoidSettlement
-        : DEFAULT_CONFIRMATION_PREFERENCES.confirmVoidSettlement;
-
-    const scanDraftChoice =
-      typeof record.scanDraftChoice === "string" && isScanDraftChoice(record.scanDraftChoice)
-        ? record.scanDraftChoice
-        : DEFAULT_CONFIRMATION_PREFERENCES.scanDraftChoice;
-
-    return {
-      confirmVoidSettlement,
-      scanDraftChoice,
-    };
+    const raw = window.localStorage.getItem(getStorageKey(userId));
+    const stored = StoredPreferences.safeParse(raw ? JSON.parse(raw) : null);
+    return stored.success ? stored.data : { ...DEFAULT_CONFIRMATION_PREFERENCES };
   } catch {
     return { ...DEFAULT_CONFIRMATION_PREFERENCES };
   }
@@ -76,7 +55,7 @@ export function updateConfirmationPreferences(
     confirmVoidSettlement:
       typeof patch.confirmVoidSettlement === "boolean" ? patch.confirmVoidSettlement : current.confirmVoidSettlement,
     scanDraftChoice:
-      patch.scanDraftChoice !== undefined && VALID_SCAN_DRAFT_CHOICES.has(patch.scanDraftChoice)
+      patch.scanDraftChoice !== undefined && isScanDraftChoice(patch.scanDraftChoice)
         ? patch.scanDraftChoice
         : current.scanDraftChoice,
   };

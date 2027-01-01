@@ -8,8 +8,6 @@ import {
   randomToken,
   writeCredentials,
 } from "@/rooms/infrastructure/room-credentials";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import { rpc } from "@/shared/backend/rpc";
 import { currentSession } from "@/shared/backend/session";
 
 export interface RemoveRoomParticipantInput {
@@ -27,18 +25,12 @@ export async function removeRoomParticipant({
   const credentials = readCredentials(roomId);
   const joinToken = randomToken("armj1");
   const send = () =>
-    changeRoom(roomId, () =>
-      rpc(
-        "remove_assignment_room_participant",
-        {
-          p_room_id: roomId,
-          p_participant_id: participantId,
-          p_expected_revision: expectedRevision,
-          p_join_token: joinToken,
-        },
-        decodeSealedRoomView,
-      ),
-    );
+    changeRoom(roomId, "remove_assignment_room_participant", () => ({
+      p_room_id: roomId,
+      p_participant_id: participantId,
+      p_expected_revision: expectedRevision,
+      p_join_token: joinToken,
+    }));
   writeCredentials(roomId, { ...credentials, joinToken });
   try {
     return await send();

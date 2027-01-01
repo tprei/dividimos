@@ -1,6 +1,5 @@
 import * as z from "zod/mini";
-import type { ValidationResult } from "@/shared/kernel/result";
-import { decodeWire, PgByteaHex, WireId, WireInt, WireString, type Path, type WireIssue } from "@/shared/kernel/wire";
+import { PgByteaHex, wireDecoder, WireId, WireInt, WireString } from "@/shared/kernel/wire";
 
 const DirectoryKeyRowSchema = z.strictObject({
   userId: WireId,
@@ -21,13 +20,6 @@ const RegisteredKeysSchema = z.strictObject({
 
 export type DirectoryKeyRow = z.output<typeof DirectoryKeyRowSchema>;
 
-export function decodeDirectoryKeyRows(raw: unknown, path: Path = []): ValidationResult<DirectoryKeyRow[], WireIssue> {
-  return decodeWire(DirectoryKeyRowListSchema, raw, path);
-}
+export const decodeDirectoryKeyRows = wireDecoder(DirectoryKeyRowListSchema);
 
-export function decodeRegisteredKeys(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<z.output<typeof RegisteredKeysSchema>, WireIssue> {
-  return decodeWire(RegisteredKeysSchema, raw, path);
-}
+export const decodeRegisteredKeys = wireDecoder(RegisteredKeysSchema);

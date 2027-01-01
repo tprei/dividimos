@@ -10,6 +10,7 @@ import {
 import type { ItemChange } from "@/rooms/domain/pick-line";
 import type { AssignmentItemShare, RoomItem, RoomView } from "@/rooms/domain/room";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
+import { sameShares } from "@/rooms/domain/split-parts";
 
 const MOST_UNDO_ACTIONS = 20;
 
@@ -44,15 +45,6 @@ export interface MovedPick {
 export interface UndoResult {
   changes: ItemChange[];
   skipped: number;
-}
-
-function sameShares(left: readonly AssignmentItemShare[], right: readonly AssignmentItemShare[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every(
-      ({ participantId, ticks }, index) => participantId === right[index].participantId && ticks === right[index].ticks,
-    )
-  );
 }
 
 function shownSplitMode({ view, edits }: RoomOnScreen, item: RoomItem): ClaimMode {

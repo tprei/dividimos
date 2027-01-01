@@ -23,17 +23,13 @@ async function reconcileWithRetry(
   }
 }
 
-export type RollbackStep = () => void;
-
-export function rollbackAndReconcile(
-  rollback: RollbackStep[],
-  groupId: string | undefined,
+export function reconcileAndThrow(
+  groupId: string,
   error: unknown,
   reconcile: (groupId: string) => Promise<void>,
   session = currentSession(),
 ): never {
   if (!session.isCurrent()) throw error;
-  for (const step of rollback) step();
   if (groupId) void reconcileWithRetry(reconcile, groupId, session);
   throw error;
 }

@@ -1,7 +1,6 @@
 import * as z from "zod/mini";
-import { decodeWire, WireBool, WireId, WireInt, type WireIssue, type Path } from "@/shared/kernel/wire";
+import { WireBool, wireDecoder, WireId, WireInt } from "@/shared/kernel/wire";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
-import type { ValidationResult } from "@/shared/kernel/result";
 
 export const MutationAckSchema = z.pipe(
   z.strictObject({
@@ -23,6 +22,4 @@ export const MutationAckSchema = z.pipe(
   }),
 );
 
-export function decodeMutationAck(raw: unknown, path: Path = []): ValidationResult<MutationAck, WireIssue> {
-  return decodeWire(MutationAckSchema, raw, path);
-}
+export const decodeMutationAck = wireDecoder(MutationAckSchema);

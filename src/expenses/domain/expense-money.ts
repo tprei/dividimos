@@ -122,6 +122,14 @@ export type ExpenseMoneyMode = "source_parse" | "scan_review" | "draft";
 
 const REQUIRED_ITEM_KEYS = ["description", "quantity", "unitPriceCents", "totalPriceCents"] as const;
 
+function itemIssue(
+  itemIndex: number,
+  path: readonly string[],
+  reason: Extract<ExpenseMoneyIssue, { code: "invalid_item_structure" }>["reason"],
+): ValidationResult<never, ExpenseMoneyIssue> {
+  return err({ code: "invalid_item_structure", itemIndex, path, reason });
+}
+
 /**
  * Decode one itemized line: exact key set, nonblank bounded description, valid
  * quantity, positive unit/total cents, and an exact line total delegated to
@@ -130,60 +138,20 @@ const REQUIRED_ITEM_KEYS = ["description", "quantity", "unitPriceCents", "totalP
  */
 function decodeItem(raw: unknown, itemIndex: number): ValidationResult<NormalizedExpenseItem, ExpenseMoneyIssue> {
   const parsed = JsonObject.safeParse(raw);
-  if (!parsed.success) {
-    return err({
-      code: "invalid_item_structure",
-      itemIndex,
-      path: [],
-      reason: "not_object",
-    });
-  }
+  if (!parsed.success) return itemIssue(itemIndex, [], "not_object");
   const obj = parsed.data;
   for (const key of REQUIRED_ITEM_KEYS) {
-    if (!(key in obj)) {
-      return err({
-        code: "invalid_item_structure",
-        itemIndex,
-        path: [key],
-        reason: "missing_key",
-      });
-    }
+    if (!(key in obj)) return itemIssue(itemIndex, [key], "missing_key");
   }
   for (const key of Object.keys(obj)) {
-    if (!(REQUIRED_ITEM_KEYS as readonly string[]).includes(key)) {
-      return err({
-        code: "invalid_item_structure",
-        itemIndex,
-        path: [key],
-        reason: "unknown_key",
-      });
-    }
+    if (!(REQUIRED_ITEM_KEYS as readonly string[]).includes(key)) return itemIssue(itemIndex, [key], "unknown_key");
   }
 
   const description = obj.description;
-  if (typeof description !== "string") {
-    return err({
-      code: "invalid_item_structure",
-      itemIndex,
-      path: ["description"],
-      reason: "wrong_type",
-    });
-  }
-  if (description.trim().length === 0) {
-    return err({
-      code: "invalid_item_structure",
-      itemIndex,
-      path: ["description"],
-      reason: "blank_description",
-    });
-  }
+  if (typeof description !== "string") return itemIssue(itemIndex, ["description"], "wrong_type");
+  if (description.trim().length === 0) return itemIssue(itemIndex, ["description"], "blank_description");
   if (countCodePoints(description) > MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS) {
-    return err({
-      code: "invalid_item_structure",
-      itemIndex,
-      path: ["description"],
-      reason: "description_bound",
-    });
+    return itemIssue(itemIndex, ["description"], "description_bound");
   }
 
   const quantityResult = parseExpenseQuantity(obj.quantity);

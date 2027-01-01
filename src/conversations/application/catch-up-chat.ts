@@ -74,22 +74,8 @@ function isCurrent(groupId: string, run: Run): boolean {
  * stop. Each stream is judged on its own rows: overlap in one stream says
  * nothing about the other.
  */
-function reachesKnownMessages(
-  messages: readonly Conversation["messages"][number][],
-  knownOldestMessage: string | null,
-): boolean {
-  if (messages.length === 0) {
-    return knownOldestMessage !== null;
-  }
-  return knownOldestMessage !== null && messages.some(({ id }) => id === knownOldestMessage);
-}
-
-function reachesKnownEvents(
-  events: readonly Conversation["events"][number][],
-  knownOldestEventId: number | null,
-): boolean {
-  if (events.length === 0) return knownOldestEventId !== null;
-  return knownOldestEventId !== null && events.some(({ id }) => id === knownOldestEventId);
+function reachesKnown<Id extends string | number>(rows: readonly { id: Id }[], knownOldest: Id | null): boolean {
+  return knownOldest !== null && (rows.length === 0 || rows.some(({ id }) => id === knownOldest));
 }
 
 async function runReconciliation(groupId: string, run: Run): Promise<void> {
@@ -126,13 +112,13 @@ async function runReconciliation(groupId: string, run: Run): Promise<void> {
       messagesSettled ||
       page.messagesComplete ||
       page.messageCursor === null ||
-      reachesKnownMessages(page.messages, knownOldestMessage) ||
+      reachesKnown(page.messages, knownOldestMessage) ||
       (freshMessages && (watermarkId === null || page.messages.some(({ id }) => id === watermarkId)));
     eventsSettled =
       eventsSettled ||
       page.eventsComplete ||
       page.eventCursor === null ||
-      reachesKnownEvents(page.events, knownOldestEventId) ||
+      reachesKnown(page.events, knownOldestEventId) ||
       freshEvents;
 
     if (messagesSettled && eventsSettled) break;

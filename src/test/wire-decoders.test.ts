@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-key-wire";
+import { decodeLedgerRoomKey } from "@/rooms/infrastructure/room-wire";
 import {
   decodeInviteLink,
   decodeInvitePreview,

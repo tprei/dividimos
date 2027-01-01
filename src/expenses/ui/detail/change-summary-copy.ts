@@ -6,12 +6,7 @@ export interface DescribeVersionOptions {
   nameOf: (userId: string) => string;
 }
 
-function formatNames(names: string[]): string {
-  if (names.length === 0) return "";
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} e ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
-}
+const nameList = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
 
 export function describeVersion(version: ExpenseVersion, options: DescribeVersionOptions): string[] {
   const who = options.authorName;
@@ -30,11 +25,11 @@ export function describeVersion(version: ExpenseVersion, options: DescribeVersio
     );
   }
   if (summary && summary.participantsAdded.length > 0) {
-    const names = formatNames(summary.participantsAdded.map(options.nameOf));
+    const names = nameList.format(summary.participantsAdded.map(options.nameOf));
     sentences.push(`${who} adicionou ${names}`);
   }
   if (summary && summary.participantsRemoved.length > 0) {
-    const names = formatNames(summary.participantsRemoved.map(options.nameOf));
+    const names = nameList.format(summary.participantsRemoved.map(options.nameOf));
     sentences.push(`${who} removeu ${names}`);
   }
   if (summary?.payersChanged) {

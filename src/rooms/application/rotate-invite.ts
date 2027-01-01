@@ -10,8 +10,6 @@ import {
   rememberRoomKey,
   writeCredentials,
 } from "@/rooms/infrastructure/room-credentials";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import { rpc } from "@/shared/backend/rpc";
 import { currentSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 
@@ -32,17 +30,11 @@ export async function rotateRoomJoin(roomId: string): Promise<RoomView> {
   const credentials = readCredentials(roomId);
   const joinToken = randomToken("armj1");
   const send = () =>
-    changeRoom(roomId, () =>
-      rpc(
-        "rotate_assignment_room_join",
-        {
-          p_room_id: roomId,
-          p_join_token: joinToken,
-          p_known_revision: useRoomStore.getState().rooms[roomId]?.view?.room.revision ?? 1,
-        },
-        decodeSealedRoomView,
-      ),
-    );
+    changeRoom(roomId, "rotate_assignment_room_join", () => ({
+      p_room_id: roomId,
+      p_join_token: joinToken,
+      p_known_revision: useRoomStore.getState().rooms[roomId]?.view?.room.revision ?? 1,
+    }));
   writeCredentials(roomId, { ...credentials, joinToken });
   try {
     return await send();

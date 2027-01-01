@@ -10,17 +10,8 @@ import {
   openChat,
 } from "@/groups/infrastructure/message-format";
 import { type ChatScope } from "../domain/message";
-import type { ValidationResult } from "@/shared/kernel/result";
 import type { Person } from "@/people/domain/person";
-import {
-  decodeWire,
-  pgByteaWithin,
-  rejectAt,
-  WireBool,
-  WireString,
-  type WireIssue,
-  type Path,
-} from "@/shared/kernel/wire";
+import { pgByteaWithin, rejectAt, WireBool, wireDecoder, WireString } from "@/shared/kernel/wire";
 import { CanonicalTimestamp } from "@/shared/kernel/timestamps";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import type { ChatEvidence } from "@/groups/domain/message";
@@ -125,9 +116,7 @@ export const SealedChatRowSchema = z.pipe(
   }),
 ) satisfies z.ZodMiniType<SealedChatRow>;
 
-export function decodeSealedChatRow(raw: unknown, path: Path = []): ValidationResult<SealedChatRow, WireIssue> {
-  return decodeWire(SealedChatRowSchema, raw, path);
-}
+export const decodeSealedChatRow = wireDecoder(SealedChatRowSchema);
 
 export async function openSealedChatRow(
   ...args: [row: SealedChatTombstone] | [row: SealedChatLive, key: CryptoKey, identityPublicRaw: Uint8Array]

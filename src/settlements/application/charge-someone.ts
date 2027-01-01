@@ -53,18 +53,10 @@ function runChargeCancellation(chargeId: string, session: Session): Promise<void
     );
 
   inFlightChargeCancellations.set(key, task);
-  void task.then(
-    () => {
-      if (inFlightChargeCancellations.get(key) === task) {
-        inFlightChargeCancellations.delete(key);
-      }
-    },
-    () => {
-      if (inFlightChargeCancellations.get(key) === task) {
-        inFlightChargeCancellations.delete(key);
-      }
-    },
-  );
+  const forget = () => {
+    if (inFlightChargeCancellations.get(key) === task) inFlightChargeCancellations.delete(key);
+  };
+  void task.then(forget, forget);
   return task;
 }
 

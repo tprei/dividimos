@@ -1,7 +1,8 @@
 import {
-  awaitTransaction,
   APPROVAL_STORE,
   Bytes,
+  deleteRow,
+  parseOwnedRecord,
   writeRow,
   runExclusive,
   requireOwnerId,
@@ -38,12 +39,6 @@ function approvalAad(input: Pick<StoredApproval, "userId" | "requestId" | "expir
   return encodeFields("keystore-device-approval", [input.userId, input.requestId, input.expiresAt]);
 }
 
-function deletePendingApproval(database: IDBDatabase, userId: string): Promise<void> {
-  const transaction = database.transaction(APPROVAL_STORE, "readwrite");
-  transaction.objectStore(APPROVAL_STORE).delete(userId);
-  return awaitTransaction(transaction);
-}
-
 export function savePendingDeviceApproval(input: PendingDeviceApproval): Promise<void> {
   return runExclusive(input.userId, async () => {
     const { userId, requestId, expiresAt, ephemeralPublicRaw, requesterNonce, requesterPkcs8 } = input;
@@ -74,19 +69,18 @@ export function loadPendingDeviceApproval(userId: string): Promise<PendingDevice
     const database = await connect(userId);
     const stored = await readValue(database, APPROVAL_STORE, userId);
     if (stored === undefined) return null;
-    const row = ApprovalRecord.safeParse(stored);
-    if (!row.success) {
-      throw new CryptoError("malformed", "device approval record is malformed");
-    }
-    if (row.data.userId !== userId) {
-      throw new CryptoError("malformed", "device approval record does not match its key");
-    }
-    const record = { userId, requestId: row.data.requestId, expiresAt: row.data.expiresAt };
-    const plain = await aeadOpen(await deviceKey(userId), row.data.sealed, approvalAad(record));
+    const { requestId, expiresAt, ephemeralPublicRaw, sealed } = parseOwnedRecord(
+      ApprovalRecord,
+      stored,
+      userId,
+      "device approval",
+    );
+    const record = { userId, requestId, expiresAt };
+    const plain = await aeadOpen(await deviceKey(userId), sealed, approvalAad(record));
     if (plain.length <= 32) throw new CryptoError("malformed", "device approval record is truncated");
     return {
       ...record,
-      ephemeralPublicRaw: row.data.ephemeralPublicRaw,
+      ephemeralPublicRaw,
       requesterNonce: plain.slice(0, 32),
       requesterPkcs8: plain.slice(32),
     };
@@ -96,7 +90,7 @@ export function loadPendingDeviceApproval(userId: string): Promise<PendingDevice
 export function clearPendingDeviceApproval(userId: string): Promise<void> {
   return runExclusive(userId, async () => {
     requireOwnerId(userId);
-    await deletePendingApproval(await connect(userId), userId);
+    await deleteRow(await connect(userId), APPROVAL_STORE, userId);
   });
 }
 
@@ -108,6 +102,6 @@ export function clearExpiredPendingDeviceApproval(userId: string, now: number): 
     if (stored === undefined) return;
     const expiry = ApprovalExpiry.safeParse(stored);
     if (expiry.success && Date.parse(expiry.data.expiresAt) > now) return;
-    await deletePendingApproval(database, userId);
+    await deleteRow(database, APPROVAL_STORE, userId);
   });
 }

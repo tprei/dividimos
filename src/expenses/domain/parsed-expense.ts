@@ -48,13 +48,7 @@ export interface TypedExpenseShare {
 }
 
 /** What the model understood from a chat message. */
-export interface TypedExpense {
-  /** Expense title / description. */
-  title: string;
-  /** Total amount in centavos. 0 if not mentioned. */
-  amountCents: number;
-  /** Detected expense type. */
-  expenseType: "single_amount" | "itemized";
+export interface TypedExpense extends SpokenExpense {
   /** How to split the expense. */
   splitType: "equal" | "custom";
   /**
@@ -66,14 +60,8 @@ export interface TypedExpense {
    * treated as an equal split by any downstream consumer.
    */
   allocations: TypedExpenseShare[];
-  /** Line items (only for itemized expenses). */
-  items: ParsedItem[];
-  /** Participants mentioned by name. */
-  participants: ParsedParticipant[];
   /** Handle of the person who paid, or null if ambiguous/not mentioned. */
   payerHandle: string | null;
-  /** Merchant / establishment name, if mentioned. */
-  merchantName: string | null;
   /** Overall confidence in the parse result. */
   confidence: "high" | "medium" | "low";
 }

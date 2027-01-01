@@ -1,9 +1,8 @@
 import type { LedgerPosition, LedgerEvent } from "@/conversations/domain/message";
 import type { EventKind } from "@/ledger/domain/event-kind";
 import { SealedRoomSummarySchema } from "@/rooms/infrastructure/sealed-room-wire";
-import { WireInt, WireId, JsonObject, WireString, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
+import { WireInt, WireId, JsonObject, WireString, wireDecoder } from "@/shared/kernel/wire";
 import { UserProfileSchema } from "@/people/infrastructure/profile-wire";
-import type { ValidationResult } from "@/shared/kernel/result";
 import type { RoomAccess } from "@/rooms/domain/room";
 import * as z from "zod/mini";
 
@@ -55,6 +54,4 @@ export const LedgerEventSchema = z.pipe(
   })),
 ) satisfies z.ZodMiniType<LedgerEvent>;
 
-export function decodeLedgerEvents(raw: unknown, path: Path = []): ValidationResult<LedgerEvent[], WireIssue> {
-  return decodeWire(z.array(LedgerEventSchema), raw, path);
-}
+export const decodeLedgerEvents = wireDecoder(z.array(LedgerEventSchema));

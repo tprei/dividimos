@@ -1,5 +1,6 @@
 "use client";
 
+import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { haptics } from "@/shared/device/haptics";
@@ -10,13 +11,7 @@ export interface RingArc {
   sweepDegrees: number;
 }
 
-interface PersonBase {
-  id: string;
-  /** Accessible name; the visible avatar only shows initials or a photo. */
-  label: string;
-  name: string;
-  avatarUrl: string | null;
-  isGuest: boolean;
+interface PersonBase extends SplitPerson {
   selected: boolean;
   /** This person's slice of the row's shared pie; a selected person without one gets the whole ring. */
   arc?: RingArc;

@@ -10,7 +10,7 @@ import { appendNewExpense } from "./append-expense";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./change-expense";
 import type { DeleteIntent, EditIntent, RestoreIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
-import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { reconcileAndThrow } from "@/shared/backend/rollback";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentSession } from "@/shared/backend/session";
 
@@ -60,7 +60,7 @@ async function confirmedExpenseWrite(input: {
   try {
     ack = await input.write();
   } catch (error) {
-    rollbackAndReconcile([], groupId, error, readGroup, session);
+    reconcileAndThrow(groupId, error, readGroup, session);
   }
   readGroup(groupId).catch(() => undefined);
   if (ack.versionNo > 1) loadExpense(ack.expenseId).catch(() => undefined);

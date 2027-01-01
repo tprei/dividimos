@@ -13,29 +13,21 @@ export function getNodePosition(index: number, total: number): { x: number; y: n
   };
 }
 
-export function getCurvedPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
+function curveBetween(from: { x: number; y: number }, to: { x: number; y: number }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.sqrt(dx * dx + dy * dy);
-
-  const nx = -dy / len;
-  const ny = dx / len;
-
   const curvature = len * 0.25;
-  const cpx = (from.x + to.x) / 2 + nx * curvature;
-  const cpy = (from.y + to.y) / 2 + ny * curvature;
+  const cpx = (from.x + to.x) / 2 + (-dy / len) * curvature;
+  const cpy = (from.y + to.y) / 2 + (dx / len) * curvature;
+  return { dx, dy, len, cpx, cpy };
+}
 
-  const startOffX = (dx / len) * NODE_RADIUS;
-  const startOffY = (dy / len) * NODE_RADIUS;
-  const endOffX = (dx / len) * NODE_RADIUS;
-  const endOffY = (dy / len) * NODE_RADIUS;
-
-  const sx = from.x + startOffX;
-  const sy = from.y + startOffY;
-  const ex = to.x - endOffX;
-  const ey = to.y - endOffY;
-
-  return `M ${sx} ${sy} Q ${cpx} ${cpy} ${ex} ${ey}`;
+export function getCurvedPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
+  const { dx, dy, len, cpx, cpy } = curveBetween(from, to);
+  const offX = (dx / len) * NODE_RADIUS;
+  const offY = (dy / len) * NODE_RADIUS;
+  return `M ${from.x + offX} ${from.y + offY} Q ${cpx} ${cpy} ${to.x - offX} ${to.y - offY}`;
 }
 
 export function getLabelPosition(
@@ -44,14 +36,7 @@ export function getLabelPosition(
   hasReverse: boolean,
 ): { x: number; y: number } {
   const t = hasReverse ? 0.3 : 0.5;
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.sqrt(dx * dx + dy * dy);
-  const nx = -dy / len;
-  const ny = dx / len;
-  const curvature = len * 0.25;
-  const cpx = (from.x + to.x) / 2 + nx * curvature;
-  const cpy = (from.y + to.y) / 2 + ny * curvature;
+  const { cpx, cpy } = curveBetween(from, to);
   const mt = 1 - t;
   return {
     x: mt * mt * from.x + 2 * mt * t * cpx + t * t * to.x,

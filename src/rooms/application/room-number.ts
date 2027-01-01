@@ -4,7 +4,7 @@ import { useRoomStore } from "@/rooms/application/room-store";
 import { drawRoomNumber, type RoomBillName } from "@/rooms/domain/room-number";
 import { readCredentials, writeCredentials } from "@/rooms/infrastructure/room-credentials";
 import { deriveRoomNumberKey, openRoomInvite, sealRoomInvite } from "@/rooms/infrastructure/room-number-capsule";
-import { decodeRoomNumberFound, decodeRoomNumberSet } from "@/rooms/infrastructure/room-number-wire";
+import { decodeRoomNumberFound, decodeRoomNumberSet } from "@/rooms/infrastructure/room-wire";
 import { rpc } from "@/shared/backend/rpc";
 import { currentSession } from "@/shared/backend/session";
 import { toPgBytea } from "@/shared/kernel/bytes";

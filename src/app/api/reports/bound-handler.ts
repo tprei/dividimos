@@ -55,21 +55,21 @@ type WriteArgs = Extract<Database["public"]["Functions"]["report_content"]["Args
 type NullableWriteArg = "p_message_id" | "p_details" | "p_message_snapshot" | "p_commitment" | "p_ct_digest";
 type WriteInput = { [K in keyof WriteArgs]: K extends NullableWriteArg ? WriteArgs[K] | null : WriteArgs[K] };
 
+const FAILURE_STATUS: Partial<Record<RequestErrorCode, number>> = {
+  invalid_argument: 400,
+  unauthenticated: 401,
+  not_a_member: 403,
+  account_deleted: 403,
+  message_not_found: 404,
+  user_not_found: 404,
+  report_not_found: 404,
+  report_rate_limited: 429,
+  report_delivery_failed: 503,
+  report_rate_limit_unavailable: 503,
+};
+
 function failure(code: RequestErrorCode): Response {
-  const status =
-    code === "unauthenticated"
-      ? 401
-      : code === "not_a_member" || code === "account_deleted"
-        ? 403
-        : code === "message_not_found" || code === "user_not_found" || code === "report_not_found"
-          ? 404
-          : code === "invalid_argument"
-            ? 400
-            : code === "report_rate_limited"
-              ? 429
-              : code === "report_delivery_failed" || code === "report_rate_limit_unavailable"
-                ? 503
-                : 500;
+  const status = FAILURE_STATUS[code] ?? 500;
   return NextResponse.json({ error: { code, message: requestErrorMessage(new RequestError(code)) } }, { status });
 }
 

@@ -6,7 +6,7 @@ import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 import { decodeSettlementVoidAck } from "@/ledger/infrastructure/append-wire";
 import { notify } from "@/notifications/application/announce-event";
-import { rollbackAndReconcile } from "@/shared/backend/rollback";
+import { reconcileAndThrow } from "@/shared/backend/rollback";
 import { rpc } from "@/shared/backend/rpc";
 import { currentSession, type Session } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -67,7 +67,7 @@ export async function correctPayments(
     if (ack === null) return "bill_changed";
     if (ack.eventId !== null) notify(ack.eventId, { groupId, kind: "settlement_recorded" });
   } catch (error) {
-    rollbackAndReconcile([], groupId, error, readGroup, session);
+    reconcileAndThrow(groupId, error, readGroup, session);
   }
   await readGroup(groupId).catch(() => undefined);
   return "corrected";

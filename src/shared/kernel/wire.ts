@@ -26,6 +26,12 @@ export function decodeWire<S extends z.ZodMiniType>(
   return result.success ? ok(result.data) : fail(issuePath(result.error.issues[0], path));
 }
 
+export function wireDecoder<S extends z.ZodMiniType>(
+  schema: S,
+): (raw: unknown, path?: Path) => ValidationResult<z.output<S>, WireIssue> {
+  return (raw, path = []) => decodeWire(schema, raw, path);
+}
+
 export function rejectAt(ctx: z.core.ParsePayload, path: Path): never {
   ctx.issues.push({ code: "custom", path: [...path], input: ctx.value, message: "invalid" });
   return z.NEVER;

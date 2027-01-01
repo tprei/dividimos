@@ -1,10 +1,9 @@
 import * as z from "zod/mini";
-import type { ValidationResult } from "@/shared/kernel/result";
 import { GroupMemberSchema, GroupSchema } from "@/groups/infrastructure/group-wire";
 import { MeSchema, UserProfileSchema } from "@/people/infrastructure/profile-wire";
 import { SealedChatRowSchema, type SealedChatRow } from "@/groups/infrastructure/message-wire";
 import { GroupProfileWireSchema } from "@/groups/infrastructure/group-profile-wire";
-import { decodeWire, WireString, type Path, type WireIssue } from "@/shared/kernel/wire";
+import { wireDecoder, WireString } from "@/shared/kernel/wire";
 import type { GroupLedgerMetadata, LedgerBootstrap } from "@/groups/domain/group";
 
 type MetadataWithLastMessage<Message> = Omit<GroupLedgerMetadata, "lastMessage"> & {
@@ -51,16 +50,6 @@ const SealedLedgerBootstrapSchema = z.strictObject({
   serverTime: WireString,
 }) satisfies z.ZodMiniType<SealedLedgerBootstrap>;
 
-export function decodeSealedGroupLedgerMetadata(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedGroupLedgerMetadata, WireIssue> {
-  return decodeWire(SealedGroupLedgerMetadataSchema, raw, path);
-}
+export const decodeSealedGroupLedgerMetadata = wireDecoder(SealedGroupLedgerMetadataSchema);
 
-export function decodeSealedLedgerBootstrap(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SealedLedgerBootstrap, WireIssue> {
-  return decodeWire(SealedLedgerBootstrapSchema, raw, path);
-}
+export const decodeSealedLedgerBootstrap = wireDecoder(SealedLedgerBootstrapSchema);

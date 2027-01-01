@@ -1,36 +1,13 @@
 import * as z from "zod/mini";
-import { OpaqueStoredObject } from "@/shared/kernel/storage-wire";
+import { readAccountRecords } from "@/shared/device/account-records";
 import { WireInt, WireString } from "@/shared/kernel/wire";
 
 export const AI_CONSENT_VERSION = 1;
 export const AI_CONSENT_KEY = "dividimos.ai.consent";
 
-interface AiConsentEntry {
-  version: number;
-  grantedAt: string;
-}
-
 const AiConsentEntrySchema = z.object({ version: WireInt, grantedAt: WireString });
 
-function readAll(): Record<string, AiConsentEntry> {
-  try {
-    const raw = localStorage.getItem(AI_CONSENT_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    const stored = OpaqueStoredObject.safeParse(parsed);
-    if (!stored.success) return {};
-    const entries: Record<string, AiConsentEntry> = {};
-    for (const [accountId, value] of Object.entries(stored.data)) {
-      const entry = AiConsentEntrySchema.safeParse(value);
-      if (entry.success) entries[accountId] = entry.data;
-    }
-    return entries;
-  } catch {
-    return {};
-  }
-}
-
-function writeAll(entries: Record<string, AiConsentEntry>): boolean {
+function writeAll(entries: Record<string, z.output<typeof AiConsentEntrySchema>>): boolean {
   try {
     localStorage.setItem(AI_CONSENT_KEY, JSON.stringify(entries));
     return true;
@@ -47,11 +24,11 @@ function notifyListeners(): void {
 
 export function hasAiConsent(accountId: string | null): boolean {
   if (!accountId) return false;
-  return readAll()[accountId]?.version === AI_CONSENT_VERSION;
+  return readAccountRecords(AI_CONSENT_KEY, AiConsentEntrySchema)[accountId]?.version === AI_CONSENT_VERSION;
 }
 
 export function grantAiConsent(accountId: string, now: Date = new Date()): boolean {
-  const entries = readAll();
+  const entries = readAccountRecords(AI_CONSENT_KEY, AiConsentEntrySchema);
   entries[accountId] = { version: AI_CONSENT_VERSION, grantedAt: now.toISOString() };
   const saved = writeAll(entries);
   if (saved) notifyListeners();
@@ -59,7 +36,7 @@ export function grantAiConsent(accountId: string, now: Date = new Date()): boole
 }
 
 export function revokeAiConsent(accountId: string): void {
-  const entries = readAll();
+  const entries = readAccountRecords(AI_CONSENT_KEY, AiConsentEntrySchema);
   delete entries[accountId];
   writeAll(entries);
   notifyListeners();

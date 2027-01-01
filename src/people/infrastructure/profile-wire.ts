@@ -1,6 +1,5 @@
-import { WireId, WireString, WireBool, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
+import { WireId, WireString, WireBool, wireDecoder } from "@/shared/kernel/wire";
 import type { Me, Person } from "@/people/domain/person";
-import type { ValidationResult } from "@/shared/kernel/result";
 import * as z from "zod/mini";
 
 export const USER_PROFILE_SHAPE = {
@@ -19,13 +18,9 @@ export const UserProfileSchema = z.pipe(
 
 export const UserProfilesSchema = z.array(UserProfileSchema);
 
-export function decodeUserProfile(raw: unknown, path: Path = []): ValidationResult<Person, WireIssue> {
-  return decodeWire(UserProfileSchema, raw, path);
-}
+export const decodeUserProfile = wireDecoder(UserProfileSchema);
 
-export function decodeUserProfiles(raw: unknown, path: Path = []): ValidationResult<Person[], WireIssue> {
-  return decodeWire(UserProfilesSchema, raw, path);
-}
+export const decodeUserProfiles = wireDecoder(UserProfilesSchema);
 
 const NotificationPreferencesSchema = z.strictObject({
   expenses: z.exactOptional(WireBool),
@@ -49,6 +44,4 @@ export const MeSchema = z.pipe(
   z.transform(({ isBot, ...me }) => ({ ...me, isBot: isBot ?? false })),
 ) satisfies z.ZodMiniType<Me>;
 
-export function decodeMe(raw: unknown, path: Path = []): ValidationResult<Me, WireIssue> {
-  return decodeWire(MeSchema, raw, path);
-}
+export const decodeMe = wireDecoder(MeSchema);

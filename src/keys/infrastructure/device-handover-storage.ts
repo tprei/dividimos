@@ -1,6 +1,7 @@
 import {
-  awaitTransaction,
   Bytes,
+  deleteRow,
+  parseOwnedRecord,
   writeRow,
   runExclusive,
   requirePositiveInteger,
@@ -59,15 +60,8 @@ export function loadPendingDeviceHandover(userId: string): Promise<PendingDevice
     const database = await connect(userId);
     const stored = await readValue(database, HANDOVER_STORE, userId);
     if (stored === undefined) return null;
-    const row = HandoverRecord.safeParse(stored);
-    if (!row.success) {
-      throw new CryptoError("malformed", "handover record is malformed");
-    }
-    if (row.data.userId !== userId) {
-      throw new CryptoError("malformed", "handover record does not match its key");
-    }
-    const record = { userId, deviceId: row.data.deviceId, expectedGeneration: row.data.expectedGeneration };
-    const successorBundle = await aeadOpen(await deviceKey(userId), row.data.sealedBundle, handoverAad(record));
+    const { sealedBundle, ...record } = parseOwnedRecord(HandoverRecord, stored, userId, "handover");
+    const successorBundle = await aeadOpen(await deviceKey(userId), sealedBundle, handoverAad(record));
     return { ...record, successorBundle };
   });
 }
@@ -75,9 +69,6 @@ export function loadPendingDeviceHandover(userId: string): Promise<PendingDevice
 export function clearPendingDeviceHandover(userId: string): Promise<void> {
   return runExclusive(userId, async () => {
     requireOwnerId(userId);
-    const database = await connect(userId);
-    const transaction = database.transaction(HANDOVER_STORE, "readwrite");
-    transaction.objectStore(HANDOVER_STORE).delete(userId);
-    await awaitTransaction(transaction);
+    await deleteRow(await connect(userId), HANDOVER_STORE, userId);
   });
 }

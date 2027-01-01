@@ -3,6 +3,7 @@ import { splitTicksEvenly } from "@/rooms/domain/claims";
 import type { AssignmentItemShare, RoomItem, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import { capacityTicks } from "@/rooms/domain/room-preview";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
+import { sameShares } from "@/rooms/domain/split-parts";
 
 export interface SentShare {
   participantId: string;
@@ -194,15 +195,10 @@ export function withoutSentClaim(edit: ItemEdit, landed: boolean): ItemEdit {
 }
 
 export function ownModeLanded(room: RoomSnapshot, item: RoomItem, sent: SentMode): boolean {
-  const shares = itemShares(room, item.id);
   return (
     item.splitMode === "per_unit" &&
     item.revision === sent.revision + 1 &&
-    shares.length === sent.shares.length &&
-    shares.every(
-      ({ participantId, ticks }, index) =>
-        participantId === sent.shares[index].participantId && ticks === sent.shares[index].ticks,
-    )
+    sameShares(itemShares(room, item.id), sent.shares)
   );
 }
 

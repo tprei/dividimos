@@ -88,6 +88,14 @@ export function mayBeLostResponse(error: unknown): boolean {
   return error instanceof RequestError && (error.code === "network" || error.code === "unknown");
 }
 
+export function refreshSeat(roomId: string, memberToken: string): Promise<SealedRoomView> {
+  return rpc(
+    "refresh_assignment_room_member",
+    { p_room_id: roomId, p_member_token: memberToken },
+    decodeSealedRoomView,
+  );
+}
+
 async function readRoom(roomId: string, refreshMember: boolean): Promise<RoomView> {
   const store = useRoomStore.getState();
   const attempt = store.beginRead(roomId);
@@ -95,11 +103,7 @@ async function readRoom(roomId: string, refreshMember: boolean): Promise<RoomVie
   try {
     const memberToken = readCredentials(roomId).memberToken ?? null;
     const wire = refreshMember
-      ? await rpc(
-          "refresh_assignment_room_member",
-          { p_room_id: roomId, p_member_token: memberToken ?? "" },
-          decodeSealedRoomView,
-        )
+      ? await refreshSeat(roomId, memberToken ?? "")
       : await rpc(
           "get_assignment_room",
           { p_room_id: roomId, p_member_token: memberToken as string },

@@ -50,7 +50,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     knownGood,
     readyAccountId,
     reportBootstrapError,
-    routeOnUnauthenticated,
     recaptureSession,
   });
   const nothingSavedHere = hydrated && lastBootstrappedAccountId === null;
@@ -87,48 +86,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The retry speaks for the account the live session named when the
   // bootstrap reported the deletion; a subject from an older epoch never
   // finishes here.
-  const pendingDeletion = bootstrapErrorCode === "account_deleted" && signIn !== null && signIn.userId !== null;
+  if (bootstrapErrorCode === "account_deleted" && signIn !== null && signIn.userId !== null) {
+    return (
+      <AccountDeletionPending
+        busy={deletionBusy}
+        error={deletionError}
+        onRetry={() => {
+          void finishDeletion();
+        }}
+      />
+    );
+  }
+
+  if (hydrated && !knownGood && bootstrapStatus === "error") {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center">
+        <SyncErrorState
+          title="Não conseguimos carregar sua conta"
+          miniature={bootstrapErrorCode === null || bootstrapErrorCode === "network" ? "orelhao" : undefined}
+          message={
+            bootstrapErrorCode === null
+              ? "Parece que você está sem conexão."
+              : requestErrorMessage(new RequestError(bootstrapErrorCode))
+          }
+          onRetry={retryBootstrap}
+          retrying={retrying}
+        />
+      </div>
+    );
+  }
 
   return (
-    <>
-      {pendingDeletion ? (
-        <AccountDeletionPending
-          busy={deletionBusy}
-          error={deletionError}
-          onRetry={() => {
-            void finishDeletion();
-          }}
-        />
-      ) : hydrated && !knownGood && bootstrapStatus === "error" ? (
-        <div className="flex h-full min-h-0 flex-col items-center justify-center">
-          <SyncErrorState
-            title="Não conseguimos carregar sua conta"
-            miniature={bootstrapErrorCode === null || bootstrapErrorCode === "network" ? "orelhao" : undefined}
-            message={
-              bootstrapErrorCode === null
-                ? "Parece que você está sem conexão."
-                : requestErrorMessage(new RequestError(bootstrapErrorCode))
-            }
-            onRetry={retryBootstrap}
-            retrying={retrying}
-          />
-        </div>
-      ) : (
-        <ShellFrame
-          readyMeId={hydrated && knownGood ? me.id : null}
-          screen={screen}
-          mainRef={mainRef}
-          onScroll={rememberScroll}
-          navHidden={signedOut || isNavBarHidden(screen.path, keyboardOpen)}
-          pull={pull}
-          inbox={inbox}
-          bell={bell}
-          bootstrapStatus={bootstrapStatus}
-          onRetry={retryBootstrap}
-        >
-          {children}
-        </ShellFrame>
-      )}
-    </>
+    <ShellFrame
+      readyMeId={hydrated && knownGood ? me.id : null}
+      screen={screen}
+      mainRef={mainRef}
+      onScroll={rememberScroll}
+      navHidden={signedOut || isNavBarHidden(screen.path, keyboardOpen)}
+      pull={pull}
+      inbox={inbox}
+      bell={bell}
+      bootstrapStatus={bootstrapStatus}
+      onRetry={retryBootstrap}
+    >
+      {children}
+    </ShellFrame>
   );
 }
