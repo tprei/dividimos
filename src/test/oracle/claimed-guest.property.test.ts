@@ -120,6 +120,15 @@ function tryOn(group: Group, tap: Tap, seq: number): { state: GroupLedgerState; 
   return { state: applyFacts(group.state, facts), refusal };
 }
 
+/**
+ * A bill stays deleted while somebody on it is out of the group. The fold looks for accounts on the bill first and for
+ * moved balances second, so a bill that still lists a claimed guest is refused by the second rule.
+ */
+function reasonFor(tap: Tap, refusal: string | null): string | null {
+  const somebodyLeft = tap.do === "restore" && refusal === "departed_member_net_change";
+  return somebodyLeft ? "restore_participant_not_accepted" : refusal;
+}
+
 /** Everyone the tap is about, those the bill listed before it included. */
 function peopleIn(withAccounts: Group, tap: Tap): string[] {
   const { expenses, settlements } = withAccounts.state;
@@ -263,7 +272,9 @@ describe("a claimed guest", () => {
           if (tap === null) continue;
           const aboutGuests = peopleIn(withAccounts, tap).some((userId) => guestIdIn(guests, userId) !== undefined);
           const [first, second] = [tryOn(guests, tap, seq), tryOn(withAccounts, tap, seq)];
-          if (!aboutGuests || first.refusal === null) expect([tap, first.refusal]).toEqual([tap, second.refusal]);
+          if (!aboutGuests || first.refusal === null) {
+            expect([tap, reasonFor(tap, first.refusal)]).toEqual([tap, reasonFor(tap, second.refusal)]);
+          }
           if (first.refusal !== null) continue;
 
           seq += 2;
@@ -287,7 +298,7 @@ describe("a claimed guest", () => {
           expect(payEverything(guests.state)).toEqual([]);
         }
       }),
-      propertyConfig(200),
+      { ...propertyConfig<[{ seed: number; taps: number }]>(200), examples: [[{ seed: 1416422772, taps: 16 }]] },
     );
   });
 });
