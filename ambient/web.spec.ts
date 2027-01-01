@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { devices, expect, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "@playwright/test";
 import { formatBRL } from "../src/shared/kernel/cents";
 import { loginInContext } from "../e2e/fixtures";
 import { archiveBotGroup, createBotGroup } from "./actors";
@@ -69,6 +69,10 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
     recordVideo: { dir: "test-results/ambient-video", size: phone },
   });
   const page = await ctx.newPage();
+  // Logging in opens a page of its own, which is recorded too. The board
+  // takes the first recording it finds, so only the walk's may stay.
+  const loginPages: Page[] = [];
+  ctx.on("page", (opened) => loginPages.push(opened));
   mkdirSync("ambient-shots", { recursive: true });
 
   try {
@@ -111,7 +115,7 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
     const confirm = page.getByTestId("group-payment-confirm");
     await expect(confirm).toHaveText(`Registrar ${formatBRL(shareCents)}`, { timeout: 30000 });
     await expect(page.getByRole("radio", { name: /^Bruno.* pagou$/ })).toBeChecked();
-    await page.screenshot({ path: "ambient-shots/3-pagamento.png" });
+    await page.screenshot({ path: "ambient-shots/3-pagamento.png", animations: "disabled" });
     await page.waitForTimeout(DWELL_MS);
 
     await expect(page.getByTestId("chat-thread")).toHaveAttribute("aria-busy", "false", {
@@ -143,5 +147,6 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
     note(`Ana escreveu "${message}" no grupo, pelo celular`);
   } finally {
     await ctx.close();
+    await Promise.all(loginPages.map((opened) => opened.video()?.delete()));
   }
 });
