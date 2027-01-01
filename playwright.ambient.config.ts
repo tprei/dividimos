@@ -20,7 +20,7 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./ambient",
-  testMatch: /(web|realtime|dark-legibility|identity)\.spec\.ts$/,
+  testMatch: /(web|realtime|dark-legibility|identity|guest)\.spec\.ts$/,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 1,

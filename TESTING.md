@@ -282,6 +282,7 @@ Probes:
 
 - `web.spec.ts` — the phone walk (expense, settlement, chat) recorded for the board.
 - `realtime.spec.ts` — freshness: a second bot already on the group screen sees a new expense without reloading within 10s.
+- `guest.spec.ts` — one bot makes a group and a guest, splits two bills with them, records their payment, gives money back after lowering a bill, and copies the link; another bot claims the guest. The walk deletes its group at the end, also when a step fails.
 - `dark-legibility.spec.ts` (experimental) — dark mode: stored theme + system scheme dark on `/app`, groups, one bot group and activity; every visible text node must clear WCAG contrast and every reload must keep `html.dark`.
 - `identity.spec.ts` (experimental) — in the bot group settlement area, no two members render the same visible label and names fit their rows.
 

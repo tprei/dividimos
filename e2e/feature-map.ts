@@ -808,6 +808,7 @@ export const features: Feature[] = [
     reach: [{ route: "/claim", controls: ["Entrar pra confirmar", "Confirmar minha parte"] }],
     proofs: [
       synthetic("guest-journey", "a guest goes from a new bill to their own account"),
+      ambient("guest.spec.ts", "a guest goes from a new bill to a bot's account"),
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
       synthetic("guest-claim-keyring", "somebody claims a guest while the host is adding their account and is charged once"),
       vitest("src/app/app/bill/new/claimed-guest-account.test.tsx", "saves the bill with the account of the second of three guests, who shared one dish and its service fee"),
