@@ -1,6 +1,6 @@
 import { equalBillSplits } from "@/expenses/domain/edit-bill-split";
 import { withGroupSelection, type DraftChange, type ExpenseDraft, type Guest } from "@/expenses/domain/expense-draft";
-import { fromGroup, isNewGuest } from "@/expenses/domain/group-guest";
+import { fromGroup, isNewGuest, tellGuestsApart } from "@/expenses/domain/group-guest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 
@@ -35,12 +35,12 @@ function stillHereFromLastBill({ members, guests, lastBillPeople }: PeopleInGrou
 
 /**
  * Moves the bill to other people. The guests of the group it leaves stay with that group, and a guest typed on this
- * bill comes along as somebody new, even when the new group has a guest with that name.
+ * bill comes along as somebody new. They get a number when the new group has a guest with that name.
  */
 export function withPeople(draft: ExpenseDraft, groupSelection: string | null, people: BillPeople): DraftChange {
   const known = people.guests ?? [];
   const typed = draft.guests.filter((guest) => isNewGuest(guest) && !known.some(({ id }) => id === guest.id));
-  const guests = [...known, ...typed];
+  const guests = tellGuestsApart([...known, ...typed], []);
   const everyone = [...people.participants, ...guests].map(({ id }) => id);
   const included = new Set(people.includedIds ? [...people.includedIds, ...typed.map(({ id }) => id)] : everyone);
   const isItemized = draft.expense?.expenseType === "itemized";

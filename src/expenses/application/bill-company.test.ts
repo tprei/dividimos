@@ -67,13 +67,27 @@ describe("taking a bill to a group", () => {
     expect(draft().totalAmountInput).toBe(18600);
   });
 
-  it("keeps somebody typed before the group was chosen as somebody new, next to a guest with that name", () => {
+  it("keeps somebody typed before the group was chosen as somebody new, numbered beside a guest with that name", () => {
     draft().addGuest("João");
     takeBillToGroup("trip", me);
     expect(guests()).toEqual([
       ["João", joao.id],
       ["Bia", bia.id],
-      ["João", null],
+      ["João 2", null],
+    ]);
+    leaveGroup(me);
+    expect(guests()).toEqual([["João", null]]);
+  });
+
+  it("numbers a new guest called like one the group already has, also when that one is not on the bill", () => {
+    takeBillToGroup("trip", me);
+    draft().removeGuest(joao.id);
+    addGuestToBill("joão");
+    addGuestToBill("Léo");
+    expect(guests()).toEqual([
+      ["Bia", bia.id],
+      ["joão 2", null],
+      ["Léo", null],
     ]);
   });
 
@@ -179,7 +193,7 @@ describe("a group whose bills were not read yet", () => {
     addGuestToBill("Bia");
     read();
     bringAwaitedGuests(me);
-    expect(guests()).toEqual([["Bia", null]]);
+    expect(guests()).toEqual([["Bia 2", null]]);
   });
 
   it("keeps waiting when the bill turns into items, and stops once it leaves the group", () => {
@@ -243,8 +257,8 @@ it("makes somebody new of a name the group already has, whether typed or from th
   addGuestToBill("bia");
   addGuestToBill("João", "11988887777");
   expect(draft().guests.filter(({ remoteId }) => remoteId === null)).toMatchObject([
-    { name: "bia" },
-    { name: "João", phone: "11988887777" },
+    { name: "bia 2" },
+    { name: "João 2", phone: "11988887777" },
   ]);
 });
 
