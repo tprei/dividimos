@@ -14,3 +14,5 @@ export interface PublishedGroupRead {
 export const groupRefreshStarted = connection<[groupId: string], void>("groupRefreshStarted");
 export const groupMoneyPublished = connection<[read: PublishedGroupRead], void>("groupMoneyPublished");
 export const groupHasNewEvents = connection<[groupId: string], void>("groupHasNewEvents");
+/** A read ended with money older than the newest version of the group an answer brought. */
+export const groupLeftBehind = connection<[groupId: string], void>("groupLeftBehind");

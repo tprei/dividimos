@@ -109,6 +109,24 @@ describe.skipIf(!isIntegrationTestReady)("assignment room guest capabilities", (
     expect(await queryRows(countsSql)).toEqual(before);
   });
 
+  it("stays open to everyone when a guest's name was sealed with another key", async () => {
+    const room = await createArgs(host);
+    const { args, roomKey } = room;
+    await createRoom(hostClient, args);
+    const wrongKey = { ...room, roomKey: new Uint8Array(32).fill(7) };
+    const stranger = await joinRoom(anonClient, wrongKey, memberToken("S"), "Intrusa");
+    const second = await joinRoom(anonymousVisitor(), room, memberToken("T"), "Bia");
+
+    for (const view of [await readHostRoom(hostClient, args.p_room_id), second]) {
+      const opened = await openRoom(view, roomKey);
+      expect(opened.room.participants.map(({ id, displayName }) => [id, displayName])).toEqual([
+        [opened.room.participants[0].id, host.name],
+        [stranger.room.selfParticipantId, "Nome ilegível"],
+        [second.room.selfParticipantId, "Bia"],
+      ]);
+    }
+  });
+
   it("keeps same-name guests distinct and retries by member capability after rotation", async () => {
     const room = await createArgs(host);
     const { args, roomKey } = room;
