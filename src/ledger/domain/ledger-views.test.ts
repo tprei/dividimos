@@ -14,6 +14,7 @@ import {
   type LedgerVersionRow,
 } from "./ledger-views";
 import { sharedSpendingBetween } from "./group-spending";
+import { balancesOf, guestOwedCents, userNetCents } from "./group-balances";
 import type {
   ContentV1,
   ContentV2,
@@ -805,6 +806,61 @@ describe("guestsOf", () => {
 
     expect(onLastBill(facts)).toEqual([A, G2]);
     expect(onLastBill([...facts, version(boat, 2, A, forOne, { lifecycle: "deleted" })])).toEqual([A, G1, G2]);
+  });
+});
+
+describe("a devolução", () => {
+  const dinner = expense(1);
+  const refund = "30000000-0000-8000-0000-000000000002";
+  const ledger = (): DecryptedFact[] => [
+    member(A, "accepted"),
+    member(B, "accepted"),
+    member(C, "accepted"),
+    version(dinner, 1, A, money([{ u: A }, { g: G1 }], [5000, 5000], [[0, 10000]])),
+    version(refund, 1, A, money([{ u: A }, { g: G1 }], [0, 3000], [[0, 3000]])),
+  ];
+
+  it("is not counted in what the group spent", () => {
+    const spending = groupSpendingOf(foldGroupLedger(GROUP, ledger()), profiles(1, 2, 3));
+
+    expect(spending.totalCents).toBe(10000);
+    expect(spending.expenseCount).toBe(1);
+    expect(spending.participants).toEqual([
+      { kind: "user", participantId: A, user: profile(1), shareCents: 5000, paidCents: 10000 },
+      { kind: "user", participantId: B, user: profile(2), shareCents: 0, paidCents: 0 },
+      { kind: "user", participantId: C, user: profile(3), shareCents: 0, paidCents: 0 },
+      { kind: "guest", participantId: G1, displayName: "Convidado", shareCents: 5000, paidCents: 0 },
+    ]);
+  });
+
+  it("is not spending between two people after the guest claims their place", () => {
+    const state = foldGroupLedger(GROUP, [...ledger(), claim(G1, C)]);
+
+    expect(sharedSpendingBetween(state, A, C)).toEqual({
+      expenseCount: 1,
+      totalCents: 10000,
+      myShareCents: 5000,
+      theirShareCents: 5000,
+      lastBills: [{ id: dinner, createdAt: "2026-11-02T10:00:00Z" }],
+    });
+  });
+
+  it("is passed over when the next bill picks its people", () => {
+    const state = foldGroupLedger(GROUP, [
+      member(A, "accepted"),
+      member(B, "accepted"),
+      version(dinner, 1, A, money([{ u: A }, { u: B }], [500, 500], [[0, 1000]])),
+      version(refund, 1, A, money([{ u: A }, { g: G1 }], [0, 3000], [[0, 3000]])),
+    ]);
+
+    expect(lastBillPeopleOf(state)).toEqual([A, B]);
+  });
+
+  it("still counts in the balances", () => {
+    const balances = balancesOf(foldGroupLedger(GROUP, ledger()));
+
+    expect(userNetCents(balances, A)).toBe(8000);
+    expect(guestOwedCents(balances, G1)).toBe(8000);
   });
 });
 

@@ -16,6 +16,7 @@ import {
 } from "@/ledger/infrastructure/fact-envelope";
 import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 import { acceptedMutations } from "@/test/wire-mutations";
+import { refundBillId } from "@/ledger/domain/refund-bill";
 import {
   decodeExpenseHistory,
   decodeGroupExpenseContents,
@@ -71,7 +72,7 @@ const content: ContentV1 = {
   splitMethod: "equal",
 };
 
-async function sealChain(): Promise<SealedExpenseVersion[]> {
+async function sealChain(expenseId = EXPENSE): Promise<SealedExpenseVersion[]> {
   const epochKey = await importAeadKey(generateSymmetricKeyBytes());
   const identity = await generateIdentityKeyPair();
   const signingKey = await importSigningKey(identity.privatePkcs8);
@@ -83,7 +84,7 @@ async function sealChain(): Promise<SealedExpenseVersion[]> {
       kind: "expense_version",
       seq: versionNo + 4,
       groupId: GROUP,
-      expenseId: EXPENSE,
+      expenseId,
       versionNo,
       authorId: ALICE,
       authorGeneration: 1,
@@ -224,6 +225,18 @@ describe("ledger wire decoders", () => {
     });
     expect(settlementFact).toEqual({ kind: "settlement", envelope: settlement.envelope });
     expect(voidFact).toEqual({ kind: "settlement_void", envelope: settlementVoid.envelope });
+  });
+
+  it("decodes a devolução, whose id has 8 where a random one has 4", async () => {
+    const refundId = "10000000-0000-8000-0000-000000000002";
+    const [sealed] = await sealChain(refundBillId(EXPENSE));
+
+    const decoded = decodeLedgerSince(fullPage([expenseWire(sealed)]));
+
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    const [fact] = await toCachedFacts(decoded.value.facts);
+    expect(fact).toMatchObject({ kind: "expense_version", envelope: { expenseId: refundId } });
   });
 
   it("rejects malformed fact pages", async () => {

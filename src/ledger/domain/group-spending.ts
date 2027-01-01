@@ -2,6 +2,7 @@ import type { ParticipantKind } from "@/ledger/domain/balances";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { activeCurrentOf, compareParticipantRows, partOf } from "@/ledger/domain/group-balances";
 import { foldKey } from "@/ledger/domain/nets";
+import { isRefundBill } from "@/ledger/domain/refund-bill";
 import type { SharedBillRef, SharedSpending } from "@/ledger/domain/spending";
 
 const LAST_SHARED_BILLS = 3;
@@ -51,9 +52,9 @@ export function groupSpendingOf(state: GroupLedgerState): GroupSpendingFold {
 
   let totalCents = 0;
   let expenseCount = 0;
-  for (const entry of state.expenses.values()) {
+  for (const [expenseId, entry] of state.expenses) {
     const current = activeCurrentOf(entry);
-    if (current === null) continue;
+    if (current === null || isRefundBill(expenseId)) continue;
     totalCents += current.money.totalCents;
     expenseCount += 1;
     current.money.participants.forEach((participant, index) => {
@@ -94,7 +95,7 @@ export function sharedSpendingBetween(state: GroupLedgerState, viewerId: string,
   const bills: SharedBillRef[] = [];
   for (const [id, entry] of state.expenses) {
     const current = activeCurrentOf(entry);
-    if (current === null) continue;
+    if (current === null || isRefundBill(id)) continue;
     const mine = partOf(state, current.money, viewerId);
     const theirs = partOf(state, current.money, otherUserId);
     if (mine === null || theirs === null) continue;
