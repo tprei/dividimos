@@ -42,7 +42,7 @@ function participant(id: string, ordinal: number, overrides: Partial<RoomPartici
  * thirds, 10% service fee, 1-cent fixed fee. Item 34/33/33, service 4/3/3,
  * fixed 1/0/0, final 39/36/36 = 111 cents.
  */
-function parityRoom(): RoomSnapshot {
+function parityRoom(changes: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return fixtureRoom({
     id: ROOM_ID,
     revision: 7,
@@ -74,6 +74,7 @@ function parityRoom(): RoomSnapshot {
       { itemId: ITEM_ID, participantId: CIRO_ID, ticks: 40_000 },
     ],
     topic: `assignment:${ROOM_ID}:${"A".repeat(43)}`,
+    ...changes,
   });
 }
 
@@ -449,18 +450,19 @@ describe("buildAssignmentExpense", () => {
   });
 
   it("rejects a zero-cent final expense", () => {
-    const room = parityRoom();
-    room.serviceFeeBasisPoints = 0;
-    room.fixedFeeCents = 0;
-    room.totalCents = 0;
-    room.items = [
-      fixtureItem(ITEM_ID, 0, {
-        description: "Cortesia",
-        unitPriceCents: 0,
-        totalPriceCents: 0,
-        splitMode: "per_unit",
-      }),
-    ];
+    const room = parityRoom({
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: 0,
+      items: [
+        fixtureItem(ITEM_ID, 0, {
+          description: "Cortesia",
+          unitPriceCents: 0,
+          totalPriceCents: 0,
+          splitMode: "per_unit",
+        }),
+      ],
+    });
     expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
 
@@ -499,23 +501,19 @@ describe("buildAssignmentExpense", () => {
   });
 
   it("fails on overclaimed capacity instead of normalizing", () => {
-    const room = parityRoom();
-    room.claims = [
-      { itemId: ITEM_ID, participantId: HOST_ID, ticks: 60_000 },
-      { itemId: ITEM_ID, participantId: BRUNO_ID, ticks: 40_000 },
-      { itemId: ITEM_ID, participantId: CIRO_ID, ticks: 40_000 },
-    ];
+    const room = parityRoom({
+      claims: [
+        { itemId: ITEM_ID, participantId: HOST_ID, ticks: 60_000 },
+        { itemId: ITEM_ID, participantId: BRUNO_ID, ticks: 40_000 },
+        { itemId: ITEM_ID, participantId: CIRO_ID, ticks: 40_000 },
+      ],
+    });
     expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
 
   it("requires a closed room", () => {
-    const openRoom = parityRoom();
-    openRoom.status = "open";
-    expect(buildAssignmentExpense(hostView(openRoom, USER_REFS), []).ok).toBe(false);
-
-    const finalizedRoom = parityRoom();
-    finalizedRoom.status = "finalized";
-    expect(buildAssignmentExpense(hostView(finalizedRoom, USER_REFS), []).ok).toBe(false);
+    expect(buildAssignmentExpense(hostView(parityRoom({ status: "open" }), USER_REFS), []).ok).toBe(false);
+    expect(buildAssignmentExpense(hostView(parityRoom({ status: "finalized" }), USER_REFS), []).ok).toBe(false);
   });
 
   it("fails when a removed participant's stale claim leaves capacity uncovered", () => {
@@ -553,8 +551,7 @@ describe("buildAssignmentExpense", () => {
   });
 
   it("fails when the host is not an active participant", () => {
-    const room = parityRoom();
-    room.selfParticipantId = REMOVED_ID;
+    const room = parityRoom({ selfParticipantId: REMOVED_ID });
     expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
 
@@ -582,28 +579,25 @@ describe("buildAssignmentExpense", () => {
   });
 
   it("rejects an empty item collection and item counts beyond the bound", () => {
-    const empty = parityRoom();
-    empty.items = [];
-    expect(buildAssignmentExpense(hostView(empty, USER_REFS), []).ok).toBe(false);
-    const tooMany = parityRoom();
-    tooMany.items = Array.from({ length: 101 }, (_, i) =>
-      fixtureItem(`9f1c3a2e-0000-4000-8000-${String(i).padStart(12, "0")}`, i, {
-        description: `Item ${i}`,
-        quantityMilliunits: 1,
-        unitPriceCents: 1,
-        totalPriceCents: 1,
-        splitMode: "per_unit",
-      }),
-    );
+    expect(buildAssignmentExpense(hostView(parityRoom({ items: [] }), USER_REFS), []).ok).toBe(false);
+    const tooMany = parityRoom({
+      items: Array.from({ length: 101 }, (_, i) =>
+        fixtureItem(`9f1c3a2e-0000-4000-8000-${String(i).padStart(12, "0")}`, i, {
+          description: `Item ${i}`,
+          quantityMilliunits: 1,
+          unitPriceCents: 1,
+          totalPriceCents: 1,
+          splitMode: "per_unit",
+        }),
+      ),
+    });
     expect(buildAssignmentExpense(hostView(tooMany, USER_REFS), []).ok).toBe(false);
   });
 
   it("rejects out-of-range fee configuration and item cents", () => {
-    const badRate = parityRoom();
-    badRate.serviceFeeBasisPoints = 10_001;
+    const badRate = parityRoom({ serviceFeeBasisPoints: 10_001 });
     expect(buildAssignmentExpense(hostView(badRate, USER_REFS), []).ok).toBe(false);
-    const badFixed = parityRoom();
-    badFixed.fixedFeeCents = -1;
+    const badFixed = parityRoom({ fixedFeeCents: -1 });
     expect(buildAssignmentExpense(hostView(badFixed, USER_REFS), []).ok).toBe(false);
     const badItemTotal = parityRoom();
     badItemTotal.items = [{ ...badItemTotal.items[0], totalPriceCents: -5 }];
@@ -615,8 +609,7 @@ describe("buildAssignmentExpense", () => {
     badLine.items[0] = { ...badLine.items[0], unitPriceCents: 99 };
     expect(buildAssignmentExpense(hostView(badLine, USER_REFS), []).ok).toBe(false);
 
-    const badRoomTotal = parityRoom();
-    badRoomTotal.totalCents = 110;
+    const badRoomTotal = parityRoom({ totalCents: 110 });
     expect(buildAssignmentExpense(hostView(badRoomTotal, USER_REFS), []).ok).toBe(false);
   });
 });

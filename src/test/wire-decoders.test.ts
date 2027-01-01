@@ -11,6 +11,26 @@ import {
 import { decodeMe, decodeUserProfile } from "@/people/infrastructure/profile-wire";
 import { decodeExpensePayload } from "@/ledger/infrastructure/expense-wire";
 import { decodeActiveAccountKey, decodeUserProfileWithKey } from "@/people/infrastructure/account-key-wire";
+import { issueOf, okValue } from "@/test/result";
+
+function onePersonPayload(extra: Record<string, unknown> = {}) {
+  return {
+    items: [],
+    participants: [{ kind: "user", userId: "user-1" }],
+    shares: [1000],
+    payers: [{ participantIndex: 0, amountCents: 1000 }],
+    itemAssignments: null,
+    ...extra,
+  };
+}
+
+function chopPayload(icon: string | undefined) {
+  return onePersonPayload({
+    items: [{ description: "Chopp", quantityMilliunits: 1000, unitPriceCents: 1200, totalPriceCents: 1200, icon }],
+    shares: [1200],
+    payers: [{ participantIndex: 0, amountCents: 1200 }],
+  });
+}
 
 describe("decodeMutationAck", () => {
   it("accepts {groupId, ledgerVersion, eventId: null}", () => {
@@ -21,13 +41,11 @@ describe("decodeMutationAck", () => {
     };
     const result = decodeMutationAck(raw);
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value).toEqual({
-        groupId: "group-1",
-        ledgerVersion: 4,
-        eventId: null,
-      });
-    }
+    expect(okValue(result)).toEqual({
+      groupId: "group-1",
+      ledgerVersion: 4,
+      eventId: null,
+    });
   });
 
   it("accepts with expenseId and versionNo", () => {
@@ -40,15 +58,13 @@ describe("decodeMutationAck", () => {
     };
     const result = decodeMutationAck(raw);
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value).toEqual({
-        groupId: "group-1",
-        ledgerVersion: 5,
-        eventId: 99,
-        expenseId: "exp-123",
-        versionNo: 2,
-      });
-    }
+    expect(okValue(result)).toEqual({
+      groupId: "group-1",
+      ledgerVersion: 5,
+      eventId: 99,
+      expenseId: "exp-123",
+      versionNo: 2,
+    });
   });
 
   it("rejects an unknown key", () => {
@@ -60,193 +76,86 @@ describe("decodeMutationAck", () => {
     };
     const result = decodeMutationAck(raw);
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["unknownKey"]);
-    }
+    expect(issueOf(result).code).toBe("invalid_wire");
+    expect(issueOf(result).path).toEqual(["unknownKey"]);
   });
 });
 
 describe("decodeExpensePayload", () => {
   it("accepts a guest with guestId: null", () => {
-    const raw = {
-      items: [],
-      participants: [
-        {
-          kind: "guest",
-          guestId: null,
-          displayName: "Guest Bob",
-        },
-      ],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-    };
+    const raw = onePersonPayload({
+      participants: [{ kind: "guest", guestId: null, displayName: "Guest Bob" }],
+    });
     const result = decodeExpensePayload(raw);
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value.participants[0]).toEqual({
-        kind: "guest",
-        guestId: null,
-        displayName: "Guest Bob",
-      });
-    }
+    expect(okValue(result).participants[0]).toEqual({
+      kind: "guest",
+      guestId: null,
+      displayName: "Guest Bob",
+    });
   });
 
   it("accepts the authored split method the server now sends", () => {
-    const raw = {
-      items: [],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-      splitMethod: "percentage",
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(onePersonPayload({ splitMethod: "percentage" }));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.splitMethod).toBe("percentage");
+    expect(okValue(result).splitMethod).toBe("percentage");
   });
 
   it("accepts a version written before the method was recorded", () => {
-    const raw = {
-      items: [],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(onePersonPayload());
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.splitMethod).toBeNull();
+    expect(okValue(result).splitMethod).toBeNull();
   });
 
   it("treats a null method as not stated", () => {
-    const raw = {
-      items: [],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-      splitMethod: null,
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(onePersonPayload({ splitMethod: null }));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.splitMethod).toBeNull();
+    expect(okValue(result).splitMethod).toBeNull();
   });
 
   it("rejects a method the division controls cannot produce", () => {
-    const raw = {
-      items: [],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-      splitMethod: "weighted",
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(onePersonPayload({ splitMethod: "weighted" }));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.issue.path).toEqual(["splitMethod"]);
+    expect(issueOf(result).path).toEqual(["splitMethod"]);
   });
 
   it("keeps an icon key this build does not know", () => {
-    const raw = {
-      items: [
-        {
-          description: "Chopp",
-          quantityMilliunits: 1000,
-          unitPriceCents: 1200,
-          totalPriceCents: 1200,
-          icon: "caviar",
-        },
-      ],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1200],
-      payers: [{ participantIndex: 0, amountCents: 1200 }],
-      itemAssignments: null,
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(chopPayload("caviar"));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.items[0]?.icon).toBe("caviar");
+    expect(okValue(result).items[0]?.icon).toBe("caviar");
   });
 
   it("rejects a malformed icon key", () => {
-    const raw = {
-      items: [
-        {
-          description: "Chopp",
-          quantityMilliunits: 1000,
-          unitPriceCents: 1200,
-          totalPriceCents: 1200,
-          icon: "Pizza",
-        },
-      ],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1200],
-      payers: [{ participantIndex: 0, amountCents: 1200 }],
-      itemAssignments: null,
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(chopPayload("Pizza"));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.issue.path).toEqual(["items", 0, "icon"]);
+    expect(issueOf(result).path).toEqual(["items", 0, "icon"]);
   });
 
   it("rejects a payer with a non-integer amount", () => {
-    const raw = {
-      items: [],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 12.5 }],
-      itemAssignments: null,
-    };
+    const raw = onePersonPayload({ payers: [{ participantIndex: 0, amountCents: 12.5 }] });
     const result = decodeExpensePayload(raw);
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["payers", 0, "amountCents"]);
-    }
+    expect(issueOf(result).code).toBe("invalid_wire");
+    expect(issueOf(result).path).toEqual(["payers", 0, "amountCents"]);
   });
 
   it("drops an explicit undefined icon instead of keeping the key", () => {
-    const raw = {
-      items: [
-        {
-          description: "Chopp",
-          quantityMilliunits: 1000,
-          unitPriceCents: 1200,
-          totalPriceCents: 1200,
-          icon: undefined,
-        },
-      ],
-      participants: [{ kind: "user", userId: "user-1" }],
-      shares: [1200],
-      payers: [{ participantIndex: 0, amountCents: 1200 }],
-      itemAssignments: null,
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(chopPayload(undefined));
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value.items).toStrictEqual([
-        {
-          description: "Chopp",
-          quantityMilliunits: 1000,
-          unitPriceCents: 1200,
-          totalPriceCents: 1200,
-        },
-      ]);
-    }
+    expect(okValue(result).items).toStrictEqual([
+      {
+        description: "Chopp",
+        quantityMilliunits: 1000,
+        unitPriceCents: 1200,
+        totalPriceCents: 1200,
+      },
+    ]);
   });
 
   it("rejects a participant with an unknown kind at its kind", () => {
-    const raw = {
-      items: [],
-      participants: [{ kind: "bot", userId: "user-1" }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-    };
-    const result = decodeExpensePayload(raw);
+    const result = decodeExpensePayload(onePersonPayload({ participants: [{ kind: "bot", userId: "user-1" }] }));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.issue.path).toEqual(["participants", 0, "kind"]);
+    expect(issueOf(result).path).toEqual(["participants", 0, "kind"]);
   });
 });
 
@@ -274,16 +183,14 @@ describe("additional wire decoders", () => {
     const user = { id: "u-1", handle: "bob", name: "Bob", avatarUrl: null, isBot: "yes" };
     const result = decodeUserProfile(user);
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.path.at(-1)).toBe("isBot");
-    }
+    expect(issueOf(result).path.at(-1)).toBe("isBot");
   });
 
   it("rejects an explicit undefined isBot at isBot", () => {
     const user = { id: "u-1", handle: "bob", name: "Bob", avatarUrl: null, isBot: undefined };
     const result = decodeUserProfile(user);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.issue.path).toEqual(["isBot"]);
+    expect(issueOf(result).path).toEqual(["isBot"]);
   });
 
   describe("decodeUserProfileWithKey", () => {
@@ -317,9 +224,7 @@ describe("additional wire decoders", () => {
       expect(decodeUserProfileWithKey({ ...profile, key, extra: 1 }).ok).toBe(false);
       const result = decodeUserProfileWithKey({ ...profile, key: { ...key, generation: 0 } });
       expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.issue.path).toEqual(["key", "generation"]);
-      }
+      expect(issueOf(result).path).toEqual(["key", "generation"]);
       expect(decodeUserProfileWithKey({ ...profile, key: { ...key, identityPublicKey: "aa01" } }).ok).toBe(false);
       expect(decodeUserProfileWithKey({ ...profile, key: { ...key, endorsement: "\\zz" } }).ok).toBe(false);
     });
@@ -360,18 +265,14 @@ describe("additional wire decoders", () => {
     delete (rawMe as Record<string, unknown>).isBot;
     const result = decodeMe(rawMe);
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value.isBot).toBe(false);
-    }
+    expect(okValue(result).isBot).toBe(false);
   });
 
   it("rejects me with non-boolean isBot with path ending isBot", () => {
     const rawMe = { ...meFixture, isBot: "yes" };
     const result = decodeMe(rawMe);
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.path.at(-1)).toBe("isBot");
-    }
+    expect(issueOf(result).path.at(-1)).toBe("isBot");
   });
 
   it("decodes me with every notification category update_profile accepts", () => {
@@ -396,9 +297,7 @@ describe("additional wire decoders", () => {
     };
     const result = decodeMe(rawMe);
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.path.at(-1)).toBe("digest");
-    }
+    expect(issueOf(result).path.at(-1)).toBe("digest");
   });
 
   it("rejects me with a notification category it does not define at its key", () => {
@@ -467,7 +366,7 @@ describe("additional wire decoders", () => {
     };
 
     const absent = decodeLedgerEvents([roomEvent]);
-    expect(absent.ok && absent.value.some((event) => "assignmentRoom" in event)).toBe(false);
+    expect(okValue(absent).some((event) => "assignmentRoom" in event)).toBe(false);
     expect(decodeLedgerEvents([{ ...roomEvent, assignmentRoom: null }])).toMatchObject({
       ok: true,
       value: [{ assignmentRoom: null }],

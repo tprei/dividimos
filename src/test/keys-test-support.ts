@@ -53,13 +53,17 @@ function respondWith(handlers: Record<string, () => unknown>): void {
   vi.mocked(rpcVoid).mockResolvedValue(undefined);
 }
 
-async function useLocalAccount(): Promise<Generated> {
-  const keys = await makeKeys();
+async function saveKeys(keys: Generated, generation: number): Promise<void> {
   await saveAccountBundle({
     userId: ME,
-    generation: 1,
-    bundle: accountBundleBytes(ME, 1, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
+    generation,
+    bundle: accountBundleBytes(ME, generation, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
   });
+}
+
+async function useLocalAccount(): Promise<Generated> {
+  const keys = await makeKeys();
+  await saveKeys(keys, 1);
   useKeyStore.getState().setAccount((await loadAccount(ME))!);
   return keys;
 }
@@ -72,4 +76,4 @@ async function resetKeysTest(): Promise<void> {
   await Promise.all([wipeKeystore(ME), wipeKeystore(OTHER)]);
 }
 
-export { authState, type DecodeFn, EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount };
+export { authState, type DecodeFn, EMPTY_GROUP_STATE, respondWith, resetKeysTest, saveKeys, useLocalAccount };

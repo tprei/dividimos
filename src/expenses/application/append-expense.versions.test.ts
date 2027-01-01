@@ -43,8 +43,12 @@ import { startNewSession } from "@/shared/backend/session";
 
 const RETITLED = { ...HEADER, title: "Jantar" };
 
-function editWith(header: typeof HEADER, payload: typeof PAYLOAD): EditIntent {
-  return newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 1, header, payload });
+function editIntent(
+  expectedVersionNo: number,
+  change: Partial<Pick<Parameters<typeof newEditIntent>[0], "header" | "payload">> = {},
+): EditIntent {
+  const base = { groupId: GROUP, expenseId: EXPENSE, expectedVersionNo, header: HEADER, payload: PAYLOAD };
+  return newEditIntent({ ...base, ...change });
 }
 
 function storeEditedHead(authorId: string, edit: EditIntent): void {
@@ -81,15 +85,7 @@ describe("ledger-write", () => {
   it("edit carries the previous versionHash and chains onto it", async () => {
     const { envelope: v1 } = await seedExpenseAtVersion1();
 
-    await appendExpenseEdit(
-      newEditIntent({
-        groupId: GROUP,
-        expenseId: EXPENSE,
-        expectedVersionNo: 1,
-        header: { ...HEADER, title: "Jantar" },
-        payload: PAYLOAD,
-      }),
-    );
+    await appendExpenseEdit(editIntent(1, { header: { ...HEADER, title: "Jantar" } }));
 
     const args = lastCallArgs();
     expect(args.p_version_no).toBe(2);
@@ -111,8 +107,8 @@ describe("ledger-write", () => {
   });
 
   it("delete reuses the current money byte-equal and keeps the chain", async () => {
-    const { envelope: v1 } = await seedExpenseAtVersion1();
-    const moneyJson = (state.expenses.get(EXPENSE)?.current?.moneyJson ?? "") as string;
+    const { envelope: v1, entry } = await seedExpenseAtVersion1();
+    const moneyJson = entry.current.moneyJson;
 
     await appendExpenseDeletion(newDeleteIntent({ groupId: GROUP, expenseId: EXPENSE }));
 
@@ -148,19 +144,13 @@ describe("ledger-write", () => {
   });
 
   it("refuses to edit a deleted expense with its byte-equal money before preparing or staging a version", async () => {
-    await seedExpenseAtVersion1();
-    const entry = state.expenses.get(EXPENSE);
-    if (!entry?.current) throw new Error("seed missing");
+    const { entry } = await seedExpenseAtVersion1();
     entry.current = { ...entry.current, lifecycle: "deleted" };
     vi.mocked(rpc).mockClear();
     vi.mocked(currentEpochKey).mockClear();
     vi.mocked(showPendingFacts).mockClear();
 
-    await expect(
-      appendExpenseEdit(
-        newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 1, header: HEADER, payload: PAYLOAD }),
-      ),
-    ).rejects.toMatchObject({ code: "expense_deleted" });
+    await expect(appendExpenseEdit(editIntent(1))).rejects.toMatchObject({ code: "expense_deleted" });
 
     expect(currentEpochKey).not.toHaveBeenCalled();
     expect(showPendingFacts).not.toHaveBeenCalled();
@@ -168,9 +158,7 @@ describe("ledger-write", () => {
   });
 
   it("restore reuses the deleted money byte-equal under lifecycle active", async () => {
-    await seedExpenseAtVersion1();
-    const entry = state.expenses.get(EXPENSE);
-    if (!entry?.current) throw new Error("seed missing");
+    const { entry } = await seedExpenseAtVersion1();
     const moneyJson = entry.current.moneyJson;
     entry.current = { ...entry.current, lifecycle: "deleted" };
 
@@ -188,9 +176,7 @@ describe("ledger-write", () => {
   });
 
   it("refuses a locally invalid edit without calling the RPC", async () => {
-    await seedExpenseAtVersion1();
-    const entry = state.expenses.get(EXPENSE);
-    if (!entry?.current) throw new Error("seed missing");
+    const { entry } = await seedExpenseAtVersion1();
     entry.creatorId = OTHER;
     entry.current = {
       ...entry.current,
@@ -205,25 +191,16 @@ describe("ledger-write", () => {
     vi.mocked(rpc).mockClear();
     vi.mocked(loadLedgerThrough).mockClear();
 
-    await expect(
-      appendExpenseEdit(
-        newEditIntent({
-          groupId: GROUP,
-          expenseId: EXPENSE,
-          expectedVersionNo: 1,
-          header: HEADER,
-          payload: PAYLOAD,
-        }),
-      ),
-    ).rejects.toMatchObject({ code: "not_expense_party", cause: "editor_not_allowed" });
+    await expect(appendExpenseEdit(editIntent(1))).rejects.toMatchObject({
+      code: "not_expense_party",
+      cause: "editor_not_allowed",
+    });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
     expect(vi.mocked(loadLedgerThrough).mock.calls).toHaveLength(0);
   });
 
   it("edits after an invalid latest version using the last stored slot and hash", async () => {
-    const { envelope: v1 } = await seedExpenseAtVersion1();
-    const entry = state.expenses.get(EXPENSE);
-    if (!entry) throw new Error("seed missing");
+    const { envelope: v1, entry } = await seedExpenseAtVersion1();
     entry.lastVersionNo = 2;
     entry.versions = [
       ...entry.versions,
@@ -242,9 +219,7 @@ describe("ledger-write", () => {
     vi.mocked(readCachedEnvelopes).mockResolvedValue([v1, v2Invalid]);
     vi.mocked(rpc).mockClear();
 
-    await appendExpenseEdit(
-      newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 2, header: HEADER, payload: PAYLOAD }),
-    );
+    await appendExpenseEdit(editIntent(2));
 
     const args = lastCallArgs();
     expect(args.p_version_no).toBe(3);
@@ -257,32 +232,16 @@ describe("ledger-write", () => {
     vi.mocked(readCachedEnvelopes).mockResolvedValue([]);
     vi.mocked(rpc).mockClear();
 
-    await expect(
-      appendExpenseEdit(
-        newEditIntent({
-          groupId: GROUP,
-          expenseId: EXPENSE,
-          expectedVersionNo: 1,
-          header: HEADER,
-          payload: PAYLOAD,
-        }),
-      ),
-    ).rejects.toMatchObject({ code: "stale_version" });
+    await expect(appendExpenseEdit(editIntent(1))).rejects.toMatchObject({ code: "stale_version" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
   it("refuses an edit whose captured version is no longer the last stored one", async () => {
-    await seedExpenseAtVersion1();
-    const entry = state.expenses.get(EXPENSE);
-    if (!entry) throw new Error("seed missing");
+    const { entry } = await seedExpenseAtVersion1();
     entry.lastVersionNo = 2;
     vi.mocked(rpc).mockClear();
 
-    await expect(
-      appendExpenseEdit(
-        newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 1, header: HEADER, payload: PAYLOAD }),
-      ),
-    ).rejects.toMatchObject({ code: "stale_version" });
+    await expect(appendExpenseEdit(editIntent(1))).rejects.toMatchObject({ code: "stale_version" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
@@ -291,13 +250,7 @@ describe("ledger-write", () => {
     vi.mocked(rpc).mockClear();
     vi.mocked(sealExpenseVersion).mockClear();
     vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
-    const intent = newEditIntent({
-      groupId: GROUP,
-      expenseId: EXPENSE,
-      expectedVersionNo: 1,
-      header: HEADER,
-      payload: PAYLOAD,
-    });
+    const intent = editIntent(1);
 
     await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "network" });
     await expect(appendExpenseEdit(intent)).resolves.toEqual({
@@ -317,13 +270,7 @@ describe("ledger-write", () => {
     vi.mocked(rpc).mockClear();
     vi.mocked(sealExpenseVersion).mockClear();
     vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
-    const intent = newEditIntent({
-      groupId: GROUP,
-      expenseId: EXPENSE,
-      expectedVersionNo: 1,
-      header: HEADER,
-      payload: PAYLOAD,
-    });
+    const intent = editIntent(1);
 
     await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "network" });
     vi.mocked(loadLedger).mockResolvedValueOnce(fakeLedger(state, 7));
@@ -345,13 +292,7 @@ describe("ledger-write", () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockClear();
     vi.mocked(rpc).mockRejectedValueOnce(new RequestError("network"));
-    const intent = newEditIntent({
-      groupId: GROUP,
-      expenseId: EXPENSE,
-      expectedVersionNo: 1,
-      header: HEADER,
-      payload: PAYLOAD,
-    });
+    const intent = editIntent(1);
     await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "network" });
 
     const entry = state.expenses.get(EXPENSE);
@@ -388,13 +329,7 @@ describe("ledger-write", () => {
       await seedExpenseAtVersion1();
       vi.mocked(rpc).mockClear();
       vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError(code));
-      const intent = newEditIntent({
-        groupId: GROUP,
-        expenseId: EXPENSE,
-        expectedVersionNo: 1,
-        header: HEADER,
-        payload: PAYLOAD,
-      });
+      const intent = editIntent(1);
 
       await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "write_unconfirmed" });
       await expect(appendExpenseEdit(intent)).resolves.toEqual({
@@ -423,13 +358,7 @@ describe("ledger-write", () => {
         entry.versions = entry.versions.map((version) => ({ ...version, ...change }));
         return ledger;
       });
-      const intent = newEditIntent({
-        groupId: GROUP,
-        expenseId: EXPENSE,
-        expectedVersionNo: 1,
-        header: HEADER,
-        payload: PAYLOAD,
-      });
+      const intent = editIntent(1);
 
       await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "write_unconfirmed" });
       await expect(appendExpenseEdit(intent)).resolves.toEqual({
@@ -456,13 +385,7 @@ describe("ledger-write", () => {
       }));
       return ledger;
     });
-    const intent = newEditIntent({
-      groupId: GROUP,
-      expenseId: EXPENSE,
-      expectedVersionNo: 1,
-      header: HEADER,
-      payload: PAYLOAD,
-    });
+    const intent = editIntent(1);
 
     await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "fact_rejected", cause: "bad_signature" });
     await expect(appendExpenseEdit(intent)).resolves.toEqual({
@@ -491,13 +414,7 @@ describe("ledger-write", () => {
         throw error;
       }
     });
-    const intent = newEditIntent({
-      groupId: GROUP,
-      expenseId: EXPENSE,
-      expectedVersionNo: 1,
-      header: HEADER,
-      payload: PAYLOAD,
-    });
+    const intent = editIntent(1);
 
     await expect(appendExpenseEdit(intent)).rejects.toMatchObject({ code: "network" });
     await expect(appendExpenseEdit(intent)).resolves.toEqual({
@@ -548,7 +465,7 @@ describe("ledger-write", () => {
 
   it("treats a redo of an edit that already landed as saved, without appending", async () => {
     await seedExpenseAtVersion1();
-    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({
+    await expect(appendExpenseEdit(editIntent(1, { header: RETITLED }))).resolves.toEqual({
       expenseId: EXPENSE,
       versionNo: 2,
       ledgerVersion: 7,
@@ -560,11 +477,11 @@ describe("ledger-write", () => {
       participantUserIds: SORTED_IDS,
     });
     const content = await openExpenseContent(landed, landed.contentCt, epochKey);
-    storeEditedHead(ME, editWith(RETITLED, PAYLOAD));
+    storeEditedHead(ME, editIntent(1, { header: RETITLED }));
     vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[2, content]])]]));
     vi.mocked(rpc).mockClear();
 
-    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({
+    await expect(appendExpenseEdit(editIntent(1, { header: RETITLED }))).resolves.toEqual({
       expenseId: EXPENSE,
       versionNo: 2,
       ledgerVersion: 7,
@@ -576,11 +493,11 @@ describe("ledger-write", () => {
   it("treats a stale refusal from the server as saved when the stored head is this edit", async () => {
     await seedExpenseAtVersion1();
     vi.mocked(rpc).mockImplementationOnce(() => {
-      storeEditedHead(ME, editWith(RETITLED, PAYLOAD));
+      storeEditedHead(ME, editIntent(1, { header: RETITLED }));
       return Promise.reject(new RequestError("stale_version"));
     });
 
-    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({
+    await expect(appendExpenseEdit(editIntent(1, { header: RETITLED }))).resolves.toEqual({
       expenseId: EXPENSE,
       versionNo: 2,
       ledgerVersion: 7,
@@ -605,10 +522,12 @@ describe("ledger-write", () => {
 
   it("chains a correction onto this device's own save whose answer was lost", async () => {
     const { envelope: v1 } = await seedExpenseAtVersion1();
-    const lost = await saveWithoutAnswer(editWith(RETITLED, PAYLOAD));
+    const lost = await saveWithoutAnswer(editIntent(1, { header: RETITLED }));
     vi.mocked(readCachedEnvelopes).mockResolvedValue([v1, lost]);
 
-    await expect(appendExpenseEdit(editWith(HEADER, { ...PAYLOAD, shares: [300, 700] }))).resolves.toMatchObject({
+    await expect(
+      appendExpenseEdit(editIntent(1, { payload: { ...PAYLOAD, shares: [300, 700] } })),
+    ).resolves.toMatchObject({
       versionNo: 3,
     });
 
@@ -620,12 +539,10 @@ describe("ledger-write", () => {
   });
 
   it("refuses the correction when somebody else changed the bill after the save whose answer was lost", async () => {
-    const { envelope: v1 } = await seedExpenseAtVersion1();
-    const lost = await saveWithoutAnswer(editWith(RETITLED, PAYLOAD));
+    const { envelope: v1, entry } = await seedExpenseAtVersion1();
+    const lost = await saveWithoutAnswer(editIntent(1, { header: RETITLED }));
     const theirs = { ...lost, versionNo: 3, authorId: OTHER, versionHash: randomBytes(32) };
     vi.mocked(readCachedEnvelopes).mockResolvedValue([v1, lost, theirs]);
-    const entry = state.expenses.get(EXPENSE);
-    if (!entry) throw new Error("fold missing");
     entry.lastVersionNo = 3;
     entry.versions = [
       ...entry.versions,
@@ -642,7 +559,9 @@ describe("ledger-write", () => {
     ];
     vi.mocked(rpc).mockClear();
 
-    await expect(appendExpenseEdit(editWith(HEADER, { ...PAYLOAD, shares: [300, 700] }))).rejects.toMatchObject({
+    await expect(
+      appendExpenseEdit(editIntent(1, { payload: { ...PAYLOAD, shares: [300, 700] } })),
+    ).rejects.toMatchObject({
       code: "stale_version",
     });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
@@ -650,28 +569,32 @@ describe("ledger-write", () => {
 
   it("refuses the redo when the stored head was written by another member", async () => {
     await seedExpenseAtVersion1();
-    storeEditedHead(OTHER, editWith(RETITLED, PAYLOAD));
+    storeEditedHead(OTHER, editIntent(1, { header: RETITLED }));
     vi.mocked(rpc).mockClear();
 
-    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).rejects.toMatchObject({ code: "stale_version" });
+    await expect(appendExpenseEdit(editIntent(1, { header: RETITLED }))).rejects.toMatchObject({
+      code: "stale_version",
+    });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
   it("refuses the redo when the stored head holds different content", async () => {
     await seedExpenseAtVersion1();
-    storeEditedHead(ME, editWith({ ...HEADER, title: "Outro" }, PAYLOAD));
+    storeEditedHead(ME, editIntent(1, { header: { ...HEADER, title: "Outro" } }));
     vi.mocked(rpc).mockClear();
 
-    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).rejects.toMatchObject({ code: "stale_version" });
+    await expect(appendExpenseEdit(editIntent(1, { header: RETITLED }))).rejects.toMatchObject({
+      code: "stale_version",
+    });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
   it("refuses the redo when the stored head holds different money", async () => {
     await seedExpenseAtVersion1();
-    storeEditedHead(ME, editWith(HEADER, { ...PAYLOAD, shares: [300, 700] }));
+    storeEditedHead(ME, editIntent(1, { payload: { ...PAYLOAD, shares: [300, 700] } }));
     vi.mocked(rpc).mockClear();
 
-    await expect(appendExpenseEdit(editWith(HEADER, PAYLOAD))).rejects.toMatchObject({ code: "stale_version" });
+    await expect(appendExpenseEdit(editIntent(1))).rejects.toMatchObject({ code: "stale_version" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 });

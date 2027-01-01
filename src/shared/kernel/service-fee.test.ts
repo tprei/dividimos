@@ -5,14 +5,10 @@ import {
   parseServiceFeeBasisPoints,
   type ServiceFeeBasisPoints,
 } from "@/shared/kernel/service-fee";
-import { parseExpenseCents, MAX_EXPENSE_CENTS, type ExpenseCents } from "@/shared/kernel/cents";
+import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
+import { testCents as c } from "@/test/money";
 // Local helpers: tests obtain branded values only through the parsers, the way
 // production code must. `c`/`bp` assume a valid literal and unwrap the result.
-function c(value: number): ExpenseCents {
-  const r = parseExpenseCents(value, "allow");
-  if (!r.ok) throw new Error(`test fixture: invalid cents ${value}`);
-  return r.value;
-}
 function bp(value: number): ServiceFeeBasisPoints {
   const r = parseServiceFeeBasisPoints(value);
   if (!r.ok) throw new Error(`test fixture: invalid bps ${value}`);

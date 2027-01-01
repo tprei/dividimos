@@ -17,6 +17,35 @@ npm run test:watch      # watch mode
 
 A unit test also fails, even when all its assertions pass, if a component crashes while it runs or the app calls something a mock left out (`src/test/swallowed-errors.ts`). Give a mock its values through `vi.mocked(fn)`, so TypeScript checks their shape, and assert on what the person sees after the call instead of on the call alone.
 
+Look here before writing sample data, a mock, or a setup step in a unit or integration suite. Every file is in `src/test/`.
+
+| You need | Open |
+|---|---|
+| A person, account, group, member, balance or debt | `store-fixtures.ts` |
+| A bill in detail, or one version of it | `fixtures.ts` |
+| A bill being written | `draft-fixtures.ts` |
+| A room | `room-domain-fixtures.ts` |
+| A room as the server sends it | `sealed-room.ts` |
+| A message or an event | `conversation-fixtures.ts` |
+| A payment or a charge | `settlement-fixtures.ts` |
+| A read receipt, or a parsed sentence | `receipt-fixtures.ts` |
+| A decrypted ledger fact | `fact-fixtures.ts` |
+| Keys, wraps, a keyring | `keys-test-fixtures.ts` |
+| An unlocked account | `unlocked-account.ts` |
+| Sealed group metadata | `wire-fixtures.ts` |
+| A number as an amount of a bill | `money.ts` |
+| The value or the issue in a result, or a crypto error | `result.ts`, `crypto.ts` |
+| The router, or history that changes the address | `next-navigation.ts`, `history-navigation.ts` |
+| A pull or a swipe | `pull.ts`, `swipe.ts` |
+| A request to an API route, or who sends it | `json-post.ts`, `request-session.ts` |
+| The answers every parsing route gives | `parse-route-contract.ts` |
+| A database user, client, group or signed bill | `integration-helpers.ts`, `e2ee-actor-fixtures.ts` |
+| A database room, a lock race, or a Realtime channel | `room-rpc.ts`, `db-race-barrier.ts`, `realtime-channel.ts` |
+
+- State at the call every value a check depends on, even when the builder's default is the same.
+- Expected values are literals, never computed by the code under test or by a builder.
+- A helper used in one folder lives in that folder, in a file that ends in `-test-support.ts`. It moves to `src/test/` when a second folder needs it, or when it uses a builder from there, because lint lets only suites import `src/test/`.
+
 ## Integration Tests
 
 Test the signed ledger RPC layer against a real local Supabase instance. Verify membership and epoch authorization, optimistic concurrency, signature and sequence enforcement, and the verified per-viewer fold. The suites that test the database live in `src/test/database/`, one folder per context: `ledger`, `groups`, `keys`, `rooms`, `conversations`, `expenses`, `settlements`, `account`, `people`, and `notifications`. The suites that run client code against the database sit beside that code. SQL behavior is covered entirely by these TypeScript suites.

@@ -211,7 +211,7 @@ it("corrects no payment, and shows the other version, when the bill was saved on
   });
   await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
 
-  expect(await screen.findByText(/^Esta conta mudou enquanto você editava$/)).toBeInTheDocument();
+  expect(await screen.findByText(/^Eu alterou esta conta enquanto você editava$/)).toBeInTheDocument();
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(await paymentsIn(server)).toEqual([
     [2_500, false],

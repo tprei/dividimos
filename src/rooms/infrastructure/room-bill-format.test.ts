@@ -90,13 +90,13 @@ const DISCOUNTED: AssignmentBillBreakdown = {
   discountCents: 580,
 };
 
-describe("a room bill with a discount", () => {
-  async function openJson(json: string, lifecycle: "active" | "deleted" = "active") {
-    const key = await importAeadKey(generateSymmetricKeyBytes());
-    const ct = await aeadSeal(key, utf8(json), roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle }));
-    return openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle, ct });
-  }
+async function openJson(json: string, lifecycle: "active" | "deleted" = "active") {
+  const key = await importAeadKey(generateSymmetricKeyBytes());
+  const ct = await aeadSeal(key, utf8(json), roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle }));
+  return openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle, ct });
+}
 
+describe("a room bill with a discount", () => {
   it("leaves a bill without one byte for byte as before", async () => {
     expect(fromUtf8(encodeRoomBill(BILL, INDEXES))).toBe(BILL_JSON);
     expect((await openJson(BILL_JSON)).bill).toEqual(BILL);
@@ -250,39 +250,20 @@ describe("room bill capsule", () => {
     const ct = await sealRoomBill({ roomId: ROOM_ID, key, bill: BILL, participantIndexes: INDEXES });
     const flipped = ct.slice();
     flipped[flipped.length - 1] ^= 0x01;
+    const open = (changes: Partial<Parameters<typeof openRoomBill>[0]>) =>
+      openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle: "active", ct, ...changes });
 
-    await expect(
-      openRoomBill({
-        roomId: ROOM_ID,
-        key: await importAeadKey(generateSymmetricKeyBytes()),
-        versionNo: 1,
-        lifecycle: "active",
-        ct,
-      }),
-    ).rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(
-      openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle: "active", ct: flipped }),
-    ).rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(
-      openRoomBill({
-        roomId: "77777777-7777-4777-8777-777777777777",
-        key,
-        versionNo: 1,
-        lifecycle: "active",
-        ct,
-      }),
-    ).rejects.toMatchObject({ code: "decrypt_failed" });
-    await expect(openRoomBill({ roomId: ROOM_ID, key, versionNo: 2, lifecycle: "active", ct })).rejects.toMatchObject({
+    const otherKey = await importAeadKey(generateSymmetricKeyBytes());
+    await expect(open({ key: otherKey })).rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(open({ ct: flipped })).rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(open({ roomId: "77777777-7777-4777-8777-777777777777" })).rejects.toMatchObject({
       code: "decrypt_failed",
     });
-    await expect(openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle: "deleted", ct })).rejects.toMatchObject({
-      code: "decrypt_failed",
-    });
+    await expect(open({ versionNo: 2 })).rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(open({ lifecycle: "deleted" })).rejects.toMatchObject({ code: "decrypt_failed" });
   });
 
   it("accepts only the canonical key set in order", async () => {
-    const raw = generateSymmetricKeyBytes();
-    const key = await importAeadKey(raw);
     const canonical = fromUtf8(encodeRoomBill(BILL, INDEXES));
     const variants = [
       `{"versionNo":1,"status":"active",${canonical.slice(canonical.indexOf('"title"'), -1)},"extra":null}`,
@@ -291,46 +272,24 @@ describe("room bill capsule", () => {
       "não sou json",
     ];
     for (const variant of variants) {
-      const sealed = await aeadSeal(
-        key,
-        utf8(variant),
-        roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle: "active" }),
-      );
-      await expect(
-        openRoomBill({ roomId: ROOM_ID, key: await importAeadKey(raw), versionNo: 1, lifecycle: "active", ct: sealed }),
-      ).rejects.toBeInstanceOf(CryptoError);
+      await expect(openJson(variant)).rejects.toBeInstanceOf(CryptoError);
     }
   });
 
   it("rejects swapped keys and own extra keys", async () => {
-    const key = await importAeadKey(generateSymmetricKeyBytes());
-    const aad = roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle: "active" });
     const canonical = fromUtf8(encodeRoomBill(BILL, INDEXES));
     for (const variant of [
       canonical.replace("{", '{"__proto__":null,'),
       canonical.replace('"status":"active","versionNo":1', '"versionNo":1,"status":"active"'),
     ]) {
-      const sealed = await aeadSeal(key, utf8(variant), aad);
-      await expect(
-        openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle: "active", ct: sealed }),
-      ).rejects.toMatchObject({ code: "malformed" });
+      await expect(openJson(variant)).rejects.toMatchObject({ code: "malformed" });
     }
   });
 
   it("accepts irregular whitespace because only the key set is canonical", async () => {
-    const key = await importAeadKey(generateSymmetricKeyBytes());
-    const aad = roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle: "active" });
     const canonical = fromUtf8(encodeRoomBill(BILL, INDEXES));
     const pretty = JSON.stringify(JSON.parse(canonical), null, 2);
-    const openPlaintext = async (plaintext: string) =>
-      openRoomBill({
-        roomId: ROOM_ID,
-        key,
-        versionNo: 1,
-        lifecycle: "active",
-        ct: await aeadSeal(key, utf8(plaintext), aad),
-      });
-    await expect(openPlaintext(pretty)).resolves.toEqual(await openPlaintext(canonical));
+    await expect(openJson(pretty)).resolves.toEqual(await openJson(canonical));
   });
 
   it("refuses out-of-bounds and incoherent bills", () => {

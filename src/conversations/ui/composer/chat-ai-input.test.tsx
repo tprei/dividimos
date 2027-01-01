@@ -37,6 +37,19 @@ async function enterAiMode(user: UserEvent) {
   await user.click(screen.getByRole("button", { name: "Conta com IA" }));
 }
 
+async function askAi(user: UserEvent, text: string) {
+  await enterAiMode(user);
+  await user.type(screen.getByTestId("chat-input"), text);
+  await user.click(screen.getByTestId("send-button"));
+}
+
+/** The parse route answers every request with this expense. */
+function parseReturns(result: TypedExpense) {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(result) });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 beforeEach(() => {
   useAppStore.setState({ me: makeMe("user-a") });
   grantAiConsent("user-a");
@@ -101,17 +114,11 @@ describe("ChatAiInput", () => {
   });
 
   it("calls parse API when submitting in AI mode", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockResult),
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = parseReturns(mockResult);
 
     const { user } = setup();
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25 eu paguei");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25 eu paguei");
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith("/api/chat/parse", expect.objectContaining({ method: "POST" }));
@@ -129,9 +136,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup();
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
 
     expect(screen.getByTestId("parsing-skeleton")).toBeInTheDocument();
     expect(screen.getByTestId("send-button")).toBeDisabled();
@@ -148,19 +153,11 @@ describe("ChatAiInput", () => {
   });
 
   it("shows draft card after successful parse", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockResult),
-      }),
-    );
+    parseReturns(mockResult);
 
     const { user } = setup();
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
 
     await waitFor(() => {
       expect(screen.getByTestId("chat-draft-card")).toBeInTheDocument();
@@ -171,19 +168,11 @@ describe("ChatAiInput", () => {
 
   it("calls onConfirmDraft when confirm button clicked, awaits it, and clears the draft only on success", async () => {
     const onConfirmDraft = vi.fn().mockResolvedValue({ expenseId: "expense-1" });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockResult),
-      }),
-    );
+    parseReturns(mockResult);
 
     const { user } = setup({ onConfirmDraft });
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
 
     await waitFor(() => {
       expect(screen.getByTestId("draft-confirm-button")).toBeInTheDocument();
@@ -201,11 +190,9 @@ describe("ChatAiInput", () => {
 
   it("clears the draft without the saved sound when the bill still has to be finished in the wizard", async () => {
     const onConfirmDraft = vi.fn().mockResolvedValue({ openedWizard: true });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mockResult) }));
+    parseReturns(mockResult);
     const { user } = setup({ onConfirmDraft });
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
     await user.click(await screen.findByTestId("draft-confirm-button"));
 
     await waitFor(() => expect(screen.queryByTestId("chat-draft-card")).not.toBeInTheDocument());
@@ -214,19 +201,11 @@ describe("ChatAiInput", () => {
 
   it("retains the reviewed draft and shows the error inline when confirmation is rejected", async () => {
     const onConfirmDraft = vi.fn().mockResolvedValue({ error: "Muitas requisições." });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockResult),
-      }),
-    );
+    parseReturns(mockResult);
 
     const { user } = setup({ onConfirmDraft });
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
 
     await waitFor(() => {
       expect(screen.getByTestId("draft-confirm-button")).toBeInTheDocument();
@@ -252,19 +231,11 @@ describe("ChatAiInput", () => {
           resolveConfirm = resolve;
         }),
     );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockResult),
-      }),
-    );
+    parseReturns(mockResult);
 
     const { user } = setup({ onConfirmDraft });
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
 
     await waitFor(() => {
       expect(screen.getByTestId("draft-confirm-button")).toBeInTheDocument();
@@ -285,19 +256,11 @@ describe("ChatAiInput", () => {
 
   it("calls onEditDraft when edit button clicked", async () => {
     const onEditDraft = vi.fn();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockResult),
-      }),
-    );
+    parseReturns(mockResult);
 
     const { user } = setup({ onEditDraft });
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
 
     await waitFor(() => {
       expect(screen.getByTestId("draft-edit-button")).toBeInTheDocument();
@@ -308,19 +271,11 @@ describe("ChatAiInput", () => {
   });
 
   it("goes back to normal messages once the draft is discarded", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(mockResult),
-      }),
-    );
+    parseReturns(mockResult);
     const onSend = vi.fn().mockResolvedValue({ ok: true });
     const { user } = setup({ onSend });
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
     await user.click(await screen.findByRole("button", { name: "Descartar" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }));
 
@@ -342,9 +297,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup();
 
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "xyz");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "xyz");
 
     await waitFor(() => {
       expect(screen.getByTestId("parse-error")).toBeInTheDocument();
@@ -392,7 +345,7 @@ describe("ChatAiInput", () => {
   });
 
   it("says when a message starts a new bill, and only then", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mockResult) }));
+    parseReturns(mockResult);
     const onStartDraft = vi.fn();
     const onConfirmDraft = vi.fn().mockResolvedValue({ error: "Grupo travado" });
     const { user } = setup({ onStartDraft, onConfirmDraft });
@@ -409,7 +362,7 @@ describe("ChatAiInput", () => {
   });
 
   it("clears a draft that turns out saved after its answer was lost, and keeps one refused by its retry", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mockResult) }));
+    parseReturns(mockResult);
     const onConfirmDraft = vi.fn().mockResolvedValue({ unresolved: true });
     const { user, rerender } = setup({ onConfirmDraft });
     const show = (status: "confirming" | "unknown" | null) =>
@@ -420,9 +373,7 @@ describe("ChatAiInput", () => {
           pendingDraft={status === null ? null : { view: mockResult, status }}
         />,
       );
-    await enterAiMode(user);
-    await user.type(screen.getByTestId("chat-input"), "uber 25");
-    await user.click(screen.getByTestId("send-button"));
+    await askAi(user, "uber 25");
     await user.click(await screen.findByTestId("draft-confirm-button"));
 
     show("unknown");
@@ -601,11 +552,7 @@ describe("ChatAiInput AI consent gate", () => {
   });
 
   it("accepting an AI submit proceeds to the parse transport", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockResult),
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = parseReturns(mockResult);
     const { user } = setup();
     await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "pizza 80 com João");

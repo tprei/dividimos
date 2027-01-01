@@ -44,6 +44,16 @@ function detail(): Settlement {
   });
 }
 
+function userPayment(
+  operationId: string,
+  fromId: string,
+  toUserId: string,
+  amountCents: number,
+  overrides: Partial<Parameters<typeof recordSettlement>[0]> = {},
+): Parameters<typeof recordSettlement>[0] {
+  return { groupId: GROUP, operationId, from: { kind: "user", id: fromId }, toUserId, amountCents, ...overrides };
+}
+
 beforeEach(async () => {
   vi.mocked(readGroup).mockResolvedValue();
   vi.mocked(loadSettlement).mockResolvedValue();
@@ -67,13 +77,7 @@ describe("encrypted settlement mutations", () => {
   it("records a user payment under the operation id and notifies only a newly stored event", async () => {
     vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: 41 });
 
-    const ack = await recordSettlement({
-      groupId: GROUP,
-      operationId: PAYMENT,
-      from: { kind: "user", id: ME },
-      toUserId: PEER,
-      amountCents: 1500,
-    });
+    const ack = await recordSettlement(userPayment(PAYMENT, ME, PEER, 1500));
 
     expect(appendSettlement).toHaveBeenCalledWith({
       groupId: GROUP,
@@ -91,14 +95,7 @@ describe("encrypted settlement mutations", () => {
     await vi.waitFor(() => expect(notified).toEqual([{ eventId: 41 }]));
 
     vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: null });
-    await recordSettlement({
-      groupId: GROUP,
-      operationId: PAYMENT,
-      from: { kind: "user", id: ME },
-      toUserId: PEER,
-      amountCents: 1500,
-      allowOverpay: true,
-    });
+    await recordSettlement(userPayment(PAYMENT, ME, PEER, 1500, { allowOverpay: true }));
     expect(vi.mocked(appendSettlement).mock.lastCall?.[0].allowOverpay).toBe(true);
     expect(notified).toEqual([{ eventId: 41 }]);
   });
@@ -109,27 +106,14 @@ describe("encrypted settlement mutations", () => {
     useAppStore.getState().noteCopiedPix({ ...billA, billExpenseId: "bill-b" });
     vi.mocked(appendSettlement).mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: null });
 
-    await recordSettlement({
-      groupId: GROUP,
-      operationId: PAYMENT,
-      from: { kind: "user", id: ME },
-      toUserId: PEER,
-      amountCents: 1500,
-      billId: "bill-b",
-    });
+    await recordSettlement(userPayment(PAYMENT, ME, PEER, 1500, { billId: "bill-b" }));
 
     expect(useAppStore.getState().copiedPix).toEqual([billA]);
   });
 
   it("stops asking about a copied Pix once the payment is recorded, not when it fails", async () => {
     const copied = { groupId: GROUP, counterpartyId: PEER, copiedAt: "2026-12-23T12:00:00Z" };
-    const payment = {
-      groupId: GROUP,
-      operationId: PAYMENT,
-      from: { kind: "user", id: ME },
-      toUserId: PEER,
-      amountCents: 1500,
-    } as const;
+    const payment = userPayment(PAYMENT, ME, PEER, 1500);
     useAppStore.getState().noteCopiedPix(copied);
 
     vi.mocked(appendSettlement).mockRejectedValueOnce(new RequestError("network"));
@@ -145,14 +129,7 @@ describe("encrypted settlement mutations", () => {
     vi.mocked(appendSettlement)
       .mockRejectedValueOnce(new RequestError("network"))
       .mockResolvedValue({ settlementId: PAYMENT, ledgerVersion: 7, eventId: null });
-    const payment = {
-      groupId: GROUP,
-      operationId: PAYMENT,
-      from: { kind: "user", id: ME },
-      toUserId: PEER,
-      amountCents: 1500,
-      billId: "bill-1",
-    } as const;
+    const payment = userPayment(PAYMENT, ME, PEER, 1500, { billId: "bill-1" });
 
     await expect(recordSettlement(payment)).rejects.toMatchObject({ code: "network" });
     await recordSettlement(payment);
@@ -230,15 +207,9 @@ describe("encrypted settlement mutations", () => {
       startNewSession();
       throw new RequestError("unauthenticated");
     });
-    await expect(
-      recordSettlement({
-        groupId: GROUP,
-        operationId: PAYMENT,
-        from: { kind: "user", id: ME },
-        toUserId: PEER,
-        amountCents: 1,
-      }),
-    ).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(recordSettlement(userPayment(PAYMENT, ME, PEER, 1))).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
     expect(readGroup).not.toHaveBeenCalled();
   });
 
@@ -287,13 +258,7 @@ describe("encrypted settlement mutations", () => {
     vi.mocked(appendSettlement)
       .mockRejectedValueOnce(new RequestError("group_locked"))
       .mockResolvedValueOnce({ settlementId: PAYMENT, ledgerVersion: 8, eventId: 42 });
-    const input = {
-      groupId: GROUP,
-      operationId: PAYMENT,
-      from: { kind: "user" as const, id: ME },
-      toUserId: PEER,
-      amountCents: 1500,
-    };
+    const input = userPayment(PAYMENT, ME, PEER, 1500);
 
     await expect(recordSettlement(input)).rejects.toMatchObject({ code: "group_locked" });
     await expect(recordSettlement(input)).resolves.toEqual({

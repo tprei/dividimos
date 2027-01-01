@@ -303,6 +303,49 @@ function signIn(): void {
   });
 }
 
+function storeCredentials(credentials: { joinToken?: string; memberToken?: string; roomKey?: string }): void {
+  localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify(credentials));
+}
+
+function storedCredentials(): string | null {
+  return localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`);
+}
+
+function joinWithLink(joinToken: string, displayName: string) {
+  return joinRoom({ roomId: ROOM_ID, joinToken, displayName });
+}
+
+function loseRequestAndRecovery() {
+  return mocks.rpc
+    .mockRejectedValueOnce(new RequestError("network"))
+    .mockRejectedValueOnce(new RequestError("network"));
+}
+
+function serveFinalization(
+  opened: unknown,
+  finalized: unknown,
+  ack: { groupId: string; expenseId: string; versionNo: number },
+): void {
+  mocks.rpc.mockImplementation(
+    replyBy({
+      get_assignment_room: opened,
+      get_room_finalization_participants: [],
+      finalize_assignment_room: {
+        room: finalized,
+        ack: { ...ack, ledgerVersion: 4, eventId: 8 },
+      },
+    }),
+  );
+}
+
+const CLAIMABLE_COMPLETION = {
+  roomId: ROOM_ID,
+  versionNo: 1,
+  lifecycle: "active",
+  billCt: "\\x01",
+  action: { kind: "claim_guest" },
+};
+
 describe("assignment room sync", () => {
   beforeEach(() => {
     mocks.ensureSessionAccountKeys.mockReset();
@@ -361,10 +404,10 @@ describe("assignment room sync", () => {
       return decodeWire(decode, sealedWire(2));
     });
 
-    await joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Bia" });
+    await joinWithLink(JOIN_TOKEN, "Bia");
 
     expect(getRoomMemberToken(ROOM_ID)).toMatch(/^armm1_[A-Za-z0-9_-]{43}$/);
-    const stored = localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`);
+    const stored = storedCredentials();
     expect(stored).not.toContain(JOIN_TOKEN);
     expect(useRoomStore.getState().rooms[ROOM_ID].view?.room.topic).toBeNull();
   });
@@ -375,9 +418,7 @@ describe("assignment room sync", () => {
       throw new Error("quota");
     });
 
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Bia" })).rejects.toMatchObject({
-      code: "invalid_token",
-    });
+    await expect(joinWithLink(JOIN_TOKEN, "Bia")).rejects.toMatchObject({ code: "invalid_token" });
     expect(mocks.rpc).not.toHaveBeenCalled();
     setItem.mockRestore();
   });
@@ -399,9 +440,7 @@ describe("assignment room sync", () => {
       throw new Error("secure randomness unavailable");
     });
 
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Bia" })).rejects.toMatchObject({
-      code: "invalid_token",
-    });
+    await expect(joinWithLink(JOIN_TOKEN, "Bia")).rejects.toMatchObject({ code: "invalid_token" });
     expect(mocks.rpc).not.toHaveBeenCalled();
     getRandomValues.mockRestore();
   });
@@ -410,7 +449,7 @@ describe("assignment room sync", () => {
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
     mocks.rpc.mockRejectedValueOnce(new RequestError("network")).mockImplementationOnce(decodeThrough(sealedWire(2)));
 
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Bia" })).resolves.toEqual(view(2));
+    await expect(joinWithLink(JOIN_TOKEN, "Bia")).resolves.toEqual(view(2));
 
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
       "join_assignment_room",
@@ -421,14 +460,10 @@ describe("assignment room sync", () => {
 
   it("refreshes an existing membership instead of replacing its capability", async () => {
     const memberToken = `armm1_${"D".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ memberToken }));
+    storeCredentials({ memberToken });
     mocks.rpc.mockImplementation(decodeThrough(sealedWire(3)));
 
-    await joinRoom({
-      roomId: ROOM_ID,
-      joinToken: JOIN_TOKEN,
-      displayName: "Outro nome",
-    });
+    await joinWithLink(JOIN_TOKEN, "Outro nome");
 
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["refresh_assignment_room_member"]);
     expect(getRoomMemberToken(ROOM_ID)).toBe(memberToken);
@@ -436,15 +471,10 @@ describe("assignment room sync", () => {
 
   it("joins on the next try after both requests failed offline, asking for the same seat", async () => {
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
-    mocks.rpc
-      .mockRejectedValueOnce(new RequestError("network"))
-      .mockRejectedValueOnce(new RequestError("network"))
-      .mockImplementationOnce(decodeThrough(sealedWire(2)));
+    loseRequestAndRecovery().mockImplementationOnce(decodeThrough(sealedWire(2)));
 
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).rejects.toMatchObject({
-      code: "network",
-    });
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).resolves.toEqual(view(2));
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "network" });
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).resolves.toEqual(view(2));
 
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
       "join_assignment_room",
@@ -464,10 +494,8 @@ describe("assignment room sync", () => {
       .mockRejectedValueOnce(new RequestError("invalid_token"))
       .mockImplementationOnce(decodeThrough(sealedWire(2)));
 
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).rejects.toMatchObject({
-      code: "network",
-    });
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).resolves.toEqual(view(2));
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "network" });
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).resolves.toEqual(view(2));
 
     const [first, , retry] = mocks.rpc.mock.calls;
     expect(retry?.[0]).toBe("join_assignment_room");
@@ -476,16 +504,13 @@ describe("assignment room sync", () => {
 
   it("asks for the same seat after an answer it could not read", async () => {
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
-    mocks.rpc
-      .mockRejectedValueOnce(new RequestError("network"))
-      .mockRejectedValueOnce(new RequestError("network"))
+    loseRequestAndRecovery()
       .mockRejectedValueOnce(new RequestError("invalid_wire"))
       .mockImplementationOnce(decodeThrough(sealedWire(2)));
-    const join = () => joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" });
 
-    await expect(join()).rejects.toMatchObject({ code: "network" });
-    await expect(join()).rejects.toMatchObject({ code: "invalid_wire" });
-    await expect(join()).resolves.toEqual(view(2));
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "network" });
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "invalid_wire" });
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).resolves.toEqual(view(2));
 
     const joins = mocks.rpc.mock.calls.filter(([name]) => name === "join_assignment_room");
     expect(joins).toHaveLength(3);
@@ -497,10 +522,9 @@ describe("assignment room sync", () => {
     mocks.rpc
       .mockRejectedValueOnce(new RequestError("invalid_token"))
       .mockImplementationOnce(decodeThrough(sealedWire(2)));
-    const join = () => joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" });
 
-    await expect(join()).rejects.toMatchObject({ code: "invalid_token" });
-    await expect(join()).resolves.toEqual(view(2));
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "invalid_token" });
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).resolves.toEqual(view(2));
 
     const [refused, accepted] = mocks.rpc.mock.calls;
     expect(accepted?.[0]).toBe("join_assignment_room");
@@ -509,13 +533,12 @@ describe("assignment room sync", () => {
 
   it("opens the seat it already has when another tab stored a newer link", async () => {
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
-    mocks.rpc.mockRejectedValueOnce(new RequestError("network")).mockRejectedValueOnce(new RequestError("network"));
-    const join = () => joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" });
-    await expect(join()).rejects.toMatchObject({ code: "network" });
+    loseRequestAndRecovery();
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "network" });
     roomInviteToken(ROOM_ID, { joinToken: `armj1_${"N".repeat(43)}`, roomKey: KEY });
 
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(2)));
-    await expect(join()).resolves.toEqual(view(2));
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).resolves.toEqual(view(2));
 
     expect(mocks.rpc.mock.calls[2]?.[0]).toBe("refresh_assignment_room_member");
   });
@@ -523,9 +546,7 @@ describe("assignment room sync", () => {
   it("goes back to the invite when a reload finds that the join never arrived", async () => {
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
     mocks.rpc.mockRejectedValue(new RequestError("network"));
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).rejects.toMatchObject({
-      code: "network",
-    });
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "network" });
 
     mocks.rpc.mockReset().mockRejectedValueOnce(new RequestError("invalid_token"));
     await expect(loadRoom(ROOM_ID)).rejects.toMatchObject({ code: "invalid_token" });
@@ -533,15 +554,13 @@ describe("assignment room sync", () => {
     expect(getRoomMemberToken(ROOM_ID)).toBeNull();
     expect(roomInviteToken(ROOM_ID)).toBe(JOIN_TOKEN);
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(2)));
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).resolves.toEqual(view(2));
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).resolves.toEqual(view(2));
   });
 
   it("opens the room on reload when only the answer of the join was lost", async () => {
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
     mocks.rpc.mockRejectedValue(new RequestError("network"));
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).rejects.toMatchObject({
-      code: "network",
-    });
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "network" });
     const seat = getRoomMemberToken(ROOM_ID);
 
     mocks.rpc.mockReset().mockImplementationOnce(decodeThrough(sealedWire(2)));
@@ -554,15 +573,13 @@ describe("assignment room sync", () => {
 
   it("lets a removed guest in with the new link the host sent", async () => {
     const stored = { memberToken: `armm1_${"D".repeat(43)}`, roomKey: "A".repeat(43) };
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify(stored));
+    storeCredentials(stored);
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
     mocks.rpc.mockRejectedValueOnce(new RequestError("invalid_token"));
     await expect(loadRoom(ROOM_ID)).rejects.toMatchObject({ code: "invalid_token" });
 
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(5)));
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zuleica" })).resolves.toEqual(
-      view(5),
-    );
+    await expect(joinWithLink(JOIN_TOKEN, "Zuleica")).resolves.toEqual(view(5));
 
     const joined = mocks.rpc.mock.calls[1];
     expect(joined?.[0]).toBe("join_assignment_room");
@@ -573,16 +590,14 @@ describe("assignment room sync", () => {
     const newLink = `armj1_${"N".repeat(43)}`;
     const newKey = new Uint8Array(32).fill(9);
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
-    mocks.rpc.mockRejectedValueOnce(new RequestError("network")).mockRejectedValueOnce(new RequestError("network"));
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Zilda" })).rejects.toMatchObject({
-      code: "network",
-    });
+    loseRequestAndRecovery();
+    await expect(joinWithLink(JOIN_TOKEN, "Zilda")).rejects.toMatchObject({ code: "network" });
 
     roomInviteToken(ROOM_ID, { joinToken: newLink, roomKey: newKey });
     mocks.rpc.mockRejectedValueOnce(new RequestError("invalid_token"));
     await expect(loadRoom(ROOM_ID)).rejects.toMatchObject({ code: "invalid_token" });
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(2)));
-    await joinRoom({ roomId: ROOM_ID, joinToken: newLink, displayName: "Zilda" });
+    await joinWithLink(newLink, "Zilda");
 
     expect(mocks.rpc.mock.lastCall?.[1].p_join_token).toBe(newLink);
     expect(getRoomKeyBytes(ROOM_ID)).toEqual(newKey);
@@ -608,18 +623,18 @@ describe("assignment room sync", () => {
 
   it("never lets a link replace the key of a seat that still works", async () => {
     const stored = { memberToken: `armm1_${"D".repeat(43)}`, roomKey: "A".repeat(43) };
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify(stored));
+    storeCredentials(stored);
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: new Uint8Array(32).fill(9) });
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(3)));
 
     await expect(loadRoom(ROOM_ID)).resolves.toEqual(view(3));
 
-    expect(JSON.parse(localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`) ?? "")).toEqual(stored);
+    expect(JSON.parse(storedCredentials() ?? "")).toEqual(stored);
   });
 
   it("keeps the seat's key through several links opened without signal", async () => {
     const stored = { memberToken: `armm1_${"D".repeat(43)}`, roomKey: "A".repeat(43) };
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify(stored));
+    storeCredentials(stored);
     mocks.rpc.mockRejectedValue(new RequestError("network"));
     for (const fill of [7, 9]) {
       roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: new Uint8Array(32).fill(fill) });
@@ -630,12 +645,12 @@ describe("assignment room sync", () => {
     mocks.rpc.mockReset().mockImplementationOnce(decodeThrough(sealedWire(3)));
     await expect(loadRoom(ROOM_ID)).resolves.toEqual(view(3));
 
-    expect(JSON.parse(localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`) ?? "")).toEqual(stored);
+    expect(JSON.parse(storedCredentials() ?? "")).toEqual(stored);
   });
 
   it("keeps reading the room with the group's key when a member opens a link", async () => {
     const stored = { memberToken: `armm1_${"D".repeat(43)}` };
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify(stored));
+    storeCredentials(stored);
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: new Uint8Array(32).fill(9) });
     expect(getRoomKeyBytes(ROOM_ID)).toBeNull();
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(3)));
@@ -643,16 +658,14 @@ describe("assignment room sync", () => {
     await expect(loadRoom(ROOM_ID)).resolves.toEqual(view(3));
 
     expect(mocks.readRoomKey).toHaveBeenCalledWith(ROOM_ID, "participant");
-    expect(JSON.parse(localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`) ?? "")).toEqual(stored);
+    expect(JSON.parse(storedCredentials() ?? "")).toEqual(stored);
   });
 
   it("retains a minted member capability when lost-response recovery is offline", async () => {
     roomInviteToken(ROOM_ID, { joinToken: JOIN_TOKEN, roomKey: KEY });
-    mocks.rpc.mockRejectedValueOnce(new RequestError("network")).mockRejectedValueOnce(new RequestError("network"));
+    loseRequestAndRecovery();
 
-    await expect(joinRoom({ roomId: ROOM_ID, joinToken: JOIN_TOKEN, displayName: "Bia" })).rejects.toMatchObject({
-      code: "network",
-    });
+    await expect(joinWithLink(JOIN_TOKEN, "Bia")).rejects.toMatchObject({ code: "network" });
 
     expect(getRoomMemberToken(ROOM_ID)).toMatch(/^armm1_[A-Za-z0-9_-]{43}$/);
   });
@@ -690,7 +703,7 @@ describe("assignment room sync", () => {
 
   it("sends the member token when a participant shares an item", async () => {
     const memberToken = `armm1_${"K".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ memberToken }));
+    storeCredentials({ memberToken });
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(2)));
 
     await setRoomShareMember({
@@ -789,7 +802,7 @@ describe("assignment room sync", () => {
 
   it("marks the participant done with the stored member token", async () => {
     const memberToken = `armm1_${"L".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ memberToken }));
+    storeCredentials({ memberToken });
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(4)));
 
     await setRoomParticipantDone({ roomId: ROOM_ID, done: true });
@@ -811,7 +824,7 @@ describe("assignment room sync", () => {
 
   it("refreshes once after a conflict and never replays the claim", async () => {
     const memberToken = `armm1_${"C".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ memberToken }));
+    storeCredentials({ memberToken });
     mocks.rpc
       .mockRejectedValueOnce(new RequestError("stale_version"))
       .mockImplementationOnce(decodeThrough(sealedWire(5)));
@@ -863,38 +876,20 @@ describe("assignment room sync", () => {
   });
 
   it("clears room credentials while retaining cancelled state", async () => {
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ joinToken: JOIN_TOKEN }));
+    storeCredentials({ joinToken: JOIN_TOKEN });
     useRoomStore.getState().install(view(2));
     mocks.rpc.mockImplementation(decodeThrough(sealedWire(3, "cancelled")));
 
     await cancelRoom({ roomId: ROOM_ID, expectedRevision: 2 });
 
-    expect(localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`)).toBeNull();
+    expect(storedCredentials()).toBeNull();
     expect(useRoomStore.getState().rooms[ROOM_ID].view?.room.status).toBe("cancelled");
   });
 
   it("installs finalization and refreshes the signed-in group exactly once", async () => {
-    mocks.rpc.mockImplementation(
-      replyBy({
-        get_assignment_room: sealedHostWire(5),
-        get_room_finalization_participants: [],
-        finalize_assignment_room: {
-          room: sealedHostWire(6),
-          ack: {
-            groupId: "group-1",
-            expenseId: ROOM_ID,
-            versionNo: 1,
-            ledgerVersion: 4,
-            eventId: 8,
-          },
-        },
-      }),
-    );
+    serveFinalization(sealedHostWire(5), sealedHostWire(6), { groupId: "group-1", expenseId: ROOM_ID, versionNo: 1 });
     const memberToken = `armm1_${"E".repeat(43)}`;
-    localStorage.setItem(
-      `dividimos.assignment-room.${ROOM_ID}`,
-      JSON.stringify({ joinToken: JOIN_TOKEN, memberToken }),
-    );
+    storeCredentials({ joinToken: JOIN_TOKEN, memberToken });
 
     await finalizeRoom({
       roomId: ROOM_ID,
@@ -906,7 +901,7 @@ describe("assignment room sync", () => {
     expect(mocks.readGroup).toHaveBeenCalledWith("group-1");
     expect(useRoomStore.getState().rooms[ROOM_ID].view?.room.revision).toBe(6);
     expect(getRoomMemberToken(ROOM_ID)).toBe(memberToken);
-    expect(localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`)).not.toContain(JOIN_TOKEN);
+    expect(storedCredentials()).not.toContain(JOIN_TOKEN);
   });
 
   it("wraps the keyring only for account participants the target group lacks", async () => {
@@ -934,22 +929,7 @@ describe("assignment room sync", () => {
       sealed: "\\x02",
     };
     mocks.wrapEpochsFor.mockResolvedValueOnce([joinerWrap]);
-    mocks.rpc.mockImplementation(
-      replyBy({
-        get_assignment_room: sealedHostWire(5),
-        get_room_finalization_participants: [],
-        finalize_assignment_room: {
-          room: sealedHostWire(6),
-          ack: {
-            groupId: "group-1",
-            expenseId: ROOM_ID,
-            versionNo: 1,
-            ledgerVersion: 4,
-            eventId: 8,
-          },
-        },
-      }),
-    );
+    serveFinalization(sealedHostWire(5), sealedHostWire(6), { groupId: "group-1", expenseId: ROOM_ID, versionNo: 1 });
 
     await finalizeRoom({
       roomId: ROOM_ID,
@@ -985,7 +965,7 @@ describe("assignment room sync", () => {
 
   it("persists the replacement host invitation before rotating it", async () => {
     const oldJoinToken = `armj1_${"C".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ joinToken: oldJoinToken }));
+    storeCredentials({ joinToken: oldJoinToken });
     mocks.rpc.mockImplementation(async (_name, args, decode) => {
       expect(args.p_join_token).toBe(localJoinToken(ROOM_ID));
       expect(args.p_join_token).not.toBe(oldJoinToken);
@@ -1004,7 +984,7 @@ describe("assignment room sync", () => {
 
   it("forgets the invitation when the room's code was replaced elsewhere twice in a row", async () => {
     const oldJoinToken = `armj1_${"C".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ joinToken: oldJoinToken }));
+    storeCredentials({ joinToken: oldJoinToken });
     const known: unknown[] = [];
     useRoomStore.getState().install(view(5));
     mocks.rpc.mockImplementation(async (name, args, decode) => {
@@ -1021,7 +1001,7 @@ describe("assignment room sync", () => {
 
   it("restores the prior invitation when rotation is rejected", async () => {
     const oldJoinToken = `armj1_${"C".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ joinToken: oldJoinToken }));
+    storeCredentials({ joinToken: oldJoinToken });
     mocks.rpc.mockRejectedValueOnce(new RequestError("not_a_member"));
 
     await expect(rotateRoomJoin(ROOM_ID)).rejects.toMatchObject({ code: "not_a_member" });
@@ -1031,7 +1011,7 @@ describe("assignment room sync", () => {
 
   it("refreshes room and group state after claiming a room guest", async () => {
     const memberToken = `armm1_${"G".repeat(43)}`;
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ memberToken }));
+    storeCredentials({ memberToken });
     const ack = {
       groupId: "00000000-0000-4000-8000-000000000004",
       expenseId: "00000000-0000-4000-8000-000000000005",
@@ -1040,13 +1020,7 @@ describe("assignment room sync", () => {
     };
     mocks.rpc.mockImplementation(
       replyBy({
-        get_assignment_room_ledger_completion: {
-          roomId: ROOM_ID,
-          versionNo: 1,
-          lifecycle: "active",
-          billCt: "\\x01",
-          action: { kind: "claim_guest" },
-        },
+        get_assignment_room_ledger_completion: CLAIMABLE_COMPLETION,
         get_assignment_room: sealedWire(3),
         redeem_assignment_room_ledger_guest: { ack, keyring: null },
       }),
@@ -1073,13 +1047,7 @@ describe("assignment room sync", () => {
   it("tombstones an erased participant in the completion bill and keeps every amount", async () => {
     mocks.rpc.mockImplementation(
       replyBy({
-        get_assignment_room_ledger_completion: {
-          roomId: ROOM_ID,
-          versionNo: 1,
-          lifecycle: "active",
-          billCt: "\\x01",
-          action: { kind: "claim_guest" },
-        },
+        get_assignment_room_ledger_completion: CLAIMABLE_COMPLETION,
         get_assignment_room: sealedWire(3),
       }),
     );
@@ -1148,10 +1116,7 @@ describe("assignment room sync", () => {
   });
 
   it("reuses a stored member token by refreshing instead of re-entering", async () => {
-    localStorage.setItem(
-      `dividimos.assignment-room.${ROOM_ID}`,
-      JSON.stringify({ memberToken: `armm1_${"H".repeat(43)}` }),
-    );
+    storeCredentials({ memberToken: `armm1_${"H".repeat(43)}` });
     mocks.rpc.mockImplementation(decodeThrough(sealedWire(4)));
 
     await enterGroupRoom({ groupId: "group-1", roomId: ROOM_ID });
@@ -1162,10 +1127,7 @@ describe("assignment room sync", () => {
 
   it("falls through to one fresh enter when the stored token was rotated elsewhere", async () => {
     const rotated = `armm1_${"I".repeat(43)}`;
-    localStorage.setItem(
-      `dividimos.assignment-room.${ROOM_ID}`,
-      JSON.stringify({ joinToken: JOIN_TOKEN, memberToken: rotated }),
-    );
+    storeCredentials({ joinToken: JOIN_TOKEN, memberToken: rotated });
     mocks.rpc
       .mockRejectedValueOnce(new RequestError("invalid_token"))
       .mockImplementationOnce(decodeThrough(sealedWire(2)));
@@ -1197,7 +1159,7 @@ describe("assignment room sync", () => {
 
     expect(mocks.loadGroup).toHaveBeenCalledOnce();
     expect(mocks.loadGroup).toHaveBeenCalledWith("group-1");
-    expect(localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`)).toBeNull();
+    expect(storedCredentials()).toBeNull();
   });
 
   it("refreshes the group when a fresh enter is denied for a removed participant", async () => {
@@ -1215,7 +1177,7 @@ describe("assignment room sync", () => {
   });
 
   it("keeps the stored join token when the room refuses the entry", async () => {
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ joinToken: JOIN_TOKEN }));
+    storeCredentials({ joinToken: JOIN_TOKEN });
     mocks.rpc.mockRejectedValueOnce(new RequestError("room_closed"));
 
     signIn();
@@ -1228,7 +1190,7 @@ describe("assignment room sync", () => {
   });
 
   it("keeps the stored join token when entering succeeds", async () => {
-    localStorage.setItem(`dividimos.assignment-room.${ROOM_ID}`, JSON.stringify({ joinToken: JOIN_TOKEN }));
+    storeCredentials({ joinToken: JOIN_TOKEN });
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(2)));
 
     signIn();

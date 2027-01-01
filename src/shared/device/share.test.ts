@@ -9,6 +9,12 @@ function stubShare(share: unknown): void {
   vi.stubGlobal("navigator", { ...navigator, share });
 }
 
+function rejecting(error: Error) {
+  return vi.fn(async () => {
+    throw error;
+  });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -44,21 +50,13 @@ describe("shareLink", () => {
   });
 
   it("reports dismissed when the user closes the share sheet", async () => {
-    stubShare(
-      vi.fn(async () => {
-        throw new DOMException("cancel", "AbortError");
-      }),
-    );
+    stubShare(rejecting(new DOMException("cancel", "AbortError")));
 
     await expect(shareLink({ url: "https://dividimos.test/g/1" })).resolves.toBe("dismissed");
   });
 
   it("treats a second tap while the share sheet is open as dismissed", async () => {
-    stubShare(
-      vi.fn(async () => {
-        throw new DOMException("already sharing", "InvalidStateError");
-      }),
-    );
+    stubShare(rejecting(new DOMException("already sharing", "InvalidStateError")));
 
     await expect(shareLink({ url: "https://dividimos.test/g/1" })).resolves.toBe("dismissed");
   });
@@ -70,11 +68,7 @@ describe("shareLink", () => {
   });
 
   it("reports unsupported when sharing fails", async () => {
-    stubShare(
-      vi.fn(async () => {
-        throw new Error("share failed");
-      }),
-    );
+    stubShare(rejecting(new Error("share failed")));
 
     await expect(shareLink({ url: "https://dividimos.test/g/1" })).resolves.toBe("unsupported");
   });
@@ -199,22 +193,8 @@ describe("shareKeyedLinkToWhatsApp", () => {
   });
 
   it.each([
-    [
-      "dismissed",
-      {
-        share: vi.fn(async () => {
-          throw new DOMException("cancel", "AbortError");
-        }),
-      },
-    ],
-    [
-      "unsupported",
-      {
-        share: vi.fn(async () => {
-          throw new Error("share failed");
-        }),
-      },
-    ],
+    ["dismissed", { share: rejecting(new DOMException("cancel", "AbortError")) }],
+    ["unsupported", { share: rejecting(new Error("share failed")) }],
     ["unsupported", { share: undefined }],
   ])("leaves a phone browser on the page when the share ends %s", async (outcome, shareSheet) => {
     const browser = stubPlatform(null, { userAgent: ANDROID_UA, ...shareSheet });

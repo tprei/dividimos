@@ -105,6 +105,26 @@ function seed(
   });
 }
 
+/** The viewer owes Carol the given amount. */
+function seedOwing(cents: number, events: GroupEvent[] = []): void {
+  seed(makeSnapshot({ balances: [balance(me.id, -cents), balance(carol.id, cents)] }), [], null, events);
+}
+
+const older: ChatMessage = chatMessage({
+  id: "message-1",
+  clientId: "client-1",
+  groupId: "group-1",
+  content: "Primeira",
+  sender: carol,
+});
+const newest: ChatMessage = {
+  ...older,
+  id: "message-2",
+  clientId: "client-2",
+  content: "Segunda",
+  createdAt: "2026-01-01T11:00:00Z",
+};
+
 function settledPayment(operationId: string): SettlementFoldEntry {
   return {
     seq: 1,
@@ -140,6 +160,15 @@ function typePayment(value: string) {
   const number = screen.queryByRole("button", { name: /^Digitar outro valor/ });
   if (number) fireEvent.click(number);
   fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value } });
+}
+
+/** Confirms the amount in the open sheet and waits until the confirm button answers again. */
+async function payOnce(value: string): Promise<HTMLElement> {
+  typePayment(value);
+  const confirm = screen.getByTestId("group-payment-confirm");
+  fireEvent.click(confirm);
+  await waitFor(() => expect(confirm).toBeEnabled());
+  return confirm;
 }
 
 describe("GroupChatClient", () => {
@@ -200,11 +229,7 @@ describe("GroupChatClient", () => {
   });
 
   it("shows the viewer's debt with Pagar beside it, and everything money behind the plus", () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
 
     render(<GroupChatClient groupId="group-1" />);
 
@@ -239,19 +264,12 @@ describe("GroupChatClient", () => {
     ["fact_rejected", true],
     ["network", false],
   ] as const)("retries a payment with the right operation id after %s", async (code, newOperation) => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError(code)).mockResolvedValueOnce({});
     render(<GroupChatClient groupId="group-1" />);
 
     openPayment();
-    typePayment("12,00");
-    const confirm = screen.getByTestId("group-payment-confirm");
-    fireEvent.click(confirm);
-    await waitFor(() => expect(confirm).toBeEnabled());
+    const confirm = await payOnce("12,00");
     fireEvent.click(confirm);
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
 
@@ -260,19 +278,12 @@ describe("GroupChatClient", () => {
   });
 
   it("keeps a payment's operation id when the amount changes after a network error", async () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     render(<GroupChatClient groupId="group-1" />);
 
     openPayment();
-    typePayment("12,00");
-    const confirm = screen.getByTestId("group-payment-confirm");
-    fireEvent.click(confirm);
-    await waitFor(() => expect(confirm).toBeEnabled());
+    await payOnce("12,00");
     typePayment("15,00");
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
@@ -283,19 +294,12 @@ describe("GroupChatClient", () => {
   });
 
   it("reuses the operation id of an unanswered payment after the page remounts", async () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     const page = render(<GroupChatClient groupId="group-1" />);
 
     openPayment();
-    typePayment("12,00");
-    const confirm = screen.getByTestId("group-payment-confirm");
-    fireEvent.click(confirm);
-    await waitFor(() => expect(confirm).toBeEnabled());
+    await payOnce("12,00");
     page.unmount();
 
     render(<GroupChatClient groupId="group-1" />);
@@ -309,19 +313,12 @@ describe("GroupChatClient", () => {
   });
 
   it("starts a payment over with a new operation id once the ledger shows the first one landed", async () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     const page = render(<GroupChatClient groupId="group-1" />);
 
     openPayment();
-    typePayment("12,00");
-    const confirm = screen.getByTestId("group-payment-confirm");
-    fireEvent.click(confirm);
-    await waitFor(() => expect(confirm).toBeEnabled());
+    await payOnce("12,00");
     page.unmount();
 
     const [[landed]] = mutations.recordSettlement.mock.calls;
@@ -347,19 +344,12 @@ describe("GroupChatClient", () => {
   ] as const)(
     "sends %s operation id from a reopened sheet when the ledger %s",
     async (_id, _ledger, landedShown, newOperation) => {
-      seed(
-        makeSnapshot({
-          balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-        }),
-      );
+      seedOwing(2500);
       mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
       render(<GroupChatClient groupId="group-1" />);
 
       openPayment();
-      typePayment("12,00");
-      const confirm = screen.getByTestId("group-payment-confirm");
-      fireEvent.click(confirm);
-      await waitFor(() => expect(confirm).toBeEnabled());
+      await payOnce("12,00");
       const [[first]] = mutations.recordSettlement.mock.calls;
       const showLanded = () =>
         forgetLandedAttemptIds(me.id, "group-1", {
@@ -394,14 +384,7 @@ describe("GroupChatClient", () => {
       actor: me,
       expenseTitle: "Jantar",
     });
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-      [],
-      null,
-      [dinner],
-    );
+    seedOwing(2500, [dinner]);
     act(() => useKeyStore.setState({ lockedGroupIds: ["group-1"] }));
 
     render(<GroupChatClient groupId="group-1" />);
@@ -421,11 +404,7 @@ describe("GroupChatClient", () => {
   });
 
   it("holds the balance strip and payment until the group's money is ready", () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     useAppStore.setState({ ledgerRead: {} });
 
     render(<GroupChatClient groupId="group-1" />);
@@ -447,11 +426,7 @@ describe("GroupChatClient", () => {
   });
 
   it("retries the group read from the strip when its money failed to open", () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     useAppStore.setState({ ledgerRead: { "group-1": FAILED } });
 
     render(<GroupChatClient groupId="group-1" />);
@@ -462,11 +437,7 @@ describe("GroupChatClient", () => {
   });
 
   it("keeps a payment being typed, amount and all, while the balances fail to open", async () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     mutations.recordSettlement.mockImplementationOnce(async () => {
       useAppStore.setState({ ledgerRead: { "group-1": FAILED } });
       throw new RequestError("network");
@@ -491,11 +462,7 @@ describe("GroupChatClient", () => {
   });
 
   it("keeps the Pix dialog and the half chosen in it while the balances fail to open", async () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     render(<GroupChatClient groupId="group-1" />);
     fireEvent.click(screen.getByRole("button", { name: /^Pagar/ }));
     fireEvent.click(await screen.findByRole("button", { name: /^Metade R\$\s12,50$/ }));
@@ -510,11 +477,7 @@ describe("GroupChatClient", () => {
   });
 
   it("shows a locked group read in the strip without a balance or payment", () => {
-    seed(
-      makeSnapshot({
-        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
-      }),
-    );
+    seedOwing(2500);
     useAppStore.setState({ ledgerRead: { "group-1": LOCKED } });
 
     render(<GroupChatClient groupId="group-1" />);
@@ -553,20 +516,6 @@ describe("GroupChatClient", () => {
   });
 
   it("acknowledges the newest incoming message when an unread group opens", async () => {
-    const older: ChatMessage = chatMessage({
-      id: "message-1",
-      clientId: "client-1",
-      groupId: "group-1",
-      content: "Primeira",
-      sender: carol,
-    });
-    const newest: ChatMessage = {
-      ...older,
-      id: "message-2",
-      clientId: "client-2",
-      content: "Segunda",
-      createdAt: "2026-01-01T11:00:00Z",
-    };
     seed(makeSnapshot({ unreadCount: 4 }), [older, newest], "message-2");
 
     render(<GroupChatClient groupId="group-1" />);
@@ -590,20 +539,6 @@ describe("GroupChatClient", () => {
   });
 
   it("acknowledges a boundary once across a refresh that leaves it unchanged", async () => {
-    const older: ChatMessage = chatMessage({
-      id: "message-1",
-      clientId: "client-1",
-      groupId: "group-1",
-      content: "Primeira",
-      sender: carol,
-    });
-    const newest: ChatMessage = {
-      ...older,
-      id: "message-2",
-      clientId: "client-2",
-      content: "Segunda",
-      createdAt: "2026-01-01T11:00:00Z",
-    };
     seed(makeSnapshot({ unreadCount: 4 }), [older, newest], "message-2");
 
     render(<GroupChatClient groupId="group-1" />);

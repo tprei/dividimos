@@ -15,16 +15,6 @@ import {
 } from "@/account/application/delete-account";
 import type { AccountDeletionResponse } from "@/account/domain/account-deletion";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 const mockPushState = {
   permission: "granted" as PushPermission,
   isSubscribed: true,
@@ -122,13 +112,24 @@ function makeServerMerge() {
   };
 }
 
+function renderSettings(userId: string, prefs?: NotificationPreferences) {
+  useAppStore.setState({ hydrated: true, me: makeMe(userId, prefs) });
+  return render(<SettingsPage />);
+}
+
+async function confirmDeletion() {
+  fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+}
+
 describe("SettingsPage", () => {
-  beforeEach(() => {});
+  beforeEach(() => {
+    useAppStore.getState().reset();
+  });
 
   it("opens the account deletion dialog from the settings trigger", async () => {
-    const { useAppStore } = await import("@/store/app-store");
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
 
@@ -139,12 +140,9 @@ describe("SettingsPage", () => {
 
   it("sends a partially wiped device to the public page with the clean-up notice", async () => {
     vi.mocked(deleteAccount).mockRejectedValueOnce(new AccountLocalWipeError([]));
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
 
     await waitFor(() => {
       expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
@@ -158,12 +156,9 @@ describe("SettingsPage", () => {
       retryable: true,
       userId: "user-a",
     });
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
 
     expect(
       await screen.findByText(
@@ -181,12 +176,9 @@ describe("SettingsPage", () => {
       ],
     });
     vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
 
     expect(await screen.findByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeDefined();
     expect(screen.getByRole("link", { name: "Abrir grupo Conversa com Ana" })).toBeDefined();
@@ -204,12 +196,9 @@ describe("SettingsPage", () => {
 
   it("deletes without a second step when no group is affected", async () => {
     vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledWith("user-a");
@@ -218,12 +207,9 @@ describe("SettingsPage", () => {
 
   it("never deletes when the preview fails and checks again on retry", async () => {
     vi.mocked(previewAccountDeletion).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
 
     expect(await screen.findByText("Não deu para conferir seus grupos agora. Tente novamente.")).toBeDefined();
     expect(deleteAccount).not.toHaveBeenCalled();
@@ -238,12 +224,9 @@ describe("SettingsPage", () => {
     vi.mocked(deleteAccount)
       .mockResolvedValueOnce({ ok: false, code: "auth_delete_failed", retryable: true, userId: "user-a" })
       .mockResolvedValueOnce({ ok: true, userId: "user-a" });
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
     fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
@@ -255,12 +238,9 @@ describe("SettingsPage", () => {
     vi.mocked(deleteAccount)
       .mockRejectedValueOnce(new AccountDeletionOutcomeUnknownError())
       .mockResolvedValueOnce({ ok: true, userId: "user-a" });
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
 
     expect(await screen.findByText("Não sabemos se sua conta foi excluída. Tente de novo.")).toBeDefined();
     expect(screen.queryByText("Excluindo sua conta…")).toBeNull();
@@ -271,20 +251,13 @@ describe("SettingsPage", () => {
     expect(deleteAccount).toHaveBeenCalledTimes(2);
   });
 
-  beforeEach(() => {
-    useAppStore.getState().reset();
-  });
-
   it("starts the confirmation over when the owner switches mid-dialog", async () => {
     vi.mocked(previewAccountDeletion).mockResolvedValueOnce({
       affectedGroups: [{ id: "g-1", name: "Grupo devendo", state: "outstanding" }],
     });
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
 
     expect(await screen.findByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeDefined();
     fireEvent.click(screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }));
@@ -307,14 +280,11 @@ describe("SettingsPage", () => {
   });
 
   it("erases only the confirmed owner and never routes B's screen", async () => {
-    const flight = deferred<AccountDeletionResponse>();
+    const flight = Promise.withResolvers<AccountDeletionResponse>();
     vi.mocked(deleteAccount).mockReturnValueOnce(flight.promise);
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
     await waitFor(() => expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function)));
 
     // B takes over while A's deletion is still in flight.
@@ -327,14 +297,11 @@ describe("SettingsPage", () => {
   });
 
   it("logs a partial wipe it no longer owns instead of routing B", async () => {
-    const flight = deferred<never>();
+    const flight = Promise.withResolvers<never>();
     vi.mocked(deleteAccount).mockReturnValueOnce(flight.promise);
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
     await waitFor(() => expect(deleteAccount).toHaveBeenCalled());
 
     startNewSession();
@@ -349,14 +316,11 @@ describe("SettingsPage", () => {
   });
 
   it("drops the group check when the owner switches while it runs", async () => {
-    const preview = deferred<{ affectedGroups: [] }>();
+    const preview = Promise.withResolvers<{ affectedGroups: [] }>();
     vi.mocked(previewAccountDeletion).mockReturnValueOnce(preview.promise);
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
-    fireEvent.click(await screen.findByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await confirmDeletion();
     await waitFor(() => expect(previewAccountDeletion).toHaveBeenCalledWith("user-a"));
 
     startNewSession();
@@ -377,11 +341,7 @@ describe("SettingsPage", () => {
   });
 
   it("renders notification preference switches seeded from me", () => {
-    useAppStore.setState({
-      hydrated: true,
-      me: makeMe("user-a", { expenses: true, settlements: false }),
-    });
-    render(<SettingsPage />);
+    renderSettings("user-a", { expenses: true, settlements: false });
 
     expect(screen.getByText("Configurações")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Contas" })).toHaveAttribute("aria-checked", "true");
@@ -395,8 +355,7 @@ describe("SettingsPage confirmations", () => {
   });
 
   it("persists turning off the void-settlement confirmation for the signed-in user", () => {
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     const toggle = screen.getByRole("switch", { name: "Confirmar antes de desfazer um pagamento" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -409,8 +368,7 @@ describe("SettingsPage confirmations", () => {
   });
 
   it("persists the remembered scan-import answer and lets the user go back to asking", () => {
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     const select = screen.getByRole("combobox", { name: "Nota escaneada com rascunho aberto" });
     expect(select).toHaveValue("ask");
@@ -431,11 +389,7 @@ describe("SettingsPage notification deltas", () => {
   });
 
   it("sends a single-key delta, never the whole preference object", async () => {
-    useAppStore.setState({
-      hydrated: true,
-      me: makeMe("user-a", { expenses: true, settlements: false }),
-    });
-    render(<SettingsPage />);
+    renderSettings("user-a", { expenses: true, settlements: false });
 
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
 
@@ -450,12 +404,11 @@ describe("SettingsPage notification deltas", () => {
   });
 
   it("sends two single-key deltas for different categories and neither clobbers the other", async () => {
-    const firstDeferred = deferred<Me>();
+    const firstDeferred = Promise.withResolvers<Me>();
     updateProfileMock.mockImplementationOnce(() => firstDeferred.promise);
     updateProfileMock.mockImplementation(makeServerMerge());
 
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     fireEvent.click(screen.getByRole("switch", { name: "Mensagens" }));
     fireEvent.click(screen.getByRole("switch", { name: "Lembretes" }));
@@ -484,12 +437,11 @@ describe("SettingsPage notification deltas", () => {
   });
 
   it("sends a repeated toggle only after the in-flight request settles", async () => {
-    const firstDeferred = deferred<Me>();
+    const firstDeferred = Promise.withResolvers<Me>();
     updateProfileMock.mockImplementationOnce(() => firstDeferred.promise);
     updateProfileMock.mockImplementation(makeServerMerge());
 
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
     await waitFor(() => {
@@ -514,11 +466,7 @@ describe("SettingsPage notification deltas", () => {
   it("restores only the toggled key and shows a toast when the save fails", async () => {
     updateProfileMock.mockRejectedValueOnce(new Error("Network error"));
 
-    useAppStore.setState({
-      hydrated: true,
-      me: makeMe("user-a", { expenses: true, settlements: false }),
-    });
-    render(<SettingsPage />);
+    renderSettings("user-a", { expenses: true, settlements: false });
 
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
 
@@ -532,11 +480,10 @@ describe("SettingsPage notification deltas", () => {
   });
 
   it("keeps a newer optimistic value when a superseded request fails", async () => {
-    const firstDeferred = deferred<Me>();
+    const firstDeferred = Promise.withResolvers<Me>();
     updateProfileMock.mockImplementationOnce(() => firstDeferred.promise);
 
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
     await waitFor(() => {
@@ -559,12 +506,11 @@ describe("SettingsPage notification deltas", () => {
   });
 
   it("keeps the rollback when the latest of several rapid toggles fails", async () => {
-    const firstDeferred = deferred<Me>();
+    const firstDeferred = Promise.withResolvers<Me>();
     updateProfileMock.mockImplementationOnce(() => firstDeferred.promise);
     updateProfileMock.mockRejectedValueOnce(new Error("Network error"));
 
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
     await waitFor(() => {
@@ -723,11 +669,10 @@ describe("SettingsPage account", () => {
   });
 
   it("says which category is saving until the write lands", async () => {
-    const pending = deferred<Me>();
+    const pending = Promise.withResolvers<Me>();
     updateProfileMock.mockImplementationOnce(() => pending.promise);
 
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
 
@@ -747,8 +692,7 @@ describe("SettingsPage account", () => {
     updateProfileMock.mockRejectedValueOnce(new Error("offline"));
     updateProfileMock.mockImplementation(makeServerMerge());
 
-    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
-    render(<SettingsPage />);
+    renderSettings("user-a");
 
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
 

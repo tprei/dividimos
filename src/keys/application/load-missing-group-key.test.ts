@@ -1,11 +1,9 @@
 import { respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
 import { beforeEach, expect, it, vi } from "vitest";
-import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
-import { hpkeSeal } from "@/keys/infrastructure/key-wrapping";
 import { rpc } from "@/shared/backend/rpc";
-import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
+import { utf8 } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
-import { G1, type Generated, keyRow, ME, signedProofRow, keyringState } from "@/test/keys-test-fixtures";
+import { G1, type Generated, keyRow, ME, signedProofRow, keyringState, wrapRow } from "@/test/keys-test-fixtures";
 import { currentEpochKey } from "./load-group-keys";
 import { loadMissingGroupKey } from "./load-missing-group-key";
 
@@ -15,14 +13,7 @@ type FirstAnswer = "lost" | "without the key" | "complete";
 
 async function serverHoldsTheKeyFor(mine: Generated, firstAnswer: FirstAnswer): Promise<void> {
   const raw = utf8("0123456789abcdef0123456789abcdef");
-  const sealed = toPgBytea(
-    await hpkeSeal({
-      recipientPublicRaw: mine.encryption.publicRaw,
-      info: utf8(KEYRING_WRAP_INFO),
-      aad: keyringWrapAad(G1, 1, ME, 1),
-      plaintext: raw,
-    }),
-  );
+  const wrap = await wrapRow(mine, { groupId: G1, epoch: 1, raw });
   const proof = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw });
   let answer = firstAnswer;
   respondWith({
@@ -32,7 +23,7 @@ async function serverHoldsTheKeyFor(mine: Generated, firstAnswer: FirstAnswer): 
       if (current === "lost") throw new RequestError("network");
       return keyringState({
         groupIds: [G1],
-        wraps: current === "complete" ? [{ groupId: G1, epoch: 1, sealed }] : [],
+        wraps: current === "complete" ? [wrap] : [],
         epochs: [proof],
       });
     },

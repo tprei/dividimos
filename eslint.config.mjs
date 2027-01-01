@@ -70,6 +70,20 @@ const longFiles = [
   "src/keys/application/approve-device.ts",
   "src/rooms/infrastructure/room-draft-format.ts",
 ];
+// The setup files hold the shared mocks. The shell suite needs a link that announces the navigation it starts.
+const platformMockOwners = [
+  "src/shell/ui/frame/app-shell.test.tsx",
+  "src/test/integration-setup.ts",
+  "src/test/setup.ts",
+];
+// These check the row the server sends, so they write it out instead of sharing a builder with the decoder's callers.
+const wireSuites = [
+  "src/account/server/signed-in-profile.test.ts",
+  "src/conversations/infrastructure/chat-rpc.test.ts",
+  "src/groups/infrastructure/group-metadata-wire.test.ts",
+  "src/test/wire-decoders.test.ts",
+];
+
 const RECORD_GUARD_MESSAGE =
   "Decode outside data with a zod schema from src/shared/kernel/wire.ts; inspect caught errors and library objects with instanceof.";
 const RECORD_GUARD_NAME = "/^is(Record|Object|PlainObject|StringRecord)$/";
@@ -447,6 +461,20 @@ const eslintConfig = defineConfig([
     ignores: [...tests, ...skeletonOwners],
     rules: {
       "dividimos/no-manual-skeleton": "error",
+    },
+  },
+  {
+    files: [...tests, "src/**/*-test-support.{ts,tsx}"],
+    ignores: platformMockOwners,
+    rules: {
+      "dividimos/no-inline-platform-mock": "error",
+    },
+  },
+  {
+    files: ["**/*.test.{ts,tsx}", "src/**/*-test-support.{ts,tsx}"],
+    ignores: wireSuites,
+    rules: {
+      "dividimos/no-sample-literal": "error",
     },
   },
 ]);

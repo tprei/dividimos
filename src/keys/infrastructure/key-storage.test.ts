@@ -105,6 +105,28 @@ function putRawRow(userId: string, storeName: string, row: unknown, key?: string
   return promise;
 }
 
+function patchRawRow(userId: string, storeName: string, patch: Record<string, unknown>): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const open = indexedDB.open(databaseNameFor(userId));
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const store = open.result.transaction(storeName, "readwrite").objectStore(storeName);
+    const read = store.get(userId);
+    read.onsuccess = () => {
+      store.put({ ...read.result, ...patch }).onsuccess = () => {
+        open.result.close();
+        resolve();
+      };
+    };
+  };
+  return promise;
+}
+
+async function expectEpochBytes(ownerId: string, epoch: number, raw: Uint8Array): Promise<void> {
+  const stored = await loadEpochKeyBytes({ ownerId, groupId: GROUP_ID, epoch });
+  expect(equalBytes(stored!, raw)).toBe(true);
+}
+
 describe("keystore", () => {
   beforeEach(async () => {
     await Promise.all([wipeKeystore(USER_A), wipeKeystore(USER_B)]);
@@ -227,23 +249,14 @@ describe("keystore", () => {
         raw: new Uint8Array(32).fill(2),
       }),
     ).rejects.toMatchObject({ code: "locked" });
-    expect(equalBytes((await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 2 }))!, original)).toBe(
-      true,
-    );
+    await expectEpochBytes(USER_A, 2, original);
 
     await saveEpochKey({ ownerId: USER_A, groupId: GROUP_ID, epoch: 2, raw: original });
-    expect(equalBytes((await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 2 }))!, original)).toBe(
-      true,
-    );
+    await expectEpochBytes(USER_A, 2, original);
 
     await saveEpochKey({ ownerId: USER_A, groupId: GROUP_ID, epoch: 3, raw: new Uint8Array(32).fill(2) });
     expect(await listEpochs(USER_A, GROUP_ID)).toEqual([2, 3]);
-    expect(
-      equalBytes(
-        (await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 3 }))!,
-        new Uint8Array(32).fill(2),
-      ),
-    ).toBe(true);
+    await expectEpochBytes(USER_A, 3, new Uint8Array(32).fill(2));
   });
 
   it("scopes the no-replace refusal to one owner's group epoch", async () => {
@@ -255,10 +268,10 @@ describe("keystore", () => {
     await expect(saveEpochKey({ ownerId: USER_B, groupId: GROUP_ID, epoch: 4, raw: rawA })).rejects.toMatchObject({
       code: "locked",
     });
-    expect(equalBytes((await loadEpochKeyBytes({ ownerId: USER_B, groupId: GROUP_ID, epoch: 4 }))!, rawB)).toBe(true);
-    expect(equalBytes((await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 4 }))!, rawA)).toBe(true);
+    await expectEpochBytes(USER_B, 4, rawB);
+    await expectEpochBytes(USER_A, 4, rawA);
     await saveEpochKey({ ownerId: USER_A, groupId: "outro", epoch: 4, raw: rawB });
-    expect(equalBytes((await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 4 }))!, rawA)).toBe(true);
+    await expectEpochBytes(USER_A, 4, rawA);
   });
 
   it("uses one device key across concurrent first saves for one account", async () => {
@@ -271,18 +284,8 @@ describe("keystore", () => {
 
     const accountA = await loadAccount(USER_A);
     expect(accountA?.userId).toBe(USER_A);
-    expect(
-      equalBytes(
-        (await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 1 }))!,
-        new Uint8Array(32).fill(1),
-      ),
-    ).toBe(true);
-    expect(
-      equalBytes(
-        (await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 2 }))!,
-        new Uint8Array(32).fill(2),
-      ),
-    ).toBe(true);
+    await expectEpochBytes(USER_A, 1, new Uint8Array(32).fill(1));
+    await expectEpochBytes(USER_A, 2, new Uint8Array(32).fill(2));
 
     expect(await readStoredDeviceKey(USER_A)).toBeInstanceOf(CryptoKey);
 
@@ -317,8 +320,8 @@ describe("keystore", () => {
       saveEpochKey({ ownerId: USER_A, groupId: GROUP_ID, epoch: 4, raw: rawA }),
       saveEpochKey({ ownerId: USER_B, groupId: GROUP_ID, epoch: 4, raw: rawB }),
     ]);
-    expect(equalBytes((await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 4 }))!, rawA)).toBe(true);
-    expect(equalBytes((await loadEpochKeyBytes({ ownerId: USER_B, groupId: GROUP_ID, epoch: 4 }))!, rawB)).toBe(true);
+    await expectEpochBytes(USER_A, 4, rawA);
+    await expectEpochBytes(USER_B, 4, rawB);
     expect(await listEpochs(USER_A, GROUP_ID)).toEqual([4]);
     expect(await listEpochs(USER_B, GROUP_ID)).toEqual([4]);
 
@@ -462,12 +465,7 @@ describe("keystore", () => {
     expect(await getVerificationPin(USER_A, USER_B, 2)).toBeNull();
     expect(await listEpochs(USER_A, GROUP_ID)).toEqual([]);
     expect((await loadAccount(USER_B))!.generation).toBe(2);
-    expect(
-      equalBytes(
-        (await loadEpochKeyBytes({ ownerId: USER_B, groupId: GROUP_ID, epoch: 1 }))!,
-        new Uint8Array(32).fill(4),
-      ),
-    ).toBe(true);
+    await expectEpochBytes(USER_B, 1, new Uint8Array(32).fill(4));
 
     const fresh = await makeBundle(USER_A, 5);
     await saveAccountBundle({ userId: USER_A, generation: 5, bundle: fresh.bundle });
@@ -535,12 +533,7 @@ describe("keystore", () => {
     request.onerror = () => upgraded.reject(request.error);
 
     expect(await upgraded.promise).toBe(false);
-    expect(
-      equalBytes(
-        (await loadEpochKeyBytes({ ownerId: USER_B, groupId: GROUP_ID, epoch: 1 }))!,
-        new Uint8Array(32).fill(7),
-      ),
-    ).toBe(true);
+    await expectEpochBytes(USER_B, 1, new Uint8Array(32).fill(7));
   });
 
   it("never reopens a database another connection deleted mid-operation", async () => {
@@ -616,12 +609,7 @@ describe("keystore", () => {
     expect((await indexedDB.databases()).map((info) => info.name)).not.toContain(databaseNameFor(USER_A));
     expect(await listEpochs(USER_A, GROUP_ID)).toEqual([]);
     expect(await loadEpochKeyBytes({ ownerId: USER_A, groupId: GROUP_ID, epoch: 1 })).toBeNull();
-    expect(
-      equalBytes(
-        (await loadEpochKeyBytes({ ownerId: USER_B, groupId: GROUP_ID, epoch: 2 }))!,
-        new Uint8Array(32).fill(8),
-      ),
-    ).toBe(true);
+    await expectEpochBytes(USER_B, 2, new Uint8Array(32).fill(8));
   });
 
   it("keeps a staged successor sealed to its device, target and expected generation until cleared or wiped", async () => {
@@ -635,19 +623,7 @@ describe("keystore", () => {
     expect(equalBytes(loaded!.successorBundle, bundle)).toBe(true);
     expect(await loadPendingDeviceHandover(USER_B)).toBeNull();
 
-    const retargeted = Promise.withResolvers<void>();
-    const open = indexedDB.open(databaseNameFor(USER_A));
-    open.onsuccess = () => {
-      const store = open.result.transaction("handover", "readwrite").objectStore("handover");
-      const read = store.get(USER_A);
-      read.onsuccess = () => {
-        store.put({ ...read.result, deviceId: "device-c" }).onsuccess = () => {
-          open.result.close();
-          retargeted.resolve();
-        };
-      };
-    };
-    await retargeted.promise;
+    await patchRawRow(USER_A, "handover", { deviceId: "device-c" });
     await expect(loadPendingDeviceHandover(USER_A)).rejects.toThrow();
 
     await savePendingDeviceHandover(staged);
@@ -693,19 +669,7 @@ describe("keystore", () => {
     await wipeKeystore(USER_C);
     await savePendingDeviceApproval(pendingApproval(USER_C));
 
-    const moved = Promise.withResolvers<void>();
-    const open = indexedDB.open(databaseNameFor(USER_C));
-    open.onsuccess = () => {
-      const store = open.result.transaction("approval", "readwrite").objectStore("approval");
-      const read = store.get(USER_C);
-      read.onsuccess = () => {
-        store.put({ ...read.result, requestId: "moved-request" }).onsuccess = () => {
-          open.result.close();
-          moved.resolve();
-        };
-      };
-    };
-    await moved.promise;
+    await patchRawRow(USER_C, "approval", { requestId: "moved-request" });
 
     await expect(loadPendingDeviceApproval(USER_C)).rejects.toMatchObject({ code: "decrypt_failed" });
   });

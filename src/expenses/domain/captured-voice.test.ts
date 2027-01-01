@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeVoiceExpenseResult } from "@/expenses/domain/captured-voice";
-import { type ExpenseDecodeIssue } from "./captured-parts";
+import { issueOf, okValue } from "@/test/result";
 import {
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
@@ -22,21 +22,17 @@ function decode(raw: unknown) {
   return decodeVoiceExpenseResult(raw);
 }
 
-function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssue {
-  return r.issue;
-}
-
 describe("captured voice expense — happy paths", () => {
   it("decodes a valid single_amount result with no confidence/payer/splitType fields", () => {
     const r = decode(baseVoiceResult());
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.source).toBe("voice");
-    expect(r.value.title).toBe("Uber");
-    expect("confidence" in r.value).toBe(false);
-    expect("payerHandle" in r.value).toBe(false);
-    expect("splitType" in r.value).toBe(false);
-    expect("allocations" in r.value).toBe(false);
+    const value = okValue(r);
+    expect(value.source).toBe("voice");
+    expect(value.title).toBe("Uber");
+    expect("confidence" in value).toBe(false);
+    expect("payerHandle" in value).toBe(false);
+    expect("splitType" in value).toBe(false);
+    expect("allocations" in value).toBe(false);
   });
 
   it("decodes a valid itemized result", () => {
@@ -53,26 +49,26 @@ describe("captured voice expense — happy paths", () => {
       }),
     );
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.merchantName).toBe("Bar do Zé");
-    if (r.value.money.outcome === "complete") {
-      expect(r.value.money.items).toHaveLength(2);
+    const value = okValue(r);
+    expect(value.merchantName).toBe("Bar do Zé");
+    if (value.money.outcome === "complete") {
+      expect(value.money.items).toHaveLength(2);
     }
   });
 
   it("decodes the edit-only zero-amount sentinel when items are empty", () => {
     const r = decode(baseVoiceResult({ title: "Almoço", amountCents: 0 }));
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.money.outcome).toBe("edit_only_amount_incomplete");
+    const value = okValue(r);
+    expect(value.money.outcome).toBe("edit_only_amount_incomplete");
   });
 
   it("returns a recursively frozen result", () => {
     const r = decode(baseVoiceResult());
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
+    const value = okValue(r);
     expect(() => {
-      (r.value as { title: string }).title = "hacked";
+      (value as { title: string }).title = "hacked";
     }).toThrow();
   });
 });
@@ -83,7 +79,6 @@ describe("captured voice expense — exact root keys", () => {
     delete raw.merchantName;
     const r = decode(raw);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "voice",
@@ -95,7 +90,6 @@ describe("captured voice expense — exact root keys", () => {
   it("rejects an unknown extra root key (e.g. a chat-only field)", () => {
     const r = decode(baseVoiceResult({ splitType: "equal" }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "voice",
@@ -107,7 +101,6 @@ describe("captured voice expense — exact root keys", () => {
   it("rejects a null root", () => {
     const r = decode(null);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "voice",
@@ -156,7 +149,6 @@ describe("captured voice expense — items and money delegation", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r).code).toBe("line_total_mismatch");
   });
 
@@ -169,7 +161,6 @@ describe("captured voice expense — items and money delegation", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "itemized_shape_mismatch",
       reason: "nonempty_items_zero_total",
@@ -189,7 +180,6 @@ describe("captured voice expense — participants", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "voice",

@@ -2,18 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { aeadOpen, aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "./encryption";
 import { fromPgBytea, toHex } from "@/shared/kernel/bytes";
-import { CryptoError } from "@/shared/kernel/crypto-error";
-
-async function expectCode(promise: Promise<unknown>, code: CryptoError["code"]): Promise<void> {
-  try {
-    await promise;
-  } catch (error) {
-    if (!(error instanceof CryptoError)) throw error;
-    expect(error.code).toBe(code);
-    return;
-  }
-  expect.unreachable("expected CryptoError");
-}
+import { expectCryptoError } from "@/test/crypto";
 
 describe("generateSymmetricKeyBytes", () => {
   it("returns 32 fresh bytes", () => {
@@ -33,7 +22,7 @@ describe("importAeadKey", () => {
   });
 
   it("rejects keys that are not 32 bytes", async () => {
-    await expectCode(importAeadKey(new Uint8Array(16)), "malformed");
+    await expectCryptoError(() => importAeadKey(new Uint8Array(16)), "malformed");
   });
 });
 
@@ -58,7 +47,7 @@ describe("aeadSeal and aeadOpen", () => {
   it("fails with decrypt_failed on wrong aad", async () => {
     const key = await importAeadKey(generateSymmetricKeyBytes());
     const sealed = await aeadSeal(key, new Uint8Array([1, 2, 3]), new Uint8Array([9]));
-    await expectCode(aeadOpen(key, sealed, new Uint8Array([8])), "decrypt_failed");
+    await expectCryptoError(() => aeadOpen(key, sealed, new Uint8Array([8])), "decrypt_failed");
   });
 
   it("fails with decrypt_failed on a flipped ciphertext bit", async () => {
@@ -66,7 +55,7 @@ describe("aeadSeal and aeadOpen", () => {
     const sealed = await aeadSeal(key, new Uint8Array([1, 2, 3, 4]), new Uint8Array([9]));
     const tampered = sealed.slice();
     tampered[15] = (tampered[15] ?? 0) ^ 0x01;
-    await expectCode(aeadOpen(key, tampered, new Uint8Array([9])), "decrypt_failed");
+    await expectCryptoError(() => aeadOpen(key, tampered, new Uint8Array([9])), "decrypt_failed");
   });
 
   it("fails with decrypt_failed on a flipped auth tag bit", async () => {
@@ -74,20 +63,20 @@ describe("aeadSeal and aeadOpen", () => {
     const sealed = await aeadSeal(key, new Uint8Array([1, 2, 3, 4]), new Uint8Array([9]));
     const tampered = sealed.slice();
     tampered[sealed.length - 1] = (tampered[sealed.length - 1] ?? 0) ^ 0x01;
-    await expectCode(aeadOpen(key, tampered, new Uint8Array([9])), "decrypt_failed");
+    await expectCryptoError(() => aeadOpen(key, tampered, new Uint8Array([9])), "decrypt_failed");
   });
 
   it("fails with decrypt_failed on truncated input", async () => {
     const key = await importAeadKey(generateSymmetricKeyBytes());
     const sealed = await aeadSeal(key, new Uint8Array([1, 2, 3]), new Uint8Array([9]));
-    await expectCode(aeadOpen(key, sealed.slice(0, 20), new Uint8Array([9])), "decrypt_failed");
-    await expectCode(aeadOpen(key, new Uint8Array(0), new Uint8Array([9])), "decrypt_failed");
+    await expectCryptoError(() => aeadOpen(key, sealed.slice(0, 20), new Uint8Array([9])), "decrypt_failed");
+    await expectCryptoError(() => aeadOpen(key, new Uint8Array(0), new Uint8Array([9])), "decrypt_failed");
   });
 
   it("fails with decrypt_failed on the wrong key", async () => {
     const key = await importAeadKey(generateSymmetricKeyBytes());
     const other = await importAeadKey(generateSymmetricKeyBytes());
     const sealed = await aeadSeal(key, new Uint8Array([1, 2, 3]), new Uint8Array([9]));
-    await expectCode(aeadOpen(other, sealed, new Uint8Array([9])), "decrypt_failed");
+    await expectCryptoError(() => aeadOpen(other, sealed, new Uint8Array([9])), "decrypt_failed");
   });
 });

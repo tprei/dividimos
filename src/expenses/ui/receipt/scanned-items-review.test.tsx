@@ -4,22 +4,18 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "./scanned-items-review";
 
+function line(
+  description: string,
+  quantity: number,
+  unitPriceCents: number,
+  extra: Partial<ScannedReceipt["items"][number]> = {},
+): ScannedReceipt["items"][number] {
+  return { description, quantity, unitPriceCents, totalCents: quantity * unitPriceCents, ...extra };
+}
+
 const makeResult = (overrides?: Partial<ScannedReceipt>): ScannedReceipt => ({
   merchant: "Bar do Zé",
-  items: [
-    {
-      description: "Cerveja Brahma 600ml",
-      quantity: 2,
-      unitPriceCents: 1200,
-      totalCents: 2400,
-    },
-    {
-      description: "Picanha 400g",
-      quantity: 1,
-      unitPriceCents: 4500,
-      totalCents: 4500,
-    },
-  ],
+  items: [line("Cerveja Brahma 600ml", 2, 1200), line("Picanha 400g", 1, 4500)],
   printedSubtotalCents: 6900,
   adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 690, percentBasisPoints: 1_000 }],
   totalCents: 7590,
@@ -27,61 +23,16 @@ const makeResult = (overrides?: Partial<ScannedReceipt>): ScannedReceipt => ({
 });
 
 const matchingLines: ScannedReceipt["items"] = [
-  {
-    description: "Cerveja Brahma 600ml",
-    quantity: 2,
-    unitPriceCents: 1200,
-    totalCents: 2400,
-    icon: "beer",
-    splitMode: "shared",
-  },
-  {
-    description: "Picanha 400g",
-    quantity: 1,
-    unitPriceCents: 4500,
-    totalCents: 4500,
-    icon: "meat",
-    splitMode: "per_unit",
-  },
-  {
-    description: "CERVEJA BRAHMA 600ML",
-    quantity: 3,
-    unitPriceCents: 1200,
-    totalCents: 3600,
-    icon: "beer",
-    splitMode: "per_unit",
-  },
+  line("Cerveja Brahma 600ml", 2, 1200, { icon: "beer", splitMode: "shared" }),
+  line("Picanha 400g", 1, 4500, { icon: "meat", splitMode: "per_unit" }),
+  line("CERVEJA BRAHMA 600ML", 3, 1200, { icon: "beer", splitMode: "per_unit" }),
 ];
 
 const twoPairLines: ScannedReceipt["items"] = [
-  {
-    description: "Cerveja Brahma 600ml",
-    quantity: 2,
-    unitPriceCents: 1200,
-    totalCents: 2400,
-    icon: "beer",
-  },
-  {
-    description: "Picanha 400g",
-    quantity: 1,
-    unitPriceCents: 4500,
-    totalCents: 4500,
-    icon: "meat",
-  },
-  {
-    description: "CERVEJA BRAHMA 600ML",
-    quantity: 3,
-    unitPriceCents: 1200,
-    totalCents: 3600,
-    icon: "beer",
-  },
-  {
-    description: "PICANHA 400G",
-    quantity: 1,
-    unitPriceCents: 4500,
-    totalCents: 4500,
-    icon: "meat",
-  },
+  line("Cerveja Brahma 600ml", 2, 1200, { icon: "beer" }),
+  line("Picanha 400g", 1, 4500, { icon: "meat" }),
+  line("CERVEJA BRAHMA 600ML", 3, 1200, { icon: "beer" }),
+  line("PICANHA 400G", 1, 4500, { icon: "meat" }),
 ];
 
 const twoMultiUnitLines: ScannedReceipt["items"] = [
@@ -806,20 +757,8 @@ describe("ScannedItemsReview", () => {
     renderReview(
       makeResult({
         items: [
-          {
-            description: "Cerveja Brahma 600ml",
-            quantity: 2,
-            unitPriceCents: 1200,
-            totalCents: 2400,
-            icon: "beer",
-          },
-          {
-            description: "CERVEJA BRAHMA 600ML",
-            quantity: 3,
-            unitPriceCents: 1300,
-            totalCents: 3900,
-            icon: "beer",
-          },
+          line("Cerveja Brahma 600ml", 2, 1200, { icon: "beer" }),
+          line("CERVEJA BRAHMA 600ML", 3, 1300, { icon: "beer" }),
         ],
       }),
     );
@@ -855,26 +794,9 @@ describe("ScannedItemsReview", () => {
     renderReview(
       makeResult({
         items: [
-          {
-            description: "Água 500ml",
-            quantity: 1,
-            unitPriceCents: 1200,
-            totalCents: 1200,
-          },
-          {
-            description: "Cerveja Brahma 600ml",
-            quantity: 2,
-            unitPriceCents: 1200,
-            totalCents: 2400,
-            icon: "beer",
-          },
-          {
-            description: "CERVEJA BRAHMA 600ML",
-            quantity: 3,
-            unitPriceCents: 1200,
-            totalCents: 3600,
-            icon: "beer",
-          },
+          line("Água 500ml", 1, 1200),
+          line("Cerveja Brahma 600ml", 2, 1200, { icon: "beer" }),
+          line("CERVEJA BRAHMA 600ML", 3, 1200, { icon: "beer" }),
         ],
       }),
     );
@@ -899,32 +821,10 @@ describe("ScannedItemsReview", () => {
     renderReview(
       makeResult({
         items: [
-          {
-            description: "Cerveja Brahma 600ml",
-            quantity: 2,
-            unitPriceCents: 1200,
-            totalCents: 2400,
-            icon: "beer",
-          },
-          {
-            description: "CERVEJA BRAHMA 600ML",
-            quantity: 3,
-            unitPriceCents: 1200,
-            totalCents: 3600,
-            icon: "beer",
-          },
-          {
-            description: "Água 500ml",
-            quantity: 1,
-            unitPriceCents: 1200,
-            totalCents: 1200,
-          },
-          {
-            description: "ÁGUA 500ML",
-            quantity: 2,
-            unitPriceCents: 1200,
-            totalCents: 2400,
-          },
+          line("Cerveja Brahma 600ml", 2, 1200, { icon: "beer" }),
+          line("CERVEJA BRAHMA 600ML", 3, 1200, { icon: "beer" }),
+          line("Água 500ml", 1, 1200),
+          line("ÁGUA 500ML", 2, 1200),
         ],
       }),
     );

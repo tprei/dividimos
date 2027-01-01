@@ -64,6 +64,8 @@ async function decode(payload: string) {
   await user.click(screen.getByRole("button", { name: "decodificar" }));
 }
 
+const FULANO = sharedPerson({ id: "user-7", handle: "fulano", name: "Fulano Silva" });
+
 function setDevices(kinds: MediaDeviceKind[]) {
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
@@ -252,9 +254,7 @@ describe("ScanInvitePage router", () => {
   });
 
   it("renders the profile action sheet and creates nothing until a tap", async () => {
-    mocks.findPersonByHandle.mockResolvedValueOnce(
-      sharedPerson({ id: "user-7", handle: "fulano", name: "Fulano Silva" }),
-    );
+    mocks.findPersonByHandle.mockResolvedValueOnce(FULANO);
     mocks.startDirectMessage.mockResolvedValueOnce({ groupId: "g-99", created: true });
     render(<ScanInvitePage />);
 
@@ -276,9 +276,7 @@ describe("ScanInvitePage router", () => {
   });
 
   it("keeps the tapped profile action pending while its conversation opens", async () => {
-    mocks.findPersonByHandle.mockResolvedValueOnce(
-      sharedPerson({ id: "user-7", handle: "fulano", name: "Fulano Silva" }),
-    );
+    mocks.findPersonByHandle.mockResolvedValueOnce(FULANO);
     mocks.startDirectMessage.mockReturnValueOnce(Promise.withResolvers<never>().promise);
     render(<ScanInvitePage />);
 
@@ -291,10 +289,9 @@ describe("ScanInvitePage router", () => {
   });
 
   it("keeps the next person's actions locked while the first conversation is still opening", async () => {
-    const person = sharedPerson({ id: "user-7", handle: "fulano", name: "Fulano Silva" });
-    mocks.findPersonByHandle.mockResolvedValueOnce(person);
+    mocks.findPersonByHandle.mockResolvedValueOnce(FULANO);
     mocks.findPersonByHandle.mockResolvedValueOnce({
-      ...person,
+      ...FULANO,
       id: "user-8",
       handle: "beltrana",
       name: "Beltrana Souza",

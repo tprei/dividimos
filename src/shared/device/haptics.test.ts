@@ -20,31 +20,15 @@ import { Haptics } from "@capacitor/haptics";
 import { haptics } from "./haptics";
 
 describe("haptics", () => {
-  it("tap() calls Haptics.impact with Light style", async () => {
-    haptics.tap();
+  it.each([
+    ["tap", "impact", "Light style", { style: "LIGHT" }],
+    ["impact", "impact", "Medium style", { style: "MEDIUM" }],
+    ["success", "notification", "Success type", { type: "SUCCESS" }],
+    ["error", "notification", "Error type", { type: "ERROR" }],
+  ] as const)("%s() calls Haptics.%s with %s", async (method, plugin, _label, args) => {
+    haptics[method]();
     await vi.waitFor(() => {
-      expect(Haptics.impact).toHaveBeenCalledWith({ style: "LIGHT" });
-    });
-  });
-
-  it("impact() calls Haptics.impact with Medium style", async () => {
-    haptics.impact();
-    await vi.waitFor(() => {
-      expect(Haptics.impact).toHaveBeenCalledWith({ style: "MEDIUM" });
-    });
-  });
-
-  it("success() calls Haptics.notification with Success type", async () => {
-    haptics.success();
-    await vi.waitFor(() => {
-      expect(Haptics.notification).toHaveBeenCalledWith({ type: "SUCCESS" });
-    });
-  });
-
-  it("error() calls Haptics.notification with Error type", async () => {
-    haptics.error();
-    await vi.waitFor(() => {
-      expect(Haptics.notification).toHaveBeenCalledWith({ type: "ERROR" });
+      expect(Haptics[plugin]).toHaveBeenCalledWith(args);
     });
   });
 

@@ -92,19 +92,22 @@ function stagedRequest(expiresAt: string) {
   };
 }
 
+function requestRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: ID,
+    deviceLabel: "Chrome",
+    createdAt: new Date().toISOString(),
+    expiresAt,
+    commitment: nonce,
+    approverNonce: null,
+    ephemeralPublicKey: null,
+    requesterNonce: null,
+    ...overrides,
+  };
+}
+
 async function inboxWithOneRequest(): Promise<DeviceApprovalRow> {
-  wire.list_device_approval_requests = [
-    {
-      id: ID,
-      deviceLabel: "Chrome",
-      createdAt: new Date().toISOString(),
-      expiresAt,
-      commitment: nonce,
-      approverNonce: null,
-      ephemeralPublicKey: null,
-      requesterNonce: null,
-    },
-  ];
+  wire.list_device_approval_requests = [requestRow()];
   useKeyStore.getState().setStatus("ready");
   await loadDeviceApprovals();
   const row = useKeyStore.getState().deviceApprovalRequests.find((candidate) => candidate.id === ID);
@@ -175,16 +178,7 @@ it.each(["cancel", "switch"])("drops an awaited approval status after %s", async
 });
 
 it("decodes a waiting request, challenges once, refuses changed commitments and dismisses without writing", async () => {
-  const waiting = {
-    id: ID,
-    deviceLabel: "Chrome",
-    createdAt: new Date().toISOString(),
-    expiresAt,
-    commitment: nonce,
-    approverNonce: null,
-    ephemeralPublicKey: null,
-    requesterNonce: null,
-  };
+  const waiting = requestRow();
   wire.list_device_approval_requests = [waiting];
   useKeyStore.getState().setStatus("ready");
   await loadDeviceApprovals();
@@ -209,16 +203,7 @@ async function approvableRequest() {
   await startDeviceApproval();
   const committed = vi.mocked(rpc).mock.calls[0]?.[1];
   if (!committed || !("p_commitment" in committed)) throw new Error("commitment missing");
-  const waiting = {
-    id: ID,
-    deviceLabel: "Chrome",
-    createdAt: new Date().toISOString(),
-    expiresAt,
-    commitment: committed.p_commitment,
-    approverNonce: null,
-    ephemeralPublicKey: null,
-    requesterNonce: null,
-  };
+  const waiting = requestRow({ commitment: committed.p_commitment });
   useKeyStore.getState().setStatus("ready");
   wire.list_device_approval_requests = [waiting];
   const [row] = await listDeviceApprovalRequests();
@@ -405,16 +390,7 @@ it("drops an expired staged request during an inbox refresh", async () => {
 
 const CREATED = "2026-11-02T12:00:00.000Z";
 const FUTURE = "2099-01-01T00:00:00.000Z";
-const REQUEST = {
-  id: ID,
-  deviceLabel: "Chrome",
-  createdAt: CREATED,
-  expiresAt: FUTURE,
-  commitment: nonce,
-  approverNonce: null,
-  ephemeralPublicKey: null,
-  requesterNonce: null,
-};
+const REQUEST = requestRow({ createdAt: CREATED, expiresAt: FUTURE });
 const DEVICE = { id: ID, label: "Chrome", createdAt: CREATED, lastSeenAt: null, revokedAt: null, current: true };
 
 async function requestAccepted(row: Record<string, unknown>): Promise<boolean> {

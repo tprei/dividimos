@@ -18,12 +18,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The reports route answers with this JSON body. */
+function routeAnswers(status: number, body: unknown) {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 describe("reportContent", () => {
   it("returns the report id and delivered flag from a valid response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ reportId: UUID, delivered: true }), { status: 200 })),
-    );
+    routeAnswers(200, { reportId: UUID, delivered: true });
     await expect(reportContent(input)).resolves.toEqual({
       reportId: UUID,
       delivered: true,
@@ -38,17 +42,7 @@ describe("reportContent", () => {
   });
 
   it("passes the server error code through as a RequestError", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(
-            JSON.stringify({ error: { code: "not_a_member", message: "Você não faz parte desse grupo." } }),
-            { status: 403 },
-          ),
-        ),
-    );
+    routeAnswers(403, { error: { code: "not_a_member", message: "Você não faz parte desse grupo." } });
     const error = await reportContent(input).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(RequestError);
     expect(error).toMatchObject({ code: "not_a_member" });
@@ -73,24 +67,14 @@ describe("reportContent", () => {
   });
 
   it("rejects a malformed success payload as invalid_wire", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ reportId: "não-é-um-uuid", delivered: true }), { status: 200 }),
-        ),
-    );
+    routeAnswers(200, { reportId: "não-é-um-uuid", delivered: true });
     const error = await reportContent(input).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(RequestError);
     expect(error).toMatchObject({ code: "invalid_wire" });
   });
 
   it("posts the bound report body with message evidence", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ reportId: UUID, delivered: true }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = routeAnswers(200, { reportId: UUID, delivered: true });
     await reportContent({
       targetUserId: UUID,
       messageId: UUID,
@@ -108,10 +92,7 @@ describe("reportContent", () => {
   });
 
   it("posts the profile report body with null message fields", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ reportId: UUID, delivered: true }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = routeAnswers(200, { reportId: UUID, delivered: true });
     await reportContent(input);
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
       targetUserId: UUID,

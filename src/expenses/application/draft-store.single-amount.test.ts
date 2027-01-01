@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { selectPreviewDebts } from "@/test/preview-debts";
-import { userAlice, userBob, userCarlos } from "@/test/fixtures";
+import { userBob, userCarlos } from "@/test/fixtures";
+import { aliceSingleAmountDraft } from "@/test/draft-fixtures";
 
 describe("Single amount expense flows", () => {
   beforeEach(() => {
@@ -9,12 +10,7 @@ describe("Single amount expense flows", () => {
   });
 
   it("Flow 1: equal split R$300 between 3, one payer", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Almoço", "single_amount");
-    store.updateExpense({ totalAmountInput: 30000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Almoço", 30000, userBob, userCarlos);
 
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
     store.setPayerFull("user-alice");
@@ -29,11 +25,7 @@ describe("Single amount expense flows", () => {
   });
 
   it("Flow 2: percentage split 60/40", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Bar", "single_amount");
-    store.updateExpense({ totalAmountInput: 10000 });
-    store.addParticipant(userBob);
+    const store = aliceSingleAmountDraft("Bar", 10000, userBob);
 
     store.splitBillByBasisPoints([
       { userId: "user-alice", basisPoints: 6000 },
@@ -49,12 +41,7 @@ describe("Single amount expense flows", () => {
   });
 
   it("Flow 3: fixed split with unequal amounts", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Cinema", "single_amount");
-    store.updateExpense({ totalAmountInput: 8000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Cinema", 8000, userBob, userCarlos);
 
     store.splitBillByFixed([
       { userId: "user-alice", amountCents: 2000 },
@@ -70,12 +57,7 @@ describe("Single amount expense flows", () => {
   });
 
   it("Flow 4: two payers, equal consumption", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Uber", "single_amount");
-    store.updateExpense({ totalAmountInput: 6000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Uber", 6000, userBob, userCarlos);
 
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
     store.setPayerAmount("user-alice", 4000);
@@ -89,12 +71,7 @@ describe("Single amount expense flows", () => {
   });
 
   it("Flow 5: everyone paid their share → no debts, settled", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "single_amount");
-    store.updateExpense({ totalAmountInput: 6000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Test", 6000, userBob, userCarlos);
 
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
     store.splitPaymentEqually(["user-alice", "user-bob", "user-carlos"]);

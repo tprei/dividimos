@@ -1,4 +1,4 @@
-import { authState, respondWith, resetKeysTest, useLocalAccount } from "@/test/keys-test-support";
+import { authState, respondWith, resetKeysTest, useLocalAccount, saveKeys } from "@/test/keys-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aeadOpen, aeadSeal } from "@/keys/infrastructure/encryption";
 import { utf8 } from "@/shared/kernel/bytes";
@@ -190,11 +190,7 @@ describe("keys", () => {
 
   it("becomes ready from the local keystore without touching the network", async () => {
     const keys = await makeKeys();
-    await saveAccountBundle({
-      userId: ME,
-      generation: 3,
-      bundle: accountBundleBytes(ME, 3, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
-    });
+    await saveKeys(keys, 3);
 
     await unlockAccountKeys(ME);
 
@@ -205,11 +201,7 @@ describe("keys", () => {
 
   it("declines an ensure whose session belongs to another user and leaves the key store untouched", async () => {
     const mine = await makeKeys();
-    await saveAccountBundle({
-      userId: ME,
-      generation: 1,
-      bundle: accountBundleBytes(ME, 1, mine.identity.privatePkcs8, mine.encryption.privatePkcs8, VENDOR_SEED),
-    });
+    await saveKeys(mine, 1);
     authState.sessionUserId = OTHER;
     await unlockAccountKeys(ME);
     expect(useKeyStore.getState().status).toBe("unknown");
@@ -241,11 +233,7 @@ describe("keys", () => {
 
   it("stages a successor that keeps the vendor data key and replaces the self-data key", async () => {
     const keys = await makeKeys();
-    await saveAccountBundle({
-      userId: ME,
-      generation: 1,
-      bundle: accountBundleBytes(ME, 1, keys.identity.privatePkcs8, keys.encryption.privatePkcs8, VENDOR_SEED),
-    });
+    await saveKeys(keys, 1);
     respondWith({
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys })],
       get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }),
@@ -290,11 +278,7 @@ describe("keys", () => {
 
   it("lets a write on a cold load wait for the session's keys instead of failing", async () => {
     const mine = await makeKeys();
-    await saveAccountBundle({
-      userId: ME,
-      generation: 1,
-      bundle: accountBundleBytes(ME, 1, mine.identity.privatePkcs8, mine.encryption.privatePkcs8, VENDOR_SEED),
-    });
+    await saveKeys(mine, 1);
     respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
 
     const pending = await newGroupKeyring({ groupId: G1, memberIds: [] });

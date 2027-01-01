@@ -53,6 +53,24 @@ function openWith(
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const sheet = () => within(screen.getByTestId("group-payment-sheet"));
 
+function openShare() {
+  const user = userEvent.setup();
+  render(<SharePage />);
+  return user;
+}
+
+async function sayISentAPix() {
+  const user = openShare();
+  await user.click(await button(/^Eu mandei um Pix para/));
+  return user;
+}
+
+async function sayIGotAPix() {
+  const user = openShare();
+  await user.click(await button(/^Eu recebi um Pix de/));
+  return user;
+}
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/app/share");
   syncHistoryWithSearchParams();
@@ -87,8 +105,7 @@ describe("the image another app shared", () => {
 
   it("goes to the bill and stays on the device for the way back", async () => {
     const device = shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = openShare();
 
     await user.click(await button(/^Uma conta/));
 
@@ -98,10 +115,8 @@ describe("the image another app shared", () => {
 
   it("registers a Pix I sent, says so and leaves the device", async () => {
     const device = shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = await sayISentAPix();
 
-    await user.click(await button(/^Eu mandei um Pix para/));
     expect(screen.queryByText("Nina Teles")).not.toBeInTheDocument();
     await user.click(await button(/Caio Nunes/));
 
@@ -129,10 +144,8 @@ describe("the image another app shared", () => {
 
   it("registers a Pix I got, from someone in the group or from a guest", async () => {
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = await sayIGotAPix();
 
-    await user.click(await button(/^Eu recebi um Pix de/));
     expect(screen.queryByText("Caio Nunes")).not.toBeInTheDocument();
     expect(await button(/Leo Convidado em Viagem/)).toBeEnabled();
     await user.click(await button(/Nina Teles/));
@@ -153,10 +166,8 @@ describe("the image another app shared", () => {
 
   it("goes to the other side in one tap, and back to the question from there", async () => {
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = await sayISentAPix();
 
-    await user.click(await button(/^Eu mandei um Pix para/));
     await user.click(await button("Não, eu recebi"));
     expect(await button(/Nina Teles/)).toBeInTheDocument();
     expect(screen.queryByText("Caio Nunes")).not.toBeInTheDocument();
@@ -169,10 +180,8 @@ describe("the image another app shared", () => {
   it("keeps the comprovante on screen when the payment is refused", async () => {
     const device = shareImage(pngFile());
     recordSettlement.mockRejectedValue(new RequestError("network"));
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = await sayISentAPix();
 
-    await user.click(await button(/^Eu mandei um Pix para/));
     await user.click(await button(/Caio Nunes/));
     await user.click(sheet().getByTestId("group-payment-confirm"));
 
@@ -189,10 +198,8 @@ describe("the image another app shared", () => {
 
   it("offers someone I owe nothing, group by group", async () => {
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = await sayISentAPix();
 
-    await user.click(await button(/^Eu mandei um Pix para/));
     await user.click(await button("Outra pessoa"));
 
     expect(
@@ -223,10 +230,7 @@ describe("the image another app shared", () => {
       copiedPix: [{ groupId: "floripa", counterpartyId: "duda", copiedAt: new Date().toISOString(), cents: 32_000 }],
     });
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
-
-    await user.click(await button(/^Eu mandei um Pix para/));
+    await sayISentAPix();
 
     const rows = (await screen.findAllByRole("button", { name: /R\$/ })).map((row) => row.textContent);
     expect(rows).toEqual([expect.stringContaining("Duda Lins"), expect.stringContaining("Caio Nunes")]);
@@ -237,10 +241,7 @@ describe("while the balances are not all there", () => {
   it("waits for them before saying there is nobody", async () => {
     openWith([bar], {});
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
-
-    await user.click(await button(/^Eu mandei um Pix para/));
+    await sayISentAPix();
     expect(screen.getByRole("status", { name: "Carregando saldos" })).toBeInTheDocument();
     expect(screen.queryByText("Você não está devendo pra ninguém.")).not.toBeInTheDocument();
     expect(screen.queryByText("Rafa Moreira")).not.toBeInTheDocument();
@@ -255,10 +256,7 @@ describe("while the balances are not all there", () => {
   it("shows who it knows and offers to try the others again", async () => {
     openWith([bar, trip], { ...readyReads("bar"), trip: { kind: "error" } as LedgerReadStatus });
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
-
-    await user.click(await button(/^Eu mandei um Pix para/));
+    await sayISentAPix();
 
     expect(await button(/Caio Nunes/)).toBeInTheDocument();
     expect(await button("Tentar de novo")).toBeInTheDocument();
@@ -267,10 +265,7 @@ describe("while the balances are not all there", () => {
   it("goes straight to the people when nothing is owed", async () => {
     openWith([trip]);
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
-
-    await user.click(await button(/^Eu mandei um Pix para/));
+    await sayISentAPix();
 
     expect(screen.getByText("Você não está devendo pra ninguém.")).toBeInTheDocument();
     expect(await button(/Bia Ferraz/)).toBeInTheDocument();
@@ -279,10 +274,7 @@ describe("while the balances are not all there", () => {
   it("says a group is needed when there is nobody to register it with", async () => {
     openWith([]);
     shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
-
-    await user.click(await button(/^Eu recebi um Pix de/));
+    const user = await sayIGotAPix();
     await user.click(await button("Ver grupos"));
 
     expect(router.push).toHaveBeenCalledExactlyOnceWith("/app/groups");
@@ -292,9 +284,7 @@ describe("while the balances are not all there", () => {
 describe("leaving the shared image", () => {
   it("forgets the image and takes its steps out of the history", async () => {
     const device = shareImage(pngFile());
-    const user = userEvent.setup();
-    render(<SharePage />);
-    await user.click(await button(/^Eu mandei um Pix para/));
+    const user = await sayISentAPix();
     await user.click(await button("Outra pessoa"));
     await screen.findByRole("region", { name: "Viagem" });
 
@@ -308,8 +298,7 @@ describe("leaving the shared image", () => {
   it("forgets it even before it opens", async () => {
     const device = shareImage(pngFile());
     useAppStore.setState({ me: null });
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = openShare();
 
     expect(screen.getByRole("status", { name: "Carregando" })).toBeInTheDocument();
     await user.click(await button("Fechar"));
@@ -321,8 +310,7 @@ describe("leaving the shared image", () => {
   it("starts over when another image takes its place", async () => {
     window.history.replaceState(null, "", "/app/share?at=1");
     shareImage(pngFile("pedido.png"));
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = openShare();
     const first = (await screen.findByRole("img", { name: "Imagem que você compartilhou" })).getAttribute("src");
     await user.click(await button(/^Eu mandei um Pix para/));
 
@@ -346,8 +334,7 @@ describe("leaving the shared image", () => {
   it("says when an image was shared and did not arrive", async () => {
     window.history.replaceState(null, "", "/app/share?lost=1");
     shareImage(null);
-    const user = userEvent.setup();
-    render(<SharePage />);
+    const user = openShare();
 
     expect(screen.getByRole("heading", { name: "A imagem não chegou" })).toBeInTheDocument();
     await user.click(await button("Ir pro início"));

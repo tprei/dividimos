@@ -3,14 +3,14 @@ import {
   awaitProjectionRefreshes,
   bindServer,
   cleanupMutationRace,
+  editTo,
   foldServer,
   headerFor,
   notified,
+  openBill,
   payloadFor,
   resetMutationRace,
-  seedServer,
   setupMutationRaceKeys,
-  startSession,
   uuid,
 } from "@/test/encrypted-mutations-race-test-support";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +20,6 @@ import { createExpense, deleteExpense, editExpense, restoreExpense } from "./sav
 import { RequestError } from "@/shared/kernel/request-error";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
-
-let runSeq = 0;
 
 function loseNextAppendAnswer(server: Parameters<typeof bindServer>[0]): void {
   let losing = true;
@@ -35,64 +33,42 @@ function loseNextAppendAnswer(server: Parameters<typeof bindServer>[0]): void {
   });
 }
 
+/** Holds the next append before it reaches the server. */
+function holdNextAppend(server: Parameters<typeof bindServer>[0], afterRelease?: () => void) {
+  const held = Promise.withResolvers<void>();
+  const sent = Promise.withResolvers<void>();
+  let holding = true;
+  bindServer(server, {
+    actorId: ME_ID,
+    onRpc: async (fn) => {
+      if (fn !== "append_expense_version" || !holding) return;
+      holding = false;
+      sent.resolve();
+      await held.promise;
+      afterRelease?.();
+    },
+  });
+  return { sent: sent.promise, reached: () => !holding, release: () => held.resolve() };
+}
+
 beforeAll(setupMutationRaceKeys);
 beforeEach(resetMutationRace);
 afterEach(cleanupMutationRace);
 
 describe("encrypted mutations under interleaved responses", () => {
   it("refuses an edit sent against a pending optimistic version and lands it once that version confirms", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
-    const held = Promise.withResolvers<void>();
-    let holding = true;
-    bindServer(server, {
-      actorId: ME_ID,
-      onRpc: async (fn) => {
-        if (fn === "append_expense_version" && holding) {
-          holding = false;
-          await held.promise;
-        }
-      },
+    const { groupId, expenseId, server } = await openBill();
+    const held = holdNextAppend(server);
+
+    const pending = editExpense(editTo({ groupId, expenseId }, 20_000, 1));
+    await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.versionNo === 2);
+    await expect(editExpense(editTo({ groupId, expenseId }, 30_000, 2))).rejects.toMatchObject({
+      code: "stale_version",
     });
 
-    const pending = editExpense(
-      newEditIntent({
-        groupId,
-        expenseId,
-        expectedVersionNo: 1,
-        header: headerFor(20_000),
-        payload: payloadFor(20_000),
-      }),
-    );
-    await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.versionNo === 2);
-    await expect(
-      editExpense(
-        newEditIntent({
-          groupId,
-          expenseId,
-          expectedVersionNo: 2,
-          header: headerFor(30_000),
-          payload: payloadFor(30_000),
-        }),
-      ),
-    ).rejects.toMatchObject({ code: "stale_version" });
-
-    held.resolve();
+    held.release();
     await expect(pending).resolves.toMatchObject({ versionNo: 2 });
-    await expect(
-      editExpense(
-        newEditIntent({
-          groupId,
-          expenseId,
-          expectedVersionNo: 2,
-          header: headerFor(30_000),
-          payload: payloadFor(30_000),
-        }),
-      ),
-    ).resolves.toMatchObject({ versionNo: 3 });
+    await expect(editExpense(editTo({ groupId, expenseId }, 30_000, 2))).resolves.toMatchObject({ versionNo: 3 });
 
     await awaitProjectionRefreshes();
     const expected = await foldServer(server);
@@ -102,48 +78,14 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("binds an injected network failure to the edit that reaches the wire", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     bindServer(server, { actorId: ME_ID });
 
-    await expect(
-      editExpense(
-        newEditIntent({
-          groupId,
-          expenseId,
-          expectedVersionNo: 1,
-          header: headerFor(20_000),
-          payload: payloadFor(20_000),
-        }),
-      ),
-    ).resolves.toMatchObject({ versionNo: 2 });
+    await expect(editExpense(editTo({ groupId, expenseId }, 20_000, 1))).resolves.toMatchObject({ versionNo: 2 });
 
     server.rejectIds.add(`edit:${expenseId}:3`);
-    await expect(
-      editExpense(
-        newEditIntent({
-          groupId,
-          expenseId,
-          expectedVersionNo: 2,
-          header: headerFor(30_000),
-          payload: payloadFor(30_000),
-        }),
-      ),
-    ).rejects.toMatchObject({ code: "network" });
-    await expect(
-      editExpense(
-        newEditIntent({
-          groupId,
-          expenseId,
-          expectedVersionNo: 2,
-          header: headerFor(30_000),
-          payload: payloadFor(30_000),
-        }),
-      ),
-    ).resolves.toMatchObject({ versionNo: 3 });
+    await expect(editExpense(editTo({ groupId, expenseId }, 30_000, 2))).rejects.toMatchObject({ code: "network" });
+    await expect(editExpense(editTo({ groupId, expenseId }, 30_000, 2))).resolves.toMatchObject({ versionNo: 3 });
 
     await awaitProjectionRefreshes();
     const expected = await foldServer(server);
@@ -176,11 +118,7 @@ describe("encrypted mutations under interleaved responses", () => {
   }
 
   it("stores a correction once when its own answer is lost too", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     loseNextAppendAnswer(server);
     await expect(edit({ groupId, expenseId, totalCents: 23_418 })).rejects.toMatchObject({ code: "network" });
     loseNextAppendAnswer(server);
@@ -195,11 +133,7 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("keeps a guest added in a save whose answer was lost as the same guest in the correction", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     const ze = { guestId: uuid(7, 1), displayName: "Zé" };
     const bel = { guestId: uuid(7, 2), displayName: "Bel" };
     const ivo = { guestId: uuid(7, 3), displayName: "Ivo" };
@@ -221,29 +155,14 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("does not put an older save that arrives late over the correction", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
-    const slow = Promise.withResolvers<void>();
-    const sent = Promise.withResolvers<void>();
-    let holding = true;
-    bindServer(server, {
-      actorId: ME_ID,
-      onRpc: async (fn) => {
-        if (fn !== "append_expense_version" || !holding) return;
-        holding = false;
-        sent.resolve();
-        await slow.promise;
-      },
-    });
+    const { groupId, expenseId, server } = await openBill();
+    const slow = holdNextAppend(server);
     const older = edit({ groupId, expenseId, totalCents: 23_418 });
-    await sent.promise;
+    await slow.sent;
     loseNextAppendAnswer(server);
     await expect(edit({ groupId, expenseId, totalCents: 21_348 })).rejects.toMatchObject({ code: "network" });
 
-    slow.resolve();
+    slow.release();
     await expect(older).rejects.toMatchObject({ code: "stale_version" });
 
     await awaitProjectionRefreshes();
@@ -252,12 +171,8 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("removes only a refused create's overlay and keeps the confirmed expenses", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const draftId = uuid(5, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server, seq } = await openBill();
+    const draftId = uuid(5, seq);
     server.rejectIds.add(draftId);
 
     await expect(
@@ -273,12 +188,8 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("keeps a newer retry's overlay when an earlier attempt with the same client id is refused", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const draftId = uuid(5, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, server, seq } = await openBill();
+    const draftId = uuid(5, seq);
     const firstHeld = Promise.withResolvers<void>();
     const secondHeld = Promise.withResolvers<void>();
     let attempts = 0;
@@ -313,23 +224,11 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("keeps a projection published mid-flight when a refused create rolls back", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const draftId = uuid(5, runSeq);
-    const peerId = uuid(6, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
-    const held = Promise.withResolvers<void>();
-    let holdNext = true;
-    bindServer(server, {
-      actorId: ME_ID,
-      onRpc: async (fn) => {
-        if (fn !== "append_expense_version" || !holdNext) return;
-        holdNext = false;
-        await held.promise;
-        throw new RequestError("network");
-      },
+    const { groupId, expenseId, server, seq } = await openBill();
+    const draftId = uuid(5, seq);
+    const peerId = uuid(6, seq);
+    const held = holdNextAppend(server, () => {
+      throw new RequestError("network");
     });
 
     const refused = createExpense({
@@ -338,13 +237,13 @@ describe("encrypted mutations under interleaved responses", () => {
       header: headerFor(20_000),
       payload: payloadFor(20_000),
     });
-    await vi.waitUntil(() => !holdNext);
+    await vi.waitUntil(held.reached);
     await expect(
       createExpense({ groupId, clientId: peerId, header: headerFor(40_000), payload: payloadFor(40_000) }),
     ).resolves.toMatchObject({ versionNo: 1 });
     await awaitProjectionRefreshes();
 
-    held.resolve();
+    held.release();
     await expect(refused).rejects.toMatchObject({ code: "network" });
     await awaitProjectionRefreshes();
     const expected = await foldServer(server);
@@ -356,11 +255,7 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("flips status and balances on delete and restore", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     const confirmed = await foldServer(server);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(confirmed));
 
@@ -378,11 +273,7 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("confirms a delete whose answer was lost without storing it twice", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     const intent = newDeleteIntent({ groupId, expenseId });
     loseNextAppendAnswer(server);
 
@@ -395,11 +286,7 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("deletes again when the bill was restored after a delete whose answer was lost", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     const intent = newDeleteIntent({ groupId, expenseId });
     loseNextAppendAnswer(server);
 
@@ -419,11 +306,7 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("restores again when the bill was deleted after a restore whose answer was lost", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     const balances = useAppStore.getState().groups[groupId]?.balances;
     await deleteExpense(newDeleteIntent({ groupId, expenseId }));
     const intent = newRestoreIntent({ groupId, expenseId });
@@ -447,11 +330,7 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("deletes a bill that was edited after a delete that never reached the server", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server } = await openBill();
     const intent = newDeleteIntent({ groupId, expenseId });
     server.rejectIds.add(`edit:${expenseId}:2`);
 
@@ -465,21 +344,8 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("shows a pending delete as deleted with recomputed balances and attributes the confirmed delete to the viewer", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
-    const held = Promise.withResolvers<void>();
-    let holdNext = true;
-    bindServer(server, {
-      actorId: ME_ID,
-      onRpc: async (fn) => {
-        if (fn !== "append_expense_version" || !holdNext) return;
-        holdNext = false;
-        await held.promise;
-      },
-    });
+    const { groupId, expenseId, server } = await openBill();
+    const held = holdNextAppend(server);
 
     const pending = deleteExpense(newDeleteIntent({ groupId, expenseId }));
     await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.status === "deleted");
@@ -487,7 +353,7 @@ describe("encrypted mutations under interleaved responses", () => {
       balancesOf(optimisticLedgerState(await foldServer(server))),
     );
 
-    held.resolve();
+    held.release();
     await expect(pending).resolves.toMatchObject({ versionNo: 2 });
     await awaitProjectionRefreshes();
     await vi.waitUntil(() => useAppStore.getState().expenseDetails[expenseId]?.expense.deletedBy === ME_ID);
@@ -502,12 +368,8 @@ describe("encrypted mutations under interleaved responses", () => {
   });
 
   it("restores the confirmed deletion when a refused restore rolls back, and leaves a survivor untouched", async () => {
-    runSeq += 1;
-    const groupId = uuid(2, runSeq);
-    const expenseId = uuid(3, runSeq);
-    const survivorId = uuid(5, runSeq);
-    const server = await seedServer({ groupId, expenseId });
-    await startSession(server);
+    const { groupId, expenseId, server, seq } = await openBill();
+    const survivorId = uuid(5, seq);
     await deleteExpense(newDeleteIntent({ groupId, expenseId }));
     await awaitProjectionRefreshes();
     await vi.waitUntil(() => useAppStore.getState().expenseDetails[expenseId]?.expense.deletedBy === ME_ID);
@@ -518,23 +380,15 @@ describe("encrypted mutations under interleaved responses", () => {
     const confirmedBalances = useAppStore.getState().groups[groupId]?.balances;
     expect(confirmedBalances).toEqual(balancesOf(await foldServer(server)));
 
-    const held = Promise.withResolvers<void>();
-    let holdNext = true;
-    bindServer(server, {
-      actorId: ME_ID,
-      onRpc: async (fn) => {
-        if (fn !== "append_expense_version" || !holdNext) return;
-        holdNext = false;
-        await held.promise;
-        throw new RequestError("network");
-      },
+    const held = holdNextAppend(server, () => {
+      throw new RequestError("network");
     });
 
     const refused = restoreExpense(newRestoreIntent({ groupId, expenseId }));
     await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.status === "active");
     expect(useAppStore.getState().groups[groupId]?.balances).not.toEqual(confirmedBalances);
 
-    held.resolve();
+    held.release();
     await expect(refused).rejects.toMatchObject({ code: "network" });
     await awaitProjectionRefreshes();
     const expected = await foldServer(server);

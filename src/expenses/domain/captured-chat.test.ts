@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { decodeChatExpenseResult } from "@/expenses/domain/captured-chat";
-import { toModelContractIssue, type ExpenseDecodeIssue } from "./captured-parts";
+import { toModelContractIssue } from "./captured-parts";
 import {
   MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS,
   MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS,
 } from "@/ledger/domain/expense-limits";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
+import { issueOf, okValue } from "@/test/result";
 
 function baseChatResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -27,22 +28,18 @@ function decode(raw: unknown) {
   return decodeChatExpenseResult(raw);
 }
 
-function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssue {
-  return r.issue;
-}
-
 describe("captured chat expense — happy paths", () => {
   it("decodes a valid equal-split single_amount result", () => {
     const r = decode(baseChatResult());
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.source).toBe("chat");
-    expect(r.value.title).toBe("Uber");
-    expect(r.value.splitType).toBe("equal");
-    expect(r.value.allocations).toEqual([]);
-    expect(r.value.money.outcome).toBe("complete");
-    if (r.value.money.outcome === "complete") {
-      expect(r.value.money.totalAmountCents).toBe(2500);
+    const value = okValue(r);
+    expect(value.source).toBe("chat");
+    expect(value.title).toBe("Uber");
+    expect(value.splitType).toBe("equal");
+    expect(value.allocations).toEqual([]);
+    expect(value.money.outcome).toBe("complete");
+    if (value.money.outcome === "complete") {
+      expect(value.money.totalAmountCents).toBe(2500);
     }
   });
 
@@ -60,9 +57,9 @@ describe("captured chat expense — happy paths", () => {
       }),
     );
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.splitType).toBe("custom");
-    expect(r.value.allocations).toEqual([
+    const value = okValue(r);
+    expect(value.splitType).toBe("custom");
+    expect(value.allocations).toEqual([
       { participantHandle: "SELF", shareAmountCents: 6000 },
       { participantHandle: "bob", shareAmountCents: 4000 },
     ]);
@@ -82,30 +79,30 @@ describe("captured chat expense — happy paths", () => {
       }),
     );
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.merchantName).toBe("Bar do Zé");
-    if (r.value.money.outcome === "complete") {
-      expect(r.value.money.items).toHaveLength(2);
-      expect(r.value.money.items[0].description).toBe("Cerveja");
+    const value = okValue(r);
+    expect(value.merchantName).toBe("Bar do Zé");
+    if (value.money.outcome === "complete") {
+      expect(value.money.items).toHaveLength(2);
+      expect(value.money.items[0].description).toBe("Cerveja");
     }
   });
 
   it("decodes the edit-only zero-amount sentinel when items are empty", () => {
     const r = decode(baseChatResult({ title: "Almoço", amountCents: 0, confidence: "low" }));
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.money.outcome).toBe("edit_only_amount_incomplete");
+    const value = okValue(r);
+    expect(value.money.outcome).toBe("edit_only_amount_incomplete");
   });
 
   it("returns a recursively frozen result that cannot be mutated", () => {
     const r = decode(baseChatResult());
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
+    const value = okValue(r);
     expect(() => {
-      (r.value as { title: string }).title = "hacked";
+      (value as { title: string }).title = "hacked";
     }).toThrow();
     expect(() => {
-      (r.value.participants as unknown[]).push({});
+      (value.participants as unknown[]).push({});
     }).toThrow();
   });
 
@@ -123,7 +120,6 @@ describe("captured chat expense — exact root keys", () => {
     delete raw.confidence;
     const r = decode(raw);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "chat",
@@ -135,7 +131,6 @@ describe("captured chat expense — exact root keys", () => {
   it("rejects an unknown extra root key", () => {
     const r = decode(baseChatResult({ extraField: 1 }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "chat",
@@ -147,7 +142,6 @@ describe("captured chat expense — exact root keys", () => {
   it("rejects a null root", () => {
     const r = decode(null);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "chat",
@@ -159,7 +153,6 @@ describe("captured chat expense — exact root keys", () => {
   it("rejects an array root", () => {
     const r = decode([]);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r).code).toBe("invalid_structure");
   });
 
@@ -178,7 +171,6 @@ describe("captured chat expense — metadata", () => {
   it("rejects a blank title", () => {
     const r = decode(baseChatResult({ title: "   " }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_source_contract",
       source: "chat",
@@ -189,8 +181,8 @@ describe("captured chat expense — metadata", () => {
   it("stores the trimmed title, not the raw padded value", () => {
     const r = decode(baseChatResult({ title: "  Uber  " }));
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.title).toBe("Uber");
+    const value = okValue(r);
+    expect(value.title).toBe("Uber");
   });
 
   it("accepts a title exactly at the code-point bound and rejects one over", () => {
@@ -235,7 +227,6 @@ describe("captured chat expense — splitType, never defaults", () => {
     for (const bad of [null, undefined, "", "unequal", 1]) {
       const r = decode(baseChatResult({ splitType: bad }));
       expect(r.ok).toBe(false);
-      if (r.ok) continue;
       expect(issueOf(r)).toEqual({
         code: "invalid_source_contract",
         source: "chat",
@@ -252,7 +243,6 @@ describe("captured chat expense — splitType, never defaults", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_source_contract",
       source: "chat",
@@ -315,9 +305,9 @@ describe("captured chat expense — custom allocations never fall back to equal"
     (_label, allocations) => {
       const r = decode(baseChatResult({ splitType: "custom", amountCents: 10000, allocations }));
       expect(r.ok).toBe(true);
-      if (!r.ok) return;
-      expect(r.value.splitType).toBe("custom");
-      expect(r.value.allocations).toEqual([]);
+      const value = okValue(r);
+      expect(value.splitType).toBe("custom");
+      expect(value.allocations).toEqual([]);
     },
   );
 
@@ -333,10 +323,10 @@ describe("captured chat expense — custom allocations never fall back to equal"
       }),
     );
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
+    const value = okValue(r);
     // Order is preserved exactly as supplied; resolving/reordering is #476's
     // adapter's job, not this structural decoder's.
-    expect(r.value.allocations).toEqual([
+    expect(value.allocations).toEqual([
       { participantHandle: "bob", shareAmountCents: 4000 },
       { participantHandle: "SELF", shareAmountCents: 6000 },
     ]);
@@ -354,8 +344,8 @@ describe("captured chat expense — custom allocations never fall back to equal"
       }),
     );
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.allocations).toEqual([
+    const value = okValue(r);
+    expect(value.allocations).toEqual([
       { participantHandle: "SELF", shareAmountCents: 0 },
       { participantHandle: "bob", shareAmountCents: 10000 },
     ]);
@@ -373,7 +363,7 @@ describe("captured chat expense — custom allocations never fall back to equal"
       }),
     );
     expect(atMax.ok).toBe(true);
-    if (atMax.ok) expect(atMax.value.allocations).toHaveLength(2);
+    expect(okValue(atMax).allocations).toHaveLength(2);
 
     const overMax = decode(
       baseChatResult({
@@ -386,7 +376,7 @@ describe("captured chat expense — custom allocations never fall back to equal"
       }),
     );
     expect(overMax.ok).toBe(true);
-    if (overMax.ok) expect(overMax.value.allocations).toEqual([]);
+    expect(okValue(overMax).allocations).toEqual([]);
   });
 });
 
@@ -401,7 +391,6 @@ describe("captured chat expense — items", () => {
     );
     // `totalPriceCents` is the canonical key; raw chat items use `totalCents`.
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r).code).toBe("invalid_structure");
   });
 
@@ -414,7 +403,6 @@ describe("captured chat expense — items", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r).code).toBe("line_total_mismatch");
   });
 
@@ -438,7 +426,6 @@ describe("captured chat expense — items", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "itemized_shape_mismatch",
       reason: "nonempty_items_zero_total",
@@ -448,7 +435,6 @@ describe("captured chat expense — items", () => {
   it("rejects a positive itemized total with no items", () => {
     const r = decode(baseChatResult({ expenseType: "itemized", amountCents: 500, items: [] }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "itemized_shape_mismatch",
       reason: "empty_items_positive_total",
@@ -464,7 +450,6 @@ describe("captured chat expense — participants", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "chat",
@@ -496,8 +481,7 @@ describe("toModelContractIssue", () => {
   it("maps a structural issue to category structure", () => {
     const r = decode(baseChatResult({ extraField: 1 }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(toModelContractIssue(r.issue)).toEqual({
+    expect(toModelContractIssue(issueOf(r))).toEqual({
       code: "MODEL_CONTRACT_INVALID",
       category: "structure",
       path: [],
@@ -513,14 +497,12 @@ describe("toModelContractIssue", () => {
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(toModelContractIssue(r.issue).category).toBe("item");
+    expect(toModelContractIssue(issueOf(r)).category).toBe("item");
   });
 
   it("maps a money issue (itemized_shape_mismatch) to category item per the exhaustive switch", () => {
     const r = decode(baseChatResult({ expenseType: "itemized", amountCents: 500, items: [] }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(toModelContractIssue(r.issue).category).toBe("item");
+    expect(toModelContractIssue(issueOf(r)).category).toBe("item");
   });
 });

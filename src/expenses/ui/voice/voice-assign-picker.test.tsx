@@ -50,6 +50,22 @@ function StatefulPicker(props: Omit<VoiceAssignPickerProps, "open" | "onOpenChan
   return <VoiceAssignPicker {...props} open={open} onOpenChange={setOpen} />;
 }
 
+function renderTriggered(spokenName: string, people: Person[], suggestedCount: number): HTMLElement {
+  render(
+    <StatefulPicker
+      spokenName={spokenName}
+      people={people}
+      suggestedCount={suggestedCount}
+      inGroup={false}
+      me={me}
+      onPickPerson={vi.fn()}
+      onPickMe={vi.fn()}
+      onAddGuest={vi.fn()}
+    />,
+  );
+  return screen.getByRole("button", { name: `Atribuir ${spokenName}` });
+}
+
 function sectionItems(label: string): string[] {
   return within(screen.getByRole("list", { name: label }))
     .getAllByRole("button")
@@ -211,19 +227,7 @@ describe("VoiceAssignPicker", () => {
 
   it("opens from Atribuir and returns focus there on Escape", async () => {
     const user = userEvent.setup();
-    render(
-      <StatefulPicker
-        spokenName="Berg"
-        people={[bergson, joao]}
-        suggestedCount={1}
-        inGroup={false}
-        me={me}
-        onPickPerson={vi.fn()}
-        onPickMe={vi.fn()}
-        onAddGuest={vi.fn()}
-      />,
-    );
-    const trigger = screen.getByRole("button", { name: "Atribuir Berg" });
+    const trigger = renderTriggered("Berg", [bergson, joao], 1);
 
     await user.click(trigger);
     expect(screen.getByRole("dialog", { name: "Quem é Berg?" })).toBeInTheDocument();
@@ -235,19 +239,7 @@ describe("VoiceAssignPicker", () => {
 
   it("clears the filter when the long list is reopened", async () => {
     const user = userEvent.setup();
-    render(
-      <StatefulPicker
-        spokenName="Pedro"
-        people={crowd}
-        suggestedCount={0}
-        inGroup={false}
-        me={me}
-        onPickPerson={vi.fn()}
-        onPickMe={vi.fn()}
-        onAddGuest={vi.fn()}
-      />,
-    );
-    const trigger = screen.getByRole("button", { name: "Atribuir Pedro" });
+    const trigger = renderTriggered("Pedro", crowd, 0);
 
     await user.click(trigger);
     await user.type(screen.getByRole("textbox", { name: "Buscar pessoa" }), "nina");

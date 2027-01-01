@@ -139,48 +139,23 @@ describe("Sign in with Apple behavior", () => {
     expect(screen.getByRole("button", { name: /apple/i })).toBeInTheDocument();
   });
 
-  it("disables both buttons while Apple sign-in is pending", async () => {
-    let resolveApple!: (val: unknown) => void;
-    mockAppleSignIn.mockReturnValue(
-      new Promise((res) => {
-        resolveApple = res;
-      }),
-    );
+  it.each([
+    ["Apple", mockAppleSignIn],
+    ["Google", mockGoogleSignIn],
+  ])("disables both buttons while %s sign-in is pending", async (provider, mockSignIn) => {
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    mockSignIn.mockReturnValue(promise);
     render(<AuthPanel />);
 
     const appleBtn = screen.getByRole("button", { name: /apple/i });
     const googleBtn = screen.getByRole("button", { name: /google/i });
 
-    fireEvent.click(appleBtn);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(provider, "i") }));
 
     expect(appleBtn).toBeDisabled();
     expect(googleBtn).toBeDisabled();
 
-    resolveApple({ status: "cancelled" });
-    await waitFor(() => {
-      expect(appleBtn).toBeEnabled();
-      expect(googleBtn).toBeEnabled();
-    });
-  });
-
-  it("disables both buttons while Google sign-in is pending", async () => {
-    let resolveGoogle!: (val: unknown) => void;
-    mockGoogleSignIn.mockReturnValue(
-      new Promise((res) => {
-        resolveGoogle = res;
-      }),
-    );
-    render(<AuthPanel />);
-
-    const appleBtn = screen.getByRole("button", { name: /apple/i });
-    const googleBtn = screen.getByRole("button", { name: /google/i });
-
-    fireEvent.click(googleBtn);
-
-    expect(appleBtn).toBeDisabled();
-    expect(googleBtn).toBeDisabled();
-
-    resolveGoogle({ status: "cancelled" });
+    resolve({ status: "cancelled" });
     await waitFor(() => {
       expect(appleBtn).toBeEnabled();
       expect(googleBtn).toBeEnabled();

@@ -14,7 +14,7 @@ import { loadGroup } from "@/groups/application/load-group";
 import { loadOpenRooms } from "@/rooms/application/load-rooms";
 import { readInvitationNetForConsent } from "@/groups/application/answer-invitation";
 import toast from "react-hot-toast";
-import { useAppStore } from "@/store/app-store";
+import { useAppStore, type AppState } from "@/store/app-store";
 import { groupReadKey } from "@/store/read-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
@@ -143,6 +143,10 @@ function seedInvitation() {
     groups: { [groupId]: snapshot() },
     groupOrder: [groupId],
   });
+}
+
+function seedMissing(reads: AppState["reads"] = {}) {
+  useAppStore.setState({ hydrated: true, me, groups: {}, groupOrder: [], reads });
 }
 
 function seedLoaded() {
@@ -373,13 +377,7 @@ describe("GroupDetailContent", () => {
   });
 
   it("stops at the unavailable state when a completed read has no snapshot", () => {
-    useAppStore.setState({
-      hydrated: true,
-      me,
-      groups: {},
-      groupOrder: [],
-      reads: { [groupReadKey(groupId)]: { status: "ready" } },
-    });
+    seedMissing({ [groupReadKey(groupId)]: { status: "ready" } });
 
     render(<GroupDetailContent groupId={groupId} />);
 
@@ -389,7 +387,7 @@ describe("GroupDetailContent", () => {
   });
 
   it("fetches the group when hydrated without a snapshot", async () => {
-    useAppStore.setState({ hydrated: true, me, groups: {}, groupOrder: [] });
+    seedMissing();
 
     render(<GroupDetailContent groupId={groupId} />);
 
@@ -401,7 +399,7 @@ describe("GroupDetailContent", () => {
   });
 
   it("shows the empty state when the group is no longer available", async () => {
-    useAppStore.setState({ hydrated: true, me, groups: {}, groupOrder: [] });
+    seedMissing();
     vi.mocked(loadGroup).mockRejectedValueOnce(new RequestError("group_not_found"));
 
     render(<GroupDetailContent groupId={groupId} />);
@@ -410,13 +408,7 @@ describe("GroupDetailContent", () => {
   });
 
   it("offers a retry, not a missing-group message, when the read fails", async () => {
-    useAppStore.setState({
-      hydrated: true,
-      me,
-      groups: {},
-      groupOrder: [],
-      reads: { [groupReadKey(groupId)]: { status: "error", code: "network" } },
-    });
+    seedMissing({ [groupReadKey(groupId)]: { status: "error", code: "network" } });
 
     render(<GroupDetailContent groupId={groupId} />);
 
@@ -642,13 +634,8 @@ describe("GroupDetailContent", () => {
   });
 
   it("hides the open rooms card from an invited viewer", () => {
-    useAppStore.setState({
-      hydrated: true,
-      me: { ...me, id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" },
-      groups: { [groupId]: snapshot() },
-      groupOrder: [groupId],
-      openAssignmentRoomsByGroupId: { [groupId]: [openRoom("room-1")] },
-    });
+    seedInvitation();
+    useAppStore.setState({ openAssignmentRoomsByGroupId: { [groupId]: [openRoom("room-1")] } });
 
     render(<GroupDetailContent groupId={groupId} />);
 
@@ -756,18 +743,7 @@ describe("GroupDetailContent", () => {
   });
 
   it("hides the invite controls from a pending invitee", () => {
-    useAppStore.setState({
-      hydrated: true,
-      me: {
-        ...me,
-        id: "user-3",
-        handle: "dave",
-        name: "Dave Lima",
-        email: "dave@example.com",
-      },
-      groups: { [groupId]: snapshot() },
-      groupOrder: [groupId],
-    });
+    seedInvitation();
 
     render(<GroupDetailContent groupId={groupId} />);
 
@@ -778,14 +754,8 @@ describe("GroupDetailContent", () => {
   });
 
   it("renders pending invite view when viewer status is invited", () => {
-    const snap = snapshot();
     // user-3 is invited by user-1 (Alice)
-    useAppStore.setState({
-      hydrated: true,
-      me: signedInUser({ id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" }),
-      groups: { [groupId]: snap },
-      groupOrder: [groupId],
-    });
+    seedInvitation();
 
     render(<GroupDetailContent groupId={groupId} />);
 
@@ -798,15 +768,7 @@ describe("GroupDetailContent", () => {
 
   it("accepting an invitation updates state and renders tabs in place", async () => {
     const user = userEvent.setup();
-    const snap = snapshot();
-    const meDave = signedInUser({ id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" });
-
-    useAppStore.setState({
-      hydrated: true,
-      me: meDave,
-      groups: { [groupId]: snap },
-      groupOrder: [groupId],
-    });
+    seedInvitation();
 
     mockAccept.mockImplementationOnce(async (id: string) => {
       // Simulate hook refreshing snapshot in store to status: accepted
@@ -816,7 +778,7 @@ describe("GroupDetailContent", () => {
           groups: {
             [id]: {
               ...current,
-              members: current.members.map((m) => (m.userId === meDave.id ? { ...m, status: "accepted" as const } : m)),
+              members: current.members.map((m) => (m.userId === "user-3" ? { ...m, status: "accepted" as const } : m)),
             },
           },
         });
@@ -841,13 +803,7 @@ describe("GroupDetailContent", () => {
 
   it("clicking Recusar opens confirmation dialog and confirming calls decline and redirects", async () => {
     const user = userEvent.setup();
-    const snap = snapshot();
-    useAppStore.setState({
-      hydrated: true,
-      me: signedInUser({ id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" }),
-      groups: { [groupId]: snap },
-      groupOrder: [groupId],
-    });
+    seedInvitation();
 
     render(<GroupDetailContent groupId={groupId} />);
 

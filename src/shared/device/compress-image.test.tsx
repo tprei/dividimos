@@ -69,35 +69,20 @@ describe("compressImage", () => {
     expect(result.name).toBe("nota.jpg");
   });
 
-  it("scales a tall image to fit maxSize (default 1024)", async () => {
-    // 3000×4000 → scale = 1024/4000 = 0.256 → drawImage(bitmap, 0, 0, 768, 1024)
-    await compressImage(makeFile());
-
-    const [, , , w, h] = (mockCtx.drawImage as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(w).toBe(Math.round(3000 * (1024 / 4000)));
-    expect(h).toBe(1024);
-  });
-
-  it("scales a wide image to fit maxSize", async () => {
-    mockBitmap = makeBitmap(5000, 2000);
+  // A 3000×4000 photo scales by 1024/4000 = 0.256, so it is drawn at 768×1024.
+  it.each([
+    ["scales a tall image to fit maxSize (default 1024)", 3000, 4000, 768, 1024],
+    ["scales a wide image to fit maxSize", 5000, 2000, 1024, 410],
+    ["does not upscale a small image", 500, 300, 500, 300],
+  ])("%s", async (_title, width, height, drawnWidth, drawnHeight) => {
+    mockBitmap = makeBitmap(width, height);
     vi.mocked(createImageBitmap).mockResolvedValue(mockBitmap);
 
     await compressImage(makeFile());
 
     const [, , , w, h] = (mockCtx.drawImage as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(w).toBe(1024);
-    expect(h).toBe(Math.round(2000 * (1024 / 5000)));
-  });
-
-  it("does not upscale a small image", async () => {
-    mockBitmap = makeBitmap(500, 300);
-    vi.mocked(createImageBitmap).mockResolvedValue(mockBitmap);
-
-    await compressImage(makeFile());
-
-    const [, , , w, h] = (mockCtx.drawImage as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(w).toBe(500);
-    expect(h).toBe(300);
+    expect(w).toBe(drawnWidth);
+    expect(h).toBe(drawnHeight);
   });
 
   it.each([

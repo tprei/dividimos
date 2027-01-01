@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import type { ScannedReceipt } from "../domain/receipt";
 import { computeExpenseLineTotalCents, parseExpenseQuantity } from "@/shared/kernel/quantity";
 import { brandExpenseCents } from "@/shared/kernel/cents";
+import { jsonAnswer } from "./gemini-response-test-support";
+import { okValue } from "@/test/result";
 
 // Mock the @google/genai module
 const mockGenerateContent = vi.fn();
@@ -45,9 +47,7 @@ describe("parseReceiptImage", () => {
   };
 
   it("returns structured receipt data from Gemini response", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(validResult),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(validResult));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -55,8 +55,8 @@ describe("parseReceiptImage", () => {
   });
 
   it("keeps every printed line in order, without a free delivery or a line it cannot read", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify({
+    mockGenerateContent.mockResolvedValue(
+      jsonAnswer({
         ...validResult,
         adjustments: [
           { label: " Voucher/promo code ", kind: "discount", amountCents: 2500, percentBasisPoints: 0 },
@@ -67,7 +67,7 @@ describe("parseReceiptImage", () => {
         ],
         totalCents: 5899,
       }),
-    });
+    );
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -80,9 +80,7 @@ describe("parseReceiptImage", () => {
   });
 
   it("passes the image as inline data to Gemini", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(validResult),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(validResult));
 
     await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -97,9 +95,7 @@ describe("parseReceiptImage", () => {
   });
 
   it("uses structured output with JSON response type", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(validResult),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(validResult));
 
     await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -111,15 +107,15 @@ describe("parseReceiptImage", () => {
   });
 
   it("keeps a known item icon and drops one outside the closed set", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify({
+    mockGenerateContent.mockResolvedValue(
+      jsonAnswer({
         ...validResult,
         items: [
           { ...validResult.items[0], icon: "beer" },
           { ...validResult.items[1], icon: "caviar" },
         ],
       }),
-    });
+    );
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -127,15 +123,15 @@ describe("parseReceiptImage", () => {
   });
 
   it("returns the split mode the model gave each line", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify({
+    mockGenerateContent.mockResolvedValue(
+      jsonAnswer({
         ...validResult,
         items: [
           { ...validResult.items[0], splitMode: "per_unit" },
           { ...validResult.items[1], splitMode: "shared" },
         ],
       }),
-    });
+    );
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -143,15 +139,15 @@ describe("parseReceiptImage", () => {
   });
 
   it("keeps a line with a missing or unknown split mode as per unit", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify({
+    mockGenerateContent.mockResolvedValue(
+      jsonAnswer({
         ...validResult,
         items: [
           { description: "Chopp", quantity: 2, unitPriceCents: 1000, totalCents: 2000 },
           { description: "Porção", quantity: 2, unitPriceCents: 3000, totalCents: 6000, splitMode: "half" },
         ],
       }),
-    });
+    );
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -162,12 +158,12 @@ describe("parseReceiptImage", () => {
   });
 
   it("keeps the split mode of a line whose unit price is recomputed", async () => {
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify({
+    mockGenerateContent.mockResolvedValue(
+      jsonAnswer({
         ...validResult,
         items: [{ description: "Porção", quantity: 2, unitPriceCents: 1, totalCents: 2000, splitMode: "shared" }],
       }),
-    });
+    );
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -190,9 +186,7 @@ describe("parseReceiptImage", () => {
       adjustments: [{ label: "Serviço", kind: "service_fee", amountCents: 125, percentBasisPoints: 1000 }],
       totalCents: 1376,
     };
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(resultWithFloats),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(resultWithFloats));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -221,9 +215,7 @@ describe("parseReceiptImage", () => {
       adjustments: [],
       totalCents: 1000,
     };
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(resultWithZeroQty),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(resultWithZeroQty));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -237,9 +229,7 @@ describe("parseReceiptImage", () => {
       adjustments: [],
       totalCents: 2000,
     };
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(resultMissingUnit),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(resultMissingUnit));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -267,9 +257,7 @@ describe("parseReceiptImage", () => {
       adjustments: [],
       totalCents: 2122,
     };
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(picanhaResult),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(picanhaResult));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -280,12 +268,10 @@ describe("parseReceiptImage", () => {
 
     const qty = parseExpenseQuantity(0.532);
     expect(qty.ok).toBe(true);
-    if (!qty.ok) return;
 
-    const lineTotal = computeExpenseLineTotalCents(qty.value, brandExpenseCents(result.items[0].unitPriceCents));
+    const lineTotal = computeExpenseLineTotalCents(okValue(qty), brandExpenseCents(result.items[0].unitPriceCents));
     expect(lineTotal.ok).toBe(true);
-    if (!lineTotal.ok) return;
-    expect(lineTotal.value).toBe(2122);
+    expect(okValue(lineTotal)).toBe(2122);
   });
 
   it("falls back to a single unit at the printed total when no unit price can reproduce it", async () => {
@@ -302,9 +288,7 @@ describe("parseReceiptImage", () => {
       adjustments: [],
       totalCents: 1,
     };
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(resultUnreproducible),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(resultUnreproducible));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -351,9 +335,7 @@ describe("parseReceiptImage", () => {
       ],
       totalCents: 2500,
     };
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(noFeeResult),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(noFeeResult));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 
@@ -368,9 +350,7 @@ describe("parseReceiptImage", () => {
       adjustments: [],
       totalCents: 1000,
     };
-    mockGenerateContent.mockResolvedValue({
-      text: JSON.stringify(nullMerchantResult),
-    });
+    mockGenerateContent.mockResolvedValue(jsonAnswer(nullMerchantResult));
 
     const result = await parseReceiptImage(fakeBase64, fakeMimeType, fakeApiKey);
 

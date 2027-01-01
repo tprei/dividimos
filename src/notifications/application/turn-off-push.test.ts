@@ -24,22 +24,17 @@ function setAccount(id: string): void {
     }),
   });
 }
-const originalNavigator = globalThis.navigator;
 
 function withSubscription(subscription: unknown) {
   const registration = {
     pushManager: { getSubscription: vi.fn().mockResolvedValue(subscription) },
   };
-  Object.defineProperty(globalThis, "navigator", {
-    value: {
-      ...originalNavigator,
-      serviceWorker: {
-        register: vi.fn().mockResolvedValue(registration),
-        ready: Promise.resolve(registration),
-      },
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    serviceWorker: {
+      register: vi.fn().mockResolvedValue(registration),
+      ready: Promise.resolve(registration),
     },
-    writable: true,
-    configurable: true,
   });
 }
 
@@ -51,11 +46,7 @@ describe("detachPushForSignOut", () => {
   });
 
   afterEach(() => {
-    Object.defineProperty(globalThis, "navigator", {
-      value: originalNavigator,
-      writable: true,
-      configurable: true,
-    });
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     useAppStore.getState().reset();
   });

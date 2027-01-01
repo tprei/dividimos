@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within, type RenderResult } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { mocks } from "./new-bill-page-test-support";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
@@ -12,20 +13,6 @@ import { router } from "@/test/next-navigation";
 import { dmSnapshotWith, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
-
-const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), editExpense: vi.fn() }));
-vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
-vi.mock("@/expenses/application/save-expense", () => ({
-  createExpense: mocks.createExpense,
-  editExpense: mocks.editExpense,
-  expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
-vi.mock("@/groups/application/start-direct-message", () => ({
-  dmErrorMessage: (error: unknown) => String(error),
-  startDirectMessage: vi.fn(),
-}));
-vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const noemia = namedMember("user-2", "accepted", "Noêmia Arruda");

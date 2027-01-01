@@ -1,75 +1,26 @@
+import {
+  baseState,
+  CREATED_AT,
+  EXPENSE,
+  fakeLedger,
+  GROUP,
+  HEADER,
+  ME,
+  PAYLOAD,
+  resetLedgerWriteTest,
+  respondWith,
+} from "@/test/ledger-write-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { importAeadKey, generateSymmetricKeyBytes } from "@/keys/infrastructure/encryption";
-import { emptyGroupLedgerState, type GroupLedgerState, type CachedGroupLedger } from "@/ledger/domain/fold";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
 import { rpc } from "@/shared/backend/rpc";
 import { createExpense } from "@/expenses/application/save-expense";
-import { showPendingFacts, readGroup } from "@/groups/application/read-group";
-import { RequestError } from "@/shared/kernel/request-error";
-import { FOLD_VERSION } from "@/ledger/infrastructure/ledger-cache";
 import { loadExpense } from "@/expenses/application/load-expenses";
+import { readGroup } from "@/groups/application/read-group";
 import { loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
-import { currentEpochKey } from "@/keys/application/load-group-keys";
-import { useKeyStore } from "@/keys/application/keys-store";
-import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
-import { makeUnlockedAccount } from "@/test/unlocked-account";
-import { expenseHeader, expensePayload } from "@/test/fixtures";
 
-vi.mock("@/shared/backend/rpc", () => ({
-  rpc: vi.fn(),
-  rpcVoid: vi.fn(),
-  getSupabase: vi.fn(),
-}));
-
-vi.mock("@/ledger/infrastructure/ledger-cache", () => ({
-  FOLD_VERSION: 5,
-  wipeLedgerCache: vi.fn(),
-  writeCachedContents: vi.fn(),
-  readCachedContents: vi.fn(),
-  readCachedEnvelopes: vi.fn(),
-  writeCachedLedger: vi.fn(),
-}));
-
-vi.mock("@/ledger/application/load-ledger", () => ({
-  loadExpenseHistory: vi.fn(),
-  loadLedgerThrough: vi.fn(),
-  loadLedger: vi.fn(),
-}));
-
-vi.mock("@/keys/application/load-group-keys", () => ({
-  currentEpochKey: vi.fn(),
-}));
-vi.mock("@/keys/application/epoch-keys", () => ({
-  epochKey: vi.fn(),
-}));
-vi.mock("@/keys/application/rotate-group-key", () => ({
-  withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
-}));
-
-vi.mock("@/groups/application/read-group", () => ({
-  showPendingFacts: vi.fn(),
-  readGroup: vi.fn(),
-}));
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn(),
 }));
-
-const ME = "11111111-1111-4111-8111-111111111111";
-const OTHER = "22222222-2222-4222-8222-222222222222";
-const GROUP = "33333333-3333-4333-8333-333333333333";
-const EXPENSE = "44444444-4444-4444-8444-444444444444";
-const CREATED_AT = "2026-11-02T12:00:00.000Z";
-
-const HEADER: ExpenseHeader = expenseHeader({ occurredOn: "2026-01-15", title: "Almoço", totalCents: 1000 });
-
-const PAYLOAD: ExpensePayload = expensePayload({
-  participants: [
-    { kind: "user", userId: ME },
-    { kind: "user", userId: OTHER },
-  ],
-  shares: [500, 500],
-  payers: [{ participantIndex: 0, amountCents: 1000 }],
-  splitMethod: null,
-});
 
 const REPLAYED_EXPENSE_FIELDS: readonly string[] = [
   "p_client_id",
@@ -84,31 +35,6 @@ const REPLAYED_EXPENSE_FIELDS: readonly string[] = [
   "p_guest_ids",
   "p_prev_hash",
 ];
-
-type DecodeFn = (raw: unknown) => { ok: true; value: unknown } | { ok: false; issue: unknown };
-
-function respondWith(handlers: Record<string, () => unknown>): void {
-  vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
-    const handler = handlers[name];
-    if (!handler) throw new Error("unexpected rpc call");
-    const decoded = decode(handler());
-    if (!decoded.ok) throw new RequestError("invalid_wire");
-    return decoded.value;
-  });
-}
-
-function baseState(): GroupLedgerState {
-  const fresh = emptyGroupLedgerState(GROUP);
-  fresh.members = new Map([
-    [ME, "accepted"],
-    [OTHER, "accepted"],
-  ]);
-  return fresh;
-}
-
-function fakeLedger(entry: GroupLedgerState, blockedAtSeq: number | null = null): CachedGroupLedger {
-  return { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: entry.lastSeq, state: entry, blockedAtSeq };
-}
 
 function expenseState(authorId: string): GroupLedgerState {
   const folded = baseState();
@@ -128,16 +54,9 @@ function expenseState(authorId: string): GroupLedgerState {
 
 describe("encrypted retry preflight", () => {
   beforeEach(async () => {
-    vi.resetAllMocks();
-    useKeyStore.getState().reset();
-    useKeyStore.getState().setAccount(await makeUnlockedAccount(ME));
-
-    const epochKey = await importAeadKey(generateSymmetricKeyBytes());
-    vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: epochKey });
-    vi.mocked(showPendingFacts).mockResolvedValue(undefined);
+    await resetLedgerWriteTest();
     vi.mocked(loadExpense).mockResolvedValue(undefined);
     vi.mocked(readGroup).mockResolvedValue(undefined);
-    vi.mocked(loadLedger).mockResolvedValue(fakeLedger(baseState()));
     vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(baseState()));
     respondWith({
       append_expense_version: () => ({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 1, eventId: null }),

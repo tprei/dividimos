@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadRoomAsMember } from "@/rooms/application/load-room";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { useRoomStore } from "@/rooms/application/room-store";
+import type { RoomStatus } from "@/rooms/domain/room";
 import { roomLinkFragment } from "@/rooms/domain/room-fragment";
 import { getRoomMemberToken, writeCredentials } from "@/rooms/infrastructure/room-credentials";
-import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
-import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import { toBase64Url } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
+import { sealRoom } from "@/test/sealed-room";
 import { RoomPageClient } from "./room-page-client";
-import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "3c9d1b52-7e40-4b1f-8a66-1593832593aa";
@@ -30,7 +30,7 @@ const noView: (role: Role) => unknown = () => null;
 
 const server = {
   revision: 0,
-  status: "open",
+  status: "open" as RoomStatus,
   seatToken: "",
   linkWorks: true,
   joinAnswersLost: 0,
@@ -120,64 +120,31 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 async function seedRoom() {
-  const draft = await sealCreateRoomDraft(
-    {
-      groupTarget: { kind: "new", name: "Cantina da Zefa" },
-      header: roomHeader("Cantina da Zefa", { occurredOn: "2026-12-26" }),
-      items: [
-        roomLine("Bolinho de bacalhau", 6_675, { splitMode: "shared" }),
-        roomLine("Suco de caju", 1_280, { splitMode: "shared" }),
-      ],
-      participants: [
-        { id: HOST_SEAT, displayName: "Iracema Duarte", userId: HOST_ID },
-        { id: UBIRAJARA_SEAT, displayName: "Ubirajara", userId: null },
-      ],
-    },
-    ROOM_ID,
-    ROOM_KEY,
-  );
-  const [bolinho, suco] = draft.items;
+  const sealed = await sealRoom({
+    roomId: ROOM_ID,
+    roomKey: ROOM_KEY,
+    title: "Cantina da Zefa",
+    occurredOn: "2026-12-26",
+    items: [
+      { description: "Bolinho de bacalhau", cents: 6_675 },
+      { description: "Suco de caju", cents: 1_280 },
+    ],
+    people: [
+      { id: HOST_SEAT, displayName: "Iracema Duarte", userId: HOST_ID },
+      { id: UBIRAJARA_SEAT, displayName: "Ubirajara", userId: null },
+    ],
+  });
+  const [bolinho, suco] = sealed.itemIds;
   server.view = (role) => {
-    const room = {
-      id: ROOM_ID,
+    const state = {
       revision: server.revision,
       status: server.status,
-      headerCt: toPgBytea(draft.headerCt),
-      summaryCt: toPgBytea(draft.summaryCt),
-      selfParticipantId: HOST_SEAT,
-      items: draft.items.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        revision: 1,
-        quantityMilliunits: 1_000,
-        ct: toPgBytea(ct),
-        splitMode: "shared",
-      })),
-      participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        isGuest: id !== HOST_SEAT,
-        removed: false,
-        erased: false,
-        done: false,
-        personCt: toPgBytea(ct),
-      })),
       claims: [
-        { itemId: bolinho.id, participantId: HOST_SEAT, ticks: 120_000 },
-        { itemId: suco.id, participantId: UBIRAJARA_SEAT, ticks: 120_000 },
-      ],
-      topic: `assignment:${ROOM_ID}:one`,
-    };
-    if (role === "participant") return { role, room };
-    return {
-      role,
-      room,
-      groupTarget: { kind: "new" },
-      participantRefs: [
-        { participantId: HOST_SEAT, kind: "user", id: HOST_ID },
-        { participantId: UBIRAJARA_SEAT, kind: "guest", id: null },
+        { itemId: bolinho, participantId: HOST_SEAT, ticks: 120_000 },
+        { itemId: suco, participantId: UBIRAJARA_SEAT, ticks: 120_000 },
       ],
     };
+    return role === "host" ? sealed.hostView(HOST_SEAT, state) : sealed.memberView(HOST_SEAT, state);
   };
 }
 

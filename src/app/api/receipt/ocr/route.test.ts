@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { jsonPost } from "@/test/json-post";
+import { itRefusesOverTheDailyBudget } from "@/test/parse-route-contract";
 import { scannedReceipt } from "@/test/receipt-fixtures";
 
 // Mock supabase server client
@@ -39,15 +41,10 @@ function base64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-const DAILY_BUDGET_MESSAGE = "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";
 const ACCOUNT_DELETED_MESSAGE = "Sua conta foi excluída e não pode mais usar o Dividimos.";
 
 function jsonRequest(body: Record<string, unknown>) {
-  return new Request("http://localhost/api/receipt/ocr", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  return jsonPost("http://localhost/api/receipt/ocr", body);
 }
 
 function formDataRequest(file: File) {
@@ -338,30 +335,10 @@ describe("POST /api/receipt/ocr", () => {
     expect(mockEnforceRateLimit).toHaveBeenCalledExactlyOnceWith("receipt.ocr", "user-123");
   });
 
-  it("returns 429 with the daily-budget copy when the daily AI budget is exhausted", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("RATE_LIMIT_EXCEEDED", DAILY_BUDGET_MESSAGE, { statusCode: 429 }),
-    );
-
-    const res = await POST(jsonRequest({ image: base64(JPEG_BYTES) }));
-
-    expect(res.status).toBe(429);
-    const body = await res.json();
-    expect(body).toEqual({ error: DAILY_BUDGET_MESSAGE });
-    expect(mockParseReceiptImage).not.toHaveBeenCalled();
-  });
-
-  it("returns 503 when the daily AI budget cannot be verified", async () => {
-    mockEnforceAiBudget.mockRejectedValue(
-      new AppError("RATE_LIMIT_UNAVAILABLE", "Não foi possível verificar o limite de requisições."),
-    );
-
-    const res = await POST(jsonRequest({ image: base64(JPEG_BYTES) }));
-
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Serviço temporariamente indisponível" });
-    expect(mockParseReceiptImage).not.toHaveBeenCalled();
+  itRefusesOverTheDailyBudget({
+    send: () => POST(jsonRequest({ image: base64(JPEG_BYTES) })),
+    aiBudget: mockEnforceAiBudget,
+    work: mockParseReceiptImage,
   });
 
   it("returns 403 and invokes the OCR parser zero times when the account is deleted", async () => {

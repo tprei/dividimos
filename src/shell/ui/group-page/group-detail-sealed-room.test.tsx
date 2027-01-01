@@ -22,6 +22,8 @@ import { fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { DEVICE_ID, G1, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow } from "@/test/keys-test-fixtures";
+import { membership, person } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
 import { GroupDetailContent } from "./group-detail-content";
 
 const SITIO = G1;
@@ -32,17 +34,9 @@ const AT = "2026-12-26T21:40:00.000Z";
 const PROTECTED = "Divisão protegida neste aparelho";
 const EPOCH_KEYS = [utf8("sitio-em-cunha-epoch-one-1559860"), utf8("sitio-em-cunha-epoch-two-9315598")];
 
-const elza: Me = {
-  id: ME,
-  handle: "elza",
-  name: "Elza Moura",
-  avatarUrl: null,
-  isBot: false,
-  email: "elza@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
-const dirceu = { id: DIRCEU, handle: "dirceu", name: "Dirceu Paiva", avatarUrl: null, isBot: false };
+const elzaPerson = person({ id: ME, handle: "elza", name: "Elza Moura" });
+const elza: Me = { ...elzaPerson, email: "elza@example.com", onboarded: true, notificationPreferences: {} };
+const dirceu = person({ id: DIRCEU, handle: "dirceu", name: "Dirceu Paiva" });
 
 let server: {
   epoch: number;
@@ -121,35 +115,13 @@ async function dirceuOpensRoom(id: string, title: string, keyHeld?: Promise<void
 }
 
 function metadata(): SealedGroupLedgerMetadata {
-  return {
-    group: {
-      id: SITIO,
-      kind: "group",
-      creatorId: DIRCEU,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 2,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [elza, dirceu].map(({ id, handle, name, avatarUrl, isBot }) => ({
-      groupId: SITIO,
-      userId: id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user: { id, handle, name, avatarUrl, isBot },
-    })),
+  return sealedMetadata({
+    group: { id: SITIO, creatorId: DIRCEU, ledgerVersion: 2, createdAt: AT },
+    members: [elzaPerson, dirceu].map((user) => membership(SITIO, user, { acceptedAt: AT })),
     lastEventId: 2,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile: null,
-  };
+  });
 }
 
 function proofs() {

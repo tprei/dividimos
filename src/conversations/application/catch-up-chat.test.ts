@@ -70,6 +70,22 @@ function respondWith(pages: Conversation[]): void {
   });
 }
 
+/** A page whose oldest row is this message, with older history still to read. */
+function pageEndingAt(id: string, createdAt: string, overrides: Partial<Conversation> = {}): Conversation {
+  return page({
+    messages: [message(id, createdAt)],
+    messageCursor: { createdAt, id },
+    messagesComplete: false,
+    ...overrides,
+  });
+}
+
+function reconcileReaches(status: "ready" | "error"): Promise<void> {
+  return vi.waitFor(() => {
+    expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe(status);
+  });
+}
+
 function viewerGroup(status: "accepted" | "invited"): GroupSnapshot {
   return snapshot("g1", {
     group: { name: "Churrasco", creatorId: ME.id },
@@ -92,11 +108,7 @@ describe("catchUpChat", () => {
       },
     });
     respondWith([
-      page({
-        messages: [message("m50", "2026-01-02T10:00:00.000000Z")],
-        messageCursor: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m50" },
-        messagesComplete: false,
-      }),
+      pageEndingAt("m50", "2026-01-02T10:00:00.000000Z"),
       page({
         messages: [message("m1", "2026-01-01T10:00:00.000000Z")],
         messageCursor: null,
@@ -105,9 +117,7 @@ describe("catchUpChat", () => {
     ]);
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
 
     expect(loadConversation).toHaveBeenCalledTimes(2);
     expect(loadGroup).toHaveBeenCalledWith("g1");
@@ -136,9 +146,7 @@ describe("catchUpChat", () => {
     ]);
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
 
     expect(useAppStore.getState().conversations.g1?.messages.map(({ id }) => id)).toEqual(["m1", "m31", "m80"]);
   });
@@ -150,19 +158,12 @@ describe("catchUpChat", () => {
       },
     });
     respondWith([
-      page({
-        messages: [message("m9", "2026-01-02T10:00:00.000000Z")],
-        messageCursor: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m9" },
-        messagesComplete: false,
-        eventsComplete: true,
-      }),
+      pageEndingAt("m9", "2026-01-02T10:00:00.000000Z", { eventsComplete: true }),
       page({ messagesComplete: true, eventsComplete: true }),
     ]);
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
 
     expect(loadConversation).toHaveBeenCalledTimes(2);
     expect(vi.mocked(loadConversation).mock.calls[1]?.[1]).toEqual({
@@ -186,9 +187,7 @@ describe("catchUpChat", () => {
     ]);
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
 
     expect(loadConversation).toHaveBeenCalledTimes(2);
     expect(vi.mocked(loadConversation).mock.calls[1]?.[1]).toEqual({
@@ -206,9 +205,7 @@ describe("catchUpChat", () => {
     catchUpChat("g1");
     superseded.resolve(null);
 
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
     expect(useAppStore.getState().conversations.g1?.messages).toEqual([recovered]);
     expect(loadConversation).toHaveBeenCalledTimes(2);
   });
@@ -225,9 +222,7 @@ describe("catchUpChat", () => {
     vi.mocked(loadConversation).mockRejectedValue(new Error("offline"));
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("error");
-    });
+    await reconcileReaches("error");
 
     const conversation = useAppStore.getState().conversations.g1;
     expect(conversation?.messages).toHaveLength(1);
@@ -276,19 +271,10 @@ describe("catchUpChat", () => {
   });
 
   it("settles a fresh open on its first page when there is no read watermark", async () => {
-    respondWith([
-      page({
-        messages: [message("m50", "2026-01-02T10:00:00.000000Z")],
-        messageCursor: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m50" },
-        messagesComplete: false,
-      }),
-      page(),
-    ]);
+    respondWith([pageEndingAt("m50", "2026-01-02T10:00:00.000000Z"), page()]);
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
 
     expect(loadConversation).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().conversations.g1?.messages).toHaveLength(1);
@@ -297,25 +283,13 @@ describe("catchUpChat", () => {
   it("stops a fresh open at its read watermark instead of walking to the start", async () => {
     const readWatermark = { lastReadAt: "2026-01-03T10:00:00.000000Z", lastReadMessageId: "m20" };
     respondWith([
-      page({
-        messages: [message("m50", "2026-01-02T10:00:00.000000Z")],
-        messageCursor: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m50" },
-        messagesComplete: false,
-        readWatermark,
-      }),
-      page({
-        messages: [message("m20", "2026-01-01T10:00:00.000000Z")],
-        messageCursor: { createdAt: "2026-01-01T10:00:00.000000Z", id: "m20" },
-        messagesComplete: false,
-        readWatermark,
-      }),
+      pageEndingAt("m50", "2026-01-02T10:00:00.000000Z", { readWatermark }),
+      pageEndingAt("m20", "2026-01-01T10:00:00.000000Z", { readWatermark }),
       page(),
     ]);
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
 
     expect(loadConversation).toHaveBeenCalledTimes(2);
   });
@@ -332,23 +306,13 @@ describe("catchUpChat", () => {
       },
     });
     respondWith([
-      page({
-        messages: [message("m100", "2026-01-03T10:00:00.000000Z")],
-        messageCursor: { createdAt: "2026-01-03T10:00:00.000000Z", id: "m100" },
-        messagesComplete: false,
-      }),
-      page({
-        messages: [message("m1", "2026-01-01T10:00:00.000000Z")],
-        messageCursor: { createdAt: "2026-01-01T10:00:00.000000Z", id: "m1" },
-        messagesComplete: false,
-      }),
+      pageEndingAt("m100", "2026-01-03T10:00:00.000000Z"),
+      pageEndingAt("m1", "2026-01-01T10:00:00.000000Z"),
       page(),
     ]);
 
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
 
     expect(loadConversation).toHaveBeenCalledTimes(2);
     const restored = useAppStore.getState().conversations.g1?.messages.find(({ id }) => id === "m1");
@@ -365,9 +329,7 @@ describe("catchUpChat", () => {
 
     useAppStore.setState({ groups: { g1: viewerGroup("accepted") } });
     catchUpChat("g1");
-    await vi.waitFor(() => {
-      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
-    });
+    await reconcileReaches("ready");
     expect(useAppStore.getState().conversations.g1?.messages).toEqual([message("m1", "2026-01-01T10:00:00.000000Z")]);
   });
 });

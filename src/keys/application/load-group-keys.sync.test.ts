@@ -7,7 +7,7 @@ import {
 } from "@/test/keys-test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
-import { hpkeOpen, hpkeSeal, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
+import { hpkeOpen, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
 import { advancePin, getVerificationPin } from "../infrastructure/key-pin-storage";
 import { loadEpochKeyBytes, saveEpochKey } from "../infrastructure/epoch-key-storage";
 import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
@@ -25,6 +25,7 @@ import {
   signedProofRow,
   wireProofRow,
   keyringState,
+  wrapRow,
 } from "@/test/keys-test-fixtures";
 import { currentEpochKey, requestGroupKeys, loadGroupKeys } from "./load-group-keys";
 import { epochKey } from "./epoch-keys";
@@ -41,23 +42,13 @@ describe("keys", () => {
   it("stores good wraps, skips a corrupt one, and computes locked groups", async () => {
     const mine = await useLocalAccount();
     const epoch1 = utf8("0123456789abcdef0123456789abcdef");
-    const goodWrap = toPgBytea(
-      await hpkeSeal({
-        recipientPublicRaw: mine.encryption.publicRaw,
-        info: utf8(KEYRING_WRAP_INFO),
-        aad: keyringWrapAad(G1, 1, ME, 1),
-        plaintext: epoch1,
-      }),
-    );
+    const good = await wrapRow(mine, { groupId: G1, epoch: 1, raw: epoch1 });
     const own = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw: epoch1 });
     respondWith({
       get_my_keyring_state: () =>
         keyringState({
           groupIds: [G1, G2],
-          wraps: [
-            { groupId: G1, epoch: 1, sealed: goodWrap },
-            { groupId: G2, epoch: 1, sealed: "\\x0011" },
-          ],
+          wraps: [good, { groupId: G2, epoch: 1, sealed: "\\x0011" }],
           pending: [{ groupId: G2, userId: OTHER, generation: 3 }],
           epochs: [own],
         }),
@@ -78,20 +69,7 @@ describe("keys", () => {
   it("stores a wrap whose proof verifies and refuses one without a proof or a stranger signed", async () => {
     const mine = await useLocalAccount();
     const key = utf8("0123456789abcdef0123456789abcdef");
-    const wraps = await Promise.all(
-      [G1, G2, G3].map(async (groupId) => ({
-        groupId,
-        epoch: 1,
-        sealed: toPgBytea(
-          await hpkeSeal({
-            recipientPublicRaw: mine.encryption.publicRaw,
-            info: utf8(KEYRING_WRAP_INFO),
-            aad: keyringWrapAad(groupId, 1, ME, 1),
-            plaintext: key,
-          }),
-        ),
-      })),
-    );
+    const wraps = await Promise.all([G1, G2, G3].map((groupId) => wrapRow(mine, { groupId, epoch: 1, raw: key })));
     const own = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw: key });
     const forged = await signedProofRow(await makeKeys(), { groupId: G2, epoch: 1, creatorId: ME, raw: key });
     respondWith({
@@ -113,24 +91,13 @@ describe("keys", () => {
     const theirs = await makeKeys();
     const unpinned = { userId: "77777777-7777-4777-8777-777777777777", keys: await makeKeys() };
     const key = utf8("0123456789abcdef0123456789abcdef");
-    const sealedFor = async (groupId: string) =>
-      toPgBytea(
-        await hpkeSeal({
-          recipientPublicRaw: mine.encryption.publicRaw,
-          info: utf8(KEYRING_WRAP_INFO),
-          aad: keyringWrapAad(groupId, 1, ME, 1),
-          plaintext: key,
-        }),
-      );
+    const wrapFor = (groupId: string) => wrapRow(mine, { groupId, epoch: 1, raw: key });
     const epochs = [
       await signedProofRow(theirs, { groupId: G1, epoch: 1, creatorId: OTHER, raw: key }),
       await signedProofRow(theirs, { groupId: G2, epoch: 1, creatorId: OTHER, raw: key }),
       await signedProofRow(unpinned.keys, { groupId: G3, epoch: 1, creatorId: unpinned.userId, raw: key }),
     ];
-    let wraps = [
-      { groupId: G1, epoch: 1, sealed: await sealedFor(G1) },
-      { groupId: G2, epoch: 1, sealed: await sealedFor(G2) },
-    ];
+    let wraps = [await wrapFor(G1), await wrapFor(G2)];
     let directoryLimited = false;
     respondWith({
       get_my_keyring_state: () => keyringState({ groupIds: [G1, G2, G3], wraps, epochs }),
@@ -156,7 +123,7 @@ describe("keys", () => {
     await expect(currentEpochKey(G3)).rejects.toMatchObject({ code: "keys_rate_limited" });
 
     directoryLimited = false;
-    wraps = [...wraps, { groupId: G3, epoch: 1, sealed: await sealedFor(G3) }];
+    wraps = [...wraps, await wrapFor(G3)];
     vi.mocked(rpc).mockClear();
     await loadGroupKeys();
 
@@ -211,15 +178,10 @@ describe("keys", () => {
 
   it("writes nothing from a wrap that arrives after a sign-out advanced the auth generation", async () => {
     const mine = await useLocalAccount();
-    const sealed = await hpkeSeal({
-      recipientPublicRaw: mine.encryption.publicRaw,
-      info: utf8(KEYRING_WRAP_INFO),
-      aad: keyringWrapAad(G1, 1, ME, 1),
-      plaintext: utf8("0123456789abcdef0123456789abcdef"),
-    });
+    const wrap = await wrapRow(mine, { groupId: G1, epoch: 1, raw: utf8("0123456789abcdef0123456789abcdef") });
     vi.mocked(rpc).mockImplementation(async () => {
       startNewSession();
-      return keyringState({ groupIds: [G1], wraps: [{ groupId: G1, epoch: 1, sealed: toPgBytea(sealed) }] });
+      return keyringState({ groupIds: [G1], wraps: [wrap] });
     });
 
     await loadGroupKeys();
@@ -363,21 +325,14 @@ describe("keys", () => {
     const original = utf8("0123456789abcdef0123456789abcdef");
     await saveEpochKey({ ownerId: ME, groupId: G1, epoch: 1, raw: original });
     const replacement = utf8("fedcba9876543210fedcba9876543210");
-    const replacementWrap = toPgBytea(
-      await hpkeSeal({
-        recipientPublicRaw: mine.encryption.publicRaw,
-        info: utf8(KEYRING_WRAP_INFO),
-        aad: keyringWrapAad(G1, 1, ME, 1),
-        plaintext: replacement,
-      }),
-    );
+    const replacementWrap = await wrapRow(mine, { groupId: G1, epoch: 1, raw: replacement });
     const mismatched = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw: replacement });
     respondWith({
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
       get_my_keyring_state: () =>
         keyringState({
           groupIds: [G1],
-          wraps: [{ groupId: G1, epoch: 1, sealed: replacementWrap }],
+          wraps: [replacementWrap],
           epochs: [mismatched],
         }),
     });

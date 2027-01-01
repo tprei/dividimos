@@ -888,6 +888,85 @@ test("a conditional argument yields the base alone and the base plus the branch"
   ]);
 });
 
+test("no-inline-platform-mock keeps toasts, haptics, links and the router in the shared mocks", () => {
+  ruleTester.run("no-inline-platform-mock", dividimos.rules["no-inline-platform-mock"], {
+    valid: [
+      { code: 'vi.mock("react-hot-toast");' },
+      { code: 'vi.mock("@/shared/device/haptics");' },
+      { code: 'vi.mock("@/shared/device/haptics", { spy: true });' },
+      { code: 'vi.mock("@capacitor/haptics", () => ({ Haptics: { impact: vi.fn() } }));' },
+      { code: 'vi.mock("next/navigation", () => import("@/test/history-navigation"));' },
+      { code: 'vi.mock("next/navigation", () => ({ usePathname: () => place.pathname }));' },
+      { code: 'vi.mock("next/navigation", () => ({ redirect: mocks.redirect, notFound: mocks.notFound }));' },
+      { code: 'vi.mock("@/expenses/application/save-expense", () => ({ createExpense: vi.fn() }));' },
+      { code: 'import toast from "react-hot-toast"; expect(toast.error).toHaveBeenCalled();' },
+    ],
+    invalid: [
+      {
+        code: 'vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));',
+        errors: [{ message: /Use the shared mock/ }],
+      },
+      {
+        code: 'vi.mock("@/shared/device/haptics", async () => ({ haptics: { tap: vi.fn() } }));',
+        errors: [{ message: /Use the shared mock/ }],
+      },
+      {
+        code: 'vi.doMock("react-hot-toast", function () { return { default: vi.fn() }; });',
+        errors: [{ message: /Use the shared mock/ }],
+      },
+      { code: 'vi.mock("server-only", () => ({}));', errors: [{ message: /Use the shared mock/ }] },
+      { code: 'vi.mock("server-only");', errors: [{ message: /Use the shared mock/ }] },
+      {
+        code: 'vi.mock(import("react-hot-toast"), () => ({ default: vi.fn() }));',
+        errors: [{ message: /Use the shared mock/ }],
+      },
+      { code: 'vi.mock("./haptics", () => ({ haptics: { tap } }));', errors: [{ message: /Use the shared mock/ }] },
+      {
+        code: "const nav = vi.hoisted(() => ({ useRouter: () => router })); vi.mock('next/navigation', () => nav);",
+        errors: [{ message: /Use the shared mock/ }],
+      },
+      {
+        code: 'vi.mock("next/link", () => ({ default: ({ children }) => <a>{children}</a> }));',
+        errors: [{ message: /Use the shared mock/ }],
+      },
+      {
+        code: 'vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/app" }));',
+        errors: [{ message: /Use the shared mock/ }],
+      },
+      {
+        code: 'vi.mock("next/navigation", async (original) => { const real = await original(); return { ...real, useRouter: () => router }; });',
+        errors: [{ message: /Use the shared mock/ }],
+      },
+    ],
+  });
+});
+
+test("no-sample-literal flags whole samples and allows builders and single values", () => {
+  const signedIn =
+    '{ id: "u1", handle: "ana", name: "Ana", avatarUrl: null, isBot: false, email: "a@b.c", onboarded: true, notificationPreferences: {} }';
+  const group =
+    '{ group, dmState: "normal", dmCounterparty: null, members: [], balances: [], guests: [], settlements: [], recentExpenses: [], expenseCount: 0, lastEventId: 0, unreadCount: 0, lastMessage: null, lastActivityAt: null, pairwiseEdges: [], archivedAt: null }';
+  const version =
+    '{ expenseId: "e1", versionNo: 2, authorId: "u1", createdAt: at, occurredOn: day, title: "Jantar", merchantName: null, expenseType: "itemized", totalCents: 9_000, serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0, payload, changeSummary }';
+  const message = /Build sample data with signedInUser or snapshot/;
+  ruleTester.run("no-sample-literal", dividimos.rules["no-sample-literal"], {
+    valid: [
+      { code: 'const ana = signedInUser({ id: "u1", name: "Ana", onboarded: false });' },
+      { code: 'const ana = { id: "u1", handle: "ana", name: "Ana", avatarUrl: null, isBot: false };' },
+      { code: 'const viewer = { ...ana, email: "a@b.c", onboarded: true, notificationPreferences: {} };' },
+      { code: 'const trip = snapshot("g1", { members, balances, pairwiseEdges: [], archivedAt: null });' },
+      { code: 'const edited = makeExpenseVersion({ versionNo: 2, authorId: "u1", changeSummary });' },
+      { code: `const nested = { email: "a@b.c", onboarded: true, notificationPreferences: {}, person: ${'{ id: "u1", handle: "ana", name: "Ana", avatarUrl: null, isBot: false }'} };` },
+    ],
+    invalid: [
+      { code: `const ana = ${signedIn};`, errors: [{ message }] },
+      { code: `useAppStore.setState({ me: ${signedIn} });`, errors: [{ message }] },
+      { code: `const trip = ${group};`, errors: [{ message }] },
+      { code: `const edited = ${version};`, errors: [{ message }] },
+    ],
+  });
+});
+
 test("no-middle-dot flags dots in copy and leaves comments alone", () => {
   ruleTester.run("no-middle-dot", dividimos.rules["no-middle-dot"], {
     valid: [

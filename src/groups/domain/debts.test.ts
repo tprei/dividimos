@@ -36,6 +36,17 @@ const carol: Person = profile("user-2", "Carol Souza", "https://example.com/caro
 const dave: Person = profile("user-3", "Dave Lima", null);
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 
+function twoPersonGroup(groupId: string, friend: Person, myNetCents: number, friendNetCents: number): GroupSnapshot {
+  return snapshot(groupId, {
+    members: acceptedMembers(groupId, me, friend),
+    balances: [balance("user", me.id, myNetCents), balance("user", friend.id, friendNetCents)],
+  });
+}
+
+function holdBalancesInG1(...balances: BalanceRow[]) {
+  useAppStore.setState({ groups: { g1: snapshot("g1", { balances }) } });
+}
+
 beforeEach(() => {
   useAppStore.getState().reset();
 });
@@ -81,10 +92,7 @@ describe("debtRowsForGroup", () => {
   });
 
   it("marks rows owed when the counterparty pays me", () => {
-    const group = snapshot("g2", {
-      members: acceptedMembers("g2", me, dave),
-      balances: [balance("user", me.id, 2000), balance("user", dave.id, -2000)],
-    });
+    const group = twoPersonGroup("g2", dave, 2000, -2000);
 
     expect(debtRowsForGroup(group, me.id)).toEqual([
       {
@@ -205,14 +213,8 @@ describe("debtRowsForGroup", () => {
 
 describe("selectDebtRows", () => {
   it("collects rows across groupOrder and returns the cached array while groups are unchanged", () => {
-    const g1 = snapshot("g1", {
-      members: acceptedMembers("g1", me, carol),
-      balances: [balance("user", me.id, -500), balance("user", carol.id, 500)],
-    });
-    const g2 = snapshot("g2", {
-      members: acceptedMembers("g2", me, dave),
-      balances: [balance("user", me.id, 300), balance("user", dave.id, -300)],
-    });
+    const g1 = twoPersonGroup("g1", carol, -500, 500);
+    const g2 = twoPersonGroup("g2", dave, 300, -300);
     useAppStore.setState({ me, groups: { g1, g2 }, groupOrder: ["g1", "g2"], ledgerRead: { g1: READY, g2: READY } });
 
     const rows = selectDebtRows(useAppStore.getState());
@@ -223,33 +225,20 @@ describe("selectDebtRows", () => {
     ]);
     expect(selectDebtRows(useAppStore.getState())).toBe(rows);
 
-    useAppStore.setState({
-      groups: {
-        g1: snapshot("g1", {
-          members: acceptedMembers("g1", me, carol),
-          balances: [balance("user", me.id, -100), balance("user", carol.id, 100)],
-        }),
-      },
-      groupOrder: ["g1"],
-    });
+    useAppStore.setState({ groups: { g1: twoPersonGroup("g1", carol, -100, 100) }, groupOrder: ["g1"] });
     expect(selectDebtRows(useAppStore.getState())).toEqual([
       expect.objectContaining({ groupId: "g1", amountCents: 100, direction: "owes" }),
     ]);
   });
 
   it("keeps only groups whose money is ready and rebuilds when a read finishes", () => {
-    const owedByCarol = (groupId: string, cents: number) =>
-      snapshot(groupId, {
-        members: acceptedMembers(groupId, me, carol),
-        balances: [balance("user", me.id, cents), balance("user", carol.id, -cents)],
-      });
     useAppStore.setState({
       me,
       groups: {
-        g1: owedByCarol("g1", 100),
-        g2: owedByCarol("g2", 200),
-        g3: owedByCarol("g3", 300),
-        g4: owedByCarol("g4", 400),
+        g1: twoPersonGroup("g1", carol, 100, -100),
+        g2: twoPersonGroup("g2", carol, 200, -200),
+        g3: twoPersonGroup("g3", carol, 300, -300),
+        g4: twoPersonGroup("g4", carol, 400, -400),
       },
       groupOrder: ["g1", "g2", "g3", "g4"],
       ledgerRead: { g1: READY, g2: { kind: "locked", blockedAtSeq: 2 }, g3: { kind: "error", code: "network" } },
@@ -264,27 +253,20 @@ describe("selectDebtRows", () => {
 
 describe("personDebtRows", () => {
   it("nets owed minus owes across groups and keeps only the person's user rows", () => {
+    const withCarol: Partial<DebtRow> = {
+      counterpartyKind: "user",
+      counterpartyId: carol.id,
+      counterpartyName: carol.name,
+      counterpartyHandle: carol.handle,
+      counterpartyAvatarUrl: carol.avatarUrl,
+    };
     const rows: DebtRow[] = [
+      debtRow({ ...withCarol, groupId: "g1", groupName: "Group g1", amountCents: 5000, direction: "owed" }),
       debtRow({
-        groupId: "g1",
-        groupName: "Group g1",
-        counterpartyKind: "user",
-        counterpartyId: carol.id,
-        counterpartyName: carol.name,
-        counterpartyHandle: carol.handle,
-        counterpartyAvatarUrl: carol.avatarUrl,
-        amountCents: 5000,
-        direction: "owed",
-      }),
-      debtRow({
+        ...withCarol,
         groupId: "dm-1",
         groupName: carol.name,
         isDm: true,
-        counterpartyKind: "user",
-        counterpartyId: carol.id,
-        counterpartyName: carol.name,
-        counterpartyHandle: carol.handle,
-        counterpartyAvatarUrl: carol.avatarUrl,
         amountCents: 2000,
         direction: "owes",
       }),
@@ -319,39 +301,21 @@ describe("personDebtRows", () => {
 
 describe("selectOutstandingCents", () => {
   it("caps at the smaller raw net in the payer-to-recipient direction", () => {
-    useAppStore.setState({
-      groups: {
-        g1: snapshot("g1", {
-          balances: [balance("user", me.id, -500), balance("user", carol.id, 500)],
-        }),
-      },
-    });
+    holdBalancesInG1(balance("user", me.id, -500), balance("user", carol.id, 500));
 
     expect(selectOutstandingCents(useAppStore.getState(), "g1", me.id, carol.id)).toBe(500);
     expect(selectOutstandingCents(useAppStore.getState(), "g1", carol.id, me.id)).toBe(0);
   });
 
   it("returns 0 once the pair settled or the group is unknown", () => {
-    useAppStore.setState({
-      groups: {
-        g1: snapshot("g1", {
-          balances: [balance("user", me.id, 0), balance("user", carol.id, 0)],
-        }),
-      },
-    });
+    holdBalancesInG1(balance("user", me.id, 0), balance("user", carol.id, 0));
 
     expect(selectOutstandingCents(useAppStore.getState(), "g1", me.id, carol.id)).toBe(0);
     expect(selectOutstandingCents(useAppStore.getState(), "missing", me.id, carol.id)).toBe(0);
   });
 
   it("follows a partially settled debt", () => {
-    useAppStore.setState({
-      groups: {
-        g1: snapshot("g1", {
-          balances: [balance("user", me.id, -200), balance("user", carol.id, 200)],
-        }),
-      },
-    });
+    holdBalancesInG1(balance("user", me.id, -200), balance("user", carol.id, 200));
 
     expect(selectOutstandingCents(useAppStore.getState(), "g1", me.id, carol.id)).toBe(200);
   });
@@ -359,18 +323,12 @@ describe("selectOutstandingCents", () => {
   it("stays outstanding when a reroute dissolves the minimized pair edge", () => {
     // The minimized graph pairs D→B 150 and A→C 50, so no A→B edge exists,
     // yet the RPC still accepts A paying B up to min(50, 150).
-    useAppStore.setState({
-      groups: {
-        g1: snapshot("g1", {
-          balances: [
-            balance("user", "user-a", -50),
-            balance("user", "user-b", 150),
-            balance("user", "user-c", 50),
-            balance("user", "user-d", -150),
-          ],
-        }),
-      },
-    });
+    holdBalancesInG1(
+      balance("user", "user-a", -50),
+      balance("user", "user-b", 150),
+      balance("user", "user-c", 50),
+      balance("user", "user-d", -150),
+    );
 
     expect(selectOutstandingCents(useAppStore.getState(), "g1", "user-a", "user-b")).toBe(50);
   });
@@ -378,30 +336,18 @@ describe("selectOutstandingCents", () => {
   it("caps at the net even where the minimized edge is smaller", () => {
     // The graph pairs A→C 100, B→C 50, B→D 50, but B may pay C up to
     // min(-net(B), net(C)) like the RPC allows.
-    useAppStore.setState({
-      groups: {
-        g1: snapshot("g1", {
-          balances: [
-            balance("user", "user-a", -100),
-            balance("user", "user-b", -100),
-            balance("user", "user-c", 150),
-            balance("user", "user-d", 50),
-          ],
-        }),
-      },
-    });
+    holdBalancesInG1(
+      balance("user", "user-a", -100),
+      balance("user", "user-b", -100),
+      balance("user", "user-c", 150),
+      balance("user", "user-d", 50),
+    );
 
     expect(selectOutstandingCents(useAppStore.getState(), "g1", "user-b", "user-c")).toBe(100);
   });
 
   it("ignores guest nets like the settlement RPC", () => {
-    useAppStore.setState({
-      groups: {
-        g1: snapshot("g1", {
-          balances: [balance("user", me.id, -100), balance("guest", "guest-1", 100)],
-        }),
-      },
-    });
+    holdBalancesInG1(balance("user", me.id, -100), balance("guest", "guest-1", 100));
 
     expect(selectOutstandingCents(useAppStore.getState(), "g1", me.id, "guest-1")).toBe(0);
   });
@@ -414,11 +360,7 @@ describe("frozenDebts", () => {
       balances: [balance("user", me.id, -8000), balance("user", carol.id, 5000), balance("user", dave.id, 3000)],
       formerMembers: [carol, dave],
     });
-    const active = snapshot("g1", {
-      members: acceptedMembers("g1", me, carol),
-      balances: [balance("user", me.id, -1000), balance("user", carol.id, 1000)],
-      formerMembers: [],
-    });
+    const active = twoPersonGroup("g1", carol, -1000, 1000);
 
     expect(
       frozenDebts(debtRowsForGroup(departed, me.id)).map((debt) => [

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { pickNativeGalleryPhoto, takeNativePhoto } from "./camera";
 
 const mockGetPlatform = vi.fn(() => "android");
 const mockGetPhoto = vi.fn();
@@ -32,12 +33,14 @@ beforeEach(() => {
   );
 });
 
+function captured(outcome: Awaited<ReturnType<typeof takeNativePhoto>>): File {
+  if (outcome.kind !== "captured") throw new Error(`expected a photo, got ${outcome.kind}`);
+  return outcome.file;
+}
+
 describe("takeNativePhoto", () => {
   it("returns a File from the camera", async () => {
-    const { takeNativePhoto } = await import("./camera");
-    const outcome = await takeNativePhoto();
-    if (outcome.kind !== "captured") throw new Error(`expected a photo, got ${outcome.kind}`);
-    const file = outcome.file;
+    const file = captured(await takeNativePhoto());
 
     expect(file).toBeInstanceOf(File);
     expect(file.name).toBe("photo.jpeg");
@@ -52,12 +55,10 @@ describe("takeNativePhoto", () => {
     mockGetPlatform.mockReturnValue("ios");
     mockGetPhoto.mockResolvedValue({ dataUrl: `data:image/jpeg;base64,${btoa("nota")}`, format: "jpeg" });
 
-    const { takeNativePhoto } = await import("./camera");
-    const outcome = await takeNativePhoto();
-    if (outcome.kind !== "captured") throw new Error(`expected a photo, got ${outcome.kind}`);
+    const file = captured(await takeNativePhoto());
 
-    expect(await outcome.file.text()).toBe("nota");
-    expect(outcome.file.type).toBe("image/jpeg");
+    expect(await file.text()).toBe("nota");
+    expect(file.type).toBe("image/jpeg");
     expect(mockGetPhoto).toHaveBeenCalledWith(expect.objectContaining({ resultType: "dataUrl" }));
   });
 
@@ -67,10 +68,7 @@ describe("takeNativePhoto", () => {
       format: "png",
     });
 
-    const { takeNativePhoto } = await import("./camera");
-    const outcome = await takeNativePhoto();
-    if (outcome.kind !== "captured") throw new Error(`expected a photo, got ${outcome.kind}`);
-    const file = outcome.file;
+    const file = captured(await takeNativePhoto());
 
     expect(file.name).toBe("photo.png");
     expect(file.type).toBe("image/png");
@@ -81,10 +79,7 @@ describe("takeNativePhoto", () => {
       webPath: "capacitor://localhost/photo",
     });
 
-    const { takeNativePhoto } = await import("./camera");
-    const outcome = await takeNativePhoto();
-    if (outcome.kind !== "captured") throw new Error(`expected a photo, got ${outcome.kind}`);
-    const file = outcome.file;
+    const file = captured(await takeNativePhoto());
 
     expect(file.name).toBe("photo.jpeg");
     expect(file.type).toBe("image/jpeg");
@@ -93,10 +88,7 @@ describe("takeNativePhoto", () => {
 
 describe("pickNativeGalleryPhoto", () => {
   it("returns a File from the gallery", async () => {
-    const { pickNativeGalleryPhoto } = await import("./camera");
-    const outcome = await pickNativeGalleryPhoto();
-    if (outcome.kind !== "captured") throw new Error(`expected a photo, got ${outcome.kind}`);
-    const file = outcome.file;
+    const file = captured(await pickNativeGalleryPhoto());
 
     expect(file).toBeInstanceOf(File);
     expect(file.name).toBe("photo.jpeg");
@@ -104,7 +96,6 @@ describe("pickNativeGalleryPhoto", () => {
   });
 
   it("calls getPhoto with Photos source", async () => {
-    const { pickNativeGalleryPhoto } = await import("./camera");
     await pickNativeGalleryPhoto();
 
     expect(mockGetPhoto).toHaveBeenCalledWith(expect.objectContaining({ source: "PHOTOS" }));
@@ -115,14 +106,12 @@ describe("capture outcomes", () => {
   it("reports a user backing out as a cancellation", async () => {
     mockGetPhoto.mockRejectedValue(new Error("User cancelled photos app"));
 
-    const { takeNativePhoto } = await import("./camera");
     expect((await takeNativePhoto()).kind).toBe("cancelled");
   });
 
   it("reports a refused permission as a denial, not a cancellation", async () => {
     mockGetPhoto.mockRejectedValue(new Error("User denied access to camera"));
 
-    const { takeNativePhoto } = await import("./camera");
     // Swallowing this as a cancellation left the button looking broken.
     expect((await takeNativePhoto()).kind).toBe("permission_denied");
   });
@@ -133,7 +122,6 @@ describe("capture outcomes", () => {
       vi.fn(() => Promise.resolve({ ok: false, blob: () => Promise.resolve(fakeBlob) })),
     );
 
-    const { takeNativePhoto } = await import("./camera");
     expect((await takeNativePhoto()).kind).toBe("error");
   });
 
@@ -144,7 +132,6 @@ describe("capture outcomes", () => {
     );
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    const { takeNativePhoto } = await import("./camera");
     expect(await takeNativePhoto()).toEqual({ kind: "error", message: "A foto não pôde ser lida." });
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
@@ -153,7 +140,6 @@ describe("capture outcomes", () => {
   it("reports a photo with no readable path as an error", async () => {
     mockGetPhoto.mockResolvedValue({ format: "jpeg" });
 
-    const { takeNativePhoto } = await import("./camera");
     expect((await takeNativePhoto()).kind).toBe("error");
   });
 });

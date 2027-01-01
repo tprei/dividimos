@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-import { emptyGroupLedgerState, type SettlementFoldEntry } from "@/ledger/domain/fold";
+import type { SettlementFoldEntry } from "@/ledger/domain/fold";
+import { ledgerWithPayment } from "@/test/landed-ledger";
 import { endLandedReceipts, onReceiptLanded } from "@/settlements/application/receive-from-guest";
 import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -58,30 +59,15 @@ function sentOperationIds(): string[] {
 }
 
 function ledgerWith(operationId: string, entry: Partial<SettlementFoldEntry> = {}): PublishedGroupRead {
-  const settlement: SettlementFoldEntry = {
-    seq: 2,
-    settlementId: operationId,
+  return ledgerWithPayment("group-1", {
     operationId,
     fromKind: "guest",
     fromId: "guest",
     toUserId: "user-alice",
     authorId: "user-alice",
     amountCents: 2000,
-    allowOverpay: false,
-    createdAt: "2026-01-02T10:00:00Z",
-    valid: true,
-    reason: null,
-    voided: false,
-    voidSeq: null,
-    voidedAt: null,
-    voidedBy: null,
     ...entry,
-  };
-  return {
-    groupId: "group-1",
-    state: { ...emptyGroupLedgerState("group-1"), lastSeq: 2, settlements: new Map([[operationId, settlement]]) },
-    previousHealth: {},
-  };
+  });
 }
 
 function publishLedgerWith(operationId: string, entry: Partial<SettlementFoldEntry> = {}) {

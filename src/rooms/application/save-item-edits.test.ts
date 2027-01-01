@@ -210,21 +210,37 @@ const HALVES: RoomClaim[] = [
   { itemId: "pizza", participantId: BIA, ticks: 60_000 },
 ];
 
+const owners = () =>
+  server.room.claims.map(({ itemId, participantId, ticks }) => [itemId, participantId, ticks]).sort();
+
+async function comeBack(): Promise<void> {
+  useRoomStore.getState().install(structuredClone(server));
+  resumeRoomEdits(ROOM_ID);
+  await flush();
+}
+
+function loseNextAnswer(error: RequestError): void {
+  mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
+    await serve(name, args);
+    throw error;
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetRoomRuntime();
+  mocks.rpc.mockReset().mockImplementation(serve);
+  failures = [];
+  unsubscribe = onRoomEditFailure(ROOM_ID, (failure) => failures.push(failure));
+});
+
+afterEach(() => {
+  unsubscribe();
+  resetRoomRuntime();
+  vi.useRealTimers();
+});
+
 describe("saving room choices", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    resetRoomRuntime();
-    mocks.rpc.mockReset().mockImplementation(serve);
-    failures = [];
-    unsubscribe = onRoomEditFailure(ROOM_ID, (failure) => failures.push(failure));
-  });
-
-  afterEach(() => {
-    unsubscribe();
-    resetRoomRuntime();
-    vi.useRealTimers();
-  });
-
   it("shows the tap before the server answers", async () => {
     seed([item("pizza")]);
     const gate = holdNextWrite();
@@ -291,30 +307,16 @@ describe("saving room choices", () => {
     expect(failures).toEqual([]);
   });
 
-  it("rolls back and reports a unit someone else took", async () => {
+  it.each([
+    ["rolls back and reports a unit someone else took", "item_unavailable"],
+    ["reports the last unit someone else took when the server only says the item moved", "stale_version"],
+  ] as const)("%s", async (_, code) => {
     seed([item("chopp", { splitMode: "per_unit", quantityMilliunits: 8_000 })], [], "participant");
     mocks.rpc.mockImplementation(async (name: string, args: WriteArgs) => {
       if (name !== "set_assignment_room_claim") return serve(name, args);
       setClaim("chopp", BIA, 960_000);
       bump("chopp");
-      throw new RequestError("item_unavailable");
-    });
-
-    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", steps: { [ANA]: 120_000 } } });
-    await flush();
-
-    expect(failures).toMatchObject([{ itemId: "chopp", reason: "taken", error: { code: "item_unavailable" } }]);
-    expect(shownClaims()).toEqual([[BIA, 960_000]]);
-    expect(pendingEdits()).toEqual([]);
-  });
-
-  it("reports the last unit someone else took when the server only says the item moved", async () => {
-    seed([item("chopp", { splitMode: "per_unit", quantityMilliunits: 8_000 })], [], "participant");
-    mocks.rpc.mockImplementation(async (name: string, args: WriteArgs) => {
-      if (name !== "set_assignment_room_claim") return serve(name, args);
-      setClaim("chopp", BIA, 960_000);
-      bump("chopp");
-      throw new RequestError("stale_version");
+      throw new RequestError(code);
     });
 
     editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", steps: { [ANA]: 120_000 } } });
@@ -598,10 +600,7 @@ describe("saving room choices", () => {
     ["after", true],
   ])("counts a step once when the response is lost and the room reloads %s the retry", async (_, reload) => {
     seed([beers()]);
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      await serve(name, args);
-      throw new RequestError("network");
-    });
+    loseNextAnswer(new RequestError("network"));
     stepUp(ANA);
     await flush();
 
@@ -625,9 +624,6 @@ describe("saving room choices", () => {
       if (pick.kind !== "change") throw new Error("the tap was refused");
       for (const change of pick.changes) editRoomItem({ roomId: ROOM_ID, ...change });
     };
-    const owners = () =>
-      server.room.claims.map(({ itemId, participantId, ticks }) => [itemId, participantId, ticks]).sort();
-
     it.each(["host", "participant"] as const)(
       "gives the %s another unit when the other phone reached the first one",
       async (role) => {
@@ -869,9 +865,7 @@ describe("saving room choices", () => {
       setClaim("chopp-1", ANA, 60_000);
       setClaim("chopp-1", BIA, 60_000);
       bump("chopp-1");
-      useRoomStore.getState().install(structuredClone(server));
-      resumeRoomEdits(ROOM_ID);
-      await flush();
+      await comeBack();
 
       expect(owners()).toEqual([
         ["chopp-1", ANA, 60_000],
@@ -892,9 +886,7 @@ describe("saving room choices", () => {
       server.room.items[0].splitMode = "per_unit";
       server.room.items[0].revision = 3;
       server.room.revision = 3;
-      useRoomStore.getState().install(structuredClone(server));
-      resumeRoomEdits(ROOM_ID);
-      await flush();
+      await comeBack();
 
       expect(owners()).toEqual([
         ["chopp-1", ANA, 60_000],
@@ -948,9 +940,7 @@ describe("saving room choices", () => {
       await flush();
 
       setMember("chopp-1", BIA, true);
-      useRoomStore.getState().install(structuredClone(server));
-      resumeRoomEdits(ROOM_ID);
-      await flush();
+      await comeBack();
 
       expect(owners()).toEqual([
         ["chopp-1", BIA, 120_000],
@@ -961,16 +951,11 @@ describe("saving room choices", () => {
     it("moves on when the answer that showed the other person was lost", async () => {
       seed(openBeers(2));
       setMember("chopp-1", BIA, true);
-      mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-        await serve(name, args);
-        throw new RequestError("network");
-      });
+      loseNextAnswer(new RequestError("network"));
       addOne(ANA);
       await flush();
 
-      useRoomStore.getState().install(structuredClone(server));
-      resumeRoomEdits(ROOM_ID);
-      await flush();
+      await comeBack();
 
       expect(owners()).toEqual([
         ["chopp-1", BIA, 120_000],
@@ -1034,16 +1019,11 @@ describe("saving room choices", () => {
 
   it("finishes an uneven split when the response to its mode write is lost", async () => {
     seed([item("pizza")], HALVES);
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      await serve(name, args);
-      throw new RequestError("network");
-    });
+    loseNextAnswer(new RequestError("network"));
     adjust(84_000, 1);
     await flush(400);
 
-    useRoomStore.getState().install(structuredClone(server));
-    resumeRoomEdits(ROOM_ID);
-    await flush();
+    await comeBack();
 
     expect(server.room.claims).toEqual([
       { itemId: "pizza", participantId: ANA, ticks: 84_000 },
@@ -1065,23 +1045,6 @@ describe("saving room choices", () => {
 });
 
 describe("a second phone in the middle of a save", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    resetRoomRuntime();
-    mocks.rpc.mockReset().mockImplementation(serve);
-    failures = [];
-    unsubscribe = onRoomEditFailure(ROOM_ID, (failure) => failures.push(failure));
-  });
-
-  afterEach(() => {
-    unsubscribe();
-    resetRoomRuntime();
-    vi.useRealTimers();
-  });
-
-  const owners = () =>
-    server.room.claims.map(({ itemId, participantId, ticks }) => [itemId, participantId, ticks]).sort();
-
   it("leaves alone a free unit somebody took before several people could", async () => {
     seed([item("suco-1", { description: "Suco" }), item("suco-2", { description: "Suco", ordinal: 1 })]);
     server.room.participants.push(participant("caio", 2));
@@ -1232,10 +1195,7 @@ describe("a second phone in the middle of a save", () => {
     beerLeft();
     setClaim("chopp", "caio", 600_000);
     useRoomStore.getState().install(structuredClone(server));
-    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
-      await serve(name, args);
-      throw new RequestError("network");
-    });
+    loseNextAnswer(new RequestError("network"));
 
     halfEach();
     await flush();

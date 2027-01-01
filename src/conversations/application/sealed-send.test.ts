@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import type { SealedChatLive } from "@/groups/infrastructure/message-wire";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import type { Me } from "@/people/domain/person";
 import { RequestError } from "@/shared/kernel/request-error";
 import { prepareSealedChatSend } from "./sealed-send";
 import { startNewSession } from "@/shared/backend/session";
+import { fixedKeyAccount, refuse, reply, sealedRow, tombstoneOf, type SendArgs } from "./sealed-send-test-support";
+import { membership, signedInUser, snapshot } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -52,68 +51,13 @@ const CLIENT = "44444444-4444-4444-8444-444444444444";
 const MESSAGE = "55555555-5555-4555-8555-555555555555";
 const DATE = "2026-01-02T00:00:00.000000Z";
 const TEXT = "Olá! 🥁";
-const ME: Me = {
-  id: SENDER,
-  name: "Alice",
-  handle: "alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
-const GROUP_SNAPSHOT: GroupSnapshot = {
-  group: {
-    id: GROUP,
-    kind: "group",
-    name: "Viagem",
-    creatorId: SENDER,
-    dmUserA: null,
-    dmUserB: null,
-    ledgerVersion: 1,
-    createdAt: DATE,
-  },
-  dmCounterparty: null,
-  dmState: "normal",
-  members: [{ groupId: GROUP, userId: SENDER, status: "accepted", invitedBy: null, acceptedAt: DATE, user: ME }],
-  balances: [],
-  guests: [],
-  settlements: [],
-  recentExpenses: [],
-  lastEventId: 0,
-  unreadCount: 0,
-  lastMessage: null,
-  lastActivityAt: null,
-  expenseCount: 0,
-  pairwiseEdges: [],
-  archivedAt: null,
-  financialHistorySharedAt: null,
-  formerGuests: [],
-  formerMembers: [],
-};
+const ME = signedInUser({ id: SENDER });
+const GROUP_SNAPSHOT = snapshot(GROUP, {
+  group: { creatorId: SENDER },
+  members: [membership(GROUP, ME, { acceptedAt: DATE })],
+});
 
-type SendArgs = Record<"p_client_id" | "p_group_id" | "p_ct" | "p_commitment" | "p_signature", string> &
-  Record<"p_epoch" | "p_sender_generation", number>;
-
-function row(args: SendArgs): SealedChatLive {
-  return {
-    id: MESSAGE,
-    groupId: args.p_group_id,
-    clientId: args.p_client_id,
-    senderId: SENDER,
-    sender: null,
-    createdAt: DATE,
-    erased: false,
-    epoch: args.p_epoch,
-    senderGeneration: args.p_sender_generation,
-    ct: args.p_ct,
-    commitment: args.p_commitment,
-    signature: args.p_signature,
-  };
-}
-
-const reply = (data: unknown) => ({ data, error: null, status: 200 });
-const refuse = (message: string, status = 400) => ({ data: null, error: { message }, status });
+const row = (args: SendArgs) => sealedRow(args, { id: MESSAGE, senderId: SENDER, createdAt: DATE });
 const prepare = () => prepareSealedChatSend({ groupId: GROUP, clientId: CLIENT, text: TEXT });
 const echo = (_method: string, args: SendArgs) => reply(row(args));
 
@@ -124,23 +68,10 @@ beforeEach(async () => {
   startNewSession();
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
-  const [identity, first, next] = await Promise.all([
-    generateIdentityKeyPair(),
-    importAeadKey(new Uint8Array(32).fill(1)),
-    importAeadKey(new Uint8Array(32).fill(2)),
-  ]);
+  const [fixed, next] = await Promise.all([fixedKeyAccount(SENDER, 3), importAeadKey(new Uint8Array(32).fill(2))]);
+  const first = fixed.key;
+  account = fixed.account;
   nextKey = next;
-  account = {
-    userId: SENDER,
-    generation: 1,
-    identityPublicRaw: identity.publicRaw,
-    signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: first,
-    encryptionPublicRaw: new Uint8Array(32),
-    selfDataKey: first,
-    receiptDigestKey: new Uint8Array(32),
-    vendorDataKey: await importAeadKey(new Uint8Array(32).fill(3)),
-  };
   useAppStore.setState({ me: ME, groups: { [GROUP]: GROUP_SNAPSHOT } });
   useKeyStore.setState({ userId: SENDER, account });
   mocks.rpc.mockReset().mockImplementation(echo);
@@ -248,17 +179,7 @@ describe("prepareSealedChatSend", () => {
     mocks.rpc.mockReturnValueOnce(refuse("failed to fetch", 0));
     const draft = prepare();
     await expect(draft.send()).rejects.toMatchObject({ code: "network" });
-    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) =>
-      reply({
-        ...row(args),
-        erased: true,
-        epoch: null,
-        senderGeneration: null,
-        ct: null,
-        commitment: null,
-        signature: null,
-      }),
-    );
+    mocks.rpc.mockImplementationOnce((_name: string, args: SendArgs) => reply(tombstoneOf(row(args))));
     mocks.epochKey.mockResolvedValue(null);
     await expect(draft.send()).resolves.toMatchObject({ id: MESSAGE, erased: true, content: null, evidence: null });
     expect(mocks.rpc.mock.calls[1]).toEqual(mocks.rpc.mock.calls[0]);

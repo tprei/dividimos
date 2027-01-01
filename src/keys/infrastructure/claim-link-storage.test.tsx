@@ -98,30 +98,20 @@ describe("claim-token-cache", () => {
   });
 
   it("forgets links a rotation passed and keeps the rest", () => {
-    const linkKey = "K".repeat(43);
     writeClaimToken("old", owner, {
-      token: "gst1_old",
-      linkKey,
-      expiresAt: future(),
+      ...linked("gst1_old"),
       sealedAt: { groupId: "g1", epoch: 1 },
-      versionNo: 1,
-      generation: 1,
+      expiresAt: future(),
     });
     writeClaimToken("fresh", owner, {
-      token: "gst1_new",
-      linkKey,
-      expiresAt: future(),
+      ...linked("gst1_new"),
       sealedAt: { groupId: "g1", epoch: 2 },
-      versionNo: 1,
-      generation: 1,
+      expiresAt: future(),
     });
     writeClaimToken("other", owner, {
-      token: "gst1_oth",
-      linkKey,
-      expiresAt: future(),
+      ...linked("gst1_oth"),
       sealedAt: { groupId: "g2", epoch: 1 },
-      versionNo: 1,
-      generation: 1,
+      expiresAt: future(),
     });
 
     forgetClaimTokensSealedBefore(new Map([["g1", 2]]));

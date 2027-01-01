@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { jsonPost } from "@/test/json-post";
 import { createMockSupabase } from "@/test/mock-supabase";
 
 const serverMock = createMockSupabase();
@@ -25,11 +26,7 @@ function makeRequest(body?: unknown): Request {
       body: "bad{json",
     });
   }
-  return new Request("http://localhost/api/push/unsubscribe", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  return jsonPost("http://localhost/api/push/unsubscribe", body);
 }
 
 describe("POST /api/push/unsubscribe", () => {

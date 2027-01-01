@@ -15,6 +15,7 @@ const getClaimsMock = vi.hoisted(() => vi.fn());
 const createServerClientMock = vi.hoisted(() => vi.fn());
 const gateMock = vi.hoisted(() => vi.fn(() => ({ compatible: true })));
 let cookieAdapter: CookieAdapter | null = null;
+const NO_SESSION = { data: null, error: { name: "AuthSessionMissingError", status: 401 } };
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: createServerClientMock,
@@ -57,10 +58,7 @@ describe("updateSession", () => {
     "/auth/onboard",
     "/auth/continue",
   ])("verifies the session before returning %s", async (pathname) => {
-    getClaimsMock.mockResolvedValue({
-      data: null,
-      error: { name: "AuthSessionMissingError", status: 401 },
-    });
+    getClaimsMock.mockResolvedValue(NO_SESSION);
 
     const response = await updateSession(makeRequest(pathname));
 
@@ -109,10 +107,7 @@ describe("updateSession", () => {
   );
 
   it("keeps an anonymous protected request as an auth redirect", async () => {
-    getClaimsMock.mockResolvedValue({
-      data: null,
-      error: { name: "AuthSessionMissingError", status: 401 },
-    });
+    getClaimsMock.mockResolvedValue(NO_SESSION);
 
     const response = await updateSession(makeRequest("/app"));
 
@@ -122,10 +117,7 @@ describe("updateSession", () => {
   });
 
   it("does not expose similarly prefixed room routes", async () => {
-    getClaimsMock.mockResolvedValue({
-      data: null,
-      error: { name: "AuthSessionMissingError", status: 401 },
-    });
+    getClaimsMock.mockResolvedValue(NO_SESSION);
 
     const response = await updateSession(makeRequest("/roommate/private"));
 
@@ -134,10 +126,7 @@ describe("updateSession", () => {
   });
 
   it("carries the destination's query string into the auth redirect", async () => {
-    getClaimsMock.mockResolvedValue({
-      data: null,
-      error: { name: "AuthSessionMissingError", status: 401 },
-    });
+    getClaimsMock.mockResolvedValue(NO_SESSION);
 
     const response = await updateSession(makeRequest("/app/bill/new?dm=bob&groupId=g1"));
 
@@ -196,10 +185,7 @@ describe("updateSession", () => {
           options: { path: "/", maxAge: 0, httpOnly: true },
         },
       ]);
-      return {
-        data: null,
-        error: { name: "AuthSessionMissingError", status: 401 },
-      };
+      return NO_SESSION;
     });
 
     const response = await updateSession(makeRequest("/claim"));
@@ -211,10 +197,7 @@ describe("updateSession", () => {
   });
 
   it("keeps API requests out of the anonymous redirect path", async () => {
-    getClaimsMock.mockResolvedValue({
-      data: null,
-      error: { name: "AuthSessionMissingError", status: 401 },
-    });
+    getClaimsMock.mockResolvedValue(NO_SESSION);
 
     const response = await updateSession(makeRequest("/api/private"));
 

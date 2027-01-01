@@ -81,6 +81,38 @@ beforeEach(() => {
   useAppStore.setState({ me: ME });
 });
 
+interface SectionProps {
+  meId: string;
+  snapshot?: GroupSnapshot;
+  onDepart?: () => void;
+  onShowBalances?: () => void;
+}
+
+function renderMembers({ meId, snapshot: shown = snapshot(), onDepart, onShowBalances }: SectionProps) {
+  return render(
+    <GroupMembersSection
+      issuingGuestId={null}
+      onShareGuest={vi.fn()}
+      snapshot={shown}
+      meId={meId}
+      onDepart={onDepart ?? vi.fn()}
+      onShowBalances={onShowBalances ?? vi.fn()}
+    />,
+  );
+}
+
+function renderSettings({ meId, snapshot: shown = snapshot(), onDepart, onShowBalances }: SectionProps) {
+  return render(
+    <GroupMembersSection
+      settingsOnly
+      snapshot={shown}
+      meId={meId}
+      onDepart={onDepart ?? vi.fn()}
+      onShowBalances={onShowBalances ?? vi.fn()}
+    />,
+  );
+}
+
 async function askToRemove(name: string) {
   await userEvent.click(screen.getByRole("button", { name: `Mais opções para ${name}` }));
   await userEvent.click(await screen.findByRole("button", { name: "Remover do grupo" }));
@@ -88,16 +120,7 @@ async function askToRemove(name: string) {
 
 describe("GroupMembersSection", () => {
   it("renders members with status chips for self, creator and guests", () => {
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderMembers({ meId });
 
     expect(screen.getByText("Carol Criadora")).toBeInTheDocument();
     expect(screen.getByText("Criador")).toBeInTheDocument();
@@ -109,31 +132,14 @@ describe("GroupMembersSection", () => {
   });
 
   it("shows Leave group and not Delete for a non-creator member", () => {
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId });
 
     expect(screen.getByRole("button", { name: /Sair do grupo/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Excluir grupo/ })).not.toBeInTheDocument();
   });
 
   it("only offers member removal to the creator in the member list", () => {
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={snapshot()}
-        meId={creatorId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderMembers({ meId: creatorId });
 
     expect(screen.queryByRole("button", { name: /Excluir grupo/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sair do grupo/ })).not.toBeInTheDocument();
@@ -142,16 +148,7 @@ describe("GroupMembersSection", () => {
   });
 
   it("offers a plain member nothing but the guest's invite", () => {
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderMembers({ meId });
 
     expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
       "Mais opções para Bruno",
@@ -159,16 +156,7 @@ describe("GroupMembersSection", () => {
   });
 
   it("puts you first, then who created the group, then the others and the guests", () => {
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderMembers({ meId });
 
     const names = ["Eu Mesmo", "Carol Criadora", "Dave Convidado", "Bruno"].map((name) => screen.getByTitle(name));
     for (const [index, name] of names.slice(1).entries()) {
@@ -177,16 +165,7 @@ describe("GroupMembersSection", () => {
   });
 
   it("keeps the creator's self identity alongside their role", () => {
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={snapshot()}
-        meId={creatorId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderMembers({ meId: creatorId });
     const name = screen.getByText("Carol Criadora");
     expect(name.closest("div")).toHaveTextContent("Você");
     expect(name.closest("div")).toHaveTextContent("Criador");
@@ -199,16 +178,7 @@ describe("GroupMembersSection", () => {
       eventId: 1,
     });
 
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={snapshot()}
-        meId={creatorId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderMembers({ meId: creatorId });
 
     await askToRemove("Eu Mesmo");
     expect(screen.getByRole("alertdialog", { name: "Remover Eu Mesmo do grupo?" })).toBeInTheDocument();
@@ -222,16 +192,7 @@ describe("GroupMembersSection", () => {
 
   it("cancels an invitation nobody answered", async () => {
     vi.mocked(removeMember).mockResolvedValue({ groupId, ledgerVersion: 2, eventId: 1 });
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={snapshot()}
-        meId={creatorId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderMembers({ meId: creatorId });
 
     await userEvent.click(screen.getByRole("button", { name: "Mais opções para Dave Convidado" }));
     await userEvent.click(await screen.findByRole("button", { name: "Cancelar convite" }));
@@ -249,15 +210,7 @@ describe("GroupMembersSection", () => {
     });
     const onDepart = vi.fn();
 
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={onDepart}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId, onDepart });
 
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
     const question = within(await screen.findByRole("alertdialog", { name: "Sair de Viagem?" }));
@@ -276,15 +229,7 @@ describe("GroupMembersSection", () => {
     vi.mocked(leaveGroup).mockRejectedValueOnce(new RequestError("departure_rate_limited"));
     const onDepart = vi.fn();
 
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={onDepart}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId, onDepart });
 
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
     const question = within(await screen.findByRole("alertdialog"));
@@ -301,9 +246,7 @@ describe("GroupMembersSection", () => {
     const unsettled = snapshot({
       balances: [balance(creatorId, 500), balance(meId, -500)],
     });
-    const { unmount } = render(
-      <GroupMembersSection settingsOnly snapshot={unsettled} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />,
-    );
+    const { unmount } = renderSettings({ meId, snapshot: unsettled });
     await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
     expect(await screen.findByRole("alertdialog", { name: "Você ainda tem saldo no grupo" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver saldos" })).toBeInTheDocument();
@@ -311,16 +254,7 @@ describe("GroupMembersSection", () => {
     unmount();
 
     const onShowBalances = vi.fn();
-    render(
-      <GroupMembersSection
-        issuingGuestId={null}
-        onShareGuest={vi.fn()}
-        snapshot={unsettled}
-        meId={creatorId}
-        onDepart={vi.fn()}
-        onShowBalances={onShowBalances}
-      />,
-    );
+    renderMembers({ meId: creatorId, snapshot: unsettled, onShowBalances });
     await askToRemove("Eu Mesmo");
     expect(await screen.findByRole("alertdialog", { name: "Eu Mesmo ainda tem saldo no grupo" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remover" })).not.toBeInTheDocument();
@@ -333,15 +267,7 @@ describe("GroupMembersSection", () => {
     vi.mocked(deleteGroup).mockResolvedValue(undefined);
     const onDepart = vi.fn();
 
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot()}
-        meId={creatorId}
-        onDepart={onDepart}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId: creatorId, onDepart });
 
     await userEvent.click(screen.getByRole("button", { name: /Excluir grupo/ }));
     const question = within(await screen.findByRole("alertdialog", { name: "Excluir Viagem?" }));
@@ -357,29 +283,13 @@ describe("GroupMembersSection", () => {
   });
 
   it("hides Excluir grupo from the creator once financial history is shared", () => {
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot({ financialHistorySharedAt: "2026-01-05T00:00:00Z" })}
-        meId={creatorId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId: creatorId, snapshot: snapshot({ financialHistorySharedAt: "2026-01-05T00:00:00Z" }) });
 
     expect(screen.queryByRole("button", { name: /Excluir grupo/ })).not.toBeInTheDocument();
   });
 
   it("keeps Excluir grupo available to the creator while financial history is unshared", () => {
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot()}
-        meId={creatorId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId: creatorId });
 
     expect(screen.getByRole("button", { name: /Excluir grupo/ })).toBeInTheDocument();
   });
@@ -387,15 +297,7 @@ describe("GroupMembersSection", () => {
   it("offers Arquivar grupo at zero balance and archives through the mutation", async () => {
     vi.mocked(archiveGroup).mockResolvedValue(undefined);
 
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId });
 
     const archive = screen.getByRole("button", { name: "Arquivar grupo" });
     expect(archive).toBeEnabled();
@@ -413,15 +315,7 @@ describe("GroupMembersSection", () => {
   it("shows Arquivando… on the archive button while the archive is being saved", async () => {
     vi.mocked(archiveGroup).mockReturnValueOnce(new Promise<never>(() => {}));
 
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot()}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId });
 
     await userEvent.click(screen.getByRole("button", { name: "Arquivar grupo" }));
 
@@ -431,17 +325,7 @@ describe("GroupMembersSection", () => {
   });
 
   it("blocks Arquivar grupo with the outstanding balance reason", async () => {
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot({
-          balances: [balance(meId, -4143)],
-        })}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId, snapshot: snapshot({ balances: [balance(meId, -4143)] }) });
 
     const archive = screen.getByRole("button", { name: "Arquivar grupo" });
     expect(archive).toBeDisabled();
@@ -457,15 +341,7 @@ describe("GroupMembersSection", () => {
   it("offers Desarquivar grupo for an archived group and unarchives through the mutation", async () => {
     vi.mocked(unarchiveGroup).mockResolvedValue(undefined);
 
-    render(
-      <GroupMembersSection
-        settingsOnly
-        snapshot={snapshot({ archivedAt: "2026-01-06T00:00:00Z" })}
-        meId={meId}
-        onDepart={vi.fn()}
-        onShowBalances={vi.fn()}
-      />,
-    );
+    renderSettings({ meId, snapshot: snapshot({ archivedAt: "2026-01-06T00:00:00Z" }) });
 
     const unarchive = screen.getByRole("button", { name: "Desarquivar grupo" });
     expect(unarchive).toBeEnabled();

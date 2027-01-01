@@ -122,25 +122,36 @@ describe("Service Worker — push events", () => {
     loadSW(sw.env);
   });
 
+  async function dispatchPush(payload: unknown): Promise<void> {
+    const event = {
+      ...makeExtendableEvent(),
+      data: {
+        json: () => payload,
+        text: () => JSON.stringify(payload),
+      },
+    };
+    sw.listeners["push"]![0]!(event);
+    await Promise.all(event._promises);
+  }
+
+  async function clickNotification(data: Record<string, unknown>) {
+    const event = {
+      ...makeExtendableEvent(),
+      notification: { close: vi.fn(), data },
+    };
+    sw.listeners["notificationclick"]![0]!(event);
+    await Promise.all(event._promises);
+    return event;
+  }
+
   describe("push event", () => {
     it("shows notification with JSON payload", async () => {
-      const payload = {
+      await dispatchPush({
         title: "Dividimos",
         body: "Nova atividade em um grupo",
         url: "/app/bill/456",
         tag: "event-456",
-      };
-
-      const event = {
-        ...makeExtendableEvent(),
-        data: {
-          json: () => payload,
-          text: () => JSON.stringify(payload),
-        },
-      };
-
-      sw.listeners["push"]![0]!(event);
-      await Promise.all(event._promises);
+      });
 
       expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
         body: "Nova atividade em um grupo",
@@ -177,22 +188,13 @@ describe("Service Worker — push events", () => {
     });
 
     it("degrades unsupported copy to the generic body without echoing it", async () => {
-      const event = {
-        ...makeExtendableEvent(),
-        data: {
-          json: () => ({
-            title: "Nova despesa",
-            body: "Alice adicionou uma despesa de R$ 50,00",
-            url: "/app/groups/123",
-            icon: "https://evil.example.com/icon.png",
-            tag: "expense-456",
-          }),
-          text: () => "",
-        },
-      };
-
-      sw.listeners["push"]![0]!(event);
-      await Promise.all(event._promises);
+      await dispatchPush({
+        title: "Nova despesa",
+        body: "Alice adicionou uma despesa de R$ 50,00",
+        url: "/app/groups/123",
+        icon: "https://evil.example.com/icon.png",
+        tag: "expense-456",
+      });
 
       expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
         body: "Nova atividade em um grupo",
@@ -205,21 +207,12 @@ describe("Service Worker — push events", () => {
 
     it("falls back to /app for unsafe or non-string urls", async () => {
       for (const url of ["https://evil.example.com/steal", "javascript:alert(1)", 7]) {
-        const event = {
-          ...makeExtendableEvent(),
-          data: {
-            json: () => ({
-              title: "Dividimos",
-              body: "Nova atividade em uma conversa",
-              url,
-              tag: "event-1",
-            }),
-            text: () => "",
-          },
-        };
-
-        sw.listeners["push"]![0]!(event);
-        await Promise.all(event._promises);
+        await dispatchPush({
+          title: "Dividimos",
+          body: "Nova atividade em uma conversa",
+          url,
+          tag: "event-1",
+        });
 
         expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
           body: "Nova atividade em uma conversa",
@@ -272,25 +265,13 @@ describe("Service Worker — push events", () => {
       return openWebPushPreview;
     }
 
-    async function dispatchPreview(payload: Record<string, unknown>): Promise<void> {
-      const event = {
-        ...makeExtendableEvent(),
-        data: {
-          json: () => payload,
-          text: () => JSON.stringify(payload),
-        },
-      };
-      sw.listeners["push"]![0]!(event);
-      await Promise.all(event._promises);
-    }
-
     it("shows the opened group name as the title", async () => {
       const openWebPushPreview = installPreviewApi(async () => ({
         kind: "group_name",
         groupName: "Republica 9",
       }));
 
-      await dispatchPreview(previewPayload());
+      await dispatchPush(previewPayload());
 
       expect(openWebPushPreview).toHaveBeenCalledTimes(1);
       expect(openWebPushPreview).toHaveBeenCalledWith({
@@ -311,7 +292,7 @@ describe("Service Worker — push events", () => {
     it("keeps the brand title when the outcome is generic", async () => {
       installPreviewApi(async () => ({ kind: "generic" }));
 
-      await dispatchPreview(previewPayload());
+      await dispatchPush(previewPayload());
 
       expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
         body: "Nova atividade em um grupo",
@@ -337,7 +318,7 @@ describe("Service Worker — push events", () => {
       ];
 
       for (const payload of malformed) {
-        await dispatchPreview(payload);
+        await dispatchPush(payload);
         expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
           body: "Nova atividade em um grupo",
           icon: "/icon-192.png",
@@ -356,7 +337,7 @@ describe("Service Worker — push events", () => {
         groupName: "Republica 9",
       }));
 
-      await dispatchPreview(previewPayload({ tag: "expense-456" }));
+      await dispatchPush(previewPayload({ tag: "expense-456" }));
 
       expect(openWebPushPreview).not.toHaveBeenCalled();
       expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
@@ -369,7 +350,7 @@ describe("Service Worker — push events", () => {
     });
 
     it("keeps the brand title when the preview worker is missing", async () => {
-      await dispatchPreview(previewPayload());
+      await dispatchPush(previewPayload());
 
       expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
         body: "Nova atividade em um grupo",
@@ -384,13 +365,13 @@ describe("Service Worker — push events", () => {
       installPreviewApi(async () => {
         throw new Error("worker failure");
       });
-      await dispatchPreview(previewPayload());
+      await dispatchPush(previewPayload());
 
       installPreviewApi(async () => ({ kind: "group_name", groupName: 7 }));
-      await dispatchPreview(previewPayload());
+      await dispatchPush(previewPayload());
 
       installPreviewApi(async () => ({ kind: "unknown", groupName: "Republica 9" }));
-      await dispatchPreview(previewPayload());
+      await dispatchPush(previewPayload());
 
       expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
         body: "Nova atividade em um grupo",
@@ -403,18 +384,10 @@ describe("Service Worker — push events", () => {
 
     it("still routes a tap on a previewed notification through the url payload", async () => {
       installPreviewApi(async () => ({ kind: "group_name", groupName: "Republica 9" }));
-      await dispatchPreview(previewPayload());
+      await dispatchPush(previewPayload());
 
       sw.clients.matchAll.mockResolvedValue([]);
-      const event = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: { url: "/app/groups/456" },
-        },
-      };
-      sw.listeners["notificationclick"]![0]!(event);
-      await Promise.all(event._promises);
+      await clickNotification({ url: "/app/groups/456" });
 
       expect(sw.clients.openWindow).toHaveBeenCalledWith("https://dividimos.app/app/groups/456");
     });
@@ -484,16 +457,7 @@ describe("Service Worker — push events", () => {
     it("opens new window when no client exists", async () => {
       sw.clients.matchAll.mockResolvedValue([]);
 
-      const event = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: { url: "/app/settings" },
-        },
-      };
-
-      sw.listeners["notificationclick"]![0]!(event);
-      await Promise.all(event._promises);
+      await clickNotification({ url: "/app/settings" });
 
       expect(sw.clients.openWindow).toHaveBeenCalledWith("https://dividimos.app/app/settings");
     });
@@ -501,16 +465,7 @@ describe("Service Worker — push events", () => {
     it("defaults to /app when notification has no URL", async () => {
       sw.clients.matchAll.mockResolvedValue([]);
 
-      const event = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: {},
-        },
-      };
-
-      sw.listeners["notificationclick"]![0]!(event);
-      await Promise.all(event._promises);
+      await clickNotification({});
 
       expect(sw.clients.openWindow).toHaveBeenCalledWith("https://dividimos.app/app");
     });
@@ -518,16 +473,7 @@ describe("Service Worker — push events", () => {
     it("falls back to /app for javascript: URLs", async () => {
       sw.clients.matchAll.mockResolvedValue([]);
 
-      const event = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: { url: "javascript:alert(1)" },
-        },
-      };
-
-      sw.listeners["notificationclick"]![0]!(event);
-      await Promise.all(event._promises);
+      await clickNotification({ url: "javascript:alert(1)" });
 
       expect(sw.clients.openWindow).toHaveBeenCalledWith("https://dividimos.app/app");
     });
@@ -535,16 +481,7 @@ describe("Service Worker — push events", () => {
     it("falls back to /app for cross-origin URLs", async () => {
       sw.clients.matchAll.mockResolvedValue([]);
 
-      const event = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: { url: "https://evil.example.com/steal" },
-        },
-      };
-
-      sw.listeners["notificationclick"]![0]!(event);
-      await Promise.all(event._promises);
+      await clickNotification({ url: "https://evil.example.com/steal" });
 
       expect(sw.clients.openWindow).toHaveBeenCalledWith("https://dividimos.app/app");
     });
@@ -552,16 +489,7 @@ describe("Service Worker — push events", () => {
     it("falls back to /app for malformed URLs that cannot be parsed", async () => {
       sw.clients.matchAll.mockResolvedValue([]);
 
-      const event = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: { url: "http://[::bad" },
-        },
-      };
-
-      sw.listeners["notificationclick"]![0]!(event);
-      await Promise.all(event._promises);
+      await clickNotification({ url: "http://[::bad" });
 
       expect(sw.clients.openWindow).toHaveBeenCalledWith("https://dividimos.app/app");
     });
@@ -574,15 +502,7 @@ describe("Service Worker — push events", () => {
 
     async function parkPendingUrl(url: string): Promise<void> {
       sw.clients.matchAll.mockResolvedValue([]);
-      const event = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: { url },
-        },
-      };
-      sw.listeners["notificationclick"]![0]!(event);
-      await Promise.all(event._promises);
+      await clickNotification({ url });
     }
 
     it("replies to a fresh window with the pending url once", async () => {
@@ -642,15 +562,7 @@ describe("Service Worker — push events", () => {
         navigate: vi.fn(async () => mockClient),
       };
       sw.clients.matchAll.mockResolvedValue([mockClient]);
-      const click = {
-        ...makeExtendableEvent(),
-        notification: {
-          close: vi.fn(),
-          data: { url: "/app/bill/2" },
-        },
-      };
-      sw.listeners["notificationclick"]![0]!(click);
-      await Promise.all(click._promises);
+      await clickNotification({ url: "/app/bill/2" });
 
       const source = { postMessage: vi.fn() };
       sw.listeners["message"]![0]!({

@@ -49,6 +49,13 @@ vi.mock("@/shared/device/share", async (importOriginal) => ({
 
 const groupId = "g1";
 const groupName = "Viagem";
+const groupSize = "5 pessoas";
+
+function modal(open = true, onClose = vi.fn()) {
+  return (
+    <GroupInviteModal open={open} onClose={onClose} groupId={groupId} groupName={groupName} groupSize={groupSize} />
+  );
+}
 
 beforeEach(() => {
   useAppStore.setState({ me: ME });
@@ -106,9 +113,7 @@ async function renderWithContacts(contacts: { name: string; phone: string }[]) {
   vi.mocked(isContactPickerSupported).mockReturnValue(true);
   vi.mocked(pickContacts).mockResolvedValue({ status: "ok", contacts });
 
-  render(
-    <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-  );
+  render(modal());
 
   await linkReady();
   await userEvent.click(screen.getByRole("button", { name: "Escolher dos contatos" }));
@@ -117,9 +122,7 @@ async function renderWithContacts(contacts: { name: string; phone: string }[]) {
 
 describe("GroupInviteModal", () => {
   it("renders nothing when open is false", () => {
-    const { container } = render(
-      <GroupInviteModal open={false} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    const { container } = render(modal(false));
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -129,9 +132,7 @@ describe("GroupInviteModal", () => {
 
     vi.mocked(createInviteLink).mockReturnValue(promise);
 
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     expect(screen.getByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mandar no WhatsApp" })).toBeDisabled();
@@ -151,9 +152,7 @@ describe("GroupInviteModal", () => {
   it("shows the link already sent instead of making one that would turn it off", async () => {
     const pending = Promise.withResolvers<typeof savedLink>();
     vi.mocked(savedInviteLink).mockReturnValueOnce(pending.promise);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     expect(screen.getByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mandar no WhatsApp" })).toBeDisabled();
@@ -168,9 +167,7 @@ describe("GroupInviteModal", () => {
 
   it("asks about the sent link again, and never replaces it, after the server could not be reached", async () => {
     vi.mocked(savedInviteLink).mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce(savedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     await userEvent.click(await screen.findByRole("button", { name: "Gerar link" }));
 
@@ -182,9 +179,7 @@ describe("GroupInviteModal", () => {
   it("makes another link when asked for a new one, even with one already sent", async () => {
     vi.mocked(savedInviteLink).mockResolvedValueOnce(savedLink);
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
 
     await changeLink("Novo link");
@@ -197,9 +192,7 @@ describe("GroupInviteModal", () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
     vi.mocked(qrShape).mockReturnValueOnce(new Promise<never>(() => {}));
 
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     expect(await screen.findByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
   });
@@ -207,9 +200,7 @@ describe("GroupInviteModal", () => {
   it("copies the invite link to the clipboard", async () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
 
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     await linkReady();
 
@@ -222,9 +213,7 @@ describe("GroupInviteModal", () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
     vi.mocked(deactivateInviteLink).mockResolvedValue(undefined);
 
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     await linkReady();
 
@@ -247,9 +236,7 @@ describe("GroupInviteModal", () => {
 
   it("holds the panel in place while a new link takes over, then shows the new one", async () => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
 
     const pending = Promise.withResolvers<CreatedInviteLink>();
@@ -267,9 +254,7 @@ describe("GroupInviteModal", () => {
 
   it("keeps the old link and its disable action when the server refuses a replacement", async () => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
     vi.mocked(createInviteLink).mockRejectedValueOnce(new RequestError("invite_rate_limited"));
 
@@ -293,9 +278,7 @@ describe("GroupInviteModal", () => {
 
   it("keeps the current link when its replacement fails before anything is sent", async () => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
     vi.mocked(createInviteLink).mockRejectedValueOnce(new RequestError("network"));
 
@@ -308,9 +291,7 @@ describe("GroupInviteModal", () => {
   it("does not claim a first link was not made when the answer was lost", async () => {
     loseAnswer("Novo link");
 
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     expect(await screen.findByText("Não deu para confirmar se o link foi gerado.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
@@ -318,9 +299,7 @@ describe("GroupInviteModal", () => {
 
   it.each(["Novo link", "Desativar link"])("withdraws the old link when %s gets no answer", async (action) => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
     loseAnswer(action);
 
@@ -334,15 +313,7 @@ describe("GroupInviteModal", () => {
     "keeps the disable action while %s left the link unconfirmed",
     async (action) => {
       vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
-      render(
-        <GroupInviteModal
-          open={true}
-          onClose={vi.fn()}
-          groupId={groupId}
-          groupName={groupName}
-          groupSize="5 pessoas"
-        />,
-      );
+      render(modal());
       await linkReady();
       loseAnswer(action);
 
@@ -358,9 +329,7 @@ describe("GroupInviteModal", () => {
   it("turns the link off on screen while it is being disabled", async () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
     vi.mocked(deactivateInviteLink).mockReturnValue(new Promise(() => undefined));
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
 
     await changeLink("Desativar link");
@@ -386,9 +355,7 @@ describe("GroupInviteModal", () => {
 
   it("hides the QR and asks for a new link once the group's key rotated past the seal", async () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
 
     useKeyStore.setState({ groupEpochs: { [groupId]: 2 } });
@@ -399,9 +366,7 @@ describe("GroupInviteModal", () => {
 
   it("clears the issued link when the signed-in account changes", async () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
 
     useAppStore.setState({ me: { ...ME, id: "user-b" } });
@@ -413,9 +378,7 @@ describe("GroupInviteModal", () => {
   it("shows an error message when link creation fails", async () => {
     vi.mocked(createInviteLink).mockRejectedValueOnce(new Error("network"));
 
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
 
     expect(await screen.findByText("O link não foi gerado.")).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledOnce();
@@ -426,9 +389,7 @@ describe("GroupInviteModal", () => {
     const onClose = vi.fn();
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
 
-    const { rerender, unmount } = render(
-      <GroupInviteModal open={true} onClose={onClose} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    const { rerender, unmount } = render(modal(true, onClose));
 
     await linkReady();
 
@@ -437,14 +398,10 @@ describe("GroupInviteModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
 
     // A closed modal leaves nothing registered.
-    rerender(
-      <GroupInviteModal open={false} onClose={onClose} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    rerender(modal(false, onClose));
     expect(runBackHandlers()).toBe(false);
 
-    rerender(
-      <GroupInviteModal open={true} onClose={onClose} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    rerender(modal(true, onClose));
     expect(runBackHandlers()).toBe(true);
 
     unmount();
@@ -454,9 +411,7 @@ describe("GroupInviteModal", () => {
   it("sends a keyed link through the platform router, never in a WhatsApp text URL", async () => {
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
     vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("copied");
-    render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    render(modal());
     await linkReady();
 
     await userEvent.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
@@ -517,18 +472,12 @@ describe("GroupInviteModal", () => {
     const hung = Promise.withResolvers<KeyedWhatsAppOutcome>();
     vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
     vi.mocked(shareKeyedLinkToWhatsApp).mockReturnValueOnce(hung.promise).mockResolvedValueOnce("copied");
-    const { rerender } = render(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    const { rerender } = render(modal());
     await linkReady();
 
     await userEvent.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
-    rerender(
-      <GroupInviteModal open={false} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
-    rerender(
-      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />,
-    );
+    rerender(modal(false));
+    rerender(modal());
     await linkReady();
 
     hung.resolve("clipboard_failed");

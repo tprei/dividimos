@@ -17,6 +17,18 @@ function makeInstallPromptEvent(
   });
 }
 
+function offerInstall(outcome: "accepted" | "dismissed", prompt = vi.fn().mockResolvedValue(undefined)) {
+  const userChoice = Promise.resolve({ outcome });
+  window.__pwaInstallPrompt = makeInstallPromptEvent(prompt, userChoice);
+  return { prompt, userChoice };
+}
+
+async function tapInstall() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
+  });
+}
+
 function setUserAgent(ua: string) {
   Object.defineProperty(navigator, "userAgent", {
     value: ua,
@@ -96,12 +108,6 @@ describe("InstallPrompt", () => {
     beforeEach(() => {
       vi.stubGlobal("location", { assign });
     });
-
-    async function tapInstall() {
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
-      });
-    }
 
     function expectAppStore() {
       expect(assign).toHaveBeenCalledExactlyOnceWith("https://apps.apple.com/br/app/id6819034896");
@@ -210,20 +216,14 @@ describe("InstallPrompt", () => {
   describe("beforeinstallprompt event", () => {
     it("captures __pwaInstallPrompt from window on mount", async () => {
       setUserAgent(ANDROID_UA);
-
-      const mockPrompt = vi.fn().mockResolvedValue(undefined);
-      const mockChoice = Promise.resolve({
-        outcome: "accepted" as const,
-      });
-
-      window.__pwaInstallPrompt = makeInstallPromptEvent(mockPrompt, mockChoice);
+      const { prompt: mockPrompt, userChoice } = offerInstall("accepted");
 
       render(<InstallPrompt />);
 
       // Click install to trigger prompt usage
       fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       await act(async () => {
-        await mockChoice;
+        await userChoice;
       });
 
       expect(mockPrompt).toHaveBeenCalledOnce();
@@ -234,18 +234,13 @@ describe("InstallPrompt", () => {
     it("uses an install offer the browser made after the page opened", async () => {
       setUserAgent(ANDROID_UA);
 
-      const mockPrompt = vi.fn().mockResolvedValue(undefined);
-      const mockChoice = Promise.resolve({
-        outcome: "accepted" as const,
-      });
-
       render(<InstallPrompt />);
 
-      window.__pwaInstallPrompt = makeInstallPromptEvent(mockPrompt, mockChoice);
+      const { prompt: mockPrompt, userChoice } = offerInstall("accepted");
 
       fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       await act(async () => {
-        await mockChoice;
+        await userChoice;
       });
 
       expect(mockPrompt).toHaveBeenCalledOnce();
@@ -287,8 +282,7 @@ describe("InstallPrompt", () => {
 
     it("opens no dialog until the person taps, even with a saved offer", () => {
       setUserAgent(ANDROID_UA);
-      const mockPrompt = vi.fn().mockResolvedValue(undefined);
-      window.__pwaInstallPrompt = makeInstallPromptEvent(mockPrompt, Promise.resolve({ outcome: "accepted" as const }));
+      const { prompt: mockPrompt } = offerInstall("accepted");
 
       render(<InstallPrompt />);
 
@@ -303,9 +297,7 @@ describe("InstallPrompt", () => {
       window.__pwaInstallPrompt = makeInstallPromptEvent(firstPrompt, choice);
       render(<InstallPrompt />);
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
-      });
+      await tapInstall();
       const waiting = screen.getByRole("button", { name: "Instalando…" });
       fireEvent.click(waiting);
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -313,14 +305,8 @@ describe("InstallPrompt", () => {
       await act(async () => {
         answer({ outcome: "dismissed" });
       });
-      const secondPrompt = vi.fn().mockResolvedValue(undefined);
-      window.__pwaInstallPrompt = makeInstallPromptEvent(
-        secondPrompt,
-        Promise.resolve({ outcome: "accepted" as const }),
-      );
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
-      });
+      const { prompt: secondPrompt } = offerInstall("accepted");
+      await tapInstall();
 
       expect(firstPrompt).toHaveBeenCalledOnce();
       expect(secondPrompt).toHaveBeenCalledOnce();
@@ -331,19 +317,13 @@ describe("InstallPrompt", () => {
   describe("install button behavior", () => {
     it("keeps prompt visible when outcome is dismissed", async () => {
       setUserAgent(ANDROID_UA);
-
-      const mockPrompt = vi.fn().mockResolvedValue(undefined);
-      const mockChoice = Promise.resolve({
-        outcome: "dismissed" as const,
-      });
-
-      window.__pwaInstallPrompt = makeInstallPromptEvent(mockPrompt, mockChoice);
+      const { userChoice } = offerInstall("dismissed");
 
       render(<InstallPrompt />);
 
       fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
       await act(async () => {
-        await mockChoice;
+        await userChoice;
       });
 
       expect(screen.queryByRole("button", { name: "Instalar no celular" })).toBeInTheDocument();
@@ -351,21 +331,12 @@ describe("InstallPrompt", () => {
 
     it("never prompts twice on one event and offers the guide instead", async () => {
       setUserAgent(ANDROID_UA);
-
-      const mockPrompt = vi.fn().mockResolvedValue(undefined);
-      window.__pwaInstallPrompt = makeInstallPromptEvent(
-        mockPrompt,
-        Promise.resolve({ outcome: "dismissed" as const }),
-      );
+      const { prompt: mockPrompt } = offerInstall("dismissed");
 
       render(<InstallPrompt />);
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
-      });
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
-      });
+      await tapInstall();
+      await tapInstall();
 
       expect(mockPrompt).toHaveBeenCalledTimes(1);
       expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeInTheDocument();
@@ -373,17 +344,11 @@ describe("InstallPrompt", () => {
 
     it("survives a browser that refuses the prompt", async () => {
       setUserAgent(ANDROID_UA);
-
-      window.__pwaInstallPrompt = makeInstallPromptEvent(
-        vi.fn().mockRejectedValue(new Error("already used")),
-        Promise.resolve({ outcome: "dismissed" as const }),
-      );
+      offerInstall("dismissed", vi.fn().mockRejectedValue(new Error("already used")));
 
       render(<InstallPrompt />);
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
-      });
+      await tapInstall();
 
       expect(screen.getByRole("button", { name: "Instalar no celular", hidden: true })).toBeInTheDocument();
 
@@ -397,9 +362,7 @@ describe("InstallPrompt", () => {
       setUserAgent(ANDROID_UA);
       render(<InstallPrompt />);
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Instalar no celular" }));
-      });
+      await tapInstall();
 
       expect(screen.getByRole("button", { name: "Instalar no celular", hidden: true })).toBeInTheDocument();
       expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeInTheDocument();

@@ -1,28 +1,13 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { mocks } from "./new-bill-page-test-support";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
 import { router } from "@/test/next-navigation";
-
-const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), createExpenseWithGroup: vi.fn() }));
-vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
-vi.mock("@/expenses/application/save-expense", () => ({
-  createExpense: mocks.createExpense,
-  editExpense: vi.fn(),
-  expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/expenses/application/create-expense-with-group", () => ({
-  createExpenseWithGroup: mocks.createExpenseWithGroup,
-}));
-vi.mock("@/groups/application/start-direct-message", () => ({
-  dmErrorMessage: (error: unknown) => String(error),
-  startDirectMessage: vi.fn(),
-}));
-vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const bob = namedMember("user-2", "accepted", "Bob Reis");
@@ -51,15 +36,26 @@ beforeEach(() => {
   });
 });
 
-async function answerWhat(user: ReturnType<typeof userEvent.setup>, title: string, amount: string) {
+async function answerWhat(user: UserEvent, title: string, amount: string) {
   await user.type(await nameField(), title);
   await user.type(amountField(), amount);
 }
 
+async function answerWithViagem(user: UserEvent, title: string, amount: string) {
+  await answerWhat(user, title, amount);
+  await user.click(button("OK"));
+  await user.click(button("Viagem"));
+}
+
+function openNewBill() {
+  const user = userEvent.setup();
+  render(<NewBillPage />);
+  return user;
+}
+
 describe("a new bill", () => {
   it("is saved with a group in three taps after the name and the amount", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await answerWhat(user, "Churrasco", "186");
 
     await user.click(button("OK"));
@@ -88,11 +84,8 @@ describe("a new bill", () => {
 
   it("shows the bill loading, and never what was typed here as saved, when it was already recorded", async () => {
     mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: null, expenseId: "exp-1" });
-    const user = userEvent.setup();
-    render(<NewBillPage />);
-    await answerWhat(user, "Churrasco", "186");
-    await user.click(button("OK"));
-    await user.click(button("Viagem"));
+    const user = openNewBill();
+    await answerWithViagem(user, "Churrasco", "186");
     await user.click(button("Salvar conta"));
 
     expect(await screen.findByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
@@ -102,11 +95,8 @@ describe("a new bill", () => {
 
   it("goes back to the first question when the draft is discarded while it is being saved", async () => {
     mocks.createExpense.mockReturnValue(new Promise(() => undefined));
-    const user = userEvent.setup();
-    render(<NewBillPage />);
-    await answerWhat(user, "Churrasco", "186");
-    await user.click(button("OK"));
-    await user.click(button("Viagem"));
+    const user = openNewBill();
+    await answerWithViagem(user, "Churrasco", "186");
     await user.click(button("Salvar conta"));
     await user.click(await screen.findByRole("button", { name: "Descartar" }));
     await user.click(button("Descartar mesmo assim"));
@@ -116,8 +106,7 @@ describe("a new bill", () => {
   });
 
   it("moves to the amount on Enter, and finishes on Enter once both are answered", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await user.type(await nameField(), "Churrasco{Enter}");
     expect(amountField()).toHaveFocus();
     await user.type(amountField(), "186{Enter}");
@@ -125,8 +114,7 @@ describe("a new bill", () => {
   });
 
   it("steps back one question at a time and keeps what was answered", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await answerWhat(user, "Churrasco", "186");
     expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
     await user.click(button("OK"));
@@ -148,8 +136,7 @@ describe("a new bill", () => {
     draft.updateExpense({ totalAmountInput: 18600 });
     draft.replacePeople("g1", { participants: [me, bob.user, carla.user] });
     window.history.replaceState(null, "", "?resume=1");
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await user.click(await screen.findByRole("button", { name: /^Com Viagem/ }));
     await user.click(button(/^Mudar Churrasco/));
     await user.click(button("Falar"));
@@ -159,8 +146,7 @@ describe("a new bill", () => {
 
   it("skips the question of who when it starts from a group", async () => {
     window.history.replaceState(null, "", "?groupId=g1");
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await answerWhat(user, "Mercado", "30");
     await user.click(button("OK"));
     expect(screen.queryByRole("heading", { name: "Com quem?" })).not.toBeInTheDocument();
@@ -169,11 +155,8 @@ describe("a new bill", () => {
   });
 
   it("changes the total later without losing who it is with", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
-    await answerWhat(user, "Uber", "30");
-    await user.click(button("OK"));
-    await user.click(button("Viagem"));
+    const user = openNewBill();
+    await answerWithViagem(user, "Uber", "30");
     await user.click(button(/^Mudar Uber/));
     await user.clear(amountField());
     await user.type(amountField(), "60");
@@ -188,8 +171,7 @@ describe("a new bill", () => {
     const elis = namedMember("user-5", "accepted", "Elis Moura");
     useAppStore.setState({ groups: { g1: snapshot("g1", { members: [alice, bob, carla, davi, elis] }) } });
     window.history.replaceState(null, "", "?groupId=g1");
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await answerWhat(user, "Mercado da praia", "287,35");
     await user.click(button("OK"));
     await user.click(button(/^Divide/));
@@ -219,8 +201,7 @@ describe("a new bill", () => {
   });
 
   it("waits until every item belongs to somebody", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await user.type(await nameField(), "Boteco");
     await user.click(button("Por item"));
     await user.type(screen.getByRole("textbox", { name: "Nome do item novo" }), "Pizza");
@@ -236,8 +217,7 @@ describe("a new bill", () => {
   });
 
   it("stays on the saved bill to hand a guest their link", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await answerWhat(user, "Churrasco", "90");
     await user.click(button("OK"));
     await user.click(within(screen.getByRole("list", { name: "Pessoas" })).getByRole("button", { name: "Bob" }));
@@ -262,8 +242,7 @@ describe("a draft left from another visit", () => {
   });
 
   it("is untouched by what is typed, and only gives way after asking", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     expect(await screen.findByRole("status", { name: "Rascunho Aluguel" })).toBeInTheDocument();
     await answerWhat(user, "Uber", "20");
     expect(useDraftStore.getState().expense?.title).toBe("Aluguel");
@@ -281,16 +260,14 @@ describe("a draft left from another visit", () => {
   });
 
   it("goes on from the first question it has no answer for", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await user.click(await screen.findByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("heading", { name: "Com quem?" })).toBeInTheDocument();
     expect(button(/^Mudar Aluguel/)).toBeInTheDocument();
   });
 
   it("warns that the typed bill is lost when leaving, because the draft kept is the other one", async () => {
-    const user = userEvent.setup();
-    render(<NewBillPage />);
+    const user = openNewBill();
     await answerWhat(user, "Uber", "20");
     await user.click(button("Fechar"));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Só «Aluguel» fica no rascunho.");

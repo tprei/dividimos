@@ -95,6 +95,7 @@ const TWO_PAYER_ROUTES: readonly RoomFinalizationParticipant[] = [
 ];
 
 const HOST_VIEW = hostView();
+const TWO_PAYERS = { view: twoPayerView(), routes: TWO_PAYER_ROUTES };
 
 function threePayerView(): Extract<RoomView, { role: "host" }> {
   const base = twoPayerView();
@@ -229,7 +230,7 @@ describe("RoomReview", () => {
   it("asks who paid after the host unticks everyone, and never takes a guest for it", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
-    render(<ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} onFinalize={onFinalize} />);
+    render(<ControlledRoomReview {...TWO_PAYERS} onFinalize={onFinalize} />);
     const payerSection = screen.getByRole("region", { name: "Quem pagou" });
     await user.click(within(payerSection).getByRole("button", { name: /Você/ }));
     const guest = within(payerSection).getByRole("button", { name: "Bia" });
@@ -326,14 +327,7 @@ describe("RoomReview", () => {
 
   it("explains on the new member's avatar that saving adds them, without touching who paid", async () => {
     const user = userEvent.setup();
-    render(
-      <ControlledRoomReview
-        view={twoPayerView()}
-        routes={TWO_PAYER_ROUTES}
-        destination={inNewGroup("caio")}
-        onFinalize={vi.fn()}
-      />,
-    );
+    render(<ControlledRoomReview {...TWO_PAYERS} destination={inNewGroup("caio")} onFinalize={vi.fn()} />);
 
     await user.click(within(boardRow("Caio")).getByRole("button", { name: "Entrada de Caio no grupo" }));
 
@@ -377,8 +371,7 @@ describe("RoomReview", () => {
     const truco = snapshot("truco");
     render(
       <ControlledRoomReview
-        view={twoPayerView()}
-        routes={TWO_PAYER_ROUTES}
+        {...TWO_PAYERS}
         destination={{
           status: "read",
           place: { kind: "group", snapshot: { ...truco, group: { ...truco.group, name: "Truco de quinta" } } },
@@ -412,14 +405,7 @@ describe("RoomReview", () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
     const failed: RoomDestination = { status: "failed", retrying: false, retry: vi.fn() };
-    const { rerender } = render(
-      <ControlledRoomReview
-        view={twoPayerView()}
-        routes={TWO_PAYER_ROUTES}
-        destination={failed}
-        onFinalize={onFinalize}
-      />,
-    );
+    const { rerender } = render(<ControlledRoomReview {...TWO_PAYERS} destination={failed} onFinalize={onFinalize} />);
     const save = screen.getByRole("button", { name: /^Registrar conta/ });
 
     await user.click(save);
@@ -428,14 +414,7 @@ describe("RoomReview", () => {
     ).toBeInTheDocument();
     expect(onFinalize).not.toHaveBeenCalled();
 
-    rerender(
-      <ControlledRoomReview
-        view={twoPayerView()}
-        routes={TWO_PAYER_ROUTES}
-        destination={inNewGroup("caio")}
-        onFinalize={onFinalize}
-      />,
-    );
+    rerender(<ControlledRoomReview {...TWO_PAYERS} destination={inNewGroup("caio")} onFinalize={onFinalize} />);
     await user.click(save);
     expect(onFinalize).toHaveBeenCalledOnce();
   });

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { selectPreviewDebts } from "@/test/preview-debts";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
+import { aliceItemizedDraft } from "@/test/draft-fixtures";
 
 describe("Itemized expense flows", () => {
   beforeEach(() => {
@@ -58,10 +59,7 @@ describe("Itemized expense flows", () => {
   });
 
   it("Flow 3: adding and removing items mid-flow", () => {
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "itemized");
-    store.addParticipant(userBob);
+    const store = aliceItemizedDraft("Test", userBob);
 
     store.addItem({ description: "Item1", quantity: 1000, unitPriceCents: 5000, totalPriceCents: 5000 });
     store.addItem({ description: "Item2", quantity: 1000, unitPriceCents: 3000, totalPriceCents: 3000 });

@@ -136,9 +136,11 @@ function aiDraft(overrides: Partial<TypedExpense> = {}): TypedExpense {
   return typedExpense({ title: "Jantar", amountCents: 10000, payerHandle: null, ...overrides });
 }
 
-function openCharge() {
+function charge(amount: string) {
   fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
   fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+  fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: amount } });
+  fireEvent.click(screen.getByTestId("quick-charge-confirm"));
 }
 
 describe("ConversationPageClient", () => {
@@ -570,11 +572,7 @@ describe("ConversationPageClient", () => {
     );
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    openCharge();
-    fireEvent.change(screen.getByTestId("quick-charge-amount"), {
-      target: { value: "100,00" },
-    });
-    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+    charge("100,00");
 
     await waitFor(() => {
       expect(screen.getByTestId("quick-charge-error")).toHaveTextContent("handles");
@@ -587,9 +585,7 @@ describe("ConversationPageClient", () => {
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    openCharge();
-    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
-    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+    charge("100,00");
 
     await waitFor(() => expect(screen.getByTestId("quick-charge-unknown")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("quick-charge-confirm"));
@@ -604,9 +600,7 @@ describe("ConversationPageClient", () => {
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    openCharge();
-    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
-    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+    charge("100,00");
     await waitFor(() => expect(screen.getByTestId("quick-charge-unknown")).toBeInTheDocument());
 
     const [[lost]] = vi.mocked(mutations.createExpense).mock.calls;
@@ -633,9 +627,7 @@ describe("ConversationPageClient", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(screen.queryByTestId("quick-charge-confirm")).not.toBeInTheDocument());
 
-    openCharge();
-    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
-    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+    charge("100,00");
 
     await waitFor(() => expect(mutations.createExpense).toHaveBeenCalledTimes(2));
     const calls = vi.mocked(mutations.createExpense).mock.calls;
@@ -647,9 +639,7 @@ describe("ConversationPageClient", () => {
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    openCharge();
-    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
-    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+    charge("100,00");
 
     await waitFor(() => expect(screen.getByTestId("quick-charge-error")).toBeInTheDocument());
     fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "120,00" } });

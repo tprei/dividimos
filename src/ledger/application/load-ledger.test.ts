@@ -677,27 +677,18 @@ describe("ledger read", () => {
 
   it("builds history and detects a missing version in the chain", async () => {
     await unlockEpoch();
-    const epochKeyValue = sealEpochKey;
-    const signingKey = identities.get(ME)!.signingKey;
     const sealed = [] as SealedExpenseVersion[];
     const titles = ["Primeira", "Segunda", "Terceira"];
     let prevHash: Uint8Array = new Uint8Array(32);
     for (let versionNo = 1; versionNo <= 3; versionNo++) {
-      const version = await sealExpenseVersion({
-        metadata: expenseMetadata({
-          seq: 4 + versionNo,
-          groupId: GROUP,
-          expenseId: EXPENSE_A,
-          versionNo,
-          authorId: ME,
-          participantUserIds: [ME, OTHER],
-          createdAt: CREATED_AT,
-        }),
+      const version = await sealExpense({
+        expenseId: EXPENSE_A,
+        seq: 4 + versionNo,
+        versionNo,
+        authorId: ME,
+        prevHash,
         money: moneyFor([400, 600], 0),
         content: contentFor(titles[versionNo - 1]),
-        epochKey: epochKeyValue,
-        signingKey,
-        prevHash,
       });
       sealed.push(version);
       prevHash = version.versionHash;

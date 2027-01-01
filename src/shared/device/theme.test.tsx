@@ -7,6 +7,7 @@ import {
   THEME_COLORS,
   THEME_STORAGE_KEY,
 } from "./theme";
+import { stubMatchMedia } from "@/test/match-media";
 
 const { configureStatusBarMock, platform } = vi.hoisted(() => ({
   configureStatusBarMock: vi.fn(),
@@ -20,16 +21,6 @@ vi.mock("@/shared/device/status-bar", () => ({
 vi.mock("@/shared/device/native-platform", () => ({
   isNativePlatform: () => platform.native,
 }));
-
-const originalMatchMedia = window.matchMedia.bind(window);
-
-function stubSystemScheme(prefersDark: boolean): void {
-  vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
-    const media = originalMatchMedia(query);
-    Object.defineProperty(media, "matches", { value: prefersDark, configurable: true });
-    return media;
-  });
-}
 
 function appendThemeColorMeta(): HTMLMetaElement {
   const meta = document.createElement("meta");
@@ -83,7 +74,7 @@ describe("readThemePreference", () => {
 
 describe("setThemePreference", () => {
   it("stores dark, applies it, and syncs the status bar", async () => {
-    stubSystemScheme(false);
+    stubMatchMedia(() => false);
     appendThemeColorMeta();
 
     const resolved = setThemePreference("dark");
@@ -96,7 +87,7 @@ describe("setThemePreference", () => {
   });
 
   it("stores light and applies it over a dark system", async () => {
-    stubSystemScheme(true);
+    stubMatchMedia(() => true);
     appendThemeColorMeta();
 
     const resolved = setThemePreference("light");
@@ -109,7 +100,7 @@ describe("setThemePreference", () => {
   });
 
   it("removes the stored key and follows the system when the preference is system", () => {
-    stubSystemScheme(true);
+    stubMatchMedia(() => true);
     localStorage.setItem(THEME_STORAGE_KEY, "light");
 
     const resolved = setThemePreference("system");

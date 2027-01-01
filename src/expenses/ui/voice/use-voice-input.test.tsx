@@ -85,25 +85,13 @@ beforeEach(() => {
   startNativeListening.mockReset();
   opensAppSettings.mockReturnValue(false);
   MockSpeechRecognition = makeMockCtor();
-  Object.defineProperty(window, "webkitSpeechRecognition", {
-    value: MockSpeechRecognition,
-    writable: true,
-    configurable: true,
-  });
+  setWindow("webkitSpeechRecognition", MockSpeechRecognition);
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  Object.defineProperty(window, "webkitSpeechRecognition", {
-    value: undefined,
-    writable: true,
-    configurable: true,
-  });
-  Object.defineProperty(window, "SpeechRecognition", {
-    value: undefined,
-    writable: true,
-    configurable: true,
-  });
+  setWindow("webkitSpeechRecognition", undefined);
+  setWindow("SpeechRecognition", undefined);
 });
 
 afterEach(() => {
@@ -115,6 +103,20 @@ function makeMe(id: string): Me {
   return signedInUser({ id, handle: id, name: id });
 }
 
+function setWindow(name: string, value: unknown) {
+  Object.defineProperty(window, name, { value, writable: true, configurable: true });
+}
+
+function startedHook() {
+  const hook = renderHook(() => useVoiceInput());
+  act(() => hook.result.current.startListening());
+  return hook;
+}
+
+function entry(transcript: string, isFinal: boolean): ResultEntry {
+  return { transcript, isFinal, 0: { transcript } };
+}
+
 describe("useVoiceInput", () => {
   it("reports isSupported=true when webkitSpeechRecognition exists", () => {
     const { result } = renderHook(() => useVoiceInput());
@@ -122,11 +124,7 @@ describe("useVoiceInput", () => {
   });
 
   it("reports isSupported=false when no SpeechRecognition exists", () => {
-    Object.defineProperty(window, "webkitSpeechRecognition", {
-      value: undefined,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("webkitSpeechRecognition", undefined);
     const { result } = renderHook(() => useVoiceInput());
     expect(result.current.isSupported).toBe(false);
   });
@@ -145,8 +143,7 @@ describe("useVoiceInput", () => {
   });
 
   it("starts listening and configures pt-BR", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     expect(mockInstance.lang).toBe("pt-BR");
     expect(mockInstance.continuous).toBe(true);
@@ -156,11 +153,10 @@ describe("useVoiceInput", () => {
   });
 
   it("captures final transcript from results", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     act(() => {
-      mockInstance._emitResult([{ transcript: "uber com João", isFinal: true, 0: { transcript: "uber com João" } }]);
+      mockInstance._emitResult([entry("uber com João", true)]);
     });
 
     expect(result.current.transcript).toBe("uber com João");
@@ -168,11 +164,10 @@ describe("useVoiceInput", () => {
   });
 
   it("captures interim transcript from results", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     act(() => {
-      mockInstance._emitResult([{ transcript: "uber", isFinal: false, 0: { transcript: "uber" } }]);
+      mockInstance._emitResult([entry("uber", false)]);
     });
 
     expect(result.current.interimTranscript).toBe("uber");
@@ -180,8 +175,7 @@ describe("useVoiceInput", () => {
   });
 
   it("stops listening on manual stop", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
     act(() => result.current.stopListening());
 
     expect(result.current.isListening).toBe(false);
@@ -270,8 +264,7 @@ describe("useVoiceInput", () => {
   });
 
   it("auto-stops after 3s silence", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     expect(result.current.isListening).toBe(true);
 
@@ -284,8 +277,7 @@ describe("useVoiceInput", () => {
   });
 
   it("resets silence timer on new speech results", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     // Advance 2s — should still be listening
     act(() => vi.advanceTimersByTime(2000));
@@ -293,7 +285,7 @@ describe("useVoiceInput", () => {
 
     // New result resets the timer
     act(() => {
-      mockInstance._emitResult([{ transcript: "uber", isFinal: false, 0: { transcript: "uber" } }]);
+      mockInstance._emitResult([entry("uber", false)]);
     });
 
     // Advance another 2s — should still be listening (timer was reset)
@@ -306,8 +298,7 @@ describe("useVoiceInput", () => {
   });
 
   it("does not set error for aborted (silent dismiss)", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
     act(() => mockInstance._emitError("aborted"));
 
     expect(result.current.error).toBeNull();
@@ -319,7 +310,7 @@ describe("useVoiceInput", () => {
     // First session with results
     act(() => result.current.startListening());
     act(() => {
-      mockInstance._emitResult([{ transcript: "teste", isFinal: true, 0: { transcript: "teste" } }]);
+      mockInstance._emitResult([entry("teste", true)]);
     });
     act(() => result.current.stopListening());
 
@@ -340,28 +331,18 @@ describe("useVoiceInput", () => {
   });
 
   it("does nothing when startListening is called and unsupported", () => {
-    Object.defineProperty(window, "webkitSpeechRecognition", {
-      value: undefined,
-      writable: true,
-      configurable: true,
-    });
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    setWindow("webkitSpeechRecognition", undefined);
+    const { result } = startedHook();
 
     expect(result.current.isListening).toBe(false);
   });
 
   it("prefers standard SpeechRecognition over webkit prefix", () => {
     const StandardMock = makeMockCtor();
-    Object.defineProperty(window, "SpeechRecognition", {
-      value: StandardMock,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("SpeechRecognition", StandardMock);
     MockSpeechRecognition.callCount = 0;
 
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    startedHook();
 
     expect(StandardMock.callCount).toBe(1);
     expect(MockSpeechRecognition.callCount).toBe(0);
@@ -384,11 +365,7 @@ describe("useVoiceInput", () => {
     } as unknown as { new (): ReturnType<typeof createMockRecognition>; callCount: number };
     deferredAbortCtor.callCount = 0;
 
-    Object.defineProperty(window, "webkitSpeechRecognition", {
-      value: deferredAbortCtor,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("webkitSpeechRecognition", deferredAbortCtor);
 
     const { result } = renderHook(() => useVoiceInput());
 
@@ -419,41 +396,24 @@ describe("useVoiceInput", () => {
     } as unknown as { new (): ReturnType<typeof createMockRecognition>; callCount: number };
     throwingCtor.callCount = 0;
 
-    Object.defineProperty(window, "webkitSpeechRecognition", {
-      value: throwingCtor,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("webkitSpeechRecognition", throwingCtor);
 
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     expect(result.current.error).toBe("Reconhecimento de voz não disponível neste navegador.");
     expect(result.current.isListening).toBe(false);
 
     // Subsequent startListening should work without abort() on null ref
-    Object.defineProperty(window, "webkitSpeechRecognition", {
-      value: MockSpeechRecognition,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("webkitSpeechRecognition", MockSpeechRecognition);
     act(() => result.current.startListening());
     expect(result.current.error).toBeNull();
   });
 
   it("concatenates multiple final results in a single onresult event", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "uber ", isFinal: true, 0: { transcript: "uber " } },
-        {
-          transcript: "com João",
-          isFinal: true,
-          0: { transcript: "com João" },
-        },
-      ]);
+      mockInstance._emitResult([entry("uber ", true), entry("com João", true)]);
     });
 
     expect(result.current.transcript).toBe("uber com João");
@@ -461,18 +421,10 @@ describe("useVoiceInput", () => {
   });
 
   it("concatenates mixed final and interim results in a single onresult event", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     act(() => {
-      mockInstance._emitResult([
-        { transcript: "uber ", isFinal: true, 0: { transcript: "uber " } },
-        {
-          transcript: "com João",
-          isFinal: false,
-          0: { transcript: "com João" },
-        },
-      ]);
+      mockInstance._emitResult([entry("uber ", true), entry("com João", false)]);
     });
 
     expect(result.current.transcript).toBe("uber ");
@@ -516,17 +468,16 @@ describe("useVoiceInput", () => {
   });
 
   it("does not update transcript when only interim (isFinal: false) results arrive", () => {
-    const { result } = renderHook(() => useVoiceInput());
-    act(() => result.current.startListening());
+    const { result } = startedHook();
 
     act(() => {
-      mockInstance._emitResult([{ transcript: "ub", isFinal: false, 0: { transcript: "ub" } }]);
+      mockInstance._emitResult([entry("ub", false)]);
     });
     expect(result.current.transcript).toBe("");
     expect(result.current.interimTranscript).toBe("ub");
 
     act(() => {
-      mockInstance._emitResult([{ transcript: "uber", isFinal: false, 0: { transcript: "uber" } }]);
+      mockInstance._emitResult([entry("uber", false)]);
     });
     expect(result.current.transcript).toBe("");
     expect(result.current.interimTranscript).toBe("uber");
@@ -593,6 +544,33 @@ describe("useVoiceInput recorder engine", () => {
     isTypeSupported: (type: string) => boolean;
   };
 
+  class MockAudioContext {
+    state = "running";
+    destination = {};
+    sampleRate = 48000;
+    createMediaStreamSource() {
+      return { connect: vi.fn(), disconnect: vi.fn() };
+    }
+    createAnalyser() {
+      return {
+        fftSize: 1024,
+        getFloatTimeDomainData: (buffer: Float32Array) => {
+          buffer.fill(analyserAmplitude);
+        },
+      };
+    }
+    close = vi.fn(async () => undefined);
+  }
+
+  async function startRecording() {
+    const hook = renderHook(() => useVoiceInput());
+    await act(async () => {
+      hook.result.current.startListening();
+      await getUserMediaMock.mock.results[0]!.value;
+    });
+    return hook;
+  }
+
   beforeEach(() => {
     vi.useFakeTimers();
     recorderInstances = [];
@@ -612,38 +590,9 @@ describe("useVoiceInput recorder engine", () => {
 
     MockMediaRecorder.isTypeSupported = (type: string) =>
       ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].includes(type);
-    Object.defineProperty(window, "webkitSpeechRecognition", {
-      value: undefined,
-      writable: true,
-      configurable: true,
-    });
-    Object.defineProperty(window, "MediaRecorder", {
-      value: MockMediaRecorder,
-      writable: true,
-      configurable: true,
-    });
-    class MockAudioContext {
-      state = "running";
-      destination = {};
-      sampleRate = 48000;
-      createMediaStreamSource() {
-        return { connect: vi.fn(), disconnect: vi.fn() };
-      }
-      createAnalyser() {
-        return {
-          fftSize: 1024,
-          getFloatTimeDomainData: (buffer: Float32Array) => {
-            buffer.fill(analyserAmplitude);
-          },
-        };
-      }
-      close = vi.fn(async () => undefined);
-    }
-    Object.defineProperty(window, "AudioContext", {
-      value: MockAudioContext,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("webkitSpeechRecognition", undefined);
+    setWindow("MediaRecorder", MockMediaRecorder);
+    setWindow("AudioContext", MockAudioContext);
     Object.defineProperty(navigator, "mediaDevices", {
       value: { getUserMedia: getUserMediaMock },
       configurable: true,
@@ -653,16 +602,8 @@ describe("useVoiceInput recorder engine", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
-    Object.defineProperty(window, "MediaRecorder", {
-      value: undefined,
-      writable: true,
-      configurable: true,
-    });
-    Object.defineProperty(window, "AudioContext", {
-      value: undefined,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("MediaRecorder", undefined);
+    setWindow("AudioContext", undefined);
   });
 
   function installAppleMobileWebKit() {
@@ -720,35 +661,13 @@ describe("useVoiceInput recorder engine", () => {
 
   it("resumes an AudioContext that starts suspended", async () => {
     const resumeSpy = vi.fn(async () => undefined);
-    class SuspendedAudioContext {
+    class SuspendedAudioContext extends MockAudioContext {
       state = "suspended";
-      destination = {};
-      sampleRate = 48000;
       resume = resumeSpy;
-      createMediaStreamSource() {
-        return { connect: vi.fn(), disconnect: vi.fn() };
-      }
-      createAnalyser() {
-        return {
-          fftSize: 1024,
-          getFloatTimeDomainData: (buffer: Float32Array) => {
-            buffer.fill(analyserAmplitude);
-          },
-        };
-      }
-      close = vi.fn(async () => undefined);
     }
-    Object.defineProperty(window, "AudioContext", {
-      value: SuspendedAudioContext,
-      writable: true,
-      configurable: true,
-    });
+    setWindow("AudioContext", SuspendedAudioContext);
 
-    const { result } = renderHook(() => useVoiceInput());
-    await act(async () => {
-      result.current.startListening();
-      await getUserMediaMock.mock.results[0]!.value;
-    });
+    const { result } = await startRecording();
 
     expect(resumeSpy).toHaveBeenCalledOnce();
     expect(result.current.isListening).toBe(true);
@@ -759,11 +678,7 @@ describe("useVoiceInput recorder engine", () => {
       transcriptResponse("Uber com João 25 reais"),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useVoiceInput());
-    await act(async () => {
-      result.current.startListening();
-      await getUserMediaMock.mock.results[0]!.value;
-    });
+    const { result } = await startRecording();
 
     act(() => result.current.stopListening());
 
@@ -788,11 +703,7 @@ describe("useVoiceInput recorder engine", () => {
       "fetch",
       vi.fn(async () => transcriptResponse("oi")),
     );
-    const { result } = renderHook(() => useVoiceInput());
-    await act(async () => {
-      result.current.startListening();
-      await getUserMediaMock.mock.results[0]!.value;
-    });
+    await startRecording();
 
     expect(recorderInstances[0].mimeType).toBe("audio/mp4");
   });
@@ -801,11 +712,7 @@ describe("useVoiceInput recorder engine", () => {
     const fetchMock = vi.fn(async () => transcriptResponse("oi"));
     vi.stubGlobal("fetch", fetchMock);
     analyserAmplitude = 0.1;
-    const { result } = renderHook(() => useVoiceInput());
-    await act(async () => {
-      result.current.startListening();
-      await getUserMediaMock.mock.results[0]!.value;
-    });
+    const { result } = await startRecording();
 
     act(() => vi.advanceTimersByTime(200));
     expect(result.current.level).toBeGreaterThan(0);
@@ -823,11 +730,7 @@ describe("useVoiceInput recorder engine", () => {
       "fetch",
       vi.fn(async () => transcriptResponse("oi")),
     );
-    const { result } = renderHook(() => useVoiceInput());
-    await act(async () => {
-      result.current.startListening();
-      await getUserMediaMock.mock.results[0]!.value;
-    });
+    const { result } = await startRecording();
 
     act(() => vi.advanceTimersByTime(14_000));
     expect(recorderInstances[0].stop).not.toHaveBeenCalled();
@@ -868,11 +771,7 @@ describe("useVoiceInput recorder engine", () => {
       "fetch",
       vi.fn(async () => transcriptResponse("oi")),
     );
-    const { result, unmount } = renderHook(() => useVoiceInput());
-    await act(async () => {
-      result.current.startListening();
-      await getUserMediaMock.mock.results[0]!.value;
-    });
+    const { result, unmount } = await startRecording();
     expect(result.current.isListening).toBe(true);
 
     unmount();
@@ -891,11 +790,7 @@ describe("useVoiceInput recorder engine", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const { result, unmount } = renderHook(() => useVoiceInput());
-    await act(async () => {
-      result.current.startListening();
-      await getUserMediaMock.mock.results[0]!.value;
-    });
+    const { result, unmount } = await startRecording();
 
     act(() => result.current.stopListening());
     expect(result.current.phase).toBe("transcribing");

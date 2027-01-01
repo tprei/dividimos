@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { selectPreviewDebts } from "@/test/preview-debts";
-import { userAlice, userBob, userCarlos } from "@/test/fixtures";
+import { userBob, userCarlos } from "@/test/fixtures";
+import { aliceSingleAmountDraft } from "@/test/draft-fixtures";
 
 /**
  * Debts previewed from a draft. The draft never records a payment.
@@ -12,12 +13,7 @@ import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 describe("Settlement preview flows", () => {
   beforeEach(() => {
     useDraftStore.getState().reset();
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Test", "single_amount");
-    store.updateExpense({ totalAmountInput: 9000 });
-    store.addParticipant(userBob);
-    store.addParticipant(userCarlos);
+    const store = aliceSingleAmountDraft("Test", 9000, userBob, userCarlos);
     store.splitBillEqually(["user-alice", "user-bob", "user-carlos"]);
     store.setPayerFull("user-alice");
   });

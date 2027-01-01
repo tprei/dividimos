@@ -1,9 +1,19 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { pushBackHandler, runBackHandlers, __resetBackHandlerStackForTests } from "./back-handler";
 
+let order: number[];
+
 beforeEach(() => {
   __resetBackHandlerStackForTests();
+  order = [];
 });
+
+function track(n: number, claims?: boolean) {
+  return pushBackHandler(() => {
+    order.push(n);
+    return claims;
+  });
+}
 
 describe("runBackHandlers", () => {
   it("returns false when the stack is empty", () => {
@@ -11,13 +21,8 @@ describe("runBackHandlers", () => {
   });
 
   it("calls the most-recently-registered handler first", () => {
-    const order: number[] = [];
-    pushBackHandler(() => {
-      order.push(1);
-    });
-    pushBackHandler(() => {
-      order.push(2);
-    });
+    track(1);
+    track(2);
 
     runBackHandlers();
 
@@ -25,14 +30,8 @@ describe("runBackHandlers", () => {
   });
 
   it("handler returning true stops further propagation and returns true", () => {
-    const order: number[] = [];
-    pushBackHandler(() => {
-      order.push(1);
-    });
-    pushBackHandler(() => {
-      order.push(2);
-      return true;
-    });
+    track(1);
+    track(2, true);
 
     const claimed = runBackHandlers();
 
@@ -41,13 +40,8 @@ describe("runBackHandlers", () => {
   });
 
   it("handler returning void lets next handler run and returns false when none claim", () => {
-    const order: number[] = [];
-    pushBackHandler(() => {
-      order.push(1);
-    });
-    pushBackHandler(() => {
-      order.push(2);
-    });
+    track(1);
+    track(2);
 
     const claimed = runBackHandlers();
 
@@ -56,14 +50,8 @@ describe("runBackHandlers", () => {
   });
 
   it("handler returning false lets next handler run", () => {
-    const order: number[] = [];
-    pushBackHandler(() => {
-      order.push(1);
-    });
-    pushBackHandler(() => {
-      order.push(2);
-      return false;
-    });
+    track(1);
+    track(2, false);
 
     const claimed = runBackHandlers();
 
@@ -74,13 +62,8 @@ describe("runBackHandlers", () => {
 
 describe("pushBackHandler unregister", () => {
   it("LIFO: unregistering last handler leaves earlier ones intact", () => {
-    const order: number[] = [];
-    pushBackHandler(() => {
-      order.push(1);
-    });
-    const unregister2 = pushBackHandler(() => {
-      order.push(2);
-    });
+    track(1);
+    const unregister2 = track(2);
 
     unregister2();
     runBackHandlers();
@@ -89,16 +72,9 @@ describe("pushBackHandler unregister", () => {
   });
 
   it("out-of-order unregister: removing middle entry works correctly", () => {
-    const order: number[] = [];
-    pushBackHandler(() => {
-      order.push(1);
-    });
-    const unregister2 = pushBackHandler(() => {
-      order.push(2);
-    });
-    pushBackHandler(() => {
-      order.push(3);
-    });
+    track(1);
+    const unregister2 = track(2);
+    track(3);
 
     unregister2();
     runBackHandlers();
@@ -107,13 +83,8 @@ describe("pushBackHandler unregister", () => {
   });
 
   it("calling unregister twice is safe", () => {
-    const order: number[] = [];
-    pushBackHandler(() => {
-      order.push(1);
-    });
-    const unregister2 = pushBackHandler(() => {
-      order.push(2);
-    });
+    track(1);
+    const unregister2 = track(2);
 
     unregister2();
     unregister2();

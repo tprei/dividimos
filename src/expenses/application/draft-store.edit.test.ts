@@ -7,9 +7,20 @@ import {
   makeGuestParticipant,
   makeUserParticipant,
   userAlice,
+  userBob,
   expensePayload,
 } from "@/test/fixtures";
 import { person as sharedPerson } from "@/test/store-fixtures";
+import type { ExpenseDetail, ExpensePayload } from "@/ledger/domain/expense-record";
+
+const aliceAndBob: ExpensePayload["participants"] = [
+  { kind: "user", userId: "user-alice" },
+  { kind: "user", userId: "user-bob" },
+];
+
+function openForEdit(detail: ExpenseDetail) {
+  useDraftStore.getState().hydrateFromDetail(detail, []);
+}
 
 /**
  * Tests for the edit flow — verifying that wizard state can be restored
@@ -27,10 +38,7 @@ describe("Edit Expense Flow", () => {
         merchantName: "Cantina",
         payload: expensePayload({
           items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 }],
-          participants: [
-            { kind: "user", userId: "user-alice" },
-            { kind: "user", userId: "user-bob" },
-          ],
+          participants: aliceAndBob,
           shares: [5500, 5500],
           payers: [{ participantIndex: 0, amountCents: 11000 }],
           itemAssignments: [
@@ -39,13 +47,10 @@ describe("Edit Expense Flow", () => {
           ],
         }),
       }),
-      participants: [
-        makeUserParticipant(0, 5500, 11000),
-        makeUserParticipant(1, 5500, 0, sharedPerson({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
-      ],
+      participants: [makeUserParticipant(0, 5500, 11000), makeUserParticipant(1, 5500, 0, userBob)],
     });
 
-    useDraftStore.getState().hydrateFromDetail(detail, []);
+    openForEdit(detail);
 
     const state = useDraftStore.getState();
     expect(state.expense?.id).toBe("exp-detail-1");
@@ -81,7 +86,7 @@ describe("Edit Expense Flow", () => {
       ],
     });
 
-    useDraftStore.getState().hydrateFromDetail(detail, []);
+    openForEdit(detail);
 
     const state = useDraftStore.getState();
     expect(state.guests).toEqual([{ id: "guest-maria", name: "Maria", remoteId: "guest-maria" }]);
@@ -99,21 +104,15 @@ describe("Edit Expense Flow", () => {
         totalCents: 200000,
         serviceFeeBasisPoints: 0,
         payload: expensePayload({
-          participants: [
-            { kind: "user", userId: "user-alice" },
-            { kind: "user", userId: "user-bob" },
-          ],
+          participants: aliceAndBob,
           shares: [100000, 100000],
           payers: [{ participantIndex: 0, amountCents: 200000 }],
         }),
       }),
-      participants: [
-        makeUserParticipant(0, 100000, 200000),
-        makeUserParticipant(1, 100000, 0, sharedPerson({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
-      ],
+      participants: [makeUserParticipant(0, 100000, 200000), makeUserParticipant(1, 100000, 0, userBob)],
     });
 
-    useDraftStore.getState().hydrateFromDetail(detail, []);
+    openForEdit(detail);
 
     const state = useDraftStore.getState();
     expect(state.expense?.expenseType).toBe("single_amount");
@@ -147,7 +146,7 @@ describe("Edit Expense Flow", () => {
     });
 
     beforeEach(() =>
-      useDraftStore.getState().hydrateFromDetail(
+      openForEdit(
         makeExpenseDetail({
           expense: { creatorId: "user-0" },
           current: { totalCents: 15697, serviceFeeBasisPoints: 0, fixedFeeCents: 199, discountCents: 2500, payload },
@@ -155,7 +154,6 @@ describe("Edit Expense Flow", () => {
             makeUserParticipant(index, payload.shares[index], index === 0 ? 15697 : 0, person),
           ),
         }),
-        [],
       ),
     );
 
@@ -188,7 +186,7 @@ describe("Edit Expense Flow", () => {
   });
 
   it("allows updating expense metadata after restoring", () => {
-    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    openForEdit(makeExpenseDetail());
 
     useDraftStore.getState().updateExpense({
       title: "Titulo novo",
@@ -210,20 +208,14 @@ describe("Edit Expense Flow", () => {
     const detail = makeExpenseDetail({
       current: makeExpenseVersion({
         payload: expensePayload({
-          participants: [
-            { kind: "user", userId: "user-alice" },
-            { kind: "user", userId: "user-bob" },
-          ],
+          participants: aliceAndBob,
           shares: [5500, 5500],
           payers: [{ participantIndex: 0, amountCents: 11000 }],
         }),
       }),
-      participants: [
-        makeUserParticipant(0, 5500, 11000),
-        makeUserParticipant(1, 5500, 0, sharedPerson({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
-      ],
+      participants: [makeUserParticipant(0, 5500, 11000), makeUserParticipant(1, 5500, 0, userBob)],
     });
-    useDraftStore.getState().hydrateFromDetail(detail, []);
+    openForEdit(detail);
 
     useDraftStore.getState().updateExpense({ title: "Updated" });
 
@@ -231,7 +223,7 @@ describe("Edit Expense Flow", () => {
   });
 
   it("can add new items to a restored expense", () => {
-    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    openForEdit(makeExpenseDetail());
 
     useDraftStore.getState().addItem({
       description: "Bebida",
@@ -258,7 +250,7 @@ describe("Edit Expense Flow", () => {
       }),
       participants: [makeUserParticipant(0, 9000, 9000)],
     });
-    useDraftStore.getState().hydrateFromDetail(detail, []);
+    openForEdit(detail);
     const first = useDraftStore.getState().addGuest("Zé");
     const second = useDraftStore.getState().addGuest("Zé");
     useDraftStore.getState().splitBillEqually(["user-alice", first, second]);
@@ -279,7 +271,7 @@ describe("Edit Expense Flow", () => {
 
   it("gives a new guest from an edit left open by an older version one id for every save", async () => {
     const storageKey = useDraftStore.persist.getOptions().name ?? "";
-    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    openForEdit(makeExpenseDetail());
     useDraftStore.getState().addGuest("Zé");
     const { version, state } = JSON.parse(localStorage.getItem(storageKey) ?? "");
     const guests = state.guests.map(({ id, name }: { id: string; name: string }) => ({ id, name, remoteId: null }));
@@ -295,17 +287,14 @@ describe("Edit Expense Flow", () => {
   });
 
   it("clears zombie state from a prior wizard session on hydrate", () => {
-    useDraftStore.getState().hydrateFromDetail(makeExpenseDetail(), []);
+    openForEdit(makeExpenseDetail());
     useDraftStore.getState().addGuest("Ghost");
     useDraftStore.getState().splitBillByFixed([{ userId: "user-alice", amountCents: 100 }]);
     expect(useDraftStore.getState().guests).toHaveLength(1);
 
-    useDraftStore
-      .getState()
-      .hydrateFromDetail(
-        makeExpenseDetail({ expense: { id: "exp-new" }, current: makeExpenseVersion({ expenseId: "exp-new" }) }),
-        [],
-      );
+    openForEdit(
+      makeExpenseDetail({ expense: { id: "exp-new" }, current: makeExpenseVersion({ expenseId: "exp-new" }) }),
+    );
 
     const state = useDraftStore.getState();
     expect(state.expense?.id).toBe("exp-new");

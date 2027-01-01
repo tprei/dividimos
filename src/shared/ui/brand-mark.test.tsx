@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrandMark } from "@/shared/ui/brand-mark";
+import { stubMatchMedia } from "@/test/match-media";
 
 const POSES: Record<string, string> = {
   logo: "none",
@@ -92,9 +93,7 @@ describe("BrandMark", () => {
   });
 
   it("jumps straight to the new state when reduced motion is on", () => {
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query) => ({ matches: query.includes("reduce") }) as MediaQueryList,
-    );
+    stubMatchMedia((query) => query.includes("reduce"));
     const { container, rerender } = render(<BrandMark state="logo" />);
     rerender(<BrandMark state="offline" />);
     expect(mark(container)).toHaveAttribute("data-state", "offline");

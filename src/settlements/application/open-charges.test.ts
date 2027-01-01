@@ -60,6 +60,8 @@ function wire(id: string, status: ChargeWire["status"], confirmedAt: string | nu
   };
 }
 
+const dayPage = (...charges: ChargeWire[]) => ({ charges, nextCursor: null, complete: true });
+
 describe("vendorDayWindow", () => {
   it("opens at Sao Paulo midnight and closes at the next one, half-open", () => {
     expect(vendorDayWindow(new Date("2026-09-01T02:59:59.999Z"))).toEqual({
@@ -121,11 +123,7 @@ describe("loadReceivedTodayCents", () => {
   });
 
   it("refuses a day page that carries a pending charge", async () => {
-    vi.mocked(rpc).mockResolvedValueOnce({
-      charges: [wire("c-1", "pending", null)],
-      nextCursor: null,
-      complete: true,
-    });
+    vi.mocked(rpc).mockResolvedValueOnce(dayPage(wire("c-1", "pending", null)));
 
     await expect(loadReceivedTodayCents(ACCOUNT, NOON_SAO_PAULO)).rejects.toMatchObject({ code: "invalid_payload" });
   });
@@ -141,21 +139,16 @@ describe("loadReceivedTodayCents", () => {
       if (id === "c-2") throw new CryptoError("decrypt_failed", "undecryptable");
       return { v: 1, amountCents: AMOUNTS[id] ?? 0, description: null };
     });
-    vi.mocked(rpc).mockResolvedValueOnce({
-      charges: [
-        wire("c-1", "received", "2026-09-01T10:00:00.000Z"),
-        wire("c-2", "received", "2026-09-01T11:00:00.000Z"),
-      ],
-      nextCursor: null,
-      complete: true,
-    });
+    vi.mocked(rpc).mockResolvedValueOnce(
+      dayPage(wire("c-1", "received", "2026-09-01T10:00:00.000Z"), wire("c-2", "received", "2026-09-01T11:00:00.000Z")),
+    );
 
     await expect(loadReceivedTodayCents(ACCOUNT, NOON_SAO_PAULO)).resolves.toBeNull();
   });
 
   it("refuses a day page that repeats a charge", async () => {
     const row = wire("c-1", "received", "2026-09-01T10:00:00.000Z");
-    vi.mocked(rpc).mockResolvedValueOnce({ charges: [row, row], nextCursor: null, complete: true });
+    vi.mocked(rpc).mockResolvedValueOnce(dayPage(row, row));
 
     await expect(loadReceivedTodayCents(ACCOUNT, NOON_SAO_PAULO)).rejects.toMatchObject({
       code: "invalid_payload",
@@ -163,11 +156,7 @@ describe("loadReceivedTodayCents", () => {
   });
 
   it("refuses a received charge confirmed outside the day", async () => {
-    vi.mocked(rpc).mockResolvedValueOnce({
-      charges: [wire("c-1", "received", "2026-08-31T12:00:00.000Z")],
-      nextCursor: null,
-      complete: true,
-    });
+    vi.mocked(rpc).mockResolvedValueOnce(dayPage(wire("c-1", "received", "2026-08-31T12:00:00.000Z")));
 
     await expect(loadReceivedTodayCents(ACCOUNT, NOON_SAO_PAULO)).rejects.toMatchObject({
       code: "invalid_payload",

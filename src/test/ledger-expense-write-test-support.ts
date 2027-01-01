@@ -18,6 +18,7 @@ import { fromPgBytea } from "@/shared/kernel/bytes";
 import { sha256 } from "@/keys/infrastructure/hash";
 import { openExpenseContent, openExpenseMoney, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { MoneyV1 } from "@/ledger/domain/facts";
+import type { ExpenseFoldEntry } from "@/ledger/domain/fold";
 import { readCachedContents, readCachedEnvelopes } from "@/ledger/infrastructure/ledger-cache";
 import { loadLedger } from "@/ledger/application/load-ledger";
 import { appendNewExpense } from "@/expenses/application/append-expense";
@@ -50,14 +51,19 @@ export async function expenseEnvelopeFromArgs(
   };
 }
 
-export async function seedExpenseAtVersion1() {
-  await appendNewExpense({
+export function appendLunch(overrides: Partial<Parameters<typeof appendNewExpense>[0]> = {}) {
+  return appendNewExpense({
     ...newExpense(),
     header: HEADER,
     payload: PAYLOAD,
     assignmentRoomId: null,
     receiptAccessKey: null,
+    ...overrides,
   });
+}
+
+export async function seedExpenseAtVersion1() {
+  await appendLunch();
   const envelope = await expenseEnvelopeFromArgs(lastCallArgs(), {
     versionNo: 1,
     lifecycle: "active",
@@ -71,7 +77,7 @@ export async function seedExpenseAtVersion1() {
   const state = baseState();
   setLedgerWriteTestState(state);
   state.lastSeq = 1;
-  state.expenses.set(EXPENSE, {
+  const entry: ExpenseFoldEntry & { current: NonNullable<ExpenseFoldEntry["current"]> } = {
     creatorId: ME,
     createdAt: CREATED_AT,
     v1AssignmentRoomId: null,
@@ -90,9 +96,10 @@ export async function seedExpenseAtVersion1() {
     },
     invalidLatest: false,
     unsupported: false,
-  });
+  };
+  state.expenses.set(EXPENSE, entry);
   vi.mocked(loadLedger).mockResolvedValue(fakeLedger(state));
   vi.mocked(readCachedEnvelopes).mockResolvedValue([envelope]);
   vi.mocked(readCachedContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content]])]]));
-  return { envelope, opened, content };
+  return { envelope, opened, content, entry };
 }

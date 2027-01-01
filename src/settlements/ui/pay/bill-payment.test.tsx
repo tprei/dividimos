@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroupMember } from "@/groups/domain/group";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { ExpenseDetail, ExpenseStatus, Participant } from "@/ledger/domain/expense-record";
+import type { PaymentRecord } from "@/ledger/domain/settlement-record";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
@@ -106,16 +107,19 @@ function show({
 const owesCaio = (cents: number) => [balance(me.id, -cents), balance("caio", cents)];
 const owedByBoth = [balance(me.id, 15000), balance("caio", -5000), balance("bia", -10000)];
 
+function billPayment(
+  id: string,
+  fromId: string,
+  toUserId: string,
+  amountCents: number,
+  expenseId = "exp-1",
+): PaymentRecord {
+  return { id, expenseId, fromId, toUserId, amountCents, createdAt: "2026-09-02T10:00:00Z" };
+}
+
 /** What the store shows once these payments of the bill count against what was open before them. */
 function countBillPayments(counted: [id: string, cents: number][], openBefore = 10000) {
-  const payments = counted.map(([id, amountCents]) => ({
-    id,
-    expenseId: "exp-1",
-    fromId: me.id,
-    toUserId: "caio",
-    amountCents,
-    createdAt: "2026-09-02T10:00:00Z",
-  }));
+  const payments = counted.map(([id, amountCents]) => billPayment(id, me.id, "caio", amountCents));
   const open = openBefore - counted.reduce((sum, [, amountCents]) => sum + amountCents, 0);
   useAppStore.setState({
     groups: { g1: snapshot("g1", { members, balances: open === 0 ? [] : owesCaio(open), payments }) },
@@ -337,16 +341,7 @@ describe("BillPayment", () => {
           g1: snapshot("g1", {
             members,
             balances: owesCaio(4000),
-            payments: [
-              {
-                id: "for-bill-b",
-                expenseId: "bill-b",
-                fromId: me.id,
-                toUserId: "caio",
-                amountCents: 2000,
-                createdAt: "2026-09-02T10:00:00Z",
-              },
-            ],
+            payments: [billPayment("for-bill-b", me.id, "caio", 2000, "bill-b")],
           }),
         },
       });
@@ -395,14 +390,7 @@ describe("BillPayment", () => {
     },
   ])("tells the creditor that $who paid", ({ participants, paid, line }) => {
     show({ participants });
-    const payments = paid.map(([fromId, amountCents]) => ({
-      id: fromId,
-      expenseId: "exp-1",
-      fromId,
-      toUserId: me.id,
-      amountCents,
-      createdAt: "2026-09-02T10:00:00Z",
-    }));
+    const payments = paid.map(([fromId, amountCents]) => billPayment(fromId, fromId, me.id, amountCents));
     act(() => {
       useAppStore.setState({ groups: { g1: snapshot("g1", { members, payments }) } });
     });
@@ -500,14 +488,7 @@ describe("BillPayment", () => {
         g1: snapshot("g1", {
           members,
           balances: owesCaio(10000),
-          payments: payments.map(([id, amountCents]) => ({
-            id,
-            expenseId: "exp-1",
-            fromId: me.id,
-            toUserId: "caio",
-            amountCents,
-            createdAt: "2026-09-02T10:00:00Z",
-          })),
+          payments: payments.map(([id, amountCents]) => billPayment(id, me.id, "caio", amountCents)),
           expenseVersions: { "exp-1": versionNo },
         }),
       },

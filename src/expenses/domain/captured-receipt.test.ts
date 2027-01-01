@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeReceiptExpenseResult } from "@/expenses/domain/captured-receipt";
-import { type ExpenseDecodeIssue } from "./captured-parts";
 import { MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS } from "@/ledger/domain/expense-limits";
+import { issueOf, okValue } from "@/test/result";
 
 function baseReceiptResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -20,18 +20,14 @@ function decodeOcr(raw: unknown) {
   return decodeReceiptExpenseResult(raw);
 }
 
-function issueOf(r: { ok: false; issue: ExpenseDecodeIssue }): ExpenseDecodeIssue {
-  return r.issue;
-}
-
 describe("captured ocr expense — happy paths", () => {
   it("decodes a valid single_amount result with no fee/items", () => {
     const r = decodeOcr(baseReceiptResult());
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.source).toBe("ocr");
-    expect(r.value.merchantName).toBeNull();
-    expect(r.value.money.outcome).toBe("complete");
+    const value = okValue(r);
+    expect(value.source).toBe("ocr");
+    expect(value.merchantName).toBeNull();
+    expect(value.money.outcome).toBe("complete");
   });
 
   it("decodes a valid itemized result with a real service fee and fixed fee", () => {
@@ -49,20 +45,20 @@ describe("captured ocr expense — happy paths", () => {
       }),
     );
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.value.merchantName).toBe("Restaurante Novo");
-    if (r.value.money.outcome === "complete") {
-      expect(r.value.money.items).toHaveLength(2);
-      expect(r.value.money.summary.serviceFeeCents).toBe(573); // half-up 5730*1000/10000
+    const value = okValue(r);
+    expect(value.merchantName).toBe("Restaurante Novo");
+    if (value.money.outcome === "complete") {
+      expect(value.money.items).toHaveLength(2);
+      expect(value.money.summary.serviceFeeCents).toBe(573); // half-up 5730*1000/10000
     }
   });
 
   it("returns a recursively frozen result", () => {
     const r = decodeOcr(baseReceiptResult());
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
+    const value = okValue(r);
     expect(() => {
-      (r.value as { merchantName: string | null }).merchantName = "hacked";
+      (value as { merchantName: string | null }).merchantName = "hacked";
     }).toThrow();
   });
 });
@@ -73,7 +69,6 @@ describe("captured ocr expense — exact root keys", () => {
     delete raw.fixedFeesCents;
     const r = decodeOcr(raw);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "ocr",
@@ -85,7 +80,6 @@ describe("captured ocr expense — exact root keys", () => {
   it("rejects an unknown extra root key (e.g. a chat-only field)", () => {
     const r = decodeOcr(baseReceiptResult({ title: "Jantar" }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "ocr",
@@ -97,7 +91,6 @@ describe("captured ocr expense — exact root keys", () => {
   it("rejects a null root", () => {
     const r = decodeOcr(null);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "ocr",
@@ -129,7 +122,6 @@ describe("captured ocr expense — never mounts an incomplete/zero/unreconciled 
   it("rejects a zero-total receipt outright (scan_review never tolerates edit-only empty)", () => {
     const r = decodeOcr(baseReceiptResult({ totalAmountCents: 0 }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({ code: "incomplete_expense" });
   });
 
@@ -142,7 +134,6 @@ describe("captured ocr expense — never mounts an incomplete/zero/unreconciled 
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r).code).toBe("line_total_mismatch");
   });
 
@@ -155,7 +146,6 @@ describe("captured ocr expense — never mounts an incomplete/zero/unreconciled 
       }),
     );
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "itemized_shape_mismatch",
       reason: "nonempty_items_zero_total",
@@ -165,7 +155,6 @@ describe("captured ocr expense — never mounts an incomplete/zero/unreconciled 
   it("rejects a single_amount receipt carrying a nonzero fee (fees require items to distribute against)", () => {
     const r = decodeOcr(baseReceiptResult({ expenseType: "single_amount", serviceFeeBasisPoints: 1000 }));
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_fee_configuration",
       reason: "single_amount_fee",
@@ -184,7 +173,6 @@ describe("captured ocr expense — never mounts an incomplete/zero/unreconciled 
     });
     const r = decodeOcr(raw);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "ocr",
@@ -201,7 +189,6 @@ describe("captured ocr expense — never mounts an incomplete/zero/unreconciled 
     });
     const r = decodeOcr(raw);
     expect(r.ok).toBe(false);
-    if (r.ok) return;
     expect(issueOf(r)).toEqual({
       code: "invalid_structure",
       source: "ocr",

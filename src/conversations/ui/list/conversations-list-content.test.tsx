@@ -6,7 +6,7 @@ import { useAppStore } from "@/store/app-store";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/groups/ui/money-read-state";
 import { useKeyStore } from "@/keys/application/keys-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
+import type { Group, GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me, Person } from "@/people/domain/person";
 import {
@@ -73,6 +73,25 @@ function invitedDm(): GroupSnapshot {
   return makeDmSnapshot(carol, {
     members: [membership("dm-1", me, { status: "invited", invitedBy: carol.id }), membership("dm-1", carol)],
   });
+}
+
+/** The viewer owes Carol the given amount in their DM. */
+function dmOwing(cents: number): GroupSnapshot {
+  return makeDmSnapshot(carol, { balances: [balance(me.id, -cents), balance(carol.id, cents)] });
+}
+
+function dmGroup(id: string, counterparty: Person, fields: Partial<Group> = {}): Group {
+  return {
+    id,
+    kind: "dm",
+    name: counterparty.name,
+    creatorId: me.id,
+    dmUserA: me.id,
+    dmUserB: counterparty.id,
+    ledgerVersion: 1,
+    createdAt: "2026-01-01T00:00:00Z",
+    ...fields,
+  };
 }
 
 function seedGroups(snapshots: GroupSnapshot[]) {
@@ -147,31 +166,13 @@ describe("ConversationsListContent", () => {
 
   it("links a closed copy and the active pair of one counterpart without writes", () => {
     const closedCopy = makeDmSnapshot(carol, {
-      group: {
-        id: "dm-closed",
-        kind: "dm",
-        name: carol.name,
-        creatorId: me.id,
-        dmUserA: me.id,
-        dmUserB: carol.id,
-        ledgerVersion: 1,
-        createdAt: "2026-01-01T00:00:00Z",
-      },
+      group: dmGroup("dm-closed", carol),
       dmState: "declined",
       unreadCount: 0,
       lastMessage: lastMessage(carol, "Encerrei essa conversa", "2026-01-01T10:00:00Z"),
     });
     const activeCopy = makeDmSnapshot(carol, {
-      group: {
-        id: "dm-live",
-        kind: "dm",
-        name: carol.name,
-        creatorId: me.id,
-        dmUserA: me.id,
-        dmUserB: carol.id,
-        ledgerVersion: 1,
-        createdAt: "2026-01-02T00:00:00Z",
-      },
+      group: dmGroup("dm-live", carol, { createdAt: "2026-01-02T00:00:00Z" }),
     });
     seedGroups([closedCopy, activeCopy]);
 
@@ -206,11 +207,7 @@ describe("ConversationsListContent", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Todas" }));
     act(() => {
       useKeyStore.setState({ lockedGroupIds: [] });
-      seedGroups([
-        makeDmSnapshot(carol, {
-          balances: [balance(me.id, -1200), balance(carol.id, 1200)],
-        }),
-      ]);
+      seedGroups([dmOwing(1200)]);
     });
 
     expect(screen.getByTestId("conversation-row-dm").textContent).toMatch(/−R\$\s12,00/);
@@ -221,11 +218,7 @@ describe("ConversationsListContent", () => {
     ["error", { "dm-1": FAILED }],
     ["locked", { "dm-1": LOCKED }],
   ])("keeps a %s balance out of the row and out of every balance filter", (kind, ledgerRead) => {
-    seedGroups([
-      makeDmSnapshot(carol, {
-        balances: [balance(me.id, -1200), balance(carol.id, 1200)],
-      }),
-    ]);
+    seedGroups([dmOwing(1200)]);
     useAppStore.setState({ ledgerRead });
 
     render(<ConversationsListContent />);
@@ -243,11 +236,7 @@ describe("ConversationsListContent", () => {
   });
 
   it("shows the balance in place once the conversation's money is ready", () => {
-    seedGroups([
-      makeDmSnapshot(carol, {
-        balances: [balance(me.id, -1200), balance(carol.id, 1200)],
-      }),
-    ]);
+    seedGroups([dmOwing(1200)]);
     useAppStore.setState({ ledgerRead: {} });
     render(<ConversationsListContent />);
     expect(screen.getByTestId("conversation-row-dm").textContent).not.toContain("R$");
@@ -272,16 +261,7 @@ describe("ConversationsListContent", () => {
 
   it("renders invitation rows without preview or unread state", () => {
     const dm = makeDmSnapshot(carol, {
-      group: {
-        id: "dm-1",
-        kind: "dm",
-        name: "Carol Souza",
-        creatorId: carol.id,
-        dmUserA: carol.id,
-        dmUserB: me.id,
-        ledgerVersion: 1,
-        createdAt: "2026-01-01T00:00:00Z",
-      },
+      group: dmGroup("dm-1", carol, { creatorId: carol.id, dmUserA: carol.id, dmUserB: me.id }),
       members: [
         membership("dm-1", me, { status: "invited", invitedBy: carol.id }),
         membership("dm-1", carol, { acceptedAt: "2026-01-01T00:00:00Z" }),
@@ -342,29 +322,11 @@ describe("ConversationsListContent", () => {
 
   it("composes search and balance filters", () => {
     const carolDm = makeDmSnapshot(carol, {
-      group: {
-        id: "dm-carol",
-        kind: "dm",
-        name: carol.name,
-        creatorId: me.id,
-        dmUserA: me.id,
-        dmUserB: carol.id,
-        ledgerVersion: 1,
-        createdAt: "2026-01-01T00:00:00Z",
-      },
+      group: dmGroup("dm-carol", carol),
       balances: [balance(me.id, -1000), balance(carol.id, 1000)],
     });
     const bobDm = makeDmSnapshot(bob, {
-      group: {
-        id: "dm-bob",
-        kind: "dm",
-        name: bob.name,
-        creatorId: me.id,
-        dmUserA: me.id,
-        dmUserB: bob.id,
-        ledgerVersion: 1,
-        createdAt: "2026-01-01T00:00:00Z",
-      },
+      group: dmGroup("dm-bob", bob),
       balances: [balance(me.id, 1000), balance(bob.id, -1000)],
     });
     seedGroups([carolDm, bobDm]);
@@ -400,10 +362,7 @@ describe("ConversationsListContent", () => {
   });
 
   it("shows filtered empty state and clears filters", () => {
-    const dm = makeDmSnapshot(carol, {
-      balances: [balance(me.id, -1000), balance(carol.id, 1000)],
-    });
-    seedGroups([dm]);
+    seedGroups([dmOwing(1000)]);
 
     render(<ConversationsListContent />);
 

@@ -10,8 +10,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { wipeKeystore } from "@/keys/infrastructure/key-database";
 import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
-import { hpkeSeal } from "@/keys/infrastructure/key-wrapping";
-import { accountBundleBytes, KEYRING_WRAP_INFO, keyringWrapAad } from "@/keys/infrastructure/labels";
+import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { importSigningKey } from "@/keys/infrastructure/signing";
 import { type ExpenseVersionMetadata, sealExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
@@ -30,6 +29,7 @@ import {
   OTHER,
   signedProofRow,
   VENDOR_SEED,
+  wrapRow,
 } from "@/test/keys-test-fixtures";
 import { RealtimeServer } from "@/test/realtime-server";
 import { DashboardContent } from "./dashboard-content";
@@ -92,18 +92,7 @@ async function keyring() {
   return {
     groups: groupIds.map((groupId) => ({ groupId, currentEpoch: 1, rotationRequiredAt: null })),
     wraps: await Promise.all(
-      groupIds.map(async (groupId) => ({
-        groupId,
-        epoch: 1,
-        sealed: toPgBytea(
-          await hpkeSeal({
-            recipientPublicRaw: keys.teresinha.encryption.publicRaw,
-            info: utf8(KEYRING_WRAP_INFO),
-            aad: keyringWrapAad(groupId, 1, ME, 1),
-            plaintext: GROUP_KEYS[groupId],
-          }),
-        ),
-      })),
+      groupIds.map((groupId) => wrapRow(keys.teresinha, { groupId, epoch: 1, raw: GROUP_KEYS[groupId] })),
     ),
     pending: [],
     epochs: await Promise.all(

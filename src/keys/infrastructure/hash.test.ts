@@ -1,19 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { toHex, fromPgBytea } from "@/shared/kernel/bytes";
-import { CryptoError } from "@/shared/kernel/crypto-error";
+import { expectCryptoError } from "@/test/crypto";
 import { hmacSha256, hkdfSha256, pbkdf2Sha256, randomBytes, sha256 } from "./hash";
-
-async function expectMalformedCode(promise: Promise<unknown>): Promise<void> {
-  try {
-    await promise;
-  } catch (error) {
-    if (!(error instanceof CryptoError)) throw error;
-    expect(error.code).toBe("malformed");
-    return;
-  }
-  expect.unreachable("expected CryptoError malformed");
-}
 
 describe("sha256", () => {
   it("matches FIPS 180 vectors", async () => {
@@ -76,8 +65,9 @@ describe("hkdfSha256", () => {
 
   it("rejects lengths above 8160 bytes with CryptoError malformed", async () => {
     for (const length of [8161, 536_870_912]) {
-      await expectMalformedCode(
-        hkdfSha256({ ikm: new Uint8Array(1), salt: new Uint8Array(0), info: new Uint8Array(0), length }),
+      await expectCryptoError(
+        () => hkdfSha256({ ikm: new Uint8Array(1), salt: new Uint8Array(0), info: new Uint8Array(0), length }),
+        "malformed",
       );
     }
   });

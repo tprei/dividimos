@@ -4,11 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { parseRoomLinkFragment } from "@/rooms/domain/room-fragment";
 import { writeCredentials } from "@/rooms/infrastructure/room-credentials";
-import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
-import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import { toBase64Url } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
+import { sealRoom } from "@/test/sealed-room";
 import { RoomPageClient } from "./room-page-client";
-import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "5a2f7a1e-1c0b-4d7b-9a53-2737428790aa";
@@ -99,59 +98,26 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 async function seedRoom() {
-  const draft = await sealCreateRoomDraft(
-    {
-      groupTarget: { kind: "new", name: "Boteco do Tonho" },
-      header: roomHeader("Boteco do Tonho", { occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000 }),
-      items: [roomLine("Caldinho de feijão", 2_390, { splitMode: "shared" })],
-      participants: [
-        { id: HOST_SEAT, displayName: "Jussara Prado", userId: HOST_ID },
-        { id: OTAVIO_SEAT, displayName: "Otávio", userId: null },
-        { id: NEIDE_SEAT, displayName: "Neide", userId: null },
-      ],
-    },
-    ROOM_ID,
-    ROOM_KEY,
-  );
-  const [line] = draft.items;
-  server.view = () => ({
-    role: "host",
-    room: {
-      id: ROOM_ID,
-      revision: server.revision,
-      status: "open",
-      headerCt: toPgBytea(draft.headerCt),
-      summaryCt: toPgBytea(draft.summaryCt),
-      selfParticipantId: HOST_SEAT,
-      items: [
-        {
-          id: line.id,
-          ordinal: 0,
-          revision: 0,
-          quantityMilliunits: 1_000,
-          ct: toPgBytea(line.ct),
-          splitMode: "shared",
-        },
-      ],
-      participants: draft.people.map(({ id, ct }, ordinal) => ({
-        id,
-        ordinal,
-        isGuest: id !== HOST_SEAT,
-        removed: server.removed.has(id),
-        erased: false,
-        done: false,
-        personCt: toPgBytea(ct),
-      })),
-      claims: [],
-      topic: `assignment:${ROOM_ID}:${server.removed.size}`,
-    },
-    groupTarget: { kind: "new" },
-    participantRefs: [
-      { participantId: HOST_SEAT, kind: "user", id: HOST_ID },
-      { participantId: OTAVIO_SEAT, kind: "guest", id: null },
-      { participantId: NEIDE_SEAT, kind: "guest", id: null },
+  const sealed = await sealRoom({
+    roomId: ROOM_ID,
+    roomKey: ROOM_KEY,
+    title: "Boteco do Tonho",
+    occurredOn: "2026-12-26",
+    serviceFeeBasisPoints: 1_000,
+    items: [{ description: "Caldinho de feijão", cents: 2_390 }],
+    people: [
+      { id: HOST_SEAT, displayName: "Jussara Prado", userId: HOST_ID },
+      { id: OTAVIO_SEAT, displayName: "Otávio", userId: null },
+      { id: NEIDE_SEAT, displayName: "Neide", userId: null },
     ],
   });
+  server.view = () =>
+    sealed.hostView(HOST_SEAT, {
+      revision: server.revision,
+      itemRevision: 0,
+      people: sealed.people.map((seat) => ({ ...seat, removed: server.removed.has(seat.id) })),
+      topic: `assignment:${ROOM_ID}:${server.removed.size}`,
+    });
 }
 
 async function openRoom(): Promise<UserEvent> {

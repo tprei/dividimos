@@ -1,6 +1,7 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { mocks } from "./new-bill-page-test-support";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
@@ -21,27 +22,6 @@ import { router } from "@/test/next-navigation";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
-
-const mocks = vi.hoisted(() => ({
-  createExpense: vi.fn(),
-  createExpenseWithGroup: vi.fn(),
-  editExpense: vi.fn(),
-  loadExpense: vi.fn(),
-}));
-vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
-vi.mock("@/expenses/application/save-expense", () => ({
-  createExpense: mocks.createExpense,
-  editExpense: mocks.editExpense,
-  expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/expenses/application/create-expense-with-group", () => ({
-  createExpenseWithGroup: mocks.createExpenseWithGroup,
-}));
-vi.mock("@/groups/application/start-direct-message", () => ({
-  dmErrorMessage: (error: unknown) => String(error),
-  startDirectMessage: vi.fn(),
-}));
-vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const bob = namedMember("user-2", "accepted", "Bob Reis");

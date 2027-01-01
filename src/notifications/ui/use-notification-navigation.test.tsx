@@ -21,7 +21,6 @@ class FakeServiceWorkerContainer extends EventTarget {
   }
 }
 
-const originalNavigator = globalThis.navigator;
 let serviceWorker: FakeServiceWorkerContainer;
 
 /** Lets the hook's async handshake settle before assertions. */
@@ -31,31 +30,27 @@ function settle(): Promise<void> {
   return promise;
 }
 
+async function renderReadyHook(): Promise<void> {
+  renderHook(() => useNotificationNavigation());
+  await waitFor(() =>
+    expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
+      type: "notification-navigate-ready",
+    }),
+  );
+}
+
 describe("useNotificationNavigation", () => {
   beforeEach(() => {
     serviceWorker = new FakeServiceWorkerContainer();
-    Object.defineProperty(globalThis, "navigator", {
-      value: { ...originalNavigator, serviceWorker },
-      writable: true,
-      configurable: true,
-    });
+    vi.stubGlobal("navigator", { ...navigator, serviceWorker });
   });
 
   afterEach(() => {
-    Object.defineProperty(globalThis, "navigator", {
-      value: originalNavigator,
-      writable: true,
-      configurable: true,
-    });
+    vi.unstubAllGlobals();
   });
 
   it("pushes a notification destination relayed by the worker", async () => {
-    renderHook(() => useNotificationNavigation());
-    await waitFor(() =>
-      expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
-        type: "notification-navigate-ready",
-      }),
-    );
+    await renderReadyHook();
 
     serviceWorker.receive({ type: "notification-navigate", url: "/app" });
     serviceWorker.receive({ type: "notification-navigate", url: BILL_PATH });
@@ -66,12 +61,7 @@ describe("useNotificationNavigation", () => {
   });
 
   it("acks the relay over the transferred port", async () => {
-    renderHook(() => useNotificationNavigation());
-    await waitFor(() =>
-      expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
-        type: "notification-navigate-ready",
-      }),
-    );
+    await renderReadyHook();
 
     const port = new MessagePort();
     const postMessage = vi.spyOn(port, "postMessage");
@@ -82,12 +72,7 @@ describe("useNotificationNavigation", () => {
   });
 
   it("ignores urls that are not in-app notification paths", async () => {
-    renderHook(() => useNotificationNavigation());
-    await waitFor(() =>
-      expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
-        type: "notification-navigate-ready",
-      }),
-    );
+    await renderReadyHook();
 
     serviceWorker.receive({ type: "notification-navigate", url: "https://evil.example/app" });
     serviceWorker.receive({ type: "notification-navigate", url: "/api/x" });
@@ -110,12 +95,7 @@ describe("useNotificationNavigation", () => {
     { type: "notification-navigate", url: 7 },
     { type: "other", url: BILL_PATH },
   ])("ignores the malformed message %j", async (data) => {
-    renderHook(() => useNotificationNavigation());
-    await waitFor(() =>
-      expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
-        type: "notification-navigate-ready",
-      }),
-    );
+    await renderReadyHook();
 
     serviceWorker.receive(data);
     await settle();
@@ -124,12 +104,7 @@ describe("useNotificationNavigation", () => {
   });
 
   it("navigates on a notification message that carries extra fields", async () => {
-    renderHook(() => useNotificationNavigation());
-    await waitFor(() =>
-      expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
-        type: "notification-navigate-ready",
-      }),
-    );
+    await renderReadyHook();
 
     serviceWorker.receive({ type: "notification-navigate", url: BILL_PATH, extra: true });
 
@@ -149,11 +124,7 @@ describe("useNotificationNavigation", () => {
   });
 
   it("stays inert when service workers are unavailable", () => {
-    Object.defineProperty(globalThis, "navigator", {
-      value: originalNavigator,
-      writable: true,
-      configurable: true,
-    });
+    vi.unstubAllGlobals();
 
     expect(() => renderHook(() => useNotificationNavigation())).not.toThrow();
     expect(router.push).not.toHaveBeenCalled();

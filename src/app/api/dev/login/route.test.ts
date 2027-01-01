@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { jsonPost } from "@/test/json-post";
 import { createMockSupabase, type MockSupabase } from "@/test/mock-supabase";
 
 const TEST_SECRET = "test-secret-value";
@@ -45,11 +46,7 @@ let ssrMock: MockSupabase;
 import { POST } from "./route";
 
 function makeRequest(body: Record<string, unknown>, headers: Record<string, string> = {}) {
-  return new Request("http://localhost/api/dev/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
+  return jsonPost("http://localhost/api/dev/login", body, headers);
 }
 
 function makeAuthedRequest(body: Record<string, unknown>) {

@@ -35,7 +35,7 @@ import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
+import { appendLunch, expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "@/test/ledger-expense-write-test-support";
 import { appendNewExpense } from "./append-expense";
 import { appendExpenseDeletion } from "./change-expense";
 import { newDeleteIntent } from "@/ledger/application/write-intent";
@@ -45,13 +45,7 @@ describe("ledger-write", () => {
   beforeEach(resetLedgerWriteTest);
 
   it("seals version 1 so it opens back to the same money and verifies with the account key", async () => {
-    const ack = await appendNewExpense({
-      ...newExpense(),
-      header: HEADER,
-      payload: PAYLOAD,
-      assignmentRoomId: null,
-      receiptAccessKey: null,
-    });
+    const ack = await appendLunch();
 
     expect(ack).toEqual({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 7, eventId: 41 });
     expect(vi.mocked(loadLedgerThrough).mock.calls).toEqual([[GROUP, 7]]);
@@ -95,9 +89,7 @@ describe("ledger-write", () => {
   });
 
   it("mints guest ids into the money and reports them in p_guest_ids", async () => {
-    await appendNewExpense({
-      ...newExpense(),
-      header: HEADER,
+    await appendLunch({
       payload: {
         ...PAYLOAD,
         participants: [
@@ -107,8 +99,6 @@ describe("ledger-write", () => {
         ],
         shares: [400, 400, 200],
       },
-      assignmentRoomId: null,
-      receiptAccessKey: null,
     });
 
     const args = lastCallArgs();
@@ -131,37 +121,19 @@ describe("ledger-write", () => {
 
   it("sends an HMAC receipt digest for v1 with a receipt key and none without", async () => {
     const chave = "3".repeat(44);
-    await appendNewExpense({
-      ...newExpense(),
-      header: HEADER,
-      payload: PAYLOAD,
-      assignmentRoomId: null,
-      receiptAccessKey: chave,
-    });
+    await appendLunch({ receiptAccessKey: chave });
     let args = lastCallArgs();
     const digest = fromPgBytea(args.p_receipt_digest as string);
     expect(digest).toEqual(await hmacSha256(account.receiptDigestKey, utf8(chave)));
     expect(equalBytes(digest, utf8(chave))).toBe(false);
 
-    await appendNewExpense({
-      ...newExpense(),
-      header: HEADER,
-      payload: PAYLOAD,
-      assignmentRoomId: null,
-      receiptAccessKey: null,
-    });
+    await appendLunch({ receiptAccessKey: null });
     args = lastCallArgs();
     expect(args.p_receipt_digest).toBeUndefined();
   });
 
   it("syncs before validating and waits for its own fact after the ack", async () => {
-    await appendNewExpense({
-      ...newExpense(),
-      header: HEADER,
-      payload: PAYLOAD,
-      assignmentRoomId: null,
-      receiptAccessKey: null,
-    });
+    await appendLunch();
 
     expect(vi.mocked(loadLedger).mock.calls).toEqual([[GROUP]]);
     expect(vi.mocked(loadLedger).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(rpc).mock.invocationCallOrder[0]);
@@ -170,28 +142,12 @@ describe("ledger-write", () => {
 
   it("refuses to write into a group whose fold is blocked", async () => {
     vi.mocked(loadLedger).mockResolvedValue(fakeLedger(state, 3));
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      }),
-    ).rejects.toMatchObject({ code: "group_locked" });
+    await expect(appendLunch()).rejects.toMatchObject({ code: "group_locked" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
   it("rejects a malformed receipt key before any I/O", async () => {
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: "1234 5678",
-      }),
-    ).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(appendLunch({ receiptAccessKey: "1234 5678" })).rejects.toMatchObject({ code: "invalid_argument" });
     expect(vi.mocked(loadLedger).mock.calls).toHaveLength(0);
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
@@ -212,15 +168,7 @@ describe("ledger-write", () => {
       unsupported: false,
     });
     vi.mocked(loadLedgerThrough).mockResolvedValue(fakeLedger(folded));
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      }),
-    ).rejects.toMatchObject({ code: "fact_rejected", cause: "bad_signature" });
+    await expect(appendLunch()).rejects.toMatchObject({ code: "fact_rejected", cause: "bad_signature" });
   });
 
   it("does not confirm another author's version even when its identity and seq match the ack", async () => {
@@ -231,44 +179,21 @@ describe("ledger-write", () => {
       version.authorId = OTHER;
       return ledger;
     });
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      }),
-    ).rejects.toMatchObject({ code: "write_unconfirmed" });
+    await expect(appendLunch()).rejects.toMatchObject({ code: "write_unconfirmed" });
   });
 
   it.each([["network"], ["keys_rate_limited"], ["group_locked"], ["invalid_wire"]] as const)(
     "reports %s while confirming after the expense ack as write_unconfirmed",
     async (code) => {
       vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError(code));
-      await expect(
-        appendNewExpense({
-          ...newExpense(),
-          header: HEADER,
-          payload: PAYLOAD,
-          assignmentRoomId: null,
-          receiptAccessKey: null,
-        }),
-      ).rejects.toMatchObject({ code: "write_unconfirmed" });
+      await expect(appendLunch()).rejects.toMatchObject({ code: "write_unconfirmed" });
       expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
     },
   );
 
   it("resends the same expense under the same ids after a benign confirmation outage", async () => {
     vi.mocked(loadLedgerThrough).mockRejectedValueOnce(new RequestError("network"));
-    const send = () =>
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      });
+    const send = () => appendLunch();
     await expect(send()).rejects.toMatchObject({ code: "write_unconfirmed" });
     const first = lastCallArgs();
 
@@ -298,15 +223,7 @@ describe("ledger-write", () => {
         return ACKS.append_expense_version();
       },
     });
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      }),
-    ).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(appendLunch()).rejects.toMatchObject({ code: "unauthenticated" });
     expect(vi.mocked(loadLedgerThrough).mock.calls).toHaveLength(0);
   });
 
@@ -315,46 +232,22 @@ describe("ledger-write", () => {
       startNewSession();
       throw new RequestError("network");
     });
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      }),
-    ).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(appendLunch()).rejects.toMatchObject({ code: "unauthenticated" });
   });
 
   it("throws unauthenticated without an account and group_locked without the epoch key", async () => {
     useKeyStore.getState().setAccount(null);
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      }),
-    ).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(appendLunch()).rejects.toMatchObject({ code: "unauthenticated" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
 
     useKeyStore.getState().setAccount(account);
     vi.mocked(currentEpochKey).mockRejectedValue(new RequestError("group_locked"));
-    await expect(
-      appendNewExpense({
-        ...newExpense(),
-        header: HEADER,
-        payload: PAYLOAD,
-        assignmentRoomId: null,
-        receiptAccessKey: null,
-      }),
-    ).rejects.toMatchObject({ code: "group_locked" });
+    await expect(appendLunch()).rejects.toMatchObject({ code: "group_locked" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
   it("sends a retry of its own created expense and refuses another author's id before any request", async () => {
-    await seedExpenseAtVersion1();
+    const { entry } = await seedExpenseAtVersion1();
     respondWith({
       append_expense_version: () => ({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 1, eventId: null }),
     });
@@ -369,8 +262,6 @@ describe("ledger-write", () => {
     });
     expect(lastCallArgs().p_client_id).toBe(CLIENT);
 
-    const entry = state.expenses.get(EXPENSE);
-    if (!entry) throw new Error("seed missing");
     entry.versions = entry.versions.map((version) => ({ ...version, authorId: OTHER }));
     vi.mocked(rpc).mockClear();
     await expect(appendNewExpense(retry)).rejects.toMatchObject({ code: "invalid_argument" });
@@ -386,13 +277,7 @@ describe("ledger-write", () => {
       },
     });
 
-    await appendNewExpense({
-      ...newExpense(),
-      header: HEADER,
-      payload: PAYLOAD,
-      assignmentRoomId: null,
-      receiptAccessKey: null,
-    });
+    await appendLunch();
 
     expect(shown).toBe(1000);
     expect(optimisticLedgerState(state).expenses.has(EXPENSE)).toBe(false);

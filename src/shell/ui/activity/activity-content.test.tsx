@@ -11,6 +11,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import { currentSession } from "@/shared/backend/session";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { Me, Person } from "@/people/domain/person";
+import type { ResourceReadState } from "@/shared/kernel/read-state";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
 import { signedInUser, person as sharedPerson, membership, snapshot } from "@/test/store-fixtures";
 import { groupEvent } from "@/test/conversation-fixtures";
@@ -154,6 +155,20 @@ const activeSettlement: Settlement = sharedSettlement({
   createdAt: "2026-09-06T13:00:00Z",
 });
 
+function seedEmptyFeed(read: ResourceReadState) {
+  useAppStore.setState({
+    activity: { items: [], oldestId: null, complete: false, readIds: [], dismissedIds: [] },
+    reads: { activity: read },
+  });
+}
+
+function seedRecordedPayment() {
+  useAppStore.setState({
+    groups: { "group-1": groupNormal, "group-dm": { ...groupDm, settlements: [activeSettlement] } },
+    settlementDetails: { "sett-789": activeSettlement },
+  });
+}
+
 describe("ActivityContent", () => {
   beforeEach(async () => {
     useAppStore.setState({
@@ -176,16 +191,7 @@ describe("ActivityContent", () => {
   });
 
   it("shows a retry instead of an empty history when the first read failed", () => {
-    useAppStore.setState({
-      activity: {
-        items: [],
-        oldestId: null,
-        complete: false,
-        readIds: [],
-        dismissedIds: [],
-      },
-      reads: { activity: { status: "error", code: "network" } },
-    });
+    seedEmptyFeed({ status: "error", code: "network" });
 
     render(<ActivityContent />);
 
@@ -194,17 +200,8 @@ describe("ActivityContent", () => {
   });
 
   it("does not record a view when the read failed", () => {
-    useAppStore.setState({
-      activityViewedAt: {},
-      activity: {
-        items: [],
-        oldestId: null,
-        complete: false,
-        readIds: [],
-        dismissedIds: [],
-      },
-      reads: { activity: { status: "error", code: "network" } },
-    });
+    useAppStore.setState({ activityViewedAt: {} });
+    seedEmptyFeed({ status: "error", code: "network" });
 
     render(<ActivityContent />);
 
@@ -367,13 +364,7 @@ describe("ActivityContent", () => {
   }
 
   it("asks before undoing a payment, naming both people", () => {
-    useAppStore.setState({
-      groups: {
-        "group-1": groupNormal,
-        "group-dm": { ...groupDm, settlements: [activeSettlement] },
-      },
-      settlementDetails: { "sett-789": activeSettlement },
-    });
+    seedRecordedPayment();
     render(<ActivityContent />);
     const dialog = within(openUndo());
 
@@ -383,13 +374,7 @@ describe("ActivityContent", () => {
   });
 
   it("dismisses confirmation with Escape without voiding the payment", async () => {
-    useAppStore.setState({
-      groups: {
-        "group-1": groupNormal,
-        "group-dm": { ...groupDm, settlements: [activeSettlement] },
-      },
-      settlementDetails: { "sett-789": activeSettlement },
-    });
+    seedRecordedPayment();
     render(<ActivityContent />);
     openUndo();
 
@@ -401,13 +386,7 @@ describe("ActivityContent", () => {
   });
 
   it("voids the payment after confirmation", async () => {
-    useAppStore.setState({
-      groups: {
-        "group-1": groupNormal,
-        "group-dm": { ...groupDm, settlements: [activeSettlement] },
-      },
-      settlementDetails: { "sett-789": activeSettlement },
-    });
+    seedRecordedPayment();
     render(<ActivityContent />);
     fireEvent.click(within(openUndo()).getByRole("button", { name: "Desfazer" }));
 
@@ -426,13 +405,7 @@ describe("ActivityContent", () => {
 
   it("handles error gracefully when voidSettlement fails from activity dialog", async () => {
     vi.mocked(voidSettlement).mockRejectedValueOnce(new Error("Erro de rede"));
-    useAppStore.setState({
-      groups: {
-        "group-1": groupNormal,
-        "group-dm": { ...groupDm, settlements: [activeSettlement] },
-      },
-      settlementDetails: { "sett-789": activeSettlement },
-    });
+    seedRecordedPayment();
     render(<ActivityContent />);
     fireEvent.click(within(openUndo()).getByRole("button", { name: "Desfazer" }));
 
@@ -533,16 +506,7 @@ describe("ActivityContent", () => {
   });
 
   it("renders empty state when items is empty", () => {
-    useAppStore.setState({
-      activity: {
-        items: [],
-        oldestId: null,
-        complete: false,
-        readIds: [],
-        dismissedIds: [],
-      },
-      reads: { activity: { status: "ready" } },
-    });
+    seedEmptyFeed({ status: "ready" });
 
     render(<ActivityContent />);
 

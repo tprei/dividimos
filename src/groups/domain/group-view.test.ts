@@ -134,6 +134,29 @@ function metadata(overrides: Partial<OpenedGroupMetadata> = {}): OpenedGroupMeta
   });
 }
 
+/** A bill Ana records and pays, `each` for her and `each` for Bruno. */
+function anaBill(input: { expenseId: string; versionNo: number; each: number; minute: number }): DecryptedFact {
+  const { each, ...fields } = input;
+  const money = split(A, [
+    [A, each],
+    [B, each],
+  ]);
+  return version({ ...fields, authorId: A, money });
+}
+
+/** Projects with the money confirmed; the shown fold is the recorded one unless given. */
+function projectConfirmed(
+  ledger: CachedGroupLedger,
+  view: {
+    viewerId: string;
+    contents: Parameters<typeof projectGroup>[0]["contents"];
+    meta?: OpenedGroupMetadata;
+    shown?: CachedGroupLedger["state"];
+  },
+) {
+  return projectGroup({ meta: metadata(), shown: ledger.state, ...view, ledger, moneyConfirmed: true });
+}
+
 function tripFacts(): DecryptedFact[] {
   const dinner = split(A, [
     [A, 1000],
@@ -189,14 +212,7 @@ describe("projectGroup", () => {
   it("projects money from the fold and structure from metadata", () => {
     const meta = metadata();
     const ledger = ledgerOf(tripFacts());
-    const { snapshot, health } = projectGroup({
-      meta,
-      ledger,
-      shown: ledger.state,
-      contents: tripContents,
-      viewerId: A,
-      moneyConfirmed: true,
-    });
+    const { snapshot, health } = projectConfirmed(ledger, { meta, contents: tripContents, viewerId: A });
 
     expect(snapshot).toMatchObject({
       group: meta.group,
@@ -312,25 +328,11 @@ describe("projectGroup", () => {
 
   it("keeps former members only while they carry a net and shows an archived group with the viewer's net as active", () => {
     const ledger = ledgerOf(tripFacts());
-    const owed = projectGroup({
-      meta: metadata(),
-      ledger,
-      shown: ledger.state,
-      contents: tripContents,
-      viewerId: A,
-      moneyConfirmed: true,
-    }).snapshot;
+    const owed = projectConfirmed(ledger, { contents: tripContents, viewerId: A }).snapshot;
     expect(owed.formerMembers).toEqual([carla]);
     expect(owed.archivedAt).toBeNull();
 
-    const settled = projectGroup({
-      meta: metadata(),
-      ledger,
-      shown: ledger.state,
-      contents: tripContents,
-      viewerId: B,
-      moneyConfirmed: true,
-    }).snapshot;
+    const settled = projectConfirmed(ledger, { contents: tripContents, viewerId: B }).snapshot;
     expect(settled.archivedAt).toBe("2026-11-01T00:00:00.000Z");
     expect(settled.recentExpenses.find(({ id }) => id === E2)).toMatchObject({ myShareCents: 1000, myPaidCents: 2000 });
   });
@@ -360,14 +362,7 @@ describe("projectGroup", () => {
       [E4, new Map([[1, content("Almoço")]])],
       [E5, new Map([[1, content("Cinema")]])],
     ]);
-    const { snapshot, health } = projectGroup({
-      meta: metadata(),
-      ledger,
-      shown: ledger.state,
-      contents,
-      viewerId: A,
-      moneyConfirmed: true,
-    });
+    const { snapshot, health } = projectConfirmed(ledger, { contents, viewerId: A });
 
     expect(health[E1]).toMatchObject({ contentInconsistent: true, invalidLatest: false, lastRecordedVersionNo: 1 });
     expect(snapshot.recentExpenses.find(({ id }) => id === E1)).toMatchObject({ title: "", occurredOn: "" });
@@ -402,14 +397,7 @@ describe("projectGroup", () => {
       dmState: "normal",
       overview: { avatar: { kind: "initials" } },
     });
-    const { snapshot } = projectGroup({
-      meta,
-      ledger,
-      shown: ledger.state,
-      contents: new Map(),
-      viewerId: A,
-      moneyConfirmed: true,
-    });
+    const { snapshot } = projectConfirmed(ledger, { meta, contents: new Map(), viewerId: A });
 
     expect(snapshot.expenseCount).toBe(21);
     expect(snapshot.recentExpenses.map(({ id }) => id)).toEqual(expenseIds.slice(1).reverse());
@@ -418,42 +406,10 @@ describe("projectGroup", () => {
   });
 
   it("reads each expense's recorded version from the confirmed fold and its shown version from the shown one", () => {
-    const facts = [
-      membership(A),
-      membership(B),
-      version({
-        expenseId: E1,
-        versionNo: 1,
-        authorId: A,
-        money: split(A, [
-          [A, 500],
-          [B, 500],
-        ]),
-        minute: 1,
-      }),
-    ];
+    const facts = [membership(A), membership(B), anaBill({ expenseId: E1, versionNo: 1, each: 500, minute: 1 })];
     const confirmed = ledgerOf(facts);
-    const shown = ledgerOf([
-      ...facts,
-      version({
-        expenseId: E1,
-        versionNo: 2,
-        authorId: A,
-        money: split(A, [
-          [A, 1000],
-          [B, 1000],
-        ]),
-        minute: 2,
-      }),
-    ]);
-    const { snapshot, health } = projectGroup({
-      meta: metadata(),
-      ledger: confirmed,
-      shown: shown.state,
-      contents: new Map(),
-      viewerId: A,
-      moneyConfirmed: true,
-    });
+    const shown = ledgerOf([...facts, anaBill({ expenseId: E1, versionNo: 2, each: 1000, minute: 2 })]);
+    const { snapshot, health } = projectConfirmed(confirmed, { shown: shown.state, contents: new Map(), viewerId: A });
 
     expect(health[E1]).toMatchObject({ lastRecordedVersionNo: 1 });
     expect(snapshot.recentExpenses.find(({ id }) => id === E1)).toMatchObject({ versionNo: 2 });
@@ -470,28 +426,12 @@ describe("projectGroup payments", () => {
     const ledger = ledgerOf([
       membership(A),
       membership(B),
-      version({
-        expenseId: E1,
-        versionNo: 1,
-        authorId: A,
-        money: split(A, [
-          [A, 500],
-          [B, 500],
-        ]),
-        minute: 1,
-      }),
+      anaBill({ expenseId: E1, versionNo: 1, each: 500, minute: 1 }),
       payment({ id: linked, fromId: B, toUserId: A, amountCents: 400, minute: 2, billExpenseId: E1 }),
       ...newer.map((id, index) => payment({ id, fromId: B, toUserId: A, amountCents: 1, minute: 3 + index })),
     ]);
 
-    const { snapshot } = projectGroup({
-      meta: metadata(),
-      ledger,
-      shown: ledger.state,
-      contents: new Map(),
-      viewerId: A,
-      moneyConfirmed: true,
-    });
+    const { snapshot } = projectConfirmed(ledger, { contents: new Map(), viewerId: A });
 
     expect(snapshot.settlements).toHaveLength(50);
     expect(snapshot.settlements.map(({ id }) => id)).not.toContain(linked);
@@ -509,16 +449,7 @@ describe("projectGroup payments", () => {
     const facts = [
       membership(A),
       membership(B),
-      version({
-        expenseId: E1,
-        versionNo: 1,
-        authorId: A,
-        money: split(A, [
-          [A, 500],
-          [B, 500],
-        ]),
-        minute: 1,
-      }),
+      anaBill({ expenseId: E1, versionNo: 1, each: 500, minute: 1 }),
       payment({ id: S1, fromId: B, toUserId: A, amountCents: 300, minute: 2, billExpenseId: E1 }),
       payment({ id: S2, fromId: B, toUserId: A, amountCents: 200, minute: 3, billExpenseId: E1 }),
     ];
@@ -550,26 +481,10 @@ describe("projectGroup edit refusals", () => {
       membership(B),
       membership(C),
       version({ expenseId: E1, versionNo: 1, authorId: A, money: room, minute: 1 }),
-      version({
-        expenseId: E2,
-        versionNo: 1,
-        authorId: A,
-        money: split(A, [
-          [A, 500],
-          [B, 500],
-        ]),
-        minute: 2,
-      }),
+      anaBill({ expenseId: E2, versionNo: 1, each: 500, minute: 2 }),
     ]);
     const refusalsFor = (viewerId: string) =>
-      projectGroup({
-        meta: metadata(),
-        ledger,
-        shown: ledger.state,
-        contents: new Map(),
-        viewerId,
-        moneyConfirmed: true,
-      }).snapshot.editRefusals;
+      projectConfirmed(ledger, { contents: new Map(), viewerId }).snapshot.editRefusals;
 
     expect(refusalsFor(A)).toEqual({});
     expect(refusalsFor(B)).toEqual({ [E1]: "assignment_room_editor" });

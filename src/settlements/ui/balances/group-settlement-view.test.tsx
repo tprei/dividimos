@@ -100,6 +100,11 @@ function seed(snapshotValue: GroupSnapshot, meId: string = me.id) {
   });
 }
 
+function show(value: GroupSnapshot, meId: string = me.id) {
+  seed(value, meId);
+  return render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={meId} />);
+}
+
 beforeEach(() => {
   useAppStore.getState().reset();
   pixModalProps.length = 0;
@@ -115,9 +120,7 @@ beforeEach(() => {
 describe("GroupSettlementView", () => {
   it("shows every open balance once, credits first and the largest debt last", () => {
     const value = snapshot();
-    seed(value);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
+    show(value);
 
     const balances = within(screen.getByRole("region", { name: "Saldo de cada um" }));
     expect(balances.getAllByText(/ (recebe|paga) R\$/).map((line) => line.textContent)).toEqual([
@@ -130,9 +133,7 @@ describe("GroupSettlementView", () => {
 
   it("lists my payments apart from the ones between other people", () => {
     const value = snapshot();
-    seed(value);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
+    show(value);
 
     expect(screen.getByRole("region", { name: "Seu saldo" })).toHaveTextContent(/Você deve nesse grupo\s*R\$\s80,00/);
     expect(within(screen.getByRole("region", { name: "Seus acertos" })).getAllByRole("button")).toHaveLength(2);
@@ -143,9 +144,7 @@ describe("GroupSettlementView", () => {
 
   it("renders third-party transfers without payment actions", () => {
     const value = snapshot();
-    seed(value);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
+    show(value);
 
     const danRow = document.getElementById("transfer-user-4-user-3")!;
     expect(within(danRow).getByTitle("Dan Silva")).toBeVisible();
@@ -156,9 +155,7 @@ describe("GroupSettlementView", () => {
   it("opens PixQrModal in pay mode only from my payable rows", async () => {
     const user = userEvent.setup();
     const value = snapshot();
-    seed(value);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
+    show(value);
 
     const transfers = screen.getByRole("region", { name: "Seus acertos" });
     expect(within(transfers).getAllByRole("button", { name: /^Pagar/ })).toHaveLength(2);
@@ -187,9 +184,7 @@ describe("GroupSettlementView", () => {
   it("opens PixQrModal in collect mode from my receivable rows", async () => {
     const user = userEvent.setup();
     const value = snapshot();
-    seed(value, "user-2");
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-2" />);
+    show(value, "user-2");
 
     const balance = screen.getByRole("region", { name: "Seu saldo" });
     expect(balance).toHaveTextContent(/Você recebe de Tiago\s*R\$\s21,00/);
@@ -217,9 +212,7 @@ describe("GroupSettlementView", () => {
 
   it("keeps third-party rows read-only", () => {
     const value = snapshot();
-    seed(value);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
+    show(value);
 
     const row = screen.getByLabelText("Outro pagamento: Dan Silva paga R$ 90,00 para Carlos Souza");
     expect(row).toBeInTheDocument();
@@ -229,8 +222,7 @@ describe("GroupSettlementView", () => {
   it("lets the accepted creditor record a partial receipt from the pinned guest", async () => {
     const user = userEvent.setup();
     const value = guestDebt();
-    seed(value, "user-3");
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
+    show(value, "user-3");
 
     await user.click(screen.getByRole("button", { name: /^Recebi do convidado: Bruno/ }));
     const sheet = screen.getByRole("dialog", { name: "Registrar recebimento" });
@@ -270,8 +262,7 @@ describe("GroupSettlementView", () => {
 
   it.each(["user-4", guest.id])("hides guest receipt actions from %s", (viewerId) => {
     const value = guestDebt();
-    seed(value, viewerId);
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={viewerId} />);
+    show(value, viewerId);
 
     expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
   });
@@ -280,16 +271,14 @@ describe("GroupSettlementView", () => {
     const value = guestDebt({
       members: [member("user-3", "carlos", "Carlos Souza", "invited")],
     });
-    seed(value, "user-3");
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
+    show(value, "user-3");
 
     expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
   });
 
   it("shows a former guest's frozen transfer and balance without an action", () => {
     const value = guestDebt({ guests: [], formerGuests: [guest] });
-    seed(value, "user-3");
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId="user-3" />);
+    show(value, "user-3");
 
     const row = document.getElementById("transfer-guest-1-user-3")!;
     expect(within(row).getByText("Bruno")).toBeVisible();
@@ -338,9 +327,7 @@ describe("GroupSettlementView", () => {
       guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 }],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-3", toId: "guest-1", amountCents: 4000 }],
     });
-    seed(guestSnapshot, "user-3");
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={guestSnapshot} meId="user-3" />);
+    show(guestSnapshot, "user-3");
 
     const guestRow = document.getElementById("transfer-user-3-guest-1")!;
     expect(within(guestRow).getByText("Bruno")).toBeInTheDocument();
@@ -351,9 +338,7 @@ describe("GroupSettlementView", () => {
 
   it("selecting a graph edge highlights and announces the matching transfer row", async () => {
     const value = snapshot();
-    seed(value);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
+    show(value);
     await userEvent.click(screen.getByText("Como os pagamentos se simplificam"));
 
     fireEvent.click(
@@ -372,9 +357,7 @@ describe("GroupSettlementView", () => {
       balances: [sharedBalance("user-1", -3000), sharedBalance("user-2", 3000)],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 }],
     });
-    seed(pending);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={pending} meId="user-1" />);
+    show(pending, "user-1");
 
     const row = screen.getByLabelText("Aguardando o convite: Tiago Silva paga R$ 30,00 para Bia Costa");
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
@@ -388,9 +371,7 @@ describe("GroupSettlementView", () => {
       balances: [sharedBalance("user-1", 3000), sharedBalance("user-2", -3000)],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-2", toId: "user-1", amountCents: 3000 }],
     });
-    seed(pending);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={pending} meId="user-1" />);
+    show(pending, "user-1");
 
     expect(screen.queryByRole("button", { name: /^Cobrar/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Aguardando o convite: Bia Costa paga R$ 30,00 para Tiago Silva")).toBeInTheDocument();
@@ -402,9 +383,7 @@ describe("GroupSettlementView", () => {
       balances: [sharedBalance("user-1", -3000), sharedBalance("user-2", 3000)],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 }],
     });
-    seed(accepted);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={accepted} meId="user-1" />);
+    show(accepted, "user-1");
 
     expect(
       within(screen.getByRole("region", { name: "Seu saldo" })).getByRole("button", { name: /^Pagar/ }),
@@ -421,9 +400,7 @@ describe("GroupSettlementView", () => {
       pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-9", amountCents: 4143 }],
       formerMembers: [jennie],
     });
-    seed(value);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={value} meId={me.id} />);
+    show(value);
 
     const row = document.getElementById("transfer-user-1-user-9")!;
     expect(within(row).getByTitle("Jennie Kim")).toBeInTheDocument();
@@ -477,9 +454,7 @@ describe("GroupSettlementView", () => {
       balances: [sharedBalance("user-1", 0)],
       pairwiseEdges: [],
     });
-    seed(settled);
-
-    render(<GroupSettlementView unread={null} groupId={groupId} snapshot={settled} meId={me.id} />);
+    show(settled);
 
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saldo de cada um" })).not.toBeInTheDocument();

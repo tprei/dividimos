@@ -119,8 +119,11 @@ describe("NativeVersionGate", () => {
     expect(screen.queryByRole("heading", { name: UPDATE_HEADING })).not.toBeInTheDocument();
   });
 
-  it("passes web through without reading native app info", async () => {
-    getPlatform.mockReturnValue("web");
+  it.each([
+    ["passes web through without reading native app info", "web"],
+    ["passes a disabled native platform through without reading native app info", "android"],
+  ])("%s", async (_, platform) => {
+    getPlatform.mockReturnValue(platform);
     getInfo.mockRejectedValue(new Error("não deve ler a versão nativa"));
 
     renderGate("rota");
@@ -131,34 +134,16 @@ describe("NativeVersionGate", () => {
     expect(screen.queryByRole("heading", { name: CHECK_ERROR_HEADING })).not.toBeInTheDocument();
   });
 
-  it("passes a disabled native platform through without reading native app info", async () => {
-    getPlatform.mockReturnValue("android");
-    getInfo.mockRejectedValue(new Error("não deve ler a versão nativa"));
-
-    renderGate("rota");
-
-    await waitFor(() => expect(getPlatform).toHaveBeenCalled());
-    expect(getInfo).not.toHaveBeenCalled();
-    expect(screen.getByText("Conteúdo da rota: rota")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: CHECK_ERROR_HEADING })).not.toBeInTheDocument();
-  });
-
-  it("keeps children blocked when the build is malformed", async () => {
+  it.each([
+    ["keeps children blocked when the build is malformed", () => getInfo.mockResolvedValue({ build: "12abc" })],
+    [
+      "keeps children blocked when the native info read rejects",
+      () => getInfo.mockRejectedValue(new Error("ponte nativa indisponível")),
+    ],
+  ])("%s", async (_, answerInfo) => {
     minimums.android = 10;
     getPlatform.mockReturnValue("android");
-    getInfo.mockResolvedValue({ build: "12abc" });
-
-    renderGate("rota");
-
-    await screen.findByRole("heading", { name: CHECK_ERROR_HEADING });
-    expect(screen.queryByText("Conteúdo da rota: rota")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
-  });
-
-  it("keeps children blocked when the native info read rejects", async () => {
-    minimums.android = 10;
-    getPlatform.mockReturnValue("android");
-    getInfo.mockRejectedValue(new Error("ponte nativa indisponível"));
+    answerInfo();
 
     renderGate("rota");
 

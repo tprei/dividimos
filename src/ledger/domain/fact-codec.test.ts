@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ValidationResult } from "@/shared/kernel/result";
-import { wireMutations } from "@/test/wire-mutations";
+import { acceptedMutations } from "@/test/wire-mutations";
 import {
   encodeMoneyV1,
   decodeMoneyV1,
@@ -732,19 +732,15 @@ describe("decodeSettlementMoneyV1 rejects", () => {
 
 describe("accepted single-key wire mutations", () => {
   it("money accepts exactly these mutations", () => {
-    expect(
-      wireMutations(baseMoney())
-        .filter((m) => decodeMoneyV1(JSON.stringify(m.value)).ok)
-        .map((m) => m.label),
-    ).toEqual(["v=1", "assignmentRoomId=null", "assignmentRoomId=NaN"]);
+    expect(acceptedMutations(baseMoney(), (value) => decodeMoneyV1(JSON.stringify(value)).ok)).toEqual([
+      "v=1",
+      "assignmentRoomId=null",
+      "assignmentRoomId=NaN",
+    ]);
   });
 
   it("content accepts exactly these mutations", () => {
-    expect(
-      wireMutations(baseContent())
-        .filter((m) => decodeContent(JSON.stringify(m.value)).ok)
-        .map((m) => m.label),
-    ).toEqual([
+    expect(acceptedMutations(baseContent(), (value) => decodeContent(JSON.stringify(value)).ok)).toEqual([
       "v=1",
       "title=x",
       "title=bytea",
@@ -768,9 +764,7 @@ describe("accepted single-key wire mutations", () => {
 
   it("settlement money accepts exactly these mutations", () => {
     expect(
-      wireMutations(baseSettlementMoney())
-        .filter((m) => decodeSettlementMoneyV1(JSON.stringify(m.value)).ok)
-        .map((m) => m.label),
+      acceptedMutations(baseSettlementMoney(), (value) => decodeSettlementMoneyV1(JSON.stringify(value)).ok),
     ).toEqual(["v=1", "amountCents=1", "allowOverpay=true"]);
   });
 });

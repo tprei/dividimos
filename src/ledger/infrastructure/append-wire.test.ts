@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wireMutations } from "@/test/wire-mutations";
+import { acceptedMutations } from "@/test/wire-mutations";
 import type { SettlementEnvelope } from "./fact-envelope";
 import {
   billSettlementArgs,
@@ -69,11 +69,7 @@ describe("append acknowledgments preserve nullable eventId", () => {
   });
 
   it("accepts only the expense ack mutations the old decoder accepted", () => {
-    expect(
-      wireMutations(EXPENSE_ACK)
-        .filter((m) => decodeExpenseAppendAck(m.value).ok)
-        .map((m) => m.label),
-    ).toEqual([
+    expect(acceptedMutations(EXPENSE_ACK, (value) => decodeExpenseAppendAck(value).ok)).toEqual([
       "expenseId=x",
       "expenseId=bytea",
       "expenseId=badBytea",
@@ -97,11 +93,7 @@ describe("append acknowledgments preserve nullable eventId", () => {
   });
 
   it("accepts only the settlement ack mutations the old decoder accepted", () => {
-    expect(
-      wireMutations(SETTLEMENT_ACK)
-        .filter((m) => decodeSettlementAppendAck(m.value).ok)
-        .map((m) => m.label),
-    ).toEqual([
+    expect(acceptedMutations(SETTLEMENT_ACK, (value) => decodeSettlementAppendAck(value).ok)).toEqual([
       "settlementId=x",
       "settlementId=bytea",
       "settlementId=badBytea",
@@ -120,11 +112,7 @@ describe("append acknowledgments preserve nullable eventId", () => {
   });
 
   it("accepts only the settlement void ack mutations the old decoder accepted", () => {
-    expect(
-      wireMutations(VOID_ACK)
-        .filter((m) => decodeSettlementVoidAck(m.value).ok)
-        .map((m) => m.label),
-    ).toEqual([
+    expect(acceptedMutations(VOID_ACK, (value) => decodeSettlementVoidAck(value).ok)).toEqual([
       "ledgerVersion=0",
       "ledgerVersion=-1",
       "ledgerVersion=1",

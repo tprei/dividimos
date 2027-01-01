@@ -7,6 +7,15 @@ beforeEach(() => {
   useAppStore.getState().reset();
 });
 
+function archivedG2(unreadCount: number, overrides: Parameters<typeof snapshot>[1] = {}) {
+  return snapshot("g2", {
+    members: [member(me.id, "accepted")],
+    unreadCount,
+    archivedAt: "2026-01-03T00:00:00Z",
+    ...overrides,
+  });
+}
+
 describe("selectUnreadTotal", () => {
   it("sums unreadCount across groups", () => {
     useAppStore.setState({
@@ -22,11 +31,7 @@ describe("selectUnreadTotal", () => {
       me,
       groups: {
         g1: snapshot("g1", { unreadCount: 2 }),
-        g2: snapshot("g2", {
-          members: [member(me.id, "accepted")],
-          unreadCount: 5,
-          archivedAt: "2026-01-03T00:00:00Z",
-        }),
+        g2: archivedG2(5),
       },
       groupOrder: ["g1", "g2"],
       ledgerRead: readyReads("g2"),
@@ -40,11 +45,7 @@ describe("selectUnreadTotal", () => {
       me,
       groups: {
         g1: snapshot("g1", { unreadCount: 2 }),
-        g2: snapshot("g2", {
-          members: [member(me.id, "accepted")],
-          unreadCount: 5,
-          archivedAt: "2026-01-03T00:00:00Z",
-        }),
+        g2: archivedG2(5),
       },
       groupOrder: ["g1", "g2"],
       ledgerRead: readyReads("g2"),
@@ -57,12 +58,7 @@ describe("selectUnreadTotal", () => {
     useAppStore.setState({
       groups: {
         g1: snapshot("g1", { unreadCount: 2 }),
-        g2: snapshot("g2", {
-          members: [member(me.id, "accepted")],
-          unreadCount: 5,
-          archivedAt: "2026-01-03T00:00:00Z",
-          balances: [balance(me.id, -400)],
-        }),
+        g2: archivedG2(5, { balances: [balance(me.id, -400)] }),
       },
       ledgerRead: readyReads("g2"),
     });
@@ -123,11 +119,7 @@ describe("selectConversationListSections", () => {
       me,
       groups: {
         g1: snapshot("g1", { members: [member(me.id, "accepted")], unreadCount: 2 }),
-        g2: snapshot("g2", {
-          members: [member(me.id, "accepted")],
-          unreadCount: 5,
-          archivedAt: "2026-01-03T00:00:00Z",
-        }),
+        g2: archivedG2(5),
         g3: snapshot("g3", {
           members: [member(me.id, "accepted")],
           archivedAt: "2026-01-03T00:00:00Z",

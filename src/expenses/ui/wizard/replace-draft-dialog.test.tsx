@@ -1,7 +1,22 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ReplaceDraftDialog } from "./replace-draft-dialog";
+
+function dialog(props: Partial<ComponentProps<typeof ReplaceDraftDialog>> = {}) {
+  return (
+    <ReplaceDraftDialog
+      open
+      draftTitle="Conta Antiga"
+      itemCount={2}
+      totalCents={3000}
+      onReplace={vi.fn()}
+      onKeep={vi.fn()}
+      {...props}
+    />
+  );
+}
 
 describe("ReplaceDraftDialog", () => {
   it("calls onKeep and never onReplace when clicking Manter rascunho", async () => {
@@ -9,16 +24,7 @@ describe("ReplaceDraftDialog", () => {
     const onReplace = vi.fn();
     const onKeep = vi.fn();
 
-    render(
-      <ReplaceDraftDialog
-        open={true}
-        draftTitle="Conta Antiga"
-        itemCount={2}
-        totalCents={3000}
-        onReplace={onReplace}
-        onKeep={onKeep}
-      />,
-    );
+    render(dialog({ onReplace, onKeep }));
 
     const keepButton = screen.getByRole("button", { name: "Manter rascunho" });
     await user.click(keepButton);
@@ -32,16 +38,7 @@ describe("ReplaceDraftDialog", () => {
     const onReplace = vi.fn();
     const onKeep = vi.fn();
 
-    render(
-      <ReplaceDraftDialog
-        open={true}
-        draftTitle="Conta Antiga"
-        itemCount={2}
-        totalCents={3000}
-        onReplace={onReplace}
-        onKeep={onKeep}
-      />,
-    );
+    render(dialog({ onReplace, onKeep }));
 
     const replaceButton = screen.getByRole("button", { name: "Substituir rascunho" });
     await user.click(replaceButton);
@@ -51,29 +48,10 @@ describe("ReplaceDraftDialog", () => {
   });
 
   it("offers to remember the answer only when a remember handler is given", () => {
-    const { rerender } = render(
-      <ReplaceDraftDialog
-        open={true}
-        draftTitle="Conta Antiga"
-        itemCount={2}
-        totalCents={3000}
-        onReplace={vi.fn()}
-        onKeep={vi.fn()}
-      />,
-    );
+    const { rerender } = render(dialog());
     expect(screen.queryByRole("checkbox", { name: "Lembrar minha escolha" })).not.toBeInTheDocument();
 
-    rerender(
-      <ReplaceDraftDialog
-        open={true}
-        draftTitle="Conta Antiga"
-        itemCount={2}
-        totalCents={3000}
-        onReplace={vi.fn()}
-        onKeep={vi.fn()}
-        onRemember={vi.fn()}
-      />,
-    );
+    rerender(dialog({ onRemember: vi.fn() }));
     expect(screen.getByRole("checkbox", { name: "Lembrar minha escolha" })).not.toBeChecked();
   });
 
@@ -83,17 +61,7 @@ describe("ReplaceDraftDialog", () => {
     const onReplace = vi.fn(() => calls.push("replace"));
     const onRemember = vi.fn((choice: "replace" | "keep") => calls.push(`remember:${choice}`));
 
-    render(
-      <ReplaceDraftDialog
-        open={true}
-        draftTitle="Conta Antiga"
-        itemCount={2}
-        totalCents={3000}
-        onReplace={onReplace}
-        onKeep={vi.fn()}
-        onRemember={onRemember}
-      />,
-    );
+    render(dialog({ onReplace, onRemember }));
 
     await user.click(screen.getByRole("checkbox", { name: "Lembrar minha escolha" }));
     await user.click(screen.getByRole("button", { name: "Substituir rascunho" }));
@@ -106,17 +74,7 @@ describe("ReplaceDraftDialog", () => {
     const onKeep = vi.fn();
     const onRemember = vi.fn();
 
-    render(
-      <ReplaceDraftDialog
-        open={true}
-        draftTitle="Conta Antiga"
-        itemCount={2}
-        totalCents={3000}
-        onReplace={vi.fn()}
-        onKeep={onKeep}
-        onRemember={onRemember}
-      />,
-    );
+    render(dialog({ onKeep, onRemember }));
 
     await user.click(screen.getByRole("button", { name: "Manter rascunho" }));
 

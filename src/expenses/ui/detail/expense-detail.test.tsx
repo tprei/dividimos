@@ -10,7 +10,7 @@ import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { ExpenseDetail as ExpenseDetailType } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail as ExpenseDetailType, ExpenseVersion } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { restoreExpense } from "@/expenses/application/save-expense";
 import { router } from "@/test/next-navigation";
@@ -56,7 +56,34 @@ function snapshot(): GroupSnapshot {
   });
 }
 
+function billVersion(fields: Pick<ExpenseVersion, "totalCents"> & Partial<ExpenseVersion>): ExpenseVersion {
+  return makeExpenseVersion({
+    expenseId: "e1",
+    occurredOn: "2026-09-01",
+    merchantName: "Restaurante Mar",
+    expenseType: "single_amount",
+    serviceFeeBasisPoints: 0,
+    payload: expensePayload({
+      participants: [
+        { kind: "user", userId: "user-1" },
+        { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
+      ],
+      shares: [7000, 5000],
+      payers: [{ participantIndex: 0, amountCents: 12000 }],
+    }),
+    ...fields,
+  });
+}
+
 function makeDetail(status: "active" | "deleted" = "active"): ExpenseDetailType {
+  const carolsRename = billVersion({
+    versionNo: 2,
+    authorId: "user-2",
+    createdAt: "2026-09-02T12:00:00Z",
+    title: "Jantar",
+    totalCents: 12000,
+    changeSummary: changeSummary({ title: ["Almoço", "Jantar"], totalCents: null }),
+  });
   return makeExpenseDetail({
     expense: {
       id: "e1",
@@ -67,68 +94,8 @@ function makeDetail(status: "active" | "deleted" = "active"): ExpenseDetailType 
       deletedAt: status === "deleted" ? "2026-09-02T12:00:00Z" : null,
       deletedBy: status === "deleted" ? "user-1" : null,
     },
-    current: {
-      versionNo: 2,
-      authorId: "user-2",
-      createdAt: "2026-09-02T12:00:00Z",
-      occurredOn: "2026-09-01",
-      title: "Jantar",
-      merchantName: "Restaurante Mar",
-      expenseType: "single_amount",
-      totalCents: 12000,
-      serviceFeeBasisPoints: 0,
-      payload: expensePayload({
-        participants: [
-          { kind: "user", userId: "user-1" },
-          { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
-        ],
-        shares: [7000, 5000],
-        payers: [{ participantIndex: 0, amountCents: 12000 }],
-      }),
-      changeSummary: changeSummary({ title: ["Almoço", "Jantar"], totalCents: null }),
-    },
-    versions: [
-      makeExpenseVersion({
-        expenseId: "e1",
-        versionNo: 1,
-        authorId: "user-1",
-        occurredOn: "2026-09-01",
-        title: "Almoço",
-        merchantName: "Restaurante Mar",
-        expenseType: "single_amount",
-        totalCents: 12000,
-        serviceFeeBasisPoints: 0,
-        payload: expensePayload({
-          participants: [
-            { kind: "user", userId: "user-1" },
-            { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
-          ],
-          shares: [7000, 5000],
-          payers: [{ participantIndex: 0, amountCents: 12000 }],
-        }),
-      }),
-      makeExpenseVersion({
-        expenseId: "e1",
-        versionNo: 2,
-        authorId: "user-2",
-        createdAt: "2026-09-02T12:00:00Z",
-        occurredOn: "2026-09-01",
-        title: "Jantar",
-        merchantName: "Restaurante Mar",
-        expenseType: "single_amount",
-        totalCents: 12000,
-        serviceFeeBasisPoints: 0,
-        payload: expensePayload({
-          participants: [
-            { kind: "user", userId: "user-1" },
-            { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
-          ],
-          shares: [7000, 5000],
-          payers: [{ participantIndex: 0, amountCents: 12000 }],
-        }),
-        changeSummary: changeSummary({ title: ["Almoço", "Jantar"], totalCents: null }),
-      }),
-    ],
+    current: carolsRename,
+    versions: [billVersion({ versionNo: 1, authorId: "user-1", title: "Almoço", totalCents: 12000 }), carolsRename],
     participants: [
       makeUserParticipant(0, 7000, 12000, person({ id: "user-1", handle: "alice", name: "Alice" })),
       makeGuestParticipant(1, 5000, {
@@ -141,16 +108,38 @@ function makeDetail(status: "active" | "deleted" = "active"): ExpenseDetailType 
   });
 }
 
+function signedInToGroup() {
+  return { hydrated: true, me, groups: { g1: snapshot() }, groupOrder: ["g1"] };
+}
+
 function seedStore(status: "active" | "deleted" = "active", assignmentRoom?: { id: string; hostUserId: string }) {
-  const d = makeDetail(status);
   useAppStore.setState({
-    hydrated: true,
-    me,
-    groups: { g1: snapshot() },
-    groupOrder: ["g1"],
-    expenseDetails: { e1: d },
+    ...signedInToGroup(),
+    expenseDetails: { e1: makeDetail(status) },
     assignmentRoomsByExpenseId: assignmentRoom ? { e1: assignmentRoom } : {},
   });
+}
+
+function openBill() {
+  return render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+}
+
+function finishFirstRead() {
+  act(() => {
+    useAppStore.setState({ reads: { [expenseReadKey("e1")]: { status: "ready" } } });
+  });
+}
+
+function receiveBill(detail: ExpenseDetailType) {
+  act(() => {
+    useAppStore.setState({ expenseDetails: { e1: detail } });
+  });
+}
+
+function deletedBillBy(userId: string): ExpenseDetailType {
+  const detail = makeDetail("deleted");
+  detail.expense.deletedBy = userId;
+  return detail;
 }
 
 beforeEach(async () => {
@@ -170,7 +159,7 @@ beforeEach(async () => {
 describe("ExpenseDetail", () => {
   it("shows guest row with Convidado chip and renders history sentences", () => {
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByText("Convidado")).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
@@ -197,14 +186,14 @@ describe("ExpenseDetail", () => {
         },
       },
     });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByText("Carol Souza removeu Bruno")).toBeInTheDocument();
   });
 
   it("leads with what the viewer lent and lists every share", () => {
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     const summary = screen.getByRole("region", { name: "Resumo da conta" });
     expect(summary).toHaveTextContent(/Você adiantou\s*R\$\s50,00/);
@@ -241,7 +230,7 @@ describe("ExpenseDetail", () => {
       },
     };
     useAppStore.setState({ expenseDetails: { e1: detail } });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     const lines = screen
       .queryAllByText("Desconto")
@@ -252,7 +241,7 @@ describe("ExpenseDetail", () => {
   it("says the guest is in when they enter while the invite is open, and lists their account", async () => {
     const user = userEvent.setup();
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
     await user.click(screen.getByRole("button", { name: "Convidar Bruno" }));
 
     const { groups, expenseDetails } = useAppStore.getState();
@@ -277,7 +266,7 @@ describe("ExpenseDetail", () => {
   it("opens the invite surface from the guest row and issues a link only when asked", async () => {
     const user = userEvent.setup();
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     await user.click(screen.getByRole("button", { name: "Convidar Bruno" }));
 
@@ -309,7 +298,7 @@ describe("ExpenseDetail", () => {
     detail.participants[1].paidCents = 12000;
     detail.current.payload.payers = [{ participantIndex: 1, amountCents: 12000 }];
     useAppStore.setState({ expenseDetails: { e1: detail } });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     const summary = screen.getByRole("region", { name: "Resumo da conta" });
     expect(summary).toHaveTextContent(/Sua parte\s*R\$\s70,00/);
@@ -319,14 +308,14 @@ describe("ExpenseDetail", () => {
   it("leads with the total for someone who isn't in the bill", () => {
     seedStore("active");
     useAppStore.setState({ me: { ...me, id: "someone-else" } });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByRole("region", { name: "Resumo da conta" })).toHaveTextContent(/^Total da conta\s*R\$\s120,00/);
   });
 
   it("shows deleted banner and Restaurar button when status is deleted", () => {
     seedStore("deleted");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Restaurar" })).toBeInTheDocument();
@@ -334,19 +323,10 @@ describe("ExpenseDetail", () => {
 
   it("toasts once when another member deletes the bill being viewed", () => {
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
-    act(() => {
-      useAppStore.setState({
-        reads: { [expenseReadKey("e1")]: { status: "ready" } },
-      });
-    });
-
-    const deleted = makeDetail("deleted");
-    deleted.expense.deletedBy = "user-2";
-    act(() => {
-      useAppStore.setState({ expenseDetails: { e1: deleted } });
-    });
+    finishFirstRead();
+    receiveBill(deletedBillBy("user-2"));
 
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith("Carol Souza excluiu essa conta");
@@ -354,7 +334,7 @@ describe("ExpenseDetail", () => {
 
   it("resolves a former member's name for the deletion toast", () => {
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     act(() => {
       useAppStore.setState({
@@ -369,11 +349,7 @@ describe("ExpenseDetail", () => {
       });
     });
 
-    const deleted = makeDetail("deleted");
-    deleted.expense.deletedBy = "user-9";
-    act(() => {
-      useAppStore.setState({ expenseDetails: { e1: deleted } });
-    });
+    receiveBill(deletedBillBy("user-9"));
 
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith("Duda Lima excluiu essa conta");
@@ -381,13 +357,11 @@ describe("ExpenseDetail", () => {
 
   it("does not toast when the first ready read delivers the cached bill as deleted", () => {
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
-    const deleted = makeDetail("deleted");
-    deleted.expense.deletedBy = "user-2";
     act(() => {
       useAppStore.setState({
-        expenseDetails: { e1: deleted },
+        expenseDetails: { e1: deletedBillBy("user-2") },
         reads: { [expenseReadKey("e1")]: { status: "ready" } },
       });
     });
@@ -398,17 +372,10 @@ describe("ExpenseDetail", () => {
 
   it("does not toast the transition when the viewer deleted the bill", () => {
     seedStore("active");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
-    act(() => {
-      useAppStore.setState({
-        reads: { [expenseReadKey("e1")]: { status: "ready" } },
-      });
-    });
-
-    act(() => {
-      useAppStore.setState({ expenseDetails: { e1: makeDetail("deleted") } });
-    });
+    finishFirstRead();
+    receiveBill(makeDetail("deleted"));
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
     expect(toast).not.toHaveBeenCalled();
@@ -416,13 +383,9 @@ describe("ExpenseDetail", () => {
 
   it("does not toast when opening an already-deleted bill", () => {
     seedStore("deleted");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
-    act(() => {
-      useAppStore.setState({
-        reads: { [expenseReadKey("e1")]: { status: "ready" } },
-      });
-    });
+    finishFirstRead();
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
     expect(toast).not.toHaveBeenCalled();
@@ -430,13 +393,9 @@ describe("ExpenseDetail", () => {
 
   it("does not toast again when a failed restore republishes the same deletion", () => {
     seedStore("deleted");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
-    act(() => {
-      useAppStore.setState({
-        reads: { [expenseReadKey("e1")]: { status: "ready" } },
-      });
-    });
+    finishFirstRead();
 
     const republished = useAppStore.getState().expenseDetails["e1"];
     act(() => {
@@ -459,7 +418,7 @@ describe("ExpenseDetail", () => {
 
   it("marks the deletion as yours with Restaurar enabled", () => {
     seedStore("deleted");
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByText("Você excluiu essa conta")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Restaurar" })).toBeEnabled();
@@ -470,7 +429,7 @@ describe("ExpenseDetail", () => {
     detail.expense.creatorId = "user-2";
     detail.current.payload.participants = [{ kind: "user", userId: "user-2" }];
     useAppStore.setState({ expenseDetails: { e1: detail } });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restaurar" })).not.toBeInTheDocument();
@@ -492,7 +451,7 @@ describe("ExpenseDetail", () => {
   it("hides linked mutation actions from a nonhost party", async () => {
     const user = userEvent.setup();
     seedStore("active", { id: "room-1", hostUserId: "user-2" });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
     await user.click(screen.getByRole("button", { name: "Mais opções" }));
     expect(screen.queryByRole("button", { name: "Editar conta" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Excluir conta" })).not.toBeInTheDocument();
@@ -501,7 +460,7 @@ describe("ExpenseDetail", () => {
   it("links a room host back to the read-only board", async () => {
     const user = userEvent.setup();
     seedStore("active", { id: "room-1", hostUserId: me.id });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     await user.click(screen.getByRole("button", { name: "Mais opções" }));
     await user.click(screen.getByRole("button", { name: "Ver sala" }));
@@ -528,7 +487,7 @@ describe("ExpenseDetail", () => {
       { itemIndex: 0, participantIndex: 1, amountCents: 5000 },
     ];
     useAppStore.setState({ expenseDetails: { e1: detail } });
-    const { unmount } = render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    const { unmount } = openBill();
 
     const people = screen.getByRole("radio", { name: "Por pessoa" });
     expect(people).toBeChecked();
@@ -553,7 +512,7 @@ describe("ExpenseDetail", () => {
     expect(createGuestClaimToken).not.toHaveBeenCalled();
 
     unmount();
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
     expect(screen.getByRole("radio", { name: "Por pessoa" })).toBeChecked();
   });
 
@@ -570,15 +529,9 @@ describe("ExpenseDetail", () => {
 
   it("shows the bill skeleton with a working back button while the expense loads", async () => {
     const user = userEvent.setup();
-    useAppStore.setState({
-      hydrated: true,
-      me,
-      groups: { g1: snapshot() },
-      groupOrder: ["g1"],
-      reads: { [expenseReadKey("e1")]: { status: "loading" } },
-    });
+    useAppStore.setState({ ...signedInToGroup(), reads: { [expenseReadKey("e1")]: { status: "loading" } } });
 
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
     expect(screen.getByText("Total da conta")).toBeInTheDocument();
@@ -591,7 +544,7 @@ describe("ExpenseDetail", () => {
     const user = userEvent.setup();
     seedStore("deleted");
     vi.mocked(restoreExpense).mockImplementationOnce(() => new Promise(() => {}));
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     await user.click(screen.getByRole("button", { name: "Restaurar" }));
 
@@ -603,13 +556,10 @@ describe("ExpenseDetail", () => {
   it("keeps the failed view on screen with its retry pending while the bill reloads", async () => {
     const user = userEvent.setup();
     useAppStore.setState({
-      hydrated: true,
-      me,
-      groups: { g1: snapshot() },
-      groupOrder: ["g1"],
+      ...signedInToGroup(),
       reads: { [expenseReadKey("e1")]: { status: "error", code: "network" } },
     });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
     vi.mocked(loadExpense).mockImplementationOnce(() => {
       useAppStore.setState({ reads: { [expenseReadKey("e1")]: { status: "loading" } } });
       return new Promise(() => {});
@@ -642,7 +592,7 @@ describe("ExpenseDetail", () => {
       expenseDetails: {},
       reads: { [expenseReadKey("e1")]: { status: "error", code: "group_locked" } },
     });
-    render(<ExpenseDetail expenseId="e1" onDelete={vi.fn()} />);
+    openBill();
 
     expect(screen.getByText("Acesso pendente")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pedir acesso" })).toBeInTheDocument();

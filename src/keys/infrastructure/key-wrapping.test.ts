@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { asBufferSource, fromPgBytea, toHex } from "@/shared/kernel/bytes";
-import { CryptoError } from "@/shared/kernel/crypto-error";
+import { expectCryptoError } from "@/test/crypto";
 import {
   generateEncryptionKeyPair,
   hpkeOpen,
@@ -23,17 +23,6 @@ const RFC_9180_A_1_1 = {
 
 function hexBytes(hex: string): Uint8Array {
   return fromPgBytea(`\\x${hex}`);
-}
-
-async function expectCode(promise: Promise<unknown>, code: CryptoError["code"]): Promise<void> {
-  try {
-    await promise;
-  } catch (error) {
-    if (!(error instanceof CryptoError)) throw error;
-    expect(error.code).toBe(code);
-    return;
-  }
-  expect.unreachable("expected CryptoError");
 }
 
 async function publicRawFromScalar(scalar: Uint8Array): Promise<Uint8Array> {
@@ -77,24 +66,28 @@ describe("RFC 9180 A.1.1 base mode vector", () => {
       aad: hexBytes(RFC_9180_A_1_1.aad),
       sealed: hexBytes(RFC_9180_A_1_1.pkEm + RFC_9180_A_1_1.ciphertext),
     };
-    await expectCode(hpkeOpen({ ...base, info: new TextEncoder().encode("other info") }), "decrypt_failed");
-    await expectCode(hpkeOpen({ ...base, aad: hexBytes("436f756e742d31") }), "decrypt_failed");
+    await expectCryptoError(
+      () => hpkeOpen({ ...base, info: new TextEncoder().encode("other info") }),
+      "decrypt_failed",
+    );
+    await expectCryptoError(() => hpkeOpen({ ...base, aad: hexBytes("436f756e742d31") }), "decrypt_failed");
     const tampered = base.sealed.slice();
     tampered[40] = (tampered[40] ?? 0) ^ 0x01;
-    await expectCode(hpkeOpen({ ...base, sealed: tampered }), "decrypt_failed");
+    await expectCryptoError(() => hpkeOpen({ ...base, sealed: tampered }), "decrypt_failed");
   });
 
   it("fails with decrypt_failed for the wrong recipient key", async () => {
     const stranger = await generateEncryptionKeyPair();
     const strangerKey = await importDecryptionKey(stranger.privatePkcs8);
-    await expectCode(
-      hpkeOpen({
-        recipientKey: strangerKey,
-        recipientPublicRaw: stranger.publicRaw,
-        info: hexBytes(RFC_9180_A_1_1.info),
-        aad: hexBytes(RFC_9180_A_1_1.aad),
-        sealed: hexBytes(RFC_9180_A_1_1.pkEm + RFC_9180_A_1_1.ciphertext),
-      }),
+    await expectCryptoError(
+      () =>
+        hpkeOpen({
+          recipientKey: strangerKey,
+          recipientPublicRaw: stranger.publicRaw,
+          info: hexBytes(RFC_9180_A_1_1.info),
+          aad: hexBytes(RFC_9180_A_1_1.aad),
+          sealed: hexBytes(RFC_9180_A_1_1.pkEm + RFC_9180_A_1_1.ciphertext),
+        }),
       "decrypt_failed",
     );
   });
@@ -121,38 +114,41 @@ describe("hpkeSeal and hpkeOpen roundtrip", () => {
   it("rejects short sealed input as malformed", async () => {
     const recipient = await generateEncryptionKeyPair();
     const recipientKey = await importDecryptionKey(recipient.privatePkcs8);
-    await expectCode(
-      hpkeOpen({
-        recipientKey,
-        recipientPublicRaw: recipient.publicRaw,
-        info: new Uint8Array(0),
-        aad: new Uint8Array(0),
-        sealed: new Uint8Array(40),
-      }),
+    await expectCryptoError(
+      () =>
+        hpkeOpen({
+          recipientKey,
+          recipientPublicRaw: recipient.publicRaw,
+          info: new Uint8Array(0),
+          aad: new Uint8Array(0),
+          sealed: new Uint8Array(40),
+        }),
       "malformed",
     );
   });
 
   it("rejects recipient public keys that are not 32 bytes", async () => {
-    await expectCode(
-      hpkeSeal({
-        recipientPublicRaw: new Uint8Array(31),
-        info: new Uint8Array(0),
-        aad: new Uint8Array(0),
-        plaintext: new Uint8Array(1),
-      }),
+    await expectCryptoError(
+      () =>
+        hpkeSeal({
+          recipientPublicRaw: new Uint8Array(31),
+          info: new Uint8Array(0),
+          aad: new Uint8Array(0),
+          plaintext: new Uint8Array(1),
+        }),
       "malformed",
     );
   });
 
   it("rejects the all-zero recipient key as malformed", async () => {
-    await expectCode(
-      hpkeSeal({
-        recipientPublicRaw: new Uint8Array(32),
-        info: new Uint8Array(0),
-        aad: new Uint8Array(0),
-        plaintext: new Uint8Array(1),
-      }),
+    await expectCryptoError(
+      () =>
+        hpkeSeal({
+          recipientPublicRaw: new Uint8Array(32),
+          info: new Uint8Array(0),
+          aad: new Uint8Array(0),
+          plaintext: new Uint8Array(1),
+        }),
       "malformed",
     );
   });
