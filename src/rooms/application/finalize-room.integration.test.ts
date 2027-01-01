@@ -16,22 +16,28 @@ import { joinRoom } from "@/rooms/application/join-room";
 import { setRoomItemClaims, setRoomShareMember } from "@/rooms/application/claim-item";
 import type * as Client from "@/shared/backend/rpc";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
-import { finalizeRoom } from "./finalize-room";
+import { roomGuestsOf } from "@/rooms/domain/room-guests";
+import { guestLook } from "@/people/domain/guest-look";
+import { useAppStore } from "@/store/app-store";
+import { finalizeRoom, readRoomFinalizationRoutes } from "./finalize-room";
+import { loadRoomGroup } from "./load-room-group";
 import { rotateRoomJoin } from "@/rooms/application/rotate-invite";
 import { createRoom } from "@/rooms/application/open-room";
 import { claimRoomGuest } from "./claim-room-guest";
 import { loadRoomCompletion } from "./load-room-completion";
 import { captureRoomLink, getRoomJoinToken } from "./room-invite";
-import { deleteExpense, editExpense, restoreExpense } from "@/expenses/application/save-expense";
+import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/expenses/application/save-expense";
 import { loadLedger } from "@/ledger/application/load-ledger";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
+import { guestsOf } from "@/ledger/domain/ledger-views";
 import { readRoomKey } from "./read-room-key";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
-import { openActorRoom } from "@/test/e2ee-actor-room";
+import { anonymousVisitor, closedActorRoom, openActorRoom } from "@/test/e2ee-actor-room";
 import {
   createE2eeActor,
   createTestUsers,
@@ -424,6 +430,237 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       ),
     );
     expect(rows).toEqual([{ status: "accepted" }]);
+  });
+
+  it("records somebody the host tied to a guest of the group as that guest", async () => {
+    const [ana] = await createTestUsers(1);
+    openBrowser();
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const host = await signIn(ana);
+    await createExpense({
+      groupId,
+      clientId: crypto.randomUUID(),
+      header: {
+        title: "Barco",
+        merchantName: null,
+        occurredOn: "2026-12-26",
+        expenseType: "single_amount",
+        totalCents: 10_000,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+      },
+      payload: {
+        items: [],
+        itemAssignments: null,
+        shares: [5_000, 5_000],
+        payers: [{ participantIndex: 0, amountCents: 10_000 }],
+        participants: [
+          { kind: "user", userId: ana.id },
+          { kind: "guest", guestId: null, displayName: "João" },
+        ],
+      },
+    });
+    const [joao] = guestsOf((await loadLedger(groupId)).state);
+    const { roomId, roomKey, view } = await closedActorRoom(host, {
+      hostName: ana.name,
+      groupTarget: { kind: "existing", groupId },
+      accounts: [],
+      guests: ["Jô"],
+      anon: anonymousVisitor(),
+    });
+    const { payload } = await host.prepareRoomFinalize({
+      view,
+      roomKey,
+      payers: [{ participantIndex: 0, amountCents: 6_000 }],
+    });
+    const seats = view.room.participants.filter(({ isGuest }) => isGuest).map(({ id }) => id);
+
+    await finalizeRoom({
+      roomId,
+      expectedRevision: view.room.revision,
+      payload,
+      knownGuests: new Map([[seats[0], { ...joao, claimed: false }]]),
+    });
+
+    expect(guestsOf((await loadLedger(groupId)).state)).toMatchObject([
+      { id: joao.id, displayName: "João", billCount: 2 },
+    ]);
+    const { balances } = await expectActorsAgree([host], groupId);
+    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+      new Map([
+        [ana.id, 8_000],
+        [joao.id, -8_000],
+      ]),
+    );
+  });
+
+  it("makes another Ana when the host only records the bill, and leaves the first one as she was", async () => {
+    const [bia, carla, diego] = await createTestUsers(3);
+    openBrowser();
+    const groupId = await createKeyedGroup({ owner: bia, accepted: [] });
+    const host = await signIn(bia);
+    const ana = { guestId: crypto.randomUUID(), displayName: "Ana" };
+    await host.createExpense(splitExpense(groupId, [bia.id, ana], [5_000, 5_000]));
+    const link = await (
+      await prepareActorClaim(host, {
+        groupId,
+        guestId: ana.guestId,
+        versionNo: 1,
+        epoch: 1,
+        preview: { displayName: "Ana", expenseTitle: "Barco", shareCents: 5_000 },
+      })
+    ).send();
+    const { roomId, roomKey, memberTokens, view } = await closedActorRoom(host, {
+      hostName: bia.name,
+      groupTarget: { kind: "existing", groupId },
+      accounts: [],
+      guests: ["Ana"],
+      anon: anonymousVisitor(),
+    });
+    await loadRoomGroup(groupId);
+    const people = roomGuestsOf(
+      {
+        participants: view.room.participants,
+        routes: await readRoomFinalizationRoutes(roomId, view.room.revision),
+        group: useAppStore.getState().groups[groupId],
+      },
+      new Map(),
+    );
+    expect(people).toMatchObject([{ newName: "Ana 2", place: { kind: "new" } }]);
+    const { payload } = await host.prepareRoomFinalize({
+      view,
+      roomKey,
+      payers: [{ participantIndex: 0, amountCents: 6_000 }],
+    });
+
+    await finalizeRoom({ roomId, expectedRevision: view.room.revision, payload, knownGuests: new Map() });
+
+    const guests = guestsOf((await loadLedger(groupId)).state).toSorted((a, b) =>
+      a.displayName.localeCompare(b.displayName),
+    );
+    expect(guests).toHaveLength(2);
+    const [first, second] = guests;
+    expect(first).toMatchObject({ id: ana.guestId, displayName: "Ana", billCount: 1 });
+    expect(second).toMatchObject({ displayName: "Ana 2", billCount: 1 });
+    expect(guestLook(second.id).animal).not.toBe(guestLook(first.id).animal);
+    const balancesOf = async (people: Awaited<ReturnType<typeof createE2eeActor>>[]) =>
+      new Map(
+        (await expectActorsAgree(people, groupId)).balances.map(({ participantId, netCents }) => [
+          participantId,
+          netCents,
+        ]),
+      );
+    expect(await balancesOf([host])).toEqual(
+      new Map([
+        [bia.id, 8_000],
+        [first.id, -5_000],
+        [second.id, -3_000],
+      ]),
+    );
+
+    const secondAna = await createE2eeActor(diego);
+    await secondAna.redeemRoomLedgerGuest({ roomId, memberToken: memberTokens[0], roomKey });
+    expect(await balancesOf([host, secondAna])).toEqual(
+      new Map([
+        [bia.id, 8_000],
+        [first.id, -5_000],
+        [diego.id, -3_000],
+      ]),
+    );
+    const firstAna = await createE2eeActor(carla);
+    await firstAna.claimGuest(link);
+    expect(await balancesOf([host, secondAna, firstAna])).toEqual(
+      new Map([
+        [bia.id, 8_000],
+        [carla.id, -5_000],
+        [diego.id, -3_000],
+      ]),
+    );
+  });
+
+  it("numbers somebody new after a guest another phone added while the review was open", async () => {
+    const [bia] = await createTestUsers(1);
+    openBrowser();
+    const groupId = await createKeyedGroup({ owner: bia, accepted: [] });
+    const host = await signIn(bia);
+    const ana = { guestId: crypto.randomUUID(), displayName: "Ana" };
+    await host.createExpense(splitExpense(groupId, [bia.id, ana], [5_000, 5_000]));
+    const { roomId, roomKey, view } = await closedActorRoom(host, {
+      hostName: bia.name,
+      groupTarget: { kind: "existing", groupId },
+      accounts: [],
+      guests: ["Ana"],
+      anon: anonymousVisitor(),
+    });
+    await loadRoomGroup(groupId);
+    const { payload } = await host.prepareRoomFinalize({
+      view,
+      roomKey,
+      payers: [{ participantIndex: 0, amountCents: 6_000 }],
+    });
+    const second = { guestId: crypto.randomUUID(), displayName: "Ana 2" };
+    await host.createExpense(splitExpense(groupId, [bia.id, second], [1_000, 1_000]));
+    expect(useAppStore.getState().groups[groupId].guests).toHaveLength(1);
+
+    await finalizeRoom({ roomId, expectedRevision: view.room.revision, payload, knownGuests: new Map() });
+
+    const names = guestsOf((await loadLedger(groupId)).state).map(({ displayName }) => displayName);
+    expect(names.toSorted()).toEqual(["Ana", "Ana 2", "Ana 3"]);
+  });
+
+  it("records nothing when the picked guest makes an account first, and then on that account once the host says so", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    openBrowser();
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const host = await signIn(ana);
+    const joao = { guestId: crypto.randomUUID(), displayName: "João" };
+    await host.createExpense(splitExpense(groupId, [ana.id, joao], [5_000, 5_000]));
+    const link = await (
+      await prepareActorClaim(host, {
+        groupId,
+        guestId: joao.guestId,
+        versionNo: 1,
+        epoch: 1,
+        preview: { displayName: "João", expenseTitle: "Barco", shareCents: 5_000 },
+      })
+    ).send();
+    const { roomId, roomKey, view } = await closedActorRoom(host, {
+      hostName: ana.name,
+      groupTarget: { kind: "existing", groupId },
+      accounts: [],
+      guests: ["joao"],
+      anon: anonymousVisitor(),
+    });
+    await loadLedger(groupId);
+    const { payload } = await host.prepareRoomFinalize({
+      view,
+      roomKey,
+      payers: [{ participantIndex: 0, amountCents: 6_000 }],
+    });
+    const seat = view.room.participants.find(({ isGuest }) => isGuest)?.id ?? "";
+    const claimant = await createE2eeActor(carla);
+    await claimant.claimGuest(link);
+
+    const recordAs = (claimed: boolean) =>
+      finalizeRoom({
+        roomId,
+        expectedRevision: view.room.revision,
+        payload,
+        knownGuests: new Map([[seat, { id: joao.guestId, displayName: "João", claimed }]]),
+      });
+    await expect(recordAs(false)).rejects.toMatchObject({ code: "guest_already_claimed" });
+    expect((await loadLedger(groupId)).state.expenses.has(roomId)).toBe(false);
+    await recordAs(true);
+
+    expect(guestsOf((await loadLedger(groupId)).state)).toEqual([]);
+    const { balances } = await expectActorsAgree([host, claimant], groupId);
+    expect(new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+      new Map([
+        [ana.id, 8_000],
+        [carla.id, -8_000],
+      ]),
+    );
   });
 
   it("gives an accepted member who replaced their keys the whole history once another member syncs", async () => {

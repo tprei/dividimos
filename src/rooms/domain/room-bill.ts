@@ -1,4 +1,5 @@
 import { buildAssignmentDivision, buildAssignmentExpense } from "@/rooms/domain/room-division";
+import { newGuestNames } from "@/rooms/domain/room-guests";
 import type { RoomBillIndex } from "./room";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { computeServiceFeeCents } from "@/shared/kernel/service-fee";
@@ -10,7 +11,9 @@ import type {
 } from "@/rooms/domain/room";
 import { buildFactPayloads, checkContentAgainstMoney } from "@/ledger/domain/build-facts";
 import { discountCentsOf, type ExpenseContent, type MoneyV1, type ParticipantV1 } from "@/ledger/domain/facts";
+import type { GroupGuest } from "@/ledger/domain/spending";
 import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
+import { animalsInGroup, guestIdWithLook, guestLook } from "@/people/domain/guest-look";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { ExpenseHeader, ExpensePayload, ExpensePayerPayload, ExpenseStatus } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
@@ -200,17 +203,60 @@ function roomHeader(room: HostRoomView["room"]): ExpenseHeader {
   };
 }
 
-function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationParticipant[]) {
+type NamedGuest = Pick<GroupGuest, "id" | "displayName">;
+
+export interface GroupGuestsOfRoom {
+  /** People of the room the host tied to a guest of the group. Anybody else without an account is a new one. */
+  known?: ReadonlyMap<string, NamedGuest>;
+  /** Every guest the group has, so a new one gets an animal and a name of their own. */
+  groupGuests?: readonly NamedGuest[];
+}
+
+/**
+ * Whoever is already a guest of the group is recorded as that guest. The bill records each new one under an id of its
+ * own, with the animal and the color they had in the room. Whoever has the animal of a guest already in the group gets
+ * another one, so the group can still tell them apart.
+ */
+function guestIdsForBill(
+  room: HostRoomView["room"],
+  routes: readonly RoomFinalizationParticipant[],
+  { known, groupGuests = [] }: GroupGuestsOfRoom,
+): ReadonlyMap<string, string> {
+  const animals = animalsInGroup(
+    room.participants.map(({ id }) => id),
+    groupGuests.map(({ id }) => id),
+  );
+  const newId = (id: string) => {
+    const own = guestLook(id);
+    return guestIdWithLook({ ...own, animal: animals.get(id) ?? own.animal }, () => crypto.randomUUID());
+  };
+  return new Map(
+    routes.flatMap(({ roomParticipantId: id, userId }) =>
+      userId === null ? [[id, known?.get(id)?.id ?? newId(id)]] : [],
+    ),
+  );
+}
+
+function routeRoomView(
+  view: HostRoomView,
+  routes: readonly RoomFinalizationParticipant[],
+  guestIds?: ReadonlyMap<string, string>,
+  { known = new Map(), groupGuests = [] }: GroupGuestsOfRoom = {},
+) {
   const bindings = routes
     .map(({ roomParticipantId, userId }): RoomBinding => {
       if (userId !== null) return { roomParticipantId, kind: "user", participantId: userId };
-      return { roomParticipantId, kind: "guest", participantId: crypto.randomUUID() };
+      return { roomParticipantId, kind: "guest", participantId: guestIds?.get(roomParticipantId) ?? roomParticipantId };
     })
     .sort((a, b) => (a.roomParticipantId < b.roomParticipantId ? -1 : 1));
   const active = view.room.participants.filter(({ removed }) => !removed);
   const byRoomId = new Map(bindings.map((binding) => [binding.roomParticipantId, binding]));
   if (byRoomId.size !== routes.length || active.length !== routes.length) throw new RequestError("stale_version");
   const roomSlots = new Map(active.map((slot) => [slot.id, slot]));
+  const newNames = newGuestNames(
+    active.filter(({ id }) => byRoomId.get(id)?.kind === "guest" && !known.has(id)),
+    groupGuests,
+  );
   const participantRefs = active.map(({ id, displayName }) => {
     const binding = byRoomId.get(id);
     if (!binding) throw new RequestError("stale_version");
@@ -219,7 +265,11 @@ function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationPart
       ref:
         binding.kind === "user"
           ? { kind: "user" as const, userId: binding.participantId }
-          : { kind: "guest" as const, guestId: binding.participantId, displayName },
+          : {
+              kind: "guest" as const,
+              guestId: binding.participantId,
+              displayName: known.get(id)?.displayName ?? newNames.get(id) ?? displayName,
+            },
     };
   });
   return { bindings, participantRefs, roomSlots };
@@ -233,8 +283,10 @@ export function planRoomFinalize(
   view: HostRoomView,
   routes: readonly RoomFinalizationParticipant[],
   payers: readonly ExpensePayerPayload[],
+  groupGuests: GroupGuestsOfRoom = {},
 ): RoomFinalizePlan {
-  const { bindings, participantRefs, roomSlots } = routeRoomView(view, routes);
+  const guestIds = guestIdsForBill(view.room, routes, groupGuests);
+  const { bindings, participantRefs, roomSlots } = routeRoomView(view, routes, guestIds, groupGuests);
   const built = buildAssignmentExpense({ ...view, participantRefs }, payers);
   if (!built.ok) throw new RequestError("invalid_payload", { cause: built.issue });
   const header = roomHeader(view.room);
@@ -257,9 +309,10 @@ export function planRoomFinalize(
     const slot = roomSlots.get(slotsByParticipant.get(participantKey(participant)) ?? "");
     if (!slot) throw new RequestError("invalid_payload");
     participantIndexes.push({ roomParticipantId: slot.id, index: participantIndex });
+    const recorded = payload.participants[participantIndex];
     return {
       participantIndex,
-      displayName: slot.displayName,
+      displayName: recorded.kind === "guest" ? recorded.displayName : slot.displayName,
       avatarUrl: slot.avatarUrl,
       isGuest: participant.kind === "guest",
       erased: slot.erased,

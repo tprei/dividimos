@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from "react";
-import { distinctAnimals, guestLook, type GuestAnimal } from "@/people/domain/guest-look";
+import { animalsInGroup, guestLook, type GuestAnimal } from "@/people/domain/guest-look";
 import { BROKEN_CIRCLE, linesIn, linesPath, type CirclePart } from "@/people/domain/broken-circle";
 import { initialsOf } from "@/people/domain/display-name";
 import { avatarStyle, AVATAR_SIZE_CLASSES, AVATAR_SIZE_PX, type AvatarSize } from "@/people/ui/user-avatar";
@@ -10,9 +10,26 @@ import { cn } from "@/shared/ui/cn";
 
 const AnimalsContext = createContext<ReadonlyMap<string, GuestAnimal>>(new Map());
 
-/** Tells the guests of a room apart. Takes everybody in it, in the order they came in. */
-export function GuestAnimals({ seats, children }: { seats: readonly { id: string }[]; children: ReactNode }) {
-  const animals = useMemo(() => distinctAnimals(seats.map(({ id }) => id)), [seats]);
+interface GuestAnimalsProps {
+  /** Everybody in the room, in the order they came in. */
+  seats: readonly { id: string }[];
+  /** The guests of the group the bill goes to, once it is known. */
+  groupGuests?: readonly { id: string }[];
+  children: ReactNode;
+}
+
+const NOBODY: readonly { id: string }[] = [];
+
+/** Tells the guests of a room apart, from each other and from those of the group. */
+export function GuestAnimals({ seats, groupGuests = NOBODY, children }: GuestAnimalsProps) {
+  const animals = useMemo(
+    () =>
+      animalsInGroup(
+        seats.map(({ id }) => id),
+        groupGuests.map(({ id }) => id),
+      ),
+    [seats, groupGuests],
+  );
   return <AnimalsContext value={animals}>{children}</AnimalsContext>;
 }
 
