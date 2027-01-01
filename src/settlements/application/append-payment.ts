@@ -3,7 +3,8 @@ import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { sealSettlement, sealSettlementVoid, type SettlementVoidEnvelope } from "@/ledger/infrastructure/fact-envelope";
 import type { GroupLedgerState, SettlementFoldEntry } from "@/ledger/domain/fold";
 import type { DecryptedSettlement, DecryptedSettlementVoid, SettlementMoneyV1 } from "@/ledger/domain/facts";
-import { validateSettlement, validateSettlementVoid } from "@/ledger/domain/fact-rules";
+import { validateSettlementVoid } from "@/ledger/domain/fact-rules";
+import { checkNewSettlement } from "@/ledger/domain/new-fact-rules";
 import { sealSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
@@ -66,7 +67,7 @@ function assertNewOrRepeatedPayment(
     assertPaymentAmount(prior, candidate.money.amountCents);
     return;
   }
-  assertValid(validateSettlement(state, candidate));
+  assertValid(checkNewSettlement(state, candidate));
 }
 
 type FrozenVoid = {

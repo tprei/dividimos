@@ -10,12 +10,8 @@ import {
 } from "@/ledger/infrastructure/fact-envelope";
 import { sealSettlementBill } from "@/ledger/infrastructure/settlement-bill";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
-import {
-  validateExpenseVersion,
-  validateSettlement,
-  validateSettlementVoid,
-  type FactValidation,
-} from "@/ledger/domain/fact-rules";
+import { validateSettlementVoid, type FactValidation } from "@/ledger/domain/fact-rules";
+import { checkNewExpenseVersion, checkNewSettlement } from "@/ledger/domain/new-fact-rules";
 import type { ExpenseContent, MoneyV1, SettlementMoneyV1 } from "@/ledger/domain/facts";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import {
@@ -78,6 +74,9 @@ const preflightCodes: Partial<Record<string, RequestErrorCode>> = {
   settlement_already_voided: "settlement_voided",
   settlement_unknown: "settlement_not_found",
   settlement_guest_claimed: "guest_claimed",
+  guest_already_claimed: "guest_claimed",
+  person_listed_twice: "duplicate_participant",
+  guest_would_be_owed: "guest_would_be_owed",
 };
 
 function assertValid(verdict: FactValidation) {
@@ -179,7 +178,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       send,
       async confirm() {
         if (!(write.kind === "create" && entry)) {
-          assertValid(validateExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
+          assertValid(checkNewExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
         }
         const ack = await send();
         if (ack.expenseId !== expenseId || ack.versionNo !== metadata.versionNo) throw new RequestError("invalid_wire");
@@ -237,7 +236,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       send,
       async confirm() {
         if (![...state.settlements.values()].some((prior) => prior.operationId === operationId)) {
-          assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true, allowOverpay }));
+          assertValid(checkNewSettlement(state, { ...metadata, money, signatureValid: true, allowOverpay }));
         }
         const ack = await send();
         if (ack.eventId !== null && ack.settlementId !== settlementId) throw new RequestError("invalid_wire");

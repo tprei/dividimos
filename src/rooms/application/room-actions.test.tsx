@@ -35,7 +35,7 @@ const mocks = vi.hoisted(() => ({
   planRoomFinalize: vi.fn(),
   sealExpenseVersion: vi.fn(),
   encodeMoneyV1: vi.fn(),
-  validateExpenseVersion: vi.fn(),
+  checkNewExpenseVersion: vi.fn(),
   getSession: vi.fn(),
   startUp: vi.fn(),
   sealRoomPerson: vi.fn(),
@@ -122,9 +122,9 @@ vi.mock("@/ledger/domain/fact-codec", async () => ({
   ...(await vi.importActual<typeof CodecModule>("@/ledger/domain/fact-codec")),
   encodeMoneyV1: mocks.encodeMoneyV1,
 }));
-vi.mock("@/ledger/domain/fact-rules", async () => ({
-  ...(await vi.importActual<typeof ValidateModule>("@/ledger/domain/fact-rules")),
-  validateExpenseVersion: mocks.validateExpenseVersion,
+vi.mock("@/ledger/domain/new-fact-rules", async () => ({
+  ...(await vi.importActual<typeof NewFactRulesModule>("@/ledger/domain/new-fact-rules")),
+  checkNewExpenseVersion: mocks.checkNewExpenseVersion,
 }));
 
 vi.mock("@/account/application/start-up", async (importOriginal) => ({
@@ -174,7 +174,7 @@ import type * as RoomBillModule from "@/rooms/infrastructure/room-bill-format";
 import type * as AssignmentRoomBillModule from "@/rooms/domain/room-bill";
 import type * as EnvelopeModule from "@/ledger/infrastructure/fact-envelope";
 import type * as CodecModule from "@/ledger/domain/fact-codec";
-import type * as ValidateModule from "@/ledger/domain/fact-rules";
+import type * as NewFactRulesModule from "@/ledger/domain/new-fact-rules";
 import { startNewSession } from "@/shared/backend/session";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
@@ -369,7 +369,7 @@ describe("assignment room sync", () => {
     mocks.planRoomFinalize.mockReset().mockReturnValue(finalizePlan([]));
     mocks.sealExpenseVersion.mockReset().mockReturnValue({});
     mocks.encodeMoneyV1.mockReset().mockReturnValue("{}");
-    mocks.validateExpenseVersion.mockReset().mockReturnValue({ ok: true });
+    mocks.checkNewExpenseVersion.mockReset().mockReturnValue({ ok: true });
     localStorage.clear();
 
     mocks.rpc.mockReset();

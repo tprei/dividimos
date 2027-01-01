@@ -8,6 +8,7 @@ import {
   validateSettlementVoid,
   type FactInvalidReason,
 } from "./fact-rules";
+import { checkNewSettlement } from "./new-fact-rules";
 import type {
   DecryptedExpenseVersion,
   DecryptedFact,
@@ -528,9 +529,20 @@ describe("validateSettlement for a guest who left the expense", () => {
     );
   });
 
-  it("still accepts an overpay from a guest on the expense", () => {
+  it("lets a new overpay pass what the receiver is owed, but never what the guest owes", () => {
     const state = stateWith(...members, versionFact({ seq: 10, money: guestMoney, participantUserIds: [ALICE] }));
-    expect(validateSettlement(state, receipt({ v: 1, amountCents: 101, allowOverpay: true }))).toEqual({ ok: true });
+    const toBruno = (amountCents: number, allowOverpay: boolean) =>
+      settlementFact({
+        fromKind: "guest",
+        fromId: GUEST,
+        toUserId: BRUNO,
+        authorId: BRUNO,
+        money: { v: 1, amountCents, allowOverpay },
+      });
+    expect(checkNewSettlement(state, toBruno(100, false))).toEqual(expectReason("settlement_overpay"));
+    expect(checkNewSettlement(state, toBruno(100, true))).toEqual({ ok: true });
+    expect(checkNewSettlement(state, toBruno(101, true))).toEqual(expectReason("settlement_overpay"));
+    expect(validateSettlement(state, toBruno(101, true))).toEqual({ ok: true });
   });
 });
 

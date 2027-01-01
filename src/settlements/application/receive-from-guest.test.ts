@@ -210,7 +210,6 @@ describe("another amount from a guest whose last receipt got no answer", () => {
   it("waits for a first one that was allowed to pass the debt", async () => {
     await refuse(receive("guest-paid-more", { allowOverpay: true }), "network");
     endLandedReceipts(ledgerWithGuestDebt(GROUP, "guest-paid-more", me.id, 2790));
-
     await expect(receive("guest-paid-more", { amountCents: 2790 }).result).rejects.toMatchObject({
       code: "guest_receipt_unresolved",
     });

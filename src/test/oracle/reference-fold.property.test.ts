@@ -17,7 +17,7 @@ import type {
 } from "@/ledger/domain/facts";
 import { propertyConfig } from "@/test/property";
 import type { BalanceRow } from "@/ledger/domain/balances";
-import { referenceBalances, referenceFold, type ReferenceLedger } from "./reference-fold";
+import { activeBillsOf, peopleOn, referenceBalances, referenceFold, type ReferenceLedger } from "./reference-fold";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000003";
 const ROOM_ID = "70000000-0000-0000-0000-000000000001";
@@ -341,13 +341,8 @@ function episodeFacts(seed: number, steps: number): DecryptedFact[] {
     if (guestCounter > 0 && accepted.length > 0) {
       choices.push(() => {
         const guestId = gid(1 + Math.floor(random() * guestCounter));
-        const ownerExpenseId = state.guestOwners.get(guestId);
-        const ownerCurrent =
-          ownerExpenseId === undefined ? null : (state.expenses.get(ownerExpenseId)?.current ?? null);
-        const pool =
-          random() < 0.75
-            ? accepted.filter((userId) => ownerCurrent === null || !ownerCurrent.participantUserIds.includes(userId))
-            : accepted;
+        const listed = activeBillsOf(state, guestId).flatMap((money) => peopleOn(state, money));
+        const pool = random() < 0.75 ? accepted.filter((userId) => !listed.includes(userId)) : accepted;
         if (pool.length === 0) return;
         facts.push(claimFact(++seq, guestId, pick(random, pool)));
       });

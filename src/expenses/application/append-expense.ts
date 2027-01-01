@@ -5,7 +5,7 @@ import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { ExpenseContent, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";
-import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
+import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -90,7 +90,7 @@ function appendExpenseVersion(input: {
 function assertNewOrRetried(state: GroupLedgerState, candidate: DecryptedExpenseVersion): void {
   const prior = state.expenses.get(candidate.expenseId);
   if (prior === undefined) {
-    assertValid(validateExpenseVersion(state, candidate));
+    assertValid(checkNewExpenseVersion(state, candidate));
     return;
   }
   const original = prior.versions.find(({ versionNo }) => versionNo === 1);
