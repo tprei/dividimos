@@ -84,7 +84,7 @@ describe("rpc failures", () => {
       "get_ledger_since",
       15_000,
       () =>
-        rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0, p_limit: 500, p_fact_version: 2 }, acceptAnything),
+        rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0, p_limit: 500, p_fact_version: 3 }, acceptAnything),
     ],
     ["get_account_keys", 15_000, () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
     ["get_group_keyring_state", 15_000, () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
@@ -98,7 +98,7 @@ describe("rpc failures", () => {
       () =>
         rpc(
           "get_ledger_portfolio_since",
-          { p_chat_version: 1, p_fact_version: 2, p_fact_limit: 50, p_known: [] },
+          { p_chat_version: 1, p_fact_version: 3, p_fact_limit: 50, p_known: [] },
           acceptAnything,
         ),
     ],

@@ -6,6 +6,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { factAuthor, openLedgerFact, factSeq, type LedgerFactKeys } from "@/ledger/infrastructure/open-fact";
 import type { ExpenseHistory } from "@/ledger/application/load-ledger";
 import {
+  FACT_VERSION,
   decodeExpenseHistory,
   decodeLedgerSince,
   toCachedFacts,
@@ -34,7 +35,7 @@ export function createActorReader({ client }: ActorSession, ring: ReaderKeys) {
           p_group_id: groupId,
           p_after_seq: state.lastSeq,
           p_limit: 500,
-          p_fact_version: 2,
+          p_fact_version: FACT_VERSION,
         }),
         decodeLedgerSince,
       );

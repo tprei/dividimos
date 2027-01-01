@@ -166,6 +166,12 @@ function toWireFact(fact: z.output<typeof RawFactSchema>): LedgerSinceWireFact {
 
 const FactSchema = z.pipe(RawFactSchema, z.transform(toWireFact)) satisfies z.ZodMiniType<LedgerSinceWireFact>;
 
+/**
+ * The facts this app reads, and how it counts them: 3 counts a guest on every bill that lists them. The server refuses
+ * an older version for a group where that gives other balances.
+ */
+export const FACT_VERSION = 3;
+
 export const LedgerSincePageSchema = z.strictObject({
   facts: z.array(FactSchema),
   ledgerVersion: WireInt,

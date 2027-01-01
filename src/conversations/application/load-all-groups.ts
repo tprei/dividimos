@@ -16,6 +16,7 @@ import { requestGroupKeys } from "@/keys/application/load-group-keys";
 import { knownCurrentEpoch } from "@/keys/application/epoch-keys";
 import { settleAccountKeys } from "@/keys/application/unlock-account";
 import { ledgerCursor, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
+import { FACT_VERSION } from "@/ledger/infrastructure/ledger-wire";
 import { factAuthor, type AuthorKeyRef } from "@/ledger/infrastructure/open-fact";
 import {
   decodeAllGroups,
@@ -187,7 +188,7 @@ async function askAllGroups(session: Session, groupIds: readonly string[]): Prom
       p_known: known,
       p_fact_limit: PORTFOLIO_FACT_LIMIT,
       p_chat_version: 1,
-      p_fact_version: 2,
+      p_fact_version: FACT_VERSION,
     },
     decodeAllGroups,
   );

@@ -34,6 +34,7 @@ import {
   type LedgerFactKeys,
 } from "@/ledger/infrastructure/open-fact";
 import {
+  FACT_VERSION,
   decodeExpenseHistory,
   decodeGroupExpenseContents,
   decodeLedgerSince,
@@ -166,7 +167,7 @@ async function runGroupSync(
         p_group_id: groupId,
         p_after_seq: afterSeq,
         p_limit: LEDGER_PAGE_LIMIT,
-        p_fact_version: 2,
+        p_fact_version: FACT_VERSION,
       },
       decodeLedgerSince,
     );
