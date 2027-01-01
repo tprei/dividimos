@@ -4,6 +4,12 @@ export interface GroupGuest {
   id: string;
   displayName: string;
   expenseId: string;
+}
+
+/** Somebody claimed them, or no active bill lists them any more. */
+export interface FormerGuest {
+  id: string;
+  displayName: string;
   claimedBy?: string;
 }
 

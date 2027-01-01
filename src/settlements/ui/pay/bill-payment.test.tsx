@@ -55,7 +55,7 @@ const guest: Participant = {
   paidCents: 0,
   shareCents: 7112,
   user: null,
-  guest: { id: "guest-1", displayName: "Lucas", claimedBy: null, claimLinkGeneration: 1 },
+  guest: { id: "guest-1", displayName: "Lucas", claimLinkGeneration: 1 },
 };
 
 const caioPaid = [person("caio", "Caio Lima", 8400, 4200), person(me.id, me.name, 0, 4200)];
