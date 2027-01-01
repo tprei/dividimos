@@ -149,7 +149,9 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const completion = await loadRoomCompletion(roomId);
     expect(completion).toMatchObject({ action: { kind: "sign_in" }, selfParticipantIndex: 2, bill: planned.bill });
     const claimant = await signIn(carla);
-    expect(await claimRoomGuest(roomId)).toMatchObject({ groupId, expenseId: roomId });
+    const { guestBills } = await loadRoomCompletion(roomId);
+    expect(guestBills).toMatchObject({ count: 1 });
+    expect(await claimRoomGuest(roomId, guestBills?.changedAtSeq ?? 0)).toMatchObject({ groupId, expenseId: roomId });
     expect((await loadLedger(groupId)).blockedAtSeq).toBeNull();
     expect((await loadRoomCompletion(roomId)).action).toMatchObject({ kind: "view_expense", groupId });
     await expectActorsAgree([host, member, claimant], groupId);

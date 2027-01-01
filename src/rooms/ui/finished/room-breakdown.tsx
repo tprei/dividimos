@@ -16,6 +16,7 @@ interface RoomBreakdownProps {
   selfParticipantIndex?: number | null;
   heading?: string;
   actionLabel?: string;
+  actionNote?: string;
   onAction?: () => void;
   actionDisabled?: boolean;
   actionPending?: boolean;
@@ -34,6 +35,7 @@ export function RoomBreakdown({
   selfParticipantIndex,
   heading = "Conta registrada",
   actionLabel,
+  actionNote,
   onAction,
   actionDisabled = false,
   actionPending = false,
@@ -128,6 +130,7 @@ export function RoomBreakdown({
 
       {onAction && (
         <footer className="sticky bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          {actionNote && <p className="mb-2 text-center text-sm text-muted-foreground">{actionNote}</p>}
           <Button
             type="button"
             variant={payment ? "outline" : "default"}

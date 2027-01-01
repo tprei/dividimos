@@ -276,6 +276,7 @@ export async function readActorRoomBill(
   const completion = actorRpcValue(
     await client.rpc("get_assignment_room_ledger_completion", {
       p_room_id: input.roomId,
+      p_completion_version: 2,
       ...(input.memberToken === undefined ? {} : { p_member_token: input.memberToken }),
     }),
     decodeRoomLedgerCompletion,

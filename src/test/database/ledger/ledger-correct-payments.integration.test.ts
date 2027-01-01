@@ -198,17 +198,17 @@ describe.skipIf(!isIntegrationTestReady)("correcting payments", () => {
     );
   });
 
-  it("corrects 51 payments in one call, and never more than 200", async () => {
+  it("corrects 200 payments in one call, and never 201", async () => {
     const { first, second, groupId } = await brunoPaidTwice();
     const more: SettlementResult[] = [];
-    for (let index = 0; index < 49; index += 1) {
+    for (let index = 0; index < 198; index += 1) {
       more.push(await rpcOk<SettlementResult>(brunoClient, "append_settlement", byBruno(groupId)));
     }
     const all = [first, second, ...more];
     const own = {
       p_group_id: groupId,
       p_corrections: all.map(({ settlementId }) => correction(settlementId, null)),
-      p_expected_last_seq: all[50].ledgerVersion,
+      p_expected_last_seq: all[199].ledgerVersion,
     };
     const tooMany = { ...own, p_corrections: Array.from({ length: 201 }, () => own.p_corrections[0]) };
     expect(await expectRpcError(aliceClient.rpc("correct_payments", tooMany))).toBe("invalid_argument");
@@ -219,7 +219,30 @@ describe.skipIf(!isIntegrationTestReady)("correcting payments", () => {
       "select count(*)::int as undone from public.ledger_settlements where group_id = $1 and void_seq is not null",
       [groupId],
     );
-    expect(counted).toEqual({ undone: 51 });
+    expect(counted).toEqual({ undone: 200 });
+  });
+
+  it("does not answer a correction undone after the version was saved", async () => {
+    const { first, second, withBill, groupId } = await brunoPaidTwice();
+    const [undoFirst] = withBill.p_corrections;
+    await rpcOk(aliceClient, "append_expense_version", withBill.p_version);
+    await rpcOk(aliceClient, "append_settlement_void", {
+      p_settlement_id: first.settlementId,
+      p_author_generation: 1,
+      p_signature: undoFirst.p_signature,
+    });
+
+    const call = aliceClient.rpc("append_corrected_expense_version", { ...withBill, p_corrections: [undoFirst] });
+
+    expect(await expectRpcError(call)).toBe("stale_version");
+    expect(await stored(groupId)).toEqual(
+      new Map([
+        [first.settlementId, true],
+        [second.settlementId, false],
+        ["version 1", false],
+        ["version 2", false],
+      ]),
+    );
   });
 
   it("does not answer a correction for a version saved without it", async () => {

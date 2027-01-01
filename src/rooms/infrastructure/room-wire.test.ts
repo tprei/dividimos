@@ -132,6 +132,7 @@ function ledgerCompletion(overrides: Record<string, unknown> = {}): Record<strin
     lifecycle: "active",
     billCt: "\\x0a0b",
     action: { kind: "view_expense", expenseId: ID, groupId: OTHER_ID },
+    guestBills: null,
     ...overrides,
   };
 }
@@ -152,6 +153,18 @@ describe("decodeRoomLedgerCompletion", () => {
         value: { roomId: ID, versionNo: 2, lifecycle: "active", billCt: "\\x0a0b", action },
       });
     }
+  });
+
+  it("decodes the bills a claim would take, and nothing else about them", () => {
+    const guestBills = { count: 2, changedAtSeq: 57 };
+
+    expect(decodeRoomLedgerCompletion(ledgerCompletion({ guestBills }))).toMatchObject({
+      ok: true,
+      value: { guestBills: { count: 2, changedAtSeq: 57 } },
+    });
+    expect(
+      decodeRoomLedgerCompletion(ledgerCompletion({ guestBills: { ...guestBills, amountCents: 100 } })),
+    ).toMatchObject(rejectedAt("guestBills", "amountCents"));
   });
 
   it("rejects a field that the action kind does not carry", () => {

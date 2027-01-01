@@ -188,6 +188,7 @@ async function recordTheRoom() {
     lifecycle: "active",
     billCt: toPgBytea(billCt),
     action: { kind: "view_expense", expenseId: ROOM_ID, groupId: GROUP_ID },
+    guestBills: null,
   });
 }
 

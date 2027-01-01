@@ -374,6 +374,15 @@ export async function queryRows<T extends QueryResultRow>(sql: string, params: u
   return withPg(async (db) => (await db.query<T>(sql, params)).rows);
 }
 
+/** The number a claim of this guest must name now, read past every check a phone goes through. */
+export async function guestChangedAtSeq(guestId: string): Promise<number> {
+  const [{ seq }] = await queryRows<{ seq: number }>(
+    "SELECT guest_credentials.ledger_guest_changed_at_seq($1)::int AS seq",
+    [guestId],
+  );
+  return seq;
+}
+
 /** Everyone with a membership row in the group; a person without one is missing from the map. */
 export async function memberStatuses(groupId: string): Promise<Map<string, string>> {
   const rows = await queryRows<{ user_id: string; status: string }>(
