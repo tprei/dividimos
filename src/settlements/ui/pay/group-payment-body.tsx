@@ -2,13 +2,11 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { AmountChoice } from "@/shared/ui/amount-choice";
 import { cn } from "@/shared/ui/cn";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
-import { GroupOpenAmount } from "./group-open-amount";
 import type { GroupPaymentCounterparty, GroupPaymentStatus } from "./group-register-payment-sheet";
 import { PaymentCounterpartyPicker } from "./payment-counterparty-picker";
 import type { GroupPaymentAmount } from "./use-group-payment-amount";
 
 interface GroupPaymentBodyProps {
-  guest: boolean;
   asksWhoPaid: boolean;
   refused: boolean;
   counterparties: GroupPaymentCounterparty[];
@@ -39,7 +37,6 @@ function nothingOwed(
 }
 
 export function GroupPaymentBody({
-  guest,
   asksWhoPaid,
   refused,
   counterparties,
@@ -55,7 +52,7 @@ export function GroupPaymentBody({
   onPickCounterparty,
   onPickDirection,
 }: GroupPaymentBodyProps) {
-  const { debtCents, amountCents, uncapped, setChosenCents, setAmountValid } = amount;
+  const { debtCents, limitCents, amountCents, setChosenCents, setAmountValid } = amount;
   const isConfirming = status === "confirming";
   const formDisabled = isConfirming || refused;
 
@@ -90,25 +87,11 @@ export function GroupPaymentBody({
         />
       )}
 
-      {uncapped ? (
-        <GroupOpenAmount
-          label={payerIsSelf ? "Valor do pagamento" : "Valor recebido"}
-          cents={amountCents}
-          onChange={setChosenCents}
-          onValidityChange={setAmountValid}
-          disabled={formDisabled}
-          note={
-            debtCents === 0
-              ? null
-              : guest
-                ? "Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."
-                : "O que passar da dívida vira crédito."
-          }
-        />
-      ) : debtCents > 0 ? (
+      {limitCents > 0 ? (
         <AmountChoice
           key={`${otherId}:${payerIsSelf}`}
-          maxCents={debtCents}
+          wholeCents={debtCents}
+          maxCents={limitCents}
           valueCents={amountCents}
           onChange={setChosenCents}
           onValidityChange={setAmountValid}

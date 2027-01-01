@@ -12,8 +12,10 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { cn } from "@/shared/ui/cn";
 
 export interface AmountChoiceProps {
-  /** The whole amount, such as a debt: nothing above it can be chosen. */
+  /** Nothing above it can be chosen. */
   maxCents: number;
+  /** What "Tudo" is, when a typed amount may go past it. With zero there is nothing to offer, so the person types it. */
+  wholeCents?: number;
   valueCents: number;
   onChange: (cents: number) => void;
   /** False while the typed text is not an amount that can be used. */
@@ -35,6 +37,7 @@ function reveal(node: HTMLElement | null) {
 /** All and half answer in one tap. "Outro" opens a ruler, and tapping its number opens the keyboard. */
 export function AmountChoice({
   maxCents,
+  wholeCents = maxCents,
   valueCents,
   onChange,
   onValidityChange,
@@ -43,10 +46,12 @@ export function AmountChoice({
   leftLabel,
   disabled = false,
 }: AmountChoiceProps) {
-  const [mode, setMode] = useState<Mode>("cards");
+  const [pickedMode, setMode] = useState<Mode>("cards");
+  const nothingWhole = wholeCents === 0;
+  const mode = nothingWhole ? "type" : pickedMode;
   const [typedValid, setTypedValid] = useState(true);
-  const half = hasHalf(maxCents) ? halfCents(maxCents) : null;
-  const isOther = valueCents !== maxCents && valueCents !== half;
+  const half = hasHalf(wholeCents) ? halfCents(wholeCents) : null;
+  const isOther = valueCents !== wholeCents && valueCents !== half;
 
   const pick = (cents: number) => {
     haptics.selectionChanged();
@@ -58,7 +63,7 @@ export function AmountChoice({
     onValidityChange?.(valid);
   };
   const stopTyping = () => {
-    if (valueCents === 0) onChange(maxCents);
+    if (valueCents === 0) onChange(wholeCents);
     reportValidity(true);
     setMode("slide");
   };
@@ -72,7 +77,7 @@ export function AmountChoice({
             tone === "negative" ? "text-destructive-text" : "text-success-text",
           )}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" && event.key !== "Escape") return;
+            if (nothingWhole || (event.key !== "Enter" && event.key !== "Escape")) return;
             event.preventDefault();
             event.stopPropagation();
             if (event.key === "Escape" || typedValid) stopTyping();
@@ -82,7 +87,7 @@ export function AmountChoice({
             R$
           </span>
           <CurrencyInput
-            autoFocus
+            autoFocus={!nothingWhole}
             aria-label={label}
             valueCents={valueCents}
             maxCents={maxCents}
@@ -91,14 +96,21 @@ export function AmountChoice({
             disabled={disabled}
             className="h-12 flex-1 rounded-none border-0 bg-transparent p-0 text-left text-3xl font-bold tracking-tight text-inherit focus-visible:ring-0 fine-only:text-3xl"
           />
-          <Button className="px-5 text-base" disabled={disabled || !typedValid} onClick={stopTyping}>
-            OK
-          </Button>
+          {!nothingWhole && (
+            <Button className="px-5 text-base" disabled={disabled || !typedValid} onClick={stopTyping}>
+              OK
+            </Button>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Choice label="Tudo" selected={valueCents === maxCents} disabled={disabled} onClick={() => pick(maxCents)}>
-            <Money cents={maxCents} tone={tone} className="leading-5 font-bold" />
+          <Choice
+            label="Tudo"
+            selected={valueCents === wholeCents}
+            disabled={disabled}
+            onClick={() => pick(wholeCents)}
+          >
+            <Money cents={wholeCents} tone={tone} className="leading-5 font-bold" />
           </Choice>
           {half !== null && (
             <Choice label="Metade" selected={valueCents === half} disabled={disabled} onClick={() => pick(half)}>
@@ -150,9 +162,15 @@ export function AmountChoice({
           />
         </div>
       )}
-      {(mode !== "cards" || valueCents < maxCents) && (
+      {(mode !== "cards" || valueCents < wholeCents) && (
         <p className="mt-2 text-center text-sm leading-5 text-muted-foreground">
-          <LeftOpen maxCents={maxCents} valueCents={valueCents} valid={typedValid} leftLabel={leftLabel} />
+          <LeftOpen
+            maxCents={maxCents}
+            wholeCents={wholeCents}
+            valueCents={valueCents}
+            valid={typedValid}
+            leftLabel={leftLabel}
+          />
         </p>
       )}
     </div>
@@ -161,25 +179,27 @@ export function AmountChoice({
 
 function LeftOpen({
   maxCents,
+  wholeCents,
   valueCents,
   valid,
   leftLabel,
 }: {
   maxCents: number;
+  wholeCents: number;
   valueCents: number;
   valid: boolean;
   leftLabel: string;
 }) {
-  if (!valid)
+  if (!valid || wholeCents === 0)
     return (
       <>
         O máximo é <Money cents={maxCents} size="sm" className="text-foreground" />
       </>
     );
-  if (valueCents >= maxCents) return "Fica tudo quitado";
+  if (valueCents >= wholeCents) return wholeCents < maxCents ? "Vocês ficam em dia" : "Fica tudo quitado";
   return (
     <>
-      {leftLabel} <Money cents={maxCents - valueCents} size="sm" className="text-foreground" />
+      {leftLabel} <Money cents={wholeCents - valueCents} size="sm" className="text-foreground" />
     </>
   );
 }

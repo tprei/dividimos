@@ -843,6 +843,7 @@ export const features: Feature[] = [
       synthetic("settlement-flow", "creditor sees a charge row and can record the receipt"),
       synthetic("group-register-payment", "records a payment from group chat without a bill and moves the balance"),
       synthetic("group-register-payment", "settles with the counterparty picked from the avatars, not the preselected one"),
+      vitest("src/settlements/ui/pay/group-register-payment-sheet.test.tsx", "starts at what is owed to the person and stops at all the payer owes in the group"),
       ambient("web.spec.ts", "bot_ana spends and settles through the app"),
       ambient("troupe.ambient.test.ts", "records one settlement"),
     ],
@@ -853,7 +854,7 @@ export const features: Feature[] = [
     area: "settlements",
     reach: [
       { route: "/app/share", controls: ["Eu mandei um Pix para…", "<pessoa>", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
-      { route: "/app/share", controls: ["Eu recebi um Pix de…", "Outra pessoa", "<pessoa>", "Registrar pagamento mesmo assim"] },
+      { route: "/app/share", controls: ["Eu recebi um Pix de…", "Outra pessoa", "<pessoa>", "Registrar <valor>"] },
       { route: "/app/share", controls: ["Eu mandei um Pix para…", "Não, eu recebi"] },
     ],
     proofs: [
