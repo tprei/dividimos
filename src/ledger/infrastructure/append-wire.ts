@@ -15,9 +15,15 @@ export type ExpenseVersionArgs = Args<"append_expense_version">;
 
 type SettlementCall = Database["public"]["Functions"]["append_settlement"];
 
-export type SettlementVersionArgs = Exclude<SettlementCall, { Args: { p_bill_ct: string } }>["Args"];
+export type SettlementVersionArgs = Exclude<
+  SettlementCall,
+  { Args: { p_bill_ct: string } } | { Args: { p_expected_last_seq: number } }
+>["Args"];
 
-type BillSettlementArgs = Extract<SettlementCall, { Args: { p_bill_ct: string } }>["Args"];
+type BillSettlementArgs = Exclude<
+  Extract<SettlementCall, { Args: { p_bill_ct: string } }>,
+  { Args: { p_expected_last_seq: number } }
+>["Args"];
 
 export type SettlementVoidArgs = Args<"append_settlement_void">;
 

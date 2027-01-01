@@ -163,6 +163,119 @@ describe.skipIf(!isIntegrationTestReady)("correcting payments", () => {
     expect(await stored(groupId)).toEqual(before);
   });
 
+  it("writes a bill with nothing to correct only on the ledger the device checked", async () => {
+    const { first, second, withBill, groupId } = await brunoPaidTwice();
+    const alone = { ...withBill, p_corrections: [] };
+    const doraClient: SupabaseClient = authenticateAs(dora);
+    expect(await expectRpcError(doraClient.rpc("append_corrected_expense_version", alone))).toBe("not_a_member");
+
+    await rpcOk(aliceClient, "append_corrected_expense_version", alone);
+
+    expect(await stored(groupId)).toEqual(
+      new Map([
+        [first.settlementId, false],
+        [second.settlementId, false],
+        ["version 1", false],
+        ["version 2", false],
+      ]),
+    );
+  });
+
+  it("refuses a bill with nothing to correct once a payment landed", async () => {
+    const { first, second, withBill, groupId } = await brunoPaidTwice();
+    const third = await rpcOk<SettlementResult>(brunoClient, "append_settlement", byBruno(groupId));
+
+    const alone = { ...withBill, p_corrections: [] };
+
+    expect(await expectRpcError(aliceClient.rpc("append_corrected_expense_version", alone))).toBe("stale_version");
+    expect(await stored(groupId)).toEqual(
+      new Map([
+        [first.settlementId, false],
+        [second.settlementId, false],
+        [third.settlementId, false],
+        ["version 1", false],
+      ]),
+    );
+  });
+
+  it("corrects 200 payments in one call, and never 201", async () => {
+    const { first, second, groupId } = await brunoPaidTwice();
+    const more: SettlementResult[] = [];
+    for (let index = 0; index < 198; index += 1) {
+      more.push(await rpcOk<SettlementResult>(brunoClient, "append_settlement", byBruno(groupId)));
+    }
+    const all = [first, second, ...more];
+    const own = {
+      p_group_id: groupId,
+      p_corrections: all.map(({ settlementId }) => correction(settlementId, null)),
+      p_expected_last_seq: all[199].ledgerVersion,
+    };
+    const tooMany = { ...own, p_corrections: Array.from({ length: 201 }, () => own.p_corrections[0]) };
+    expect(await expectRpcError(aliceClient.rpc("correct_payments", tooMany))).toBe("invalid_argument");
+
+    await rpcOk(aliceClient, "correct_payments", own);
+
+    const [counted] = await queryRows(
+      "select count(*)::int as undone from public.ledger_settlements where group_id = $1 and void_seq is not null",
+      [groupId],
+    );
+    expect(counted).toEqual({ undone: 200 });
+  });
+
+  it("does not answer a correction undone after the version was saved", async () => {
+    const { first, second, withBill, groupId } = await brunoPaidTwice();
+    const [undoFirst] = withBill.p_corrections;
+    await rpcOk(aliceClient, "append_expense_version", withBill.p_version);
+    await rpcOk(aliceClient, "append_settlement_void", {
+      p_settlement_id: first.settlementId,
+      p_author_generation: 1,
+      p_signature: undoFirst.p_signature,
+    });
+
+    const call = aliceClient.rpc("append_corrected_expense_version", { ...withBill, p_corrections: [undoFirst] });
+
+    expect(await expectRpcError(call)).toBe("stale_version");
+    expect(await stored(groupId)).toEqual(
+      new Map([
+        [first.settlementId, true],
+        [second.settlementId, false],
+        ["version 1", false],
+        ["version 2", false],
+      ]),
+    );
+  });
+
+  it("does not answer a correction for a version saved without it", async () => {
+    const { first, second, withBill, groupId } = await brunoPaidTwice();
+    await rpcOk(aliceClient, "append_expense_version", withBill.p_version);
+
+    expect(await expectRpcError(aliceClient.rpc("append_corrected_expense_version", withBill))).toBe("stale_version");
+    expect(await stored(groupId)).toEqual(
+      new Map([
+        [first.settlementId, false],
+        [second.settlementId, false],
+        ["version 1", false],
+        ["version 2", false],
+      ]),
+    );
+  });
+
+  it("does not answer other corrections than the ones written before the version", async () => {
+    const { first, second, kept, withBill } = await brunoPaidTwice();
+    await rpcOk(aliceClient, "append_corrected_expense_version", withBill);
+    const [undoFirst, keepSecond] = withBill.p_corrections;
+    const others = [
+      [{ ...undoFirst, p_signature: hex(64) }, keepSecond],
+      [undoFirst, correction(second.settlementId, { ...kept, p_signature: hex(64) })],
+    ];
+
+    for (const p_corrections of others) {
+      const call = aliceClient.rpc("append_corrected_expense_version", { ...withBill, p_corrections });
+      expect(await expectRpcError(call)).toBe("stale_version");
+    }
+    expect(undoFirst.p_settlement_id).toBe(first.settlementId);
+  });
+
   it("is only for whoever received the payment, in its own group", async () => {
     const { own, withBill } = await brunoPaidTwice();
     const elsewhere = await brunoPaidTwice();

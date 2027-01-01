@@ -9,8 +9,10 @@ import {
   voidArgs,
   type VoidResult,
 } from "@/test/rpc-ledger-settlement-test-support";
+import { raceOnGroupLock } from "@/test/db-race-barrier";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {
+  acceptInvitation,
   anonymousVisitor,
   authenticateAs,
   queryRows,
@@ -418,6 +420,120 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         [operationId],
       );
       expect(rows[0].count).toBe("1");
+    });
+  });
+
+  describe("append_settlement on one exact ledger", () => {
+    async function billedGroup() {
+      const groupId = await createAcceptedGroupBySql(alice, [bruno, carla]);
+      const bill = await appendVersion(aliceClient, groupId, { participants: sortedIds([alice.id, bruno.id]) });
+      return { groupId, lastSeq: bill.ledgerVersion };
+    }
+
+    const payingAt = (groupId: string, lastSeq: number | null) => ({
+      ...settlementArgs(groupId, { fromId: bruno.id, toUserId: alice.id }),
+      p_expected_last_seq: lastSeq,
+    });
+
+    async function paymentsIn(groupId: string): Promise<number> {
+      const rows = await queryRows("select id from public.ledger_settlements where group_id = $1", [groupId]);
+      return rows.length;
+    }
+
+    it("stores on the ledger the device saw, and answers a repeat the same after other facts landed", async () => {
+      const { groupId, lastSeq } = await billedGroup();
+      const args = payingAt(groupId, lastSeq);
+
+      const first = await rpcOk<SettlementResult>(brunoClient, "append_settlement", args);
+      const again = await rpcOk<SettlementResult>(brunoClient, "append_settlement", args);
+
+      expect(first.ledgerVersion).toBe(lastSeq + 1);
+      expect(again).toEqual({ settlementId: first.settlementId, ledgerVersion: lastSeq + 1, eventId: null });
+      expect(await paymentsIn(groupId)).toBe(1);
+    });
+
+    it("refuses once any other fact landed, and stores nothing", async () => {
+      const { groupId, lastSeq } = await billedGroup();
+      const args = payingAt(groupId, lastSeq);
+      await appendSettlement(brunoClient, groupId, { fromId: bruno.id, toUserId: alice.id });
+
+      await expect(rpcErrorCode(brunoClient, "append_settlement", args)).resolves.toBe("stale_version");
+      expect(await paymentsIn(groupId)).toBe(1);
+    });
+
+    it("refuses once another payment was undone, and stores nothing", async () => {
+      const { groupId } = await billedGroup();
+      const paid = await appendSettlement(brunoClient, groupId, { fromId: bruno.id, toUserId: alice.id });
+      await rpcOk<VoidResult>(aliceClient, "append_settlement_void", voidArgs(paid.settlementId));
+
+      await expect(rpcErrorCode(brunoClient, "append_settlement", payingAt(groupId, paid.ledgerVersion))).resolves.toBe(
+        "stale_version",
+      );
+      expect(await paymentsIn(groupId)).toBe(1);
+    });
+
+    it("refuses once a member joined, and stores nothing", async () => {
+      const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno], invited: [carla] });
+      const bill = await appendVersion(aliceClient, groupId, { participants: sortedIds([alice.id, bruno.id]) });
+      await acceptInvitation(carla, groupId);
+
+      await expect(rpcErrorCode(brunoClient, "append_settlement", payingAt(groupId, bill.ledgerVersion))).resolves.toBe(
+        "stale_version",
+      );
+      expect(await paymentsIn(groupId)).toBe(0);
+    });
+
+    it("stores only one of two payments sent at once from the same ledger", async () => {
+      const { groupId, lastSeq } = await billedGroup();
+
+      const { result, contention } = await raceOnGroupLock(
+        process.env.SUPABASE_DB_URL ?? "",
+        { groupId, queryContains: ["append_settlement"], expectedLockWaiters: 2 },
+        () =>
+          Promise.all([
+            brunoClient.rpc("append_settlement", payingAt(groupId, lastSeq)),
+            brunoClient.rpc("append_settlement", payingAt(groupId, lastSeq)),
+          ]),
+      );
+
+      expect(contention.observed).toBe(true);
+      expect(result.map(({ error }) => error?.message ?? "stored").sort()).toEqual(["stale_version", "stored"]);
+      expect(await paymentsIn(groupId)).toBe(1);
+    });
+
+    it("refuses a missing number, an outsider and a visitor", async () => {
+      const { groupId, lastSeq } = await billedGroup();
+
+      await expect(rpcErrorCode(brunoClient, "append_settlement", payingAt(groupId, null))).resolves.toBe(
+        "invalid_argument",
+      );
+      await expect(rpcErrorCode(authenticateAs(dora), "append_settlement", payingAt(groupId, lastSeq))).resolves.toBe(
+        "not_a_member",
+      );
+      const anonymous = await anonymousVisitor().rpc("append_settlement", payingAt(groupId, lastSeq));
+      expect(anonymous.error?.message).toMatch(/permission denied/i);
+      expect(await paymentsIn(groupId)).toBe(0);
+    });
+
+    it("takes the whole bill link or none of it", async () => {
+      const { groupId, lastSeq } = await billedGroup();
+      const link = { p_bill_ct: hex(86), p_bill_signature: hex(64) };
+      for (const half of [{ p_bill_ct: link.p_bill_ct }, { p_bill_signature: link.p_bill_signature }]) {
+        await expect(
+          rpcErrorCode(brunoClient, "append_settlement", { ...payingAt(groupId, lastSeq), ...half }),
+        ).resolves.toBe("invalid_argument");
+      }
+
+      const stored = await rpcOk<SettlementResult>(brunoClient, "append_settlement", {
+        ...payingAt(groupId, lastSeq),
+        ...link,
+      });
+
+      const rows = await queryRows(
+        "select bill_ct is not null as linked from public.ledger_settlements where id = $1",
+        [stored.settlementId],
+      );
+      expect(rows).toEqual([{ linked: true }]);
     });
   });
 });

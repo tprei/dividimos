@@ -696,6 +696,16 @@
       "authenticated": true,
       "note": "append_settlement with the sealed bill link; same guards, and the link must be complete or absent."
     },
+    "public.append_settlement(p_group_id uuid, p_settlement_id uuid, p_operation_id uuid, p_from_kind participant_kind, p_from_id uuid, p_to_user_id uuid, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_money_ct bytea, p_signature bytea, p_allow_overpay boolean, p_expected_last_seq bigint, p_bill_ct bytea, p_bill_signature bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "append_settlement on one exact ledger; under the group lock it checks membership and, unless the operation is already stored, that no fact landed since the device checked."
+    },
+    "public.assert_ledger_at(p_group_id uuid, p_expected_last_seq bigint)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal guard raising stale_version once a fact landed after the one named; only the write definers call it, under the group lock."
+    },
     "public.append_settlement_void(p_settlement_id uuid, p_author_generation integer, p_signature bytea)": {
       "anon": false,
       "authenticated": true,
@@ -704,12 +714,12 @@
     "public.correct_payments(p_group_id uuid, p_corrections jsonb, p_expected_last_seq bigint)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC that voids payments the caller received and records what stays of them in one transaction; under the group lock it checks membership, that no fact landed since the device checked, the receiver and that the payer is the same, and both appends authorize the actor again."
+      "note": "Authenticated RPC that voids up to 200 payments the caller received and records what stays of them in one transaction; under the group lock it checks membership, that no fact landed since the device checked, the receiver and that the payer is the same, and both appends authorize the actor again."
     },
     "public.append_corrected_expense_version(p_version jsonb, p_corrections jsonb, p_expected_last_seq bigint, p_room_id uuid, p_room_bill_ct bytea)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC that corrects payments and appends the bill version that called for it in one transaction; correct_payments and the shared expense writers apply every guard."
+      "note": "Authenticated RPC that corrects payments and appends the bill version that called for it in one transaction; under the group lock it checks membership and that no fact landed since the device checked, a version already there answers only after the same corrections, and correct_payments and the shared expense writers apply every guard."
     },
     "public.assert_dm_open(p_group_id uuid)": {
       "anon": false,
