@@ -191,7 +191,7 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     ).send();
     expect(
       actorRpcValue(
-        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 2 }),
+        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 3 }),
         decodeLedgerClaimCapability,
       ),
     ).toMatchObject({ status: "ready", guestId });
@@ -204,7 +204,7 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     expect(token?.sealed_preview).toBeNull();
     expect(
       actorRpcValue(
-        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 2 }),
+        await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: issued.token, p_preview_version: 3 }),
         decodeLedgerClaimCapability,
       ),
     ).toMatchObject({ status: "not_found" });

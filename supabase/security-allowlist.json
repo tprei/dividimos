@@ -841,10 +841,25 @@
       "authenticated": false,
       "note": "Internal list of the accounts on a bill: the members it lists and whoever claimed a guest it lists."
     },
+    "guest_credentials.ledger_guest_first_bill_version(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal recorded version of the active bill a guest was added with; preview schema 2 links are bound to it."
+    },
+    "guest_credentials.ledger_claim_token_fits_bill(p_guest_id uuid, p_preview_schema smallint, p_expense_version_no integer)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal check that keeps a preview schema 2 link bound to the version of the one bill it was made for."
+    },
     "guest_credentials.ledger_guest_bills(p_guest_id uuid)": {
       "anon": false,
       "authenticated": false,
       "note": "Internal list of the active bills whose recorded version lists a guest."
+    },
+    "guest_credentials.ledger_guest_changed_at_seq(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal place in the ledger of the last bill or payment that changed what a guest owes."
     },
     "guest_credentials.ledger_guest_routing(p_guest_id uuid)": {
       "anon": false,
@@ -881,6 +896,11 @@
       "authenticated": true,
       "note": "Bearer access to the scoped encrypted preview and keyring; no group membership is granted."
     },
+    "public.renew_ledger_guest_claim(p_guest_id uuid, p_token text, p_sealed_preview bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members who hold a live guest capability replace its sealed preview and restart its expiry; the token stays the same."
+    },
     "public.revoke_ledger_guest_claim(p_guest_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -890,6 +910,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated bearer redemption; unclaimed capabilities are rechecked under the group lock, and the claimant replays the stored acknowledgement without a lock."
+    },
+    "public.redeem_ledger_guest_claim(p_token text, p_shown_at_seq bigint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "The same redemption, refused under the group lock when a bill or payment of the guest changed after the page was shown."
     },
     "public.claim_ledger_guest_participant(p_guest_id uuid)": {
       "anon": false,

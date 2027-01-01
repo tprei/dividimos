@@ -55,6 +55,8 @@ const LedgerClaimCapabilitySchema = z.discriminatedUnion("status", [
     currentEpoch: WireInt.check(z.gte(1)),
     sealedKeyring: PgByteaHex,
     sealedPreview: PgByteaHex,
+    billCount: z.optional(WireInt.check(z.gte(0))),
+    changedAtSeq: z.optional(WireInt.check(z.gte(1))),
   }),
 ]) satisfies z.ZodMiniType<LedgerClaimCapability>;
 

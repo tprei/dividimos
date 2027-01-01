@@ -433,14 +433,18 @@ export async function openE2eeActor(
       if (link === null) throw new RequestError("invalid_token");
       const { token, key } = link;
       const preview = actorRpcValue(
-        await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 2 }),
+        await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 3 }),
         decodeLedgerClaimCapability,
       );
       if (preview.status !== "ready") {
         throw new RequestError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
       }
       await openActorClaimPreview(preview, toBase64Url(key));
-      const ack = actorRpcValue(await client.rpc("redeem_ledger_guest_claim", { p_token: token }), decodeMutationAck);
+      const redeemed = await client.rpc("redeem_ledger_guest_claim", {
+        p_token: token,
+        p_shown_at_seq: preview.changedAtSeq,
+      });
+      const ack = actorRpcValue(redeemed, decodeMutationAck);
       return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, key, ct) });
     },
     async prepareKeyring(input) {
