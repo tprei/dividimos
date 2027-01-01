@@ -29,6 +29,7 @@ import type { Person } from "@/people/domain/person";
 import { newcomers } from "@/expenses/domain/bill-people";
 import { decideExpenseGroup } from "@/expenses/domain/draft-group";
 import { contentsToRecord } from "@/expenses/domain/unsaved-work";
+import { toPgBytea } from "@/shared/kernel/bytes";
 import { currentSession, type Session } from "@/shared/backend/session";
 
 /**
@@ -265,6 +266,7 @@ export function useWizardSubmit({
       inFlight.current = true;
       setSubmitting(true);
       let navigating = false;
+      let sentEdit = false;
       try {
         if (!saved) {
           const occurredOn = state.occurredOn ?? todayIsoDate();
@@ -278,7 +280,8 @@ export function useWizardSubmit({
           const { header, payload } = result.value;
           if (editExpenseId) {
             if (state.expense?.id !== editExpenseId) return false;
-            const versionNo = expectedVersionNo ?? state.expense.recordedVersionNo;
+            // The draft first: a save that landed unanswered moves it on after this screen was drawn.
+            const versionNo = state.expense.recordedVersionNo ?? expectedVersionNo ?? undefined;
             if (versionNo === undefined) {
               onStaleVersion();
               return false;
@@ -292,6 +295,14 @@ export function useWizardSubmit({
                 throw new RequestError("refund_changed");
               return false;
             }
+            const keepSentVersion = (hash: Uint8Array) => {
+              if (!isCurrentDraft(session, state.draftKey, editExpenseId)) return;
+              const versionHash = toPgBytea(hash);
+              const earlier = useDraftStore.getState().expense?.sentEdit ?? [];
+              if (earlier.some((version) => version.versionHash === versionHash)) return;
+              useDraftStore.getState().updateExpense({ sentEdit: [...earlier, { versionHash, header, payload }] });
+              sentEdit = true;
+            };
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload, corrections }),
               async () =>
@@ -303,7 +314,7 @@ export function useWizardSubmit({
                   payload,
                   corrections,
                 }),
-              editExpense,
+              (intent) => editExpense(intent, keepSentVersion),
             );
             if (!isCurrentDraft(session, state.draftKey, editExpenseId)) return false;
             haptics.success();
@@ -361,6 +372,10 @@ export function useWizardSubmit({
         return true;
       } catch (error) {
         haptics.error();
+        // A refusal says what became of the versions just sent. Without an answer they may still be stored.
+        if (sentEdit && !isUnknownOutcome(error) && isCurrentDraft(session, state.draftKey, editExpenseId)) {
+          useDraftStore.getState().updateExpense({ sentEdit: state.expense?.sentEdit });
+        }
         if (saved) {
           if (!isCurrentAttempt(session, saved.clientId)) return false;
           if (isUnknownOutcome(error)) {

@@ -1,6 +1,16 @@
 import type { DivisionMethod, ExpensePayload, ExpenseHeader, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 
+export interface SentEdit {
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+}
+
+/** One version sent for an edit, known by its hash. The same edit sealed again is another one. */
+export interface SentVersion extends SentEdit {
+  versionHash: string;
+}
+
 export interface DraftHeader {
   id: string;
   groupId: string;
@@ -18,6 +28,8 @@ export interface DraftHeader {
   /** The version an edit started from. Only a draft that changes a recorded bill has one. */
   recordedVersionNo?: number;
   recordedContents?: string;
+  /** Every version sent from this draft that may still be stored, because no answer came. */
+  sentEdit?: SentVersion[];
 }
 
 /** An edit left open is never the start of a new bill. */
