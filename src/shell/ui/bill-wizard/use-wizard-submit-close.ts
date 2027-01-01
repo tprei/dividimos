@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { useRouter } from "next/navigation";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { useDraftStore } from "@/expenses/application/draft-store";
@@ -57,6 +57,14 @@ export function useWizardSubmitClose({
   const { ask: askToCorrect, correction } = useGuestCorrection();
   const [checking, setChecking] = useState(false);
   const checkingRef = useRef(false);
+  // Counts the times the person left, so a check that started before one of them does nothing more.
+  const departures = useRef(0);
+  useEffect(
+    () => () => {
+      departures.current += 1;
+    },
+    [],
+  );
   const busy = submitting || checking;
   const save = async () => {
     if (!me || checkingRef.current) return;
@@ -80,12 +88,14 @@ export function useWizardSubmitClose({
     if (activeEditId !== null && useDraftStore.getState().expense?.sentEdit !== undefined) {
       checkingRef.current = true;
       setChecking(true);
-      const settled = await settleSentEdit(router);
+      const departed = departures.current;
+      const settled = await settleSentEdit(router, () => departures.current !== departed);
       // The bill is opening, so the button stays busy.
       if (settled === "leave") return;
       checkingRef.current = false;
       setChecking(false);
-      if (settled === "stay") return;
+      if (settled === "superseded") void handleStaleVersion();
+      if (settled !== "send") return;
     }
     if (!askToCorrect(readBill)) void send();
   };
@@ -94,9 +104,13 @@ export function useWizardSubmitClose({
   if (isDmMode && modes.dm) closeHref = `/app/conversations/${modes.dm.userId}`;
   else if (isEditing && activeEditId) closeHref = `/app/bill/${activeEditId}`;
 
+  const leave = () => {
+    departures.current += 1;
+    router.push(closeHref);
+  };
   const requestClose = () => {
     if (me && hasMeaningfulDraft(store, me.id)) dispatch({ type: "ask", dialog: { kind: "leave" } });
-    else router.push(closeHref);
+    else leave();
   };
   // Replace, so the bill's own back arrow does not reopen the wizard.
   const openSaved = () => {
@@ -109,5 +123,5 @@ export function useWizardSubmitClose({
   };
   useBackHandler(!scanning && !asksRoomGroupFirst, goBack);
 
-  return { submitting: busy, openingRecorded, save, correction, closeHref, requestClose, openSaved };
+  return { submitting: busy, openingRecorded, save, correction, leave, requestClose, openSaved };
 }

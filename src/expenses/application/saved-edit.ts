@@ -1,10 +1,11 @@
-import type { SentEdit } from "@/expenses/domain/expense-draft";
+import type { SentEdit, SentVersion } from "@/expenses/domain/expense-draft";
 import { accountOrThrow, freshState } from "@/ledger/application/append-fact";
 import { contentsFor } from "@/ledger/application/ready-ledger";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { encodeContent, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { ExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
+import { toPgBytea } from "@/shared/kernel/bytes";
 
 /** The stored version that already holds this edit by this person, if the bill's last one does. */
 export async function savedEditIn(
@@ -31,7 +32,16 @@ export async function savedEditIn(
   return { expenseId, versionNo: lastVersionNo, ledgerVersion: occupant.seq, eventId: null };
 }
 
-/** The number of the version an unanswered edit became. Null when it never arrived. */
+export type SentOutcome =
+  | { kind: "landed"; versionNo: number; edit: SentEdit }
+  /** None of them is stored, and another version took the place they were sent for. */
+  | { kind: "superseded" }
+  | { kind: "missing" };
+
+/**
+ * What became of the versions whose answers never came. Only their hashes tell: a version with the same contents may
+ * be another write, made after other payments.
+ */
 export async function findSavedEdit({
   groupId,
   expenseId,
@@ -41,9 +51,16 @@ export async function findSavedEdit({
   groupId: string;
   expenseId: string;
   afterVersionNo: number;
-  sent: SentEdit;
-}): Promise<number | null> {
+  sent: readonly SentVersion[];
+}): Promise<SentOutcome> {
   const { state } = await freshState(groupId);
-  const saved = await savedEditIn(state, expenseId, sent);
-  return saved !== null && saved.versionNo > afterVersionNo ? saved.versionNo : null;
+  const entry = state.expenses.get(expenseId);
+  const since = entry?.versions.filter(({ versionNo }) => versionNo > afterVersionNo) ?? [];
+  for (const { versionNo, versionHash, reason } of [...since].reverse()) {
+    if (reason !== null || versionHash === undefined) continue;
+    const hash = toPgBytea(versionHash);
+    const landed = sent.find((version) => version.versionHash === hash);
+    if (landed) return { kind: "landed", versionNo, edit: { header: landed.header, payload: landed.payload } };
+  }
+  return since.length > 0 && entry?.current?.lifecycle === "active" ? { kind: "superseded" } : { kind: "missing" };
 }

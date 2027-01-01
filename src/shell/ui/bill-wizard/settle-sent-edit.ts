@@ -1,6 +1,6 @@
 import toast from "react-hot-toast";
 import { useDraftStore } from "@/expenses/application/draft-store";
-import { findSavedEdit } from "@/expenses/application/saved-edit";
+import { findSavedEdit, type SentOutcome } from "@/expenses/application/saved-edit";
 import { ALREADY_SAVED_MESSAGE } from "@/expenses/domain/expense-draft";
 import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
 import { contentsToRecord } from "@/expenses/domain/unsaved-work";
@@ -9,14 +9,21 @@ import { currentSession } from "@/shared/backend/session";
 import { todayIsoDate } from "@/shared/kernel/dates";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 
-/** `send`: the save goes on. `stay`: nothing is sent. `leave`: the draft was already saved and the bill is opening. */
-export type SettledEdit = "send" | "stay" | "leave";
+/**
+ * `send`: the save goes on. `stay`: nothing is sent. `leave`: the draft was already saved and the bill is opening.
+ * `superseded`: somebody saved another version instead, and nothing is sent.
+ */
+export type SettledEdit = "send" | "stay" | "leave" | "superseded";
 
 /**
  * A save was sent from this draft and its answer never came. Reads whether it landed before the person is asked
- * anything, so the numbers on screen count it.
+ * anything, so the numbers on screen count it. Once the person left the wizard, the draft and the screen stay as
+ * they are.
  */
-export async function settleSentEdit(router: { replace: (url: string) => void }): Promise<SettledEdit> {
+export async function settleSentEdit(
+  router: { replace: (url: string) => void },
+  hasLeft: () => boolean,
+): Promise<SettledEdit> {
   const session = currentSession();
   const tapped = useDraftStore.getState();
   const { draftKey, expense } = tapped;
@@ -31,27 +38,27 @@ export async function settleSentEdit(router: { replace: (url: string) => void })
     isSameDraft() &&
     contentsToRecord(withoutBystanders(useDraftStore.getState())) === contentsToRecord(withoutBystanders(tapped));
 
-  let landed: number | null;
+  let outcome: SentOutcome;
   try {
-    landed = await findSavedEdit({ groupId, expenseId, afterVersionNo: recordedVersionNo, sent: sentEdit });
+    outcome = await findSavedEdit({ groupId, expenseId, afterVersionNo: recordedVersionNo, sent: sentEdit });
     // Only a save that landed changed what the group shows.
-    if (landed !== null) await loadGroup(groupId);
+    if (outcome.kind === "landed" && !hasLeft()) await loadGroup(groupId);
   } catch (error) {
-    if (isSameDraft()) toast.error(requestErrorMessage(error));
+    if (!hasLeft() && isSameDraft()) toast.error(requestErrorMessage(error));
     return "stay";
   }
-  if (!isBillAsTapped()) return "stay";
+  if (hasLeft() || !isBillAsTapped()) return "stay";
   // The request may still arrive, so the draft goes on remembering it.
-  if (landed === null) return "send";
+  if (outcome.kind !== "landed") return outcome.kind === "missing" ? "send" : "superseded";
 
   const draft = useDraftStore.getState();
   const built = buildExpensePayload(withoutBystanders(draft), draft.occurredOn ?? todayIsoDate());
-  if (built.ok && JSON.stringify(built.value) === JSON.stringify(sentEdit)) {
+  if (built.ok && JSON.stringify(built.value) === JSON.stringify(outcome.edit)) {
     toast(ALREADY_SAVED_MESSAGE);
     draft.reset();
     router.replace(`/app/bill/${expenseId}`);
     return "leave";
   }
-  draft.updateExpense({ recordedVersionNo: landed, sentEdit: undefined });
+  draft.updateExpense({ recordedVersionNo: outcome.versionNo, sentEdit: undefined });
   return "send";
 }

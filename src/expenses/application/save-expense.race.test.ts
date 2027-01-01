@@ -10,6 +10,7 @@ import {
   openBill,
   payloadFor,
   resetMutationRace,
+  sealPeerExpense,
   setupMutationRaceKeys,
   uuid,
 } from "@/test/encrypted-mutations-race-test-support";
@@ -19,6 +20,7 @@ import { useAppStore } from "@/store/app-store";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "./save-expense";
 import { rpc } from "@/shared/backend/rpc";
 import { decodeExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
+import { toPgBytea } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
@@ -204,6 +206,43 @@ describe("encrypted mutations under interleaved responses", () => {
       "active",
     ]);
     expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ status: "active", totalCents: 14_000 });
+  });
+
+  it("hands over the hash of every version it sends, each one before it leaves", async () => {
+    const { groupId, expenseId, server } = await openBill();
+    const guests = [{ guestId: uuid(7, 5), displayName: "João" }];
+    const hashes: string[] = [];
+    const handedOverAtSend: number[] = [];
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn !== "append_corrected_expense_version") return;
+        handedOverAtSend.push(hashes.length);
+        // Another bill lands first, so this one is sealed again on the new ledger.
+        if (handedOverAtSend.length === 1)
+          await sealPeerExpense({ server, expenseId: uuid(3, 900), totalCents: 900, authorId: ME_ID });
+      },
+    });
+
+    await editExpense(
+      newEditIntent({
+        groupId,
+        expenseId,
+        expectedVersionNo: 1,
+        header: headerFor(10_000),
+        payload: {
+          ...payloadFor(10_000),
+          participants: [...payloadFor(10_000).participants, { kind: "guest", ...guests[0] }],
+          shares: [5000, 5000, 0],
+        },
+      }),
+      (hash) => hashes.push(toPgBytea(hash)),
+    );
+
+    expect(handedOverAtSend).toEqual([1, 2]);
+    expect(new Set(hashes).size).toBe(2);
+    const stored = (await foldServer(server)).expenses.get(expenseId)?.versions.at(-1)?.versionHash;
+    expect(stored && toPgBytea(stored)).toBe(hashes[1]);
   });
 
   it("does not put an older save that arrives late over the correction", async () => {
