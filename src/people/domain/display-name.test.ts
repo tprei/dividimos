@@ -275,6 +275,28 @@ describe("displayNames", () => {
   });
 });
 
+describe("the placeholder for a name nobody can read", () => {
+  it("stays whole in the short style, also when two people have it", () => {
+    const people: PersonRef[] = [
+      { id: "1", name: "Nome ilegível", isGuest: true },
+      { id: "2", name: "Nome ilegível", isGuest: true },
+      { id: "3", name: "Nome ilegível 2", isGuest: true },
+    ];
+    expect(displayNames(people, { style: "short" })).toEqual(
+      new Map([
+        ["1", "Nome ilegível"],
+        ["2", "Nome ilegível"],
+        ["3", "Nome ilegível 2"],
+      ]),
+    );
+  });
+
+  it("is never cut to its first word", () => {
+    expect(firstNameOf("Nome ilegível")).toBe("Nome ilegível");
+    expect(firstNameOf("Nome ilegível 2")).toBe("Nome ilegível 2");
+  });
+});
+
 describe("avatarToneIndex", () => {
   it("is stable for the same id and stays within the 8 tones", () => {
     expect(avatarToneIndex("user-42")).toBe(avatarToneIndex("user-42"));

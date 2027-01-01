@@ -1,11 +1,13 @@
 import {
   groupHasNewEvents,
+  groupLeftBehind,
   groupMoneyPublished,
   groupRefreshStarted,
 } from "@/groups/application/group-read-connections";
 import { enterExpenseRoom } from "@/expenses/application/enter-expense-room";
 import { sealRoomExpenseVersion } from "@/expenses/application/room-expense-version";
 import { startUp } from "@/account/application/start-up";
+import { readLeftBehindGroup } from "@/conversations/application/load-all-groups";
 import { loadNewEvents } from "@/conversations/application/load-conversation";
 import { endLandedDmAttempts } from "@/conversations/application/quick-expense-attempts";
 import { loadStaleExpenses } from "@/expenses/application/load-expenses";
@@ -30,6 +32,7 @@ groupMoneyPublished.connect((read) => {
   endLandedDmAttempts(read);
 });
 groupHasNewEvents.connect((groupId) => loadNewEvents(groupId));
+groupLeftBehind.connect((groupId) => readLeftBehindGroup(groupId));
 sealRoomExpenseVersion.connect((version) => prepareRoomExpenseVersion(version));
 enterExpenseRoom.connect((entry) => enterGroupRoom(entry));
 loadSignedInAccount.connect(() => startUp());

@@ -25,6 +25,7 @@ import {
   loadLedgerFrom,
 } from "@/ledger/application/load-ledger";
 import { invalidateReadAttempts } from "@/store/read-status";
+import { startNewSession } from "@/shared/backend/session";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
 import { signedInUser, person, membership, openedMetadata } from "@/test/store-fixtures";
@@ -211,6 +212,7 @@ export async function ledgerRpc(name: unknown, args: unknown): Promise<unknown> 
 
 export async function resetLedgerRefreshTest(): Promise<void> {
   vi.clearAllMocks();
+  startNewSession();
   invalidateReadAttempts();
   useAppStore.getState().reset();
   useAppStore.setState({ me });
@@ -225,8 +227,14 @@ export async function resetLedgerRefreshTest(): Promise<void> {
   vi.mocked(loadContentVersions).mockResolvedValue([
     { groupId: GROUP, expenseId: EXPENSE, versionNo: 1, content: content("Almoço") },
   ]);
-  vi.mocked(loadLedger).mockImplementation(async (id: string) => ledgerOf(id));
-  vi.mocked(loadLedgerFrom).mockImplementation(async (id: string) => ledgerOf(id));
+  vi.mocked(loadLedger).mockImplementation(async (id, onReached) => {
+    onReached?.(5);
+    return ledgerOf(id);
+  });
+  vi.mocked(loadLedgerFrom).mockImplementation(async (id, { page }, onReached) => {
+    onReached?.(page.ledgerVersion);
+    return ledgerOf(id);
+  });
   vi.mocked(resolveAuthorKeys).mockResolvedValue(new Map());
   vi.mocked(savePrefetchedContents).mockResolvedValue();
   vi.mocked(rpc).mockImplementation(ledgerRpc);
