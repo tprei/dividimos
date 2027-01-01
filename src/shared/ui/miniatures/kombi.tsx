@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./kombi.module.css";
 
 const RODAS =
@@ -12,23 +12,15 @@ const OLHOS =
 
 export function Kombi() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.rodas}>
-        <Image src={RODAS} alt="" width={309} height={121} decoding="sync" />
-      </span>
-      <span className={styles.malas}>
-        <Image src={MALAS} alt="" width={196} height={83} decoding="sync" />
-      </span>
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={331} height={296} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={108} height={46} decoding="sync" />
-        </span>
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.rodas} src={RODAS} width={309} height={121} />
+      <Layer className={styles.malas} src={MALAS} width={196} height={83} />
+      <Layer className={styles.corpo} src={CORPO} width={331} height={296}>
+        <Layer className={styles.olhos} src={OLHOS} width={108} height={46} />
+      </Layer>
       <b className={styles.puff1} />
       <b className={styles.puff2} />
       <b className={styles.puff3} />
-    </span>
+    </Piece>
   );
 }

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./cadeira.module.css";
 
 const CORPO =
@@ -8,14 +8,10 @@ const OLHOS =
 
 export function Cadeira() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={298} height={386} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={129} height={52} decoding="sync" />
-        </span>
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.corpo} src={CORPO} width={298} height={386}>
+        <Layer className={styles.olhos} src={OLHOS} width={129} height={52} />
+      </Layer>
+    </Piece>
   );
 }

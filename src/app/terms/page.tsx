@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BRAND } from "@/shared/kernel/brand";
-import { PublicLink, PublicPage } from "@/shared/ui/public-page";
+import { PublicLink, PublicPage, PublicSection } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Termos de Uso",
@@ -10,16 +10,14 @@ export default function TermsPage() {
   return (
     <PublicPage title="Termos de Uso" note="Última atualização: 30 de dezembro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
-        <section>
-          <h2 className="text-base font-semibold">1. Aceitação dos termos</h2>
+        <PublicSection title="1. Aceitação dos termos">
           <p className="mt-2">
             Ao acessar ou usar o Dividimos, você concorda com estes Termos de Uso. Se não concordar com algum dos
             termos, não utilize o serviço.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">2. Descrição do serviço</h2>
+        <PublicSection title="2. Descrição do serviço">
           <p className="mt-2">
             O Dividimos é uma plataforma para divisão de despesas entre grupos. O serviço permite criar grupos,
             registrar despesas, calcular saldos e gerar códigos Pix Copia e Cola para facilitar pagamentos entre
@@ -30,10 +28,9 @@ export default function TermsPage() {
             registros de despesas e pagamentos informados pelos participantes para calcular saldos e manter o histórico.
             Os códigos Pix são uma conveniência para facilitar o pagamento direto entre usuários, fora do Dividimos.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">3. Conta e responsabilidades</h2>
+        <PublicSection title="3. Conta e responsabilidades">
           <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
             <li>
               Você precisa ter pelo menos 13 anos para usar o Dividimos. Se tem menos de 18, precisa da autorização do
@@ -54,10 +51,9 @@ export default function TermsPage() {
               Quem recebe ou lê um código Pix seu vê a chave completa.
             </li>
           </ul>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">4. Uso aceitável</h2>
+        <PublicSection title="4. Uso aceitável">
           <p className="mt-2">O Dividimos não tolera conteúdo ofensivo nem pessoas abusivas. Você concorda em não:</p>
           <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
             <li>Usar o Dividimos para atividades ilegais, golpes, fraudes, spam ou divulgação enganosa.</li>
@@ -92,53 +88,47 @@ export default function TermsPage() {
             A equipe analisa denúncias em até 24 horas e pode apagar mensagens e suspender contas que violem estes
             termos. As medidas dependem da análise de cada caso; denunciar alguém não garante remoção ou suspensão.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">5. Propriedade intelectual</h2>
+        <PublicSection title="5. Propriedade intelectual">
           <p className="mt-2">
             Todo o conteúdo, design e código do Dividimos são protegidos por direitos autorais. Você não pode copiar,
             modificar ou distribuir qualquer parte do serviço sem autorização prévia.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">6. Pagamentos e Pix</h2>
+        <PublicSection title="6. Pagamentos e Pix">
           <p className="mt-2">
             O Dividimos gera códigos Pix Copia e Cola como conveniência. O app não processa, valida ou garante nenhuma
             transação financeira. A responsabilidade pelo envio e recebimento de pagamentos é exclusivamente dos
             usuários envolvidos. O Dividimos não se responsabiliza por pagamentos realizados para chaves incorretas ou
             por falhas no sistema Pix.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">7. Limitação de responsabilidade</h2>
+        <PublicSection title="7. Limitação de responsabilidade">
           <p className="mt-2">
             O Dividimos é fornecido &ldquo;como está&rdquo;, sem garantias de qualquer tipo. Não nos responsabilizamos
             por perdas financeiras, danos diretos ou indiretos decorrentes do uso do serviço, incluindo erros de
             cálculo, indisponibilidade temporária ou falhas em integrações de terceiros.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">8. Alterações nos termos</h2>
+        <PublicSection title="8. Alterações nos termos">
           <p className="mt-2">
             Podemos atualizar estes termos periodicamente. Quando isso acontecer, a data no topo desta página muda. O
             uso continuado do serviço após alterações constitui aceitação dos novos termos.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">9. Privacidade</h2>
+        <PublicSection title="9. Privacidade">
           <p className="mt-2">
             O tratamento dos seus dados pessoais é regido pela nossa{" "}
             <PublicLink href="/privacy">Política de Privacidade</PublicLink>, que complementa estes Termos de Uso.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">10. Encerramento e exclusão da conta</h2>
+        <PublicSection title="10. Encerramento e exclusão da conta">
           <p className="mt-2">
             Você pode parar de usar o Dividimos quando quiser. Para excluir sua conta do Dividimos, abra Configurações e
             toque em “Excluir sua conta do Dividimos”. Antes, o app mostra os grupos em que você tem saldo em aberto e
@@ -161,16 +151,15 @@ export default function TermsPage() {
             Podemos suspender o acesso de uma conta que viole estes termos. A suspensão não apaga os registros
             financeiros nem cancela o que os participantes devem entre si.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">11. Contato</h2>
+        <PublicSection title="11. Contato">
           <p className="mt-2">
             Para dúvidas sobre estes termos, suporte, ajuda com a exclusão da conta ou revisão de uma medida de
             moderação: <PublicLink href={`mailto:${BRAND.contact}`}>{BRAND.contact}</PublicLink>. Respondemos e-mails em
             até 7 dias; denúncias feitas pelo app são analisadas em até 24 horas.
           </p>
-        </section>
+        </PublicSection>
       </div>
     </PublicPage>
   );

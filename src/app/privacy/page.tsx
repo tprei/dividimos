@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BRAND } from "@/shared/kernel/brand";
-import { PublicLink, PublicPage } from "@/shared/ui/public-page";
+import { PublicLink, PublicPage, PublicSection } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Política de Privacidade",
@@ -10,8 +10,7 @@ export default function PrivacyPage() {
   return (
     <PublicPage title="Política de Privacidade" note="Última atualização: 30 de dezembro de 2026">
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
-        <section>
-          <h2 className="text-base font-semibold">1. Dados que coletamos</h2>
+        <PublicSection title="1. Dados que coletamos">
           <p className="mt-2">
             O Dividimos usa os dados abaixo para manter sua conta, dividir despesas e permitir as interações que você
             escolhe no app.
@@ -69,10 +68,9 @@ export default function PrivacyPage() {
               conta, então contamos as tentativas erradas pelo endereço IP.
             </li>
           </ul>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">2. Como usamos seus dados e a permissão de IA</h2>
+        <PublicSection title="2. Como usamos seus dados e a permissão de IA">
           <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
             <li>Autenticar sua conta e manter sua sessão.</li>
             <li>
@@ -116,10 +114,9 @@ export default function PrivacyPage() {
             Para revogar, abra Configurações &gt; Inteligência artificial &gt; Revogar permissão. A revogação vale para
             o dispositivo em que você a fez e não recolhe dados que já foram enviados.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">3. Para onde os dados vão</h2>
+        <PublicSection title="3. Para onde os dados vão">
           <p className="mt-2">
             Não vendemos seus dados. Para os recursos do app funcionarem, os dados passam pelos serviços e pessoas
             abaixo, conforme o que você usa.
@@ -188,10 +185,9 @@ export default function PrivacyPage() {
             dados pessoais tão bem quanto a dela. Google, Apple, Vercel e Telegram podem tratar dados em outros países,
             inclusive nos Estados Unidos.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">4. Permissões e dados no dispositivo</h2>
+        <PublicSection title="4. Permissões e dados no dispositivo">
           <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
             <li>
               <strong className="text-foreground">Microfone:</strong> usado quando você escolhe a despesa por voz. A
@@ -235,10 +231,9 @@ export default function PrivacyPage() {
           <p className="mt-2">
             O Dividimos não coleta o identificador de publicidade e não usa ferramentas de analytics no app.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">5. Segurança</h2>
+        <PublicSection title="5. Segurança">
           <p className="mt-2">
             A comunicação com nossos servidores usa HTTPS. Sua chave Pix é criptografada com AES-256-GCM no seu
             aparelho, e só os seus aparelhos e os das pessoas dos seus grupos conseguem abri-la. Tokens do FCM e
@@ -264,10 +259,9 @@ export default function PrivacyPage() {
             protege menos do que o link. Antes de finalizar, a sala usa um rascunho separado: o serviço pode ler os
             nomes, itens, preços e escolhas de divisão desse rascunho.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">6. Retenção e exclusão da conta</h2>
+        <PublicSection title="6. Retenção e exclusão da conta">
           <p className="mt-2">
             Guardamos os dados de conta e de uso enquanto o Dividimos precisa deles para funcionar. Denúncias e suas
             evidências ficam guardadas para análise de segurança, mesmo depois da exclusão da conta ou da mensagem
@@ -328,10 +322,9 @@ export default function PrivacyPage() {
             <PublicLink href="/excluir-conta">Excluir sua conta do Dividimos</PublicLink>, que abre sem login. Para
             ajuda ou pedidos sobre seus dados, use o contato no fim desta política.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">7. Denúncias e moderação</h2>
+        <PublicSection title="7. Denúncias e moderação">
           <p className="mt-2">
             Você pode denunciar uma mensagem ou uma pessoa pelo app. Ao denunciar uma mensagem, você confirma que quer
             compartilhar o texto com a moderação. Guardamos essa cópia legível, quem denunciou, quem foi denunciado, o
@@ -343,10 +336,9 @@ export default function PrivacyPage() {
             de Uso. Analisamos as denúncias em até 24 horas; esse é o prazo de análise, não uma promessa de remoção ou
             suspensão em todos os casos.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">8. Bloqueio de pessoas</h2>
+        <PublicSection title="8. Bloqueio de pessoas">
           <p className="mt-2">
             Você pode bloquear alguém pelo perfil e gerenciar os bloqueios em Configurações. Guardamos o bloqueio para
             aplicá-lo, e a outra pessoa não é avisada.
@@ -368,10 +360,9 @@ export default function PrivacyPage() {
             participantes continuam possíveis. Ocultar mensagens é uma regra de exibição do app, não torna secreto o
             conteúdo de um grupo compartilhado.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">9. Seus direitos</h2>
+        <PublicSection title="9. Seus direitos">
           <p className="mt-2">
             Pela LGPD (Lei 13.709/2018), você pode pedir confirmação do tratamento e acesso aos seus dados, correção de
             dados incompletos ou errados, informações sobre compartilhamento e, nos casos previstos em lei,
@@ -389,10 +380,9 @@ export default function PrivacyPage() {
             resposta, explicamos o que dá para atender e quais registros precisam ser mantidos, como o histórico
             financeiro compartilhado e as evidências de moderação.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">10. Contato</h2>
+        <PublicSection title="10. Contato">
           <p className="mt-2">
             O Dividimos é um projeto pessoal, e quem responde pelos seus dados atende neste contato.
           </p>
@@ -401,7 +391,7 @@ export default function PrivacyPage() {
             <PublicLink href={`mailto:${BRAND.contact}`}>{BRAND.contact}</PublicLink>. Respondemos e-mails de suporte em
             até 7 dias e analisamos denúncias em até 24 horas.
           </p>
-        </section>
+        </PublicSection>
       </div>
     </PublicPage>
   );

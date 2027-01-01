@@ -1,27 +1,4 @@
-.piece {
-  position: absolute;
-  inset: 0;
-  display: block;
-}
-
-.piece img {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.ground,
-.papel,
-.olho,
-.pisca,
-.moeda {
-  position: absolute;
-  display: block;
-}
-
 .ground {
-  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
   left: 17%;
   width: 66%;
   bottom: 2%;
@@ -183,10 +160,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-celebrate=off]) .piece {
-    animation: arrive 240ms ease-out;
-  }
-
   :root:not([data-celebrate=off]) .papel {
     animation: papel 1.8s ease-in-out 1;
   }
@@ -435,15 +408,5 @@
   to {
     transform: rotate(80deg) scale(0);
     opacity: 0;
-  }
-}
-
-@keyframes arrive {
-  0% {
-    opacity: 0;
-  }
-
-  100% {
-    opacity: 1;
   }
 }

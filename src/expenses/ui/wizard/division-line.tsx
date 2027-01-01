@@ -28,7 +28,6 @@ export interface DivisionLineProps {
 /** "Divide": how the total becomes each part, changed right under the answer. */
 export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, group, roster }: DivisionLineProps) {
   const { itemized, consumption, people, store } = form;
-  const { draft } = consumption;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   useBackHandler(open && expandedId !== null, () => setExpandedId(null));
   const { value, note } = divisionAnswer(form, roster);
@@ -69,20 +68,10 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
         <SplitEditor
           label="Quem consumiu"
           people={roster.people}
-          mode={draft.mode}
-          onModeChange={consumption.setMode}
-          included={draft.included}
-          onToggle={roster.toggle}
+          split={{ ...consumption, toggle: roster.toggle }}
           onIncludeAll={group ? roster.includeAll : null}
-          basisPointsById={draft.percent.shares}
-          centsById={consumption.centsById}
-          onShareChange={consumption.setShare}
-          completable={consumption.completable}
-          onComplete={consumption.complete}
-          onSplitEvenly={consumption.canSplitEvenly ? consumption.splitEvenly : null}
           emptyText="Escolha quem consumiu."
           shareVerb="consumiu"
-          remainderCents={consumption.remainderCents}
           fadesOut
           onAddPerson={onAddPerson ?? undefined}
         />

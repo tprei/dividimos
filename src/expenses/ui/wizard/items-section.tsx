@@ -3,51 +3,38 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
+import type { DraftState } from "@/expenses/application/draft-store";
 import { AmountLine } from "@/expenses/ui/amount-line";
 import { BillTotals } from "@/expenses/ui/bill-totals";
 import { AddItemForm } from "@/expenses/ui/wizard/add-item-form";
+import type { ItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
 import { Money } from "@/shared/ui/money";
 import { Button } from "@/shared/ui/button";
 import { springs } from "@/shared/ui/animations";
 import { ItemsList } from "./items-list";
-import type { DraftItem } from "@/expenses/domain/expense-draft";
 
 export interface ItemsSectionProps {
   /** Puts the cursor in the first item while the list is empty. */
   autoFocus: boolean;
-  items: DraftItem[];
-  amountTexts: Record<string, string>;
-  invalidAmountIds: string[];
-  serviceFeeText: string;
-  serviceFeeInvalid: boolean;
+  store: Pick<DraftState, "items" | "addItem" | "removeItem" | "updateItem">;
+  /** The amounts as they are typed. */
+  inputs: ItemizedInputs;
   serviceFeeCents: number;
   fixedFees: number;
   discountCents: number;
   grandTotal: number;
-  onDescriptionChange: (itemId: string, description: string) => void;
-  onAmountChange: (itemId: string, text: string) => void;
-  onServiceFeeChange: (text: string) => void;
-  onRemoveItem: (itemId: string) => void;
-  onAddItem: (item: { description: string; quantity: number; unitPriceCents: number; totalPriceCents: number }) => void;
 }
 
 export function ItemsSection({
   autoFocus,
-  items,
-  amountTexts,
-  invalidAmountIds,
-  serviceFeeText,
-  serviceFeeInvalid,
+  store,
+  inputs,
   serviceFeeCents,
   fixedFees,
   discountCents,
   grandTotal,
-  onDescriptionChange,
-  onAmountChange,
-  onServiceFeeChange,
-  onRemoveItem,
-  onAddItem,
 }: ItemsSectionProps) {
+  const { items } = store;
   const [addingItem, setAddingItem] = useState(items.length === 0);
   const [startsFocused, setStartsFocused] = useState(autoFocus);
   const [composing, setComposing] = useState(false);
@@ -95,19 +82,19 @@ export function ItemsSection({
         <div className="divide-y divide-border keyboard:group-data-folded/items:hidden">
           <ItemsList
             items={items}
-            amountTexts={amountTexts}
-            invalidAmountIds={invalidAmountIds}
-            onDescriptionChange={onDescriptionChange}
-            onAmountChange={onAmountChange}
-            onRemoveItem={onRemoveItem}
+            amountTexts={inputs.amountInputs}
+            invalidAmountIds={inputs.invalidAmountIds}
+            onDescriptionChange={(itemId, description) => store.updateItem(itemId, { description })}
+            onAmountChange={inputs.changeAmount}
+            onRemoveItem={store.removeItem}
           />
           <BillTotals
             subtotalCents={items.reduce((sum, item) => sum + item.totalPriceCents, 0)}
             serviceFee={{
-              text: serviceFeeText,
-              invalid: serviceFeeInvalid,
+              text: inputs.serviceFeeInput,
+              invalid: inputs.serviceFeeInvalid,
               cents: serviceFeeCents,
-              onChange: onServiceFeeChange,
+              onChange: inputs.changeServiceFee,
             }}
             lines={
               <>
@@ -132,7 +119,7 @@ export function ItemsSection({
             <AddItemForm
               autoFocus={startsFocused}
               onAdd={(item) => {
-                onAddItem(item);
+                store.addItem(item);
                 setListOpen(false);
               }}
               onCancel={

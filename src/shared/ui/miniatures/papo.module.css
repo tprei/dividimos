@@ -1,28 +1,4 @@
-.piece {
-  position: absolute;
-  inset: 0;
-  display: block;
-}
-
-.piece img {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.ground,
-.resposta,
-.balao,
-.ponto,
-.traco,
-.pontinho {
-  position: absolute;
-  display: block;
-}
-
 .ground {
-  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
   left: 14%;
   width: 62%;
   bottom: 3%;
@@ -86,10 +62,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-celebrate=off]) .piece {
-    animation: arrive 240ms ease-out;
-  }
-
   :root:not([data-celebrate=off]) .resposta {
     animation: resposta 3s ease-in-out 3;
   }
@@ -349,15 +321,5 @@
   to {
     transform: rotate(80deg) scale(0);
     opacity: 0;
-  }
-}
-
-@keyframes arrive {
-  0% {
-    opacity: 0;
-  }
-
-  100% {
-    opacity: 1;
   }
 }

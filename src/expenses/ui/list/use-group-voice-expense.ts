@@ -11,6 +11,7 @@ import { draftSummary, hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/doma
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { isSavedEdit } from "@/expenses/domain/expense-draft";
 import { startBillFromVoice } from "@/expenses/ui/voice/start-bill-from-voice";
+import { useVoiceStep } from "@/expenses/ui/voice/use-voice-step";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
 import { haptics } from "@/shared/device/haptics";
@@ -24,9 +25,17 @@ interface GroupVoiceExpenseOptions {
 
 export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpenseOptions) {
   const router = useRouter();
-  const [showVoiceInput, setShowVoiceInput] = useState(false);
-  const [voiceResult, setVoiceResult] = useState<SpokenExpense | null>(null);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const {
+    showVoiceInput,
+    setShowVoiceInput,
+    voiceResult,
+    voiceError,
+    setVoiceError,
+    handleVoiceResult,
+    handleVoiceRecordStart,
+    handleVoiceError,
+    handleVoiceCancel,
+  } = useVoiceStep();
   const [pendingVoice, setPendingVoice] = useState<{
     result: SpokenExpense;
     resolvedParticipants: ResolvedParticipant[];
@@ -56,30 +65,15 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     if (!next) setVoiceError(null);
   };
 
-  const handleVoiceResult = useCallback((result: SpokenExpense) => {
-    setVoiceResult(result);
-    setVoiceError(null);
-  }, []);
-
-  const handleVoiceRecordStart = useCallback(() => {
-    setVoiceResult(null);
-    setVoiceError(null);
-  }, []);
-
-  const handleVoiceError = useCallback((message: string) => {
-    setVoiceError(message);
-  }, []);
-
   const commitVoiceExpense = useCallback(
     (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
       if (!user) return;
       startBillFromVoice(result, resolvedParticipants, { me: user, groupId });
 
-      setVoiceResult(null);
-      setShowVoiceInput(false);
+      handleVoiceCancel();
       router.push(`/app/bill/new?groupId=${groupId}&resume=1`);
     },
-    [user, groupId, router],
+    [user, groupId, router, handleVoiceCancel],
   );
 
   const handleVoiceConfirm = useCallback(
@@ -111,11 +105,6 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     if (refuseWhileSavePending()) return;
     commitVoiceExpense(pendingVoice.result, pendingVoice.resolvedParticipants);
   }, [pendingVoice, commitVoiceExpense, handleDiscardVoiceKeep]);
-
-  const handleVoiceCancel = useCallback(() => {
-    setVoiceResult(null);
-    setShowVoiceInput(false);
-  }, []);
 
   return {
     showVoiceInput,

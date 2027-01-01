@@ -53,7 +53,6 @@ function PeopleFields({
   payerAlone: boolean;
 }) {
   const consumedId = useId();
-  const { draft } = split;
   const consumers = [
     ...people.map(({ id, name, avatarUrl, handle }) => ({ id, name, avatarUrl, handle, isGuest: false })),
     ...guests.map(({ id, name }) => ({ id, name, avatarUrl: null, isGuest: true })),
@@ -86,19 +85,9 @@ function PeopleFields({
             avatarUrl,
             isGuest,
           }))}
-          mode={draft.mode}
-          onModeChange={split.setMode}
-          included={draft.included}
-          onToggle={split.toggle}
-          basisPointsById={draft.percent.shares}
-          centsById={split.centsById}
-          onShareChange={split.setShare}
-          completable={split.completable}
-          onComplete={split.complete}
-          onSplitEvenly={split.canSplitEvenly ? split.splitEvenly : null}
+          split={split}
           emptyText="Escolha quem consumiu."
           shareVerb="consumiu"
-          remainderCents={split.remainderCents}
           fadesOut
         />
         {payerAlone && (

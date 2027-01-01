@@ -12,14 +12,12 @@ import { displayNames } from "@/people/domain/display-name";
 import { formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import { SectionHeading } from "@/shared/ui/section-heading";
 import type { ExpenseItemAssignmentPayload, ExpenseItemPayload } from "@/ledger/domain/expense-record";
+import type { ExpensePeople } from "./use-expense-people";
 
 interface ExpenseItemsProps {
   items: ExpenseItemPayload[];
   itemAssignments: ExpenseItemAssignmentPayload[] | null;
-  participantName: (participantIndex: number) => string;
-  participantId: (participantIndex: number) => string;
-  participantAvatarUrl: (participantIndex: number) => string | null;
-  participantIsGuest: (participantIndex: number) => boolean;
+  personAt: ExpensePeople["personAt"];
   serviceFeeBasisPoints: number;
   fixedFeeCents: number;
   discountCents: number;
@@ -46,10 +44,7 @@ function buildBreakdownLabel(consumers: Array<{ label: string; amountCents: numb
 export function ExpenseItems({
   items,
   itemAssignments,
-  participantName,
-  participantId,
-  participantAvatarUrl,
-  participantIsGuest,
+  personAt,
   serviceFeeBasisPoints,
   fixedFeeCents,
   discountCents,
@@ -57,11 +52,7 @@ export function ExpenseItems({
 }: ExpenseItemsProps) {
   const showItemIcons = items.some((item) => isItemIcon(item.icon));
   const names = displayNames(
-    [...new Set(itemAssignments?.map((assignment) => assignment.participantIndex))].map((index) => ({
-      id: participantId(index),
-      name: participantName(index),
-      isGuest: participantIsGuest(index),
-    })),
+    [...new Set(itemAssignments?.map((assignment) => assignment.participantIndex))].map((index) => personAt(index)),
     { style: "short" },
   );
 
@@ -76,15 +67,11 @@ export function ExpenseItems({
             const attribution = attributeItem(itemIndex, item.totalPriceCents, itemAssignments);
             const consumersById = new Map<string, ItemPerson>();
             for (const { participantIndex, amountCents } of attribution.consumers) {
-              const id = participantId(participantIndex);
-              const name = participantName(participantIndex);
-              consumersById.set(id, {
-                id,
-                name,
-                label: names.get(id) ?? name,
-                avatarUrl: participantAvatarUrl(participantIndex),
-                isGuest: participantIsGuest(participantIndex),
-                amountCents: amountCents + (consumersById.get(id)?.amountCents ?? 0),
+              const person = personAt(participantIndex);
+              consumersById.set(person.id, {
+                ...person,
+                label: names.get(person.id) ?? person.name,
+                amountCents: amountCents + (consumersById.get(person.id)?.amountCents ?? 0),
               });
             }
             const consumers = [...consumersById.values()].sort((a, b) => b.amountCents - a.amountCents);

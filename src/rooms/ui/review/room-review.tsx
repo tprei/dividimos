@@ -2,8 +2,8 @@
 
 import { useId, useMemo, useState } from "react";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
+import { payerChoices } from "@/expenses/ui/division/payer-split";
 import { usePayerSplit, type PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
-import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { displayNames } from "@/people/domain/display-name";
 import { GuestAnimals } from "@/people/ui/guest-avatar";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
@@ -231,7 +231,8 @@ function ReviewScreen({
       />
       <div className="flex-1 space-y-6 px-4 py-3">
         <RoomPayerSection
-          {...payerSplitProps(payerSplit, seatedPeople(eligible, present, hostUserId, joiningIds, guests))}
+          payers={payerChoices(seatedPeople(eligible, present, hostUserId, joiningIds, guests))}
+          split={payerSplit}
           totalCents={view.room.totalCents}
           totalNote={totalNoteOf(view.room)}
         />
