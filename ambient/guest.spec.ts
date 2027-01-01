@@ -13,7 +13,7 @@ const GROUP_NAME = "Convidado dos bots";
 const SAVED = { timeout: 30_000 };
 
 let troupe: Troupe;
-let createdId: string | null = null;
+let created: { groupId: string; complete: boolean } | null = null;
 
 test.beforeAll(async () => {
   troupe = await ensureTroupe();
@@ -23,11 +23,13 @@ test.beforeAll(async () => {
 // The sweep for closed bot groups refuses guests, so the walk removes the group it made. A hook still runs, with its
 // own time, after the walk ran out of time.
 test.afterEach(async () => {
-  if (createdId === null) return;
-  const { count, error } = await troupe.admin.from("groups").delete({ count: "exact" }).eq("id", createdId);
-  if (error) throw new Error(`ambient: delete guest group ${createdId} failed: ${error.message}`);
-  if (count !== 1) throw new Error(`ambient: deleted ${count} guest groups, expected 1`);
-  createdId = null;
+  if (created === null) return;
+  const { groupId, complete } = created;
+  const { count, error } = await troupe.admin.from("groups").delete({ count: "exact" }).eq("id", groupId);
+  if (error) throw new Error(`ambient: delete guest group ${groupId} failed: ${error.message}`);
+  created = null;
+  // Setting the group up can fail before or after it exists.
+  if (count !== 1 && (complete || count !== 0)) throw new Error(`ambient: deleted ${count} guest groups, expected 1`);
 });
 
 /**
@@ -38,8 +40,10 @@ test.afterEach(async () => {
 test("a guest goes from a new bill to a bot's account", async ({ browser }) => {
   const [, , carla, diego, elisa] = troupe.bots;
   const actors = await Promise.all([carla, diego].map(({ id }) => troupe.actorFor(id)));
-  const groupId = await createBotGroup({ groupId: crypto.randomUUID(), name: GROUP_NAME, actors });
-  createdId = groupId;
+  const groupId = crypto.randomUUID();
+  created = { groupId, complete: false };
+  await createBotGroup({ groupId, name: GROUP_NAME, actors });
+  created.complete = true;
   const host = await browser.newContext({ baseURL: troupe.env.baseUrl });
   const claimer = await browser.newContext({ baseURL: troupe.env.baseUrl });
   const balances = async () => {
