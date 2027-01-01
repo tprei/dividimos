@@ -313,11 +313,16 @@ function holdsOnlySavesOf(
   );
 }
 
+/**
+ * The same bill saved some other way, by this person on another phone or under an earlier attempt. An edit that gives
+ * money back is never recognized like that: the same bill may have been saved with other corrections, or with none.
+ */
 async function landedEdit(
   intent: EditIntent,
   state: GroupLedgerState,
   { header, payload }: EditIntent["snapshot"],
 ): Promise<ExpenseAppendAck | null> {
+  if (intent.corrections !== null) return null;
   const { current, lastVersionNo } = currentEntry(state, intent.targetId);
   if (current.lifecycle !== "active" || current.authorId !== accountOrThrow().userId) return null;
   const built = buildFactPayloads({

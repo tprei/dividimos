@@ -108,6 +108,38 @@ describe("AmountChoice", () => {
     expect(onChange).toHaveBeenLastCalledWith(700);
   });
 
+  it("starts over at the whole amount when it takes the field away while the text can't be used", async () => {
+    const onValidityChange = vi.fn();
+    const onChange = vi.fn();
+    const choice = (wholeCents: number) => (
+      <AmountChoice
+        maxCents={5000}
+        wholeCents={wholeCents}
+        valueCents={9000}
+        onChange={onChange}
+        onValidityChange={onValidityChange}
+        tone="negative"
+        label="Valor do pagamento"
+        leftLabel="Depois disso, faltam"
+      />
+    );
+    const { rerender, unmount } = render(choice(0));
+    const field = screen.getByRole("textbox", { name: "Valor do pagamento" });
+    const user = userEvent.setup();
+    await user.clear(field);
+    await user.type(field, "90");
+    expect(onValidityChange).toHaveBeenLastCalledWith(false);
+
+    rerender(choice(2000));
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(onValidityChange).toHaveBeenLastCalledWith(true);
+    expect(onChange).toHaveBeenLastCalledWith(2000);
+
+    onValidityChange.mockClear();
+    unmount();
+    expect(onValidityChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("offers no half of a tiny amount", () => {
     setup(150);
     expect(screen.queryByRole("button", { name: /Metade/ })).not.toBeInTheDocument();

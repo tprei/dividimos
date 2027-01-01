@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExpenseHeader } from "@/ledger/domain/expense-record";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
@@ -48,16 +49,34 @@ function publish(payments: ReturnType<typeof paid>[]) {
   });
 }
 
-function EditScreen({ shares }: { shares: Record<string, number> }) {
+const boat: ExpenseHeader = {
+  occurredOn: "2026-12-19",
+  title: "Barco",
+  merchantName: null,
+  expenseType: "single_amount",
+  totalCents: 10_000,
+  serviceFeeBasisPoints: 0,
+  fixedFeeCents: 0,
+  discountCents: 0,
+};
+
+/** What the draft divides at this moment. */
+const draft = { shares: {} as Record<string, number> };
+
+function readBill() {
+  const participants = Object.keys(draft.shares).map((guestId) => ({
+    kind: "guest" as const,
+    guestId,
+    displayName: guestId,
+  }));
+  const payload = { items: [], participants, shares: Object.values(draft.shares), payers: [], itemAssignments: null };
+  return { groupId: "g1", expenseId: "boat", header: boat, payload, save: mocks.save };
+}
+
+function EditScreen() {
   const { ask, correction } = useGuestCorrection();
   const save = () => {
-    const participants = Object.keys(shares).map((guestId) => ({
-      kind: "guest" as const,
-      guestId,
-      displayName: guestId,
-    }));
-    const payload = { items: [], participants, shares: Object.values(shares), payers: [], itemAssignments: null };
-    if (!ask({ groupId: "g1", expenseId: "boat", payload, save: mocks.save })) mocks.save();
+    if (!ask(readBill)) mocks.save();
   };
   return (
     <>
@@ -71,7 +90,8 @@ function EditScreen({ shares }: { shares: Record<string, number> }) {
 
 async function saveWith(shares: Record<string, number>) {
   const user = userEvent.setup();
-  render(<EditScreen shares={shares} />);
+  draft.shares = shares;
+  render(<EditScreen />);
   await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
   return user;
 }
@@ -85,6 +105,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.correct.mockResolvedValue(undefined);
   mocks.save.mockResolvedValue(true);
+  mocks.read.mockResolvedValue(undefined);
   useAppStore.getState().reset();
 });
 
@@ -163,6 +184,23 @@ describe("saving a bill that guests already paid", () => {
     expect(mocks.save).toHaveBeenCalledTimes(2);
   });
 
+  it("asks again, without saving, when the bill changed while the question was open", async () => {
+    publish([paid("joao", me.id)]);
+    const user = await saveWith({ joao: 2000, lu: 2000 });
+    const dialog = await dialogNamed(/^João já pagou R\$\s50,00$/);
+    expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/30,00/);
+
+    draft.shares = { joao: 4000 };
+    await user.click(dialog.getByRole("button", { name: "Salvar" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("As contas mudaram agora. Confira de novo.");
+    expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/10,00/);
+    expect(mocks.save).not.toHaveBeenCalled();
+
+    await user.click(dialog.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+    expect(mocks.save).toHaveBeenCalledWith(agreedTo({ paymentId: "joao-paid-user-1", keptCents: 4000 }));
+  });
+
   it("says what the guest paid in the whole group, not only in the payment being corrected", async () => {
     publish([paid("joao", me.id, 2000), paid("joao", "caio", 3000)]);
     await saveWith({ joao: 4000 });
@@ -204,6 +242,18 @@ describe("saving a bill that guests already paid", () => {
       const user = await saveWith(biggerRefund);
       await user.click((await dialogNamed(/^João já pagou/)).getByRole("button", { name: "Corrigir minha parte" }));
       await waitFor(() => expect(mocks.save).toHaveBeenCalledExactlyOnceWith(undefined));
+    });
+
+    it("corrects nothing when the bill changed while the question was open", async () => {
+      publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
+      const user = await saveWith(biggerRefund);
+      const dialog = await dialogNamed(/^João já pagou/);
+      draft.shares = { joao: 2000 };
+      await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
+      expect(await dialog.findByRole("alert")).toHaveTextContent("As contas mudaram agora. Confira de novo.");
+      expect(dialog.getByText("Caio devolve").closest("div")).toHaveTextContent(/5,00/);
+      expect(mocks.correct).not.toHaveBeenCalled();
+      expect(mocks.save).not.toHaveBeenCalled();
     });
 
     it("says so when the viewer's part could not be corrected, and leaves the bill alone", async () => {

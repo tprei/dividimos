@@ -128,6 +128,7 @@ async function guestWhoPaid(paid: readonly number[] = [8000]) {
     groupId,
     guestId,
     bill,
+    lower,
     anaActor,
     joaoActor,
     lowerTheBill: () => editExpense(edit),
@@ -297,6 +298,21 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
     expect(await shown()).toEqual({ payments: [[guestId, 8000]], part: 8000, owes: 0 });
   });
 
+  it("doesn't take the same bill saved on another phone, with another refund, for its own", async () => {
+    const { ana, anaActor, bill, groupId, guestId, lower, lowerTheBill, shown } = await guestWhoPaid();
+    host.onCorrection = async () => {
+      const [{ id }] = paymentsOf(await anaActor.sync(groupId));
+      await anaActor.voidSettlement({ groupId, settlementId: id });
+      await anaActor.recordSettlement(payment(groupId, guestId, ana.id, 2000));
+      await anaActor.editExpense({ ...lower, expenseId: bill.expenseId, expectedVersionNo: 1 });
+      return "arrives";
+    };
+    await expect(lowerTheBill()).rejects.toMatchObject({ code: "stale_version" });
+    await loadGroup(groupId);
+    await expect(lowerTheBill()).rejects.toMatchObject({ code: "stale_version" });
+    expect(await shown()).toEqual({ payments: [[guestId, 2000]], part: 3000, owes: 1000 });
+  });
+
   it.each([
     ["one after the other", false],
     ["both confirming at the same time", true],
@@ -390,7 +406,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
     await openApp(biaActor, groupId);
     const changes = [{ paymentId: paid.settlementId, keptCents: 3000 }];
-    await correctPayments(groupId, { changes, holdOn: () => true });
+    await correctPayments(groupId, { changes, shown: "João R$ 20,00", holdOn: () => true });
     expect(paymentsOf(await anaActor.sync(groupId))).toMatchObject([{ toUserId: bia.id, amountCents: 3000 }]);
   });
 });

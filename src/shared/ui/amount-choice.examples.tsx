@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ExampleSet } from "@/shared/ui/example";
 import { AmountChoice, type AmountChoiceProps } from "@/shared/ui/amount-choice";
+import { Button } from "@/shared/ui/button";
 
 function Demo({
   start,
@@ -17,6 +18,32 @@ function Demo({
       label="Valor do pagamento"
       leftLabel={props.tone === "negative" ? "Depois disso, faltam" : "Depois disso, Bia ainda deve"}
     />
+  );
+}
+
+function DebtArrives() {
+  const [cents, setCents] = useState(0);
+  const [valid, setValid] = useState(true);
+  const [arrived, setArrived] = useState(false);
+  return (
+    <div className="space-y-3">
+      <AmountChoice
+        maxCents={arrived ? 7000 : 5000}
+        wholeCents={arrived ? 2000 : 0}
+        valueCents={cents}
+        onChange={setCents}
+        onValidityChange={setValid}
+        tone="negative"
+        label="Valor do pagamento"
+        leftLabel="Depois disso, faltam"
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={!valid || cents === 0}>Registrar</Button>
+        <Button variant="outline" onClick={() => setArrived((before) => !before)}>
+          {arrived ? "Tirar a dívida de R$ 20,00" : "Chegar uma dívida de R$ 20,00"}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -39,6 +66,11 @@ export const amountChoiceExamples: ExampleSet = {
       id: "typed",
       title: "Nothing owed to this person, so the amount is typed",
       render: () => <Demo maxCents={5000} wholeCents={0} tone="negative" />,
+    },
+    {
+      id: "debt-arrives",
+      title: "A debt that arrives after an amount over R$ 50,00 was typed",
+      render: () => <DebtArrives />,
     },
     { id: "tiny", title: "Too small to halve", render: () => <Demo maxCents={150} tone="negative" /> },
     { id: "large", title: "Amounts that need more room", render: () => <Demo maxCents={12345678} tone="negative" /> },

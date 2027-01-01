@@ -1,7 +1,7 @@
 "use client";
 
 import { MoveHorizontal, Pencil } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { AmountRuler } from "@/shared/ui/amount-ruler";
 import { Money, type MoneyProps } from "@/shared/ui/money";
 import { Button } from "@/shared/ui/button";
@@ -62,6 +62,17 @@ export function AmountChoice({
     setTypedValid(valid);
     onValidityChange?.(valid);
   };
+  const dropUnusableText = useEffectEvent(() => {
+    if (typedValid) return;
+    onChange(wholeCents);
+    reportValidity(true);
+  });
+  const forgetValidity = useEffectEvent(() => onValidityChange?.(true));
+  // A debt that arrives or is settled takes the field away by itself, and nobody can fix text they no longer see.
+  useEffect(() => {
+    if (mode !== "type") dropUnusableText();
+  }, [mode]);
+  useEffect(() => () => forgetValidity(), []);
   const stopTyping = () => {
     if (valueCents === 0) onChange(wholeCents);
     reportValidity(true);

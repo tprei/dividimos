@@ -127,6 +127,7 @@ export function agreedCorrections(
   const shown = JSON.stringify(refunds);
   return {
     changes: paymentChanges(refunds),
+    shown,
     holdOn: (state) => {
       const money: GuestMoney = {
         guests: guestsOf(state),

@@ -58,14 +58,14 @@ export function useWizardSubmitClose({
     if (!me) return;
     const send = (corrections?: AgreedCorrections) =>
       submit(() => planGroup({ meId: me.id, defaultGroupName }), corrections);
-    const draft = useDraftStore.getState();
-    const groupId = draft.expense?.groupId;
-    if (activeEditId !== null && groupId) {
+    const readBill = () => {
+      const draft = useDraftStore.getState();
+      const { id: expenseId, groupId } = draft.expense ?? {};
+      if (activeEditId === null || expenseId !== activeEditId || !groupId) return null;
       const built = buildExpensePayload(withoutBystanders(draft), draft.occurredOn ?? todayIsoDate());
-      if (built.ok && askToCorrect({ groupId, expenseId: activeEditId, payload: built.value.payload, save: send }))
-        return;
-    }
-    void send();
+      return built.ok ? { groupId, expenseId, ...built.value, save: send } : null;
+    };
+    if (!askToCorrect(readBill)) void send();
   };
 
   let closeHref = "/app";

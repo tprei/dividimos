@@ -293,6 +293,31 @@ describe("useDeleteBill", () => {
       );
     });
 
+    it("sends the same request again for the same numbers, and a new one when the dialog shows others", async () => {
+      mocks.deleteExpense.mockRejectedValueOnce(new RequestError("network"));
+      mocks.deleteExpense.mockRejectedValueOnce(new RequestError("network"));
+      publish([joaoPaid(me.id)], { ...withJoao, balances: [joaoRow(0)] });
+      const { user, dialog } = await askToDelete();
+      const confirm = async (times: number) => {
+        await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+        await waitFor(() => expect(mocks.deleteExpense).toHaveBeenCalledTimes(times));
+      };
+      await confirm(1);
+      expect(await dialog.findByRole("alert")).toBeInTheDocument();
+      await confirm(2);
+
+      // João also owed Bia R$ 10,00, and paid her. What I give back stays the same.
+      publish([joaoPaid(me.id), joaoPaid("bia", 1000)], { ...withJoao, balances: [joaoRow(0)] });
+      expect(await dialog.findByText(/60,00/)).toBeInTheDocument();
+      expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/30,00/);
+      await confirm(3);
+
+      const [[first], [repeated], [fresh]] = mocks.deleteExpense.mock.calls;
+      expect(repeated).toBe(first);
+      expect(fresh).not.toBe(first);
+      expect(fresh.corrections.changes).toEqual(first.corrections.changes);
+    });
+
     it("corrects only the viewer's part while somebody else has the rest, and keeps the bill", async () => {
       const written = Promise.withResolvers<void>();
       mocks.correct.mockReturnValueOnce(written.promise);
