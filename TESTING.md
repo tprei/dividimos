@@ -288,6 +288,8 @@ The weekly workflow `.github/workflows/bombadil.yml` starts a local Supabase sta
 
 `ambient/**` runs against the deployed production app, never a local stack. The vitest probes (`npm run test:ambient`, `vitest.ambient.config.mts`) call production Supabase RPCs as the seeded bot troupe; the Playwright specs (`npm run test:ambient:web`, `playwright.ambient.config.ts`) drive the deployed web app as those bots on a Pixel 7 profile. They run every 6 hours from `.github/workflows/ambient.yml`; failures open/comment on the `synthetic-prod` issue and post to Telegram. Everything the bots write stays inside the bot accounts and bot groups (`ambient/bots.ts`), and the suite prunes its own history.
 
+Every bot and every browser login downloads the whole ledger of the shared group "Bots da casa", about ten times per run, and that counts toward Supabase egress. Diego makes that group and no other. When it reaches `MAX_HOUSE_FACTS` ledger facts, the next test file that sets up the bots starts a new one and deletes the old one, unless a real person or a guest ever took part in it. The limit is just above one 500-fact page, so reading a second page stays covered.
+
 Environment (workflow secrets/vars, or local exports): `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID`.
 
 In GitHub, the values that give access to production live only in the `ambient` environment, which allows only the `main` branch and has no reviewers. Dispatching the workflow from another branch fails.

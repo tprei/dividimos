@@ -5,9 +5,8 @@ import type { Transfer } from "../src/ledger/domain/balances";
 import { RequestError } from "../src/shared/kernel/request-error";
 import { openE2eeActor, type E2eeActor } from "../src/test/e2ee-actor";
 import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";
-import { ledgerActionId } from "../src/test/walk-driver";
 import type { Database } from "../src/shared/backend/database";
-import { acceptBotInvite, botClient, createBotGroup, isVerified, verifyActors } from "./actors";
+import { acceptBotInvite, archiveBotGroup, botClient, createBotGroup, isVerified, verifyActors } from "./actors";
 import { note } from "./diary";
 import { edgeRetryFetch } from "./edge-retry";
 import { type AmbientEnv, readAmbientEnv } from "./env";
@@ -27,6 +26,7 @@ export const BOT_SPECS: readonly BotSpec[] = [
 
 const BOT_EMAIL_DOMAIN = "bots.dividimos.ai";
 export const BOT_GROUP_NAME = "Bots da casa";
+export const MAX_HOUSE_FACTS = 600;
 export const MAX_ACTIVE_BOT_EXPENSES = 60;
 export const MAX_BOT_CHAT_MESSAGES = 200;
 const CHAT_SWEEP_BATCH = 100;
@@ -92,14 +92,18 @@ export function journeyCreator<T extends { id: string }>(bots: readonly T[]): T 
   return bots[1];
 }
 
+export function houseCreator<T extends { id: string }>(bots: readonly T[]): T {
+  return bots[3];
+}
+
 export type BotGroupKind = "trip" | "journey";
 
-// Group names are sealed, so the kind comes from the creator and the id, never from the name.
+// Group names are sealed, so the kind comes from the creator, never from the name.
 export function botGroupKind(
-  group: { id: string; creator_id: string; kind: string },
-  troupe: { groupId: string; bots: readonly { id: string }[] },
+  group: { creator_id: string; kind: string },
+  troupe: { bots: readonly { id: string }[] },
 ): BotGroupKind | null {
-  if (group.kind !== "group" || group.id === troupe.groupId) return null;
+  if (group.kind !== "group") return null;
   if (group.creator_id === tripCreator(troupe.bots).id) return "trip";
   if (group.creator_id === journeyCreator(troupe.bots).id) return "journey";
   return null;
@@ -241,6 +245,46 @@ async function ensureBot(
   return botUser;
 }
 
+async function openHouse(
+  admin: SupabaseClient<Database>,
+  creator: E2eeActor,
+  peers: readonly E2eeActor[],
+): Promise<string> {
+  const { data: houses, error } = await admin.from("groups")
+    .select("id,ledger_version,group_members(user_id,status)")
+    .eq("creator_id", creator.userId).eq("kind", "group").not("current_epoch", "is", null)
+    .order("created_at", { ascending: false }).order("id", { ascending: false });
+  if (error) throw new Error(`ambient: list house groups failed: ${error.message}`);
+
+  const newest = houses.at(0);
+  const current = newest && newest.ledger_version < MAX_HOUSE_FACTS ? newest : null;
+  const groupId = current?.id ?? await createBotGroup({
+    groupId: crypto.randomUUID(), name: BOT_GROUP_NAME, actors: [creator, ...peers],
+  });
+  if (current) {
+    for (const peer of peers) {
+      const member = current.group_members.find((row) => row.user_id === peer.userId);
+      if (!member) {
+        actorRpcVoid(await creator.client.rpc("invite_member", {
+          p_group_id: groupId, p_user_id: peer.userId, p_wraps: await creator.wrapEpochs(groupId, [peer.publicKey()]),
+        }));
+      }
+      if (member?.status !== "accepted") await acceptBotInvite(peer, groupId);
+    }
+  }
+
+  for (const house of houses) {
+    if (house.id === groupId) continue;
+    await archiveBotGroup(creator, house.id);
+    const retired = await admin.rpc("retire_closed_bot_group", {
+      p_group_id: house.id, p_expected_ledger_version: house.ledger_version,
+    });
+    if (retired.error) throw new Error(`ambient: retire replaced house failed: ${retired.error.message}`);
+    if (retired.data) note(`"${BOT_GROUP_NAME}" started over after ${house.ledger_version} events`);
+  }
+  return groupId;
+}
+
 export async function ensureTroupe(): Promise<Troupe> {
   const env = readAmbientEnv();
 
@@ -274,26 +318,8 @@ export async function ensureTroupe(): Promise<Troupe> {
     bot.accountKeys = actor.bundle();
     return actor;
   }));
-  const [creator, ...peers] = troupeActors;
-  const houseId = ledgerActionId(creator.userId, BOT_GROUP_NAME);
-  const { data: groupRow, error: groupQueryError } = await admin.from("groups")
-    .select("id,group_members(user_id,status)")
-    .eq("id", houseId).eq("creator_id", creator.userId)
-    .not("current_epoch", "is", null).maybeSingle();
-  if (groupQueryError) throw new Error(`ambient: lookup group failed: ${groupQueryError.message}`);
-
-  const groupId = groupRow?.id ?? await createBotGroup({ groupId: houseId, name: BOT_GROUP_NAME, actors: troupeActors });
-  if (groupRow) {
-    for (const peer of peers) {
-      const member = groupRow.group_members.find((row) => row.user_id === peer.userId);
-      if (!member) {
-        actorRpcVoid(await creator.client.rpc("invite_member", {
-          p_group_id: groupId, p_user_id: peer.userId, p_wraps: await creator.wrapEpochs(groupId, [peer.publicKey()]),
-        }));
-      }
-      if (member?.status !== "accepted") await acceptBotInvite(peer, groupId);
-    }
-  }
+  const creator = await actorFor(houseCreator(bots).id);
+  const groupId = await openHouse(admin, creator, troupeActors.filter((actor) => actor !== creator));
   const troupe: Troupe = { env, admin, bots, groupId, actorFor };
   await inviteOwner(troupe, creator, troupeActors);
   return troupe;
