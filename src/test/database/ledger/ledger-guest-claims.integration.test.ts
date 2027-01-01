@@ -141,7 +141,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
         p_group_id: groupId,
         p_after_seq: ledgerVersion,
         p_limit: 500,
-        p_fact_version: 2,
+        p_fact_version: 3,
       }),
       decodeLedgerSince,
     );
