@@ -23,6 +23,7 @@ import {
   newRoom,
   openSampleRoom,
   ROOM_ID,
+  roomWithUnreadableName,
 } from "../sample/rooms";
 import {
   guestLeo,
@@ -167,6 +168,7 @@ export const screens: Screens = {
   "units-crowd": roomScreen(unitsCrowd),
   "guide-host": guideScreen(newRoom),
   "guide-participant": guideScreen(unitsPairGuest),
+  "unreadable-name": roomScreen(roomWithUnreadableName),
   discount: roomScreen(deliveryRoom),
   ended: endedScreen(roomOwed),
   "ended-settled": endedScreen(roomSettled),
