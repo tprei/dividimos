@@ -4,7 +4,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { AppendNewExpenseInput } from "@/ledger/application/write-inputs";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { changedAtSeqOf, prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { assertLedgerInvariants } from "@/test/ledger-invariants";
 
@@ -209,9 +209,8 @@ describe.skipIf(!isIntegrationTestReady)("a guest of the group", () => {
     await claimant.claimGuest(link);
 
     const secondLink = await linkFor(host, groupId, other);
-    expect(await expectRpcError(claimant.client.rpc("redeem_ledger_guest_claim", { p_token: secondLink.token }))).toBe(
-      "already_participant",
-    );
+    const args = { p_token: secondLink.token, p_shown_at_seq: await changedAtSeqOf(claimant.client, secondLink.token) };
+    expect(await expectRpcError(claimant.client.rpc("redeem_ledger_guest_claim", args))).toBe("already_participant");
     await friend.claimGuest(secondLink);
     await assertLedgerInvariants([host, friend, claimant], groupId);
     expect(friend.projection(groupId).balances.some(({ kind }) => kind === "guest")).toBe(false);

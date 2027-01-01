@@ -129,6 +129,13 @@ export async function resolveActorClaim(
   );
 }
 
+/** Where the link says the guest's bills and payments changed last, which a first claim sends back. */
+export async function changedAtSeqOf(client: SupabaseClient<Database>, token: string): Promise<number> {
+  const claim = await resolveActorClaim(client, token);
+  if (claim.status !== "ready" || claim.changedAtSeq === undefined) throw new Error("missing claim capability");
+  return claim.changedAtSeq;
+}
+
 export function openActorClaimPreview(claim: ReadyActorClaim, linkKey: string): Promise<OpenedClaimPreview> {
   return openGuestClaimPreview({
     linkKey: fromBase64Url(linkKey),

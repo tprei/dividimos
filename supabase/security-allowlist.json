@@ -866,6 +866,21 @@
       "authenticated": false,
       "note": "Internal list of the active bills whose recorded version lists a guest."
     },
+    "guest_credentials.ledger_guest_hosts(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal list of whose block keeps somebody from claiming a guest: the group's creator, whoever created the bill that added them and the creators of the bills that list them."
+    },
+    "guest_credentials.room_ledger_completion(p_room_id uuid, p_member_token text)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal finalized-room read behind both public signatures; get_assignment_room authorizes the caller first."
+    },
+    "guest_credentials.redeem_room_guest(p_room_id uuid, p_member_token text, p_shown_at_seq bigint)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal member-token redemption behind both public signatures; checks the token, and what the phone was shown, under the group lock."
+    },
     "guest_credentials.ledger_guest_changed_at_seq(p_guest_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -924,7 +939,7 @@
     "public.redeem_ledger_guest_claim(p_token text)": {
       "anon": false,
       "authenticated": true,
-      "note": "Redemption for apps that only show the bill a link was made for; a first claim is refused under the group lock once the guest is on other bills or that bill changed."
+      "note": "Redemption for apps that only show the bill a link was made for; a first claim is refused under the group lock for a link that shows every bill, once the guest is on other bills or once that bill changed."
     },
     "public.redeem_ledger_guest_claim(p_token text, p_shown_at_seq bigint)": {
       "anon": false,
@@ -965,6 +980,16 @@
       "anon": true,
       "authenticated": true,
       "note": "Capability-authorized finalized-room read of the current encrypted bill capsule; group and expense ids only reach the matching account."
+    },
+    "public.get_assignment_room_ledger_completion(p_room_id uuid, p_completion_version smallint, p_member_token text)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "get_assignment_room_ledger_completion for a reader that also shows what claiming the guest would take. Same capability check."
+    },
+    "public.redeem_assignment_room_ledger_guest(p_room_id uuid, p_member_token text, p_shown_at_seq bigint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "The same redemption, refused under the group lock when a bill or payment of the guest changed after the phone was shown."
     },
     "public.redeem_assignment_room_ledger_guest(p_room_id uuid, p_member_token text)": {
       "anon": false,

@@ -7,14 +7,33 @@ import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { closedActorRoom, hostPays } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { anonymousVisitor, createE2eeActor, createTestUsers, queryRows } from "@/test/integration-helpers";
+import { rpcErrorCode } from "@/test/e2ee-rpc-test-support";
+import {
+  anonymousVisitor,
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  queryRows,
+} from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 /** The group has João on a bill of 50. He comes into a room without an account, and the host may tie him to that João. */
-async function roomWithJoao({ tied, strangerIsMember = false }: { tied: boolean; strangerIsMember?: boolean }) {
-  const [hostUser, joaoUser, strangerUser] = await createTestUsers(3);
-  const groupId = await createKeyedGroup({ owner: hostUser, accepted: strangerIsMember ? [strangerUser] : [] });
-  const [host, phone, stranger] = await Promise.all([hostUser, joaoUser, strangerUser].map(createE2eeActor));
+async function roomWithJoao({
+  tied,
+  strangerIsMember = false,
+  roomHost = "owner",
+}: {
+  tied: boolean;
+  strangerIsMember?: boolean;
+  roomHost?: "owner" | "member";
+}) {
+  const [ownerUser, joaoUser, strangerUser, memberUser] = await createTestUsers(4);
+  const hostUser = roomHost === "owner" ? ownerUser : memberUser;
+  const accepted = [...(strangerIsMember ? [strangerUser] : []), ...(roomHost === "member" ? [memberUser] : [])];
+  const groupId = await createKeyedGroup({ owner: ownerUser, accepted });
+  const [host, owner, phone, stranger] = await Promise.all(
+    [hostUser, ownerUser, joaoUser, strangerUser].map(createE2eeActor),
+  );
   const joao = { guestId: crypto.randomUUID(), displayName: "João" };
   await host.createExpense(splitExpense(groupId, [host.userId, joao], [5_000, 5_000]));
   const { roomId, roomKey, memberTokens, view } = await closedActorRoom(host, {
@@ -32,7 +51,7 @@ async function roomWithJoao({ tied, strangerIsMember = false }: { tied: boolean;
   await prepared.send();
   const guestId = prepared.bindings.find(({ roomParticipantId }) => roomParticipantId === seat)?.participantId ?? "";
   const claim = { roomId, memberToken: memberTokens[0], roomKey };
-  return { host, phone, stranger, groupId, joao, guestId, prepared, claim };
+  return { host, owner, phone, stranger, groupId, joao, guestId, prepared, claim };
 }
 
 type RoomWithJoao = Awaited<ReturnType<typeof roomWithJoao>>;
@@ -77,7 +96,105 @@ async function offeredTo(phone: E2eeActor, { roomId, memberToken }: { roomId: st
   return [signedOut.action.kind, action.kind] satisfies RoomCompletionAction["kind"][];
 }
 
+const claimedBy = async (guestId: string) =>
+  (await queryRows("SELECT claimed_by FROM public.ledger_guests WHERE id = $1", [guestId]))[0].claimed_by;
+
+/** The completion answer this app reads, which also says what a claim would take. */
+async function shownTo(phone: E2eeActor, { roomId, memberToken }: { roomId: string; memberToken: string }) {
+  const { data, error } = await phone.client.rpc("get_assignment_room_ledger_completion", {
+    p_room_id: roomId,
+    p_completion_version: 2,
+    p_member_token: memberToken,
+  });
+  expect(error).toBeNull();
+  return data as { guestBills: { count: number; changedAtSeq: number } | null };
+}
+
+const redeemShown = (
+  phone: E2eeActor,
+  { roomId, memberToken }: { roomId: string; memberToken: string },
+  p_shown_at_seq: number,
+) =>
+  phone.client.rpc("redeem_assignment_room_ledger_guest", {
+    p_room_id: roomId,
+    p_member_token: memberToken,
+    p_shown_at_seq,
+  });
+
 describe.skipIf(!isIntegrationTestReady)("claiming from the phone that was in the room", () => {
+  it.each(["the host blocks the person", "the person blocks the host"])(
+    "keeps the room's host in the way once the guest left the room's bill, when %s",
+    async (who) => {
+      const room = await roomWithJoao({ tied: false, roomHost: "member" });
+      const { host, owner, phone, groupId, guestId, claim } = room;
+      await owner.createExpense(
+        splitExpense(groupId, [owner.userId, { guestId, displayName: "João 2" }], [1_000, 1_000]),
+      );
+      const [blocker, blocked] = who === "the host blocks the person" ? [host, phone] : [phone, host];
+      expect((await blocker.client.rpc("block_user", { p_user_id: blocked.userId })).error).toBeNull();
+      await leaveOnlyTheHost(room);
+
+      expect(await offeredTo(phone, claim)).toEqual(["sign_in", "unavailable"]);
+      await expect(phone.redeemRoomLedgerGuest(claim)).rejects.toMatchObject({ code: "member_excluded" });
+      expect(await claimedBy(guestId)).toBeNull();
+    },
+  );
+
+  it("claims through the same path when a host who is not the group's creator blocked nobody", async () => {
+    const room = await roomWithJoao({ tied: false, roomHost: "member" });
+    const { owner, phone, groupId, guestId, claim } = room;
+    await owner.createExpense(
+      splitExpense(groupId, [owner.userId, { guestId, displayName: "João 2" }], [1_000, 1_000]),
+    );
+    await leaveOnlyTheHost(room);
+    expect(await offeredTo(phone, claim)).toEqual(["sign_in", "claim_guest"]);
+
+    await phone.redeemRoomLedgerGuest(claim);
+
+    expect(await claimedBy(guestId)).toBe(phone.userId);
+  });
+
+  it("claims only what the phone was shown, and answers the same again whatever changed since", async () => {
+    const { host, phone, groupId, guestId, claim } = await roomWithJoao({ tied: false });
+    const first = (await shownTo(phone, claim)).guestBills;
+    expect(first).toEqual({ count: 1, changedAtSeq: expect.any(Number) });
+    const guest = { guestId, displayName: "João 2" };
+    await host.createExpense(splitExpense(groupId, [host.userId, guest], [10_000, 10_000]));
+
+    expect(await expectRpcError(redeemShown(phone, claim, first?.changedAtSeq ?? 0))).toBe("stale_version");
+    expect(await claimedBy(guestId)).toBeNull();
+
+    const second = (await shownTo(phone, claim)).guestBills;
+    expect(second).toEqual({ count: 2, changedAtSeq: expect.any(Number) });
+    const claimed = await redeemShown(phone, claim, second?.changedAtSeq ?? 0);
+    expect(claimed.error).toBeNull();
+    const again = await redeemShown(phone, claim, first?.changedAtSeq ?? 0);
+    // A replay names the room's bill, where the claim itself named the bill that changed last.
+    const { ack, keyring } = claimed.data as { ack: Record<string, unknown>; keyring: unknown };
+    expect(again.data).toEqual({ ack: { ...ack, expenseId: claim.roomId }, keyring });
+    // The two-argument call installs the keyring in the actor, which reads the ledger.
+    await phone.redeemRoomLedgerGuest(claim);
+    expect(netsOf(await expectActorsAgree([host, phone], groupId)).get(phone.userId)).toBe(-13_000);
+  });
+
+  it("refuses the new calls without a version, a shown number or an account", async () => {
+    const { phone, claim } = await roomWithJoao({ tied: false });
+    const room = { p_room_id: claim.roomId, p_member_token: claim.memberToken };
+    for (const p_completion_version of [1, null]) {
+      expect(
+        await rpcErrorCode(phone.client, "get_assignment_room_ledger_completion", { ...room, p_completion_version }),
+      ).toBe("invalid_argument");
+    }
+    expect(
+      await rpcErrorCode(phone.client, "redeem_assignment_room_ledger_guest", { ...room, p_shown_at_seq: null }),
+    ).toBe("invalid_argument");
+    expect(
+      await rpcErrorCode(anonymousVisitor(), "redeem_assignment_room_ledger_guest", { ...room, p_shown_at_seq: 1 }),
+    ).toMatch(/permission denied/i);
+    const old = await phone.client.rpc("get_assignment_room_ledger_completion", room);
+    expect(old.data).not.toHaveProperty("guestBills");
+    expect(old.data).toHaveProperty("action", { kind: "claim_guest" });
+  });
   it("claims the guest the room created, with the bills they came into later", async () => {
     const { host, phone, groupId, joao, guestId, claim } = await roomWithJoao({ tied: false });
     expect(await offeredTo(phone, claim)).toEqual(["sign_in", "claim_guest"]);

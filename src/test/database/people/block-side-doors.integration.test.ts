@@ -4,7 +4,7 @@ import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import { balancesOf } from "@/ledger/domain/group-balances";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { changedAtSeqOf, prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest, payment } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
@@ -89,9 +89,8 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
 
     await rpcOk(creatorClient, "block_user", { p_user_id: claimer.id });
 
-    expect(await rpcErrorCode(claimerActor.client, "redeem_ledger_guest_claim", { p_token: claim.token })).toBe(
-      "member_excluded",
-    );
+    const args = { p_token: claim.token, p_shown_at_seq: await changedAtSeqOf(claimerActor.client, claim.token) };
+    expect(await rpcErrorCode(claimerActor.client, "redeem_ledger_guest_claim", args)).toBe("member_excluded");
     expect((await memberStatuses(groupId)).get(claimer.id)).toBeUndefined();
   });
 

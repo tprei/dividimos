@@ -6,7 +6,7 @@ import type { Database } from "@/shared/backend/database";
 import { toBase64Url } from "@/shared/kernel/bytes";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
-import { prepareActorClaim, prepareOneBillClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
+import { changedAtSeqOf, prepareActorClaim, prepareOneBillClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import {
   authenticateAs,
@@ -247,7 +247,8 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const [mine, theirs] = [await guestOf(ana), await guestOf(eve)];
     const { token } = await issueClaim(ana, { ...mine.args, p_token: newGuestToken() });
     const claimant = await createE2eeActor(bruno);
-    await rpcDecoded(claimant.client, "redeem_ledger_guest_claim", { p_token: token }, decodeMutationAck);
+    const args = { p_token: token, p_shown_at_seq: await changedAtSeqOf(claimant.client, token) };
+    await rpcDecoded(claimant.client, "redeem_ledger_guest_claim", args, decodeMutationAck);
 
     expect(await claimRefusal(eve, { ...theirs.args, p_token: token })).toEqual(UNAVAILABLE);
     expect(await opens(eve, token)).toEqual({ status: "already_claimed" });
