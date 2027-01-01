@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { PaymentRecord } from "@/ledger/domain/settlement-record";
-import { agreedCorrections, guestRefunds, guestSharesOf, receiverToAsk } from "./guest-refund";
+import { agreedCorrections, guestRefunds, guestSharesOf } from "./guest-refund";
 
 const JOAO = { id: "joao", displayName: "João", expenseId: "boat", billCount: 1 };
 const LU = { id: "lu", displayName: "Lu", expenseId: "boat", billCount: 1 };
@@ -37,7 +37,6 @@ describe("who gets money back when a bill changes", () => {
         guestId: "joao",
         paidCents: 5000,
         refundCents: 2000,
-        returns: [{ receiverId: "marina", cents: 2000 }],
         correction: { paymentIds: ["joao-marina-20"], keptCents: 3000 },
         beyondReceivedCents: 0,
       },
@@ -103,59 +102,11 @@ describe("the payments to correct", () => {
 
   it("belong to whoever received them, so nobody else can correct what they did not get", () => {
     const group = withPayments([paid("joao", "caio", 4000, 18), paid("joao", "marina", 1000, 20)]);
-    const [refund] = guestRefunds(group, "lia", boatFor({ joao: 3000 }));
-    expect(refund).toMatchObject({
-      refundCents: 2000,
-      returns: [{ receiverId: "caio", cents: 2000 }],
-      correction: null,
-    });
-    expect(receiverToAsk([refund], "lia")).toBe("caio");
-    expect(guestRefunds(group, "caio", boatFor({ joao: 3000 }))[0]).toMatchObject({
-      returns: [{ receiverId: "caio", cents: 2000 }],
-      correction: { paymentIds: ["joao-caio-18"], keptCents: 2000 },
-    });
-  });
-
-  it("are shared by everybody who received from the guest when none of them can cover the refund", () => {
-    const before = withPayments([paid("joao", "ana", 5000, 18), paid("joao", "bia", 5000, 20)]);
-    const [anas] = guestRefunds(before, "ana", boatFor({ joao: 2000 }));
-    expect(anas).toMatchObject({
-      refundCents: 8000,
-      returns: [
-        { receiverId: "ana", cents: 5000 },
-        { receiverId: "bia", cents: 3000 },
-      ],
-      correction: { paymentIds: ["joao-ana-18"], keptCents: 0 },
-    });
-    expect(receiverToAsk([anas], "ana")).toBe("bia");
-
-    const afterAna = { ...before, balances: [owes("joao", 5000)], payments: [paid("joao", "bia", 5000, 20)] };
-    const [left] = guestRefunds(afterAna, "ana", boatFor({ joao: 2000 }));
-    expect(left).toMatchObject({ correction: null, returns: [{ receiverId: "bia", cents: 3000 }] });
-    const [bias] = guestRefunds(afterAna, "bia", boatFor({ joao: 2000 }));
-    expect(bias).toMatchObject({
-      returns: [{ receiverId: "bia", cents: 3000 }],
-      correction: { paymentIds: ["joao-bia-20"], keptCents: 2000 },
-    });
-    expect(receiverToAsk([bias], "bia")).toBeUndefined();
-  });
-
-  it("come from as few other people as cover what the viewer cannot give back", () => {
-    const group = withPayments([
-      paid("joao", "ana", 1000, 17),
-      paid("joao", "bia", 3000, 18),
-      paid("joao", "caio", 2000, 19),
-      paid("joao", "caio", 500, 20),
+    expect(guestRefunds(group, "lia", boatFor({ joao: 3000 }))).toMatchObject([
+      { refundCents: 2000, correction: null, beyondReceivedCents: 2000 },
     ]);
-    const returnsFor = (left: number) => guestRefunds(group, "ana", boatFor({ joao: left }))[0].returns;
-    expect(returnsFor(2500)).toEqual([
-      { receiverId: "ana", cents: 1000 },
-      { receiverId: "bia", cents: 3000 },
-    ]);
-    expect(returnsFor(1500)).toEqual([
-      { receiverId: "ana", cents: 1000 },
-      { receiverId: "caio", cents: 2500 },
-      { receiverId: "bia", cents: 1500 },
+    expect(guestRefunds(group, "caio", boatFor({ joao: 3000 }))).toMatchObject([
+      { correction: { paymentIds: ["joao-caio-18"], keptCents: 2000 }, beyondReceivedCents: 0 },
     ]);
   });
 

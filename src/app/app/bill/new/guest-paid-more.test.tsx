@@ -11,7 +11,7 @@ import {
   uuid,
   type Server,
 } from "@/test/encrypted-mutations-race-test-support";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -23,6 +23,8 @@ import { loadGroup } from "@/groups/application/load-group";
 import { newEditIntent } from "@/ledger/application/write-intent";
 import type { ParticipantRef } from "@/ledger/domain/expense-record";
 import { balancesOf } from "@/ledger/domain/group-balances";
+import { isRefundBill } from "@/ledger/domain/refund-bill";
+import { rpc } from "@/shared/backend/rpc";
 import { router } from "@/test/next-navigation";
 import { BILL, GROUP, boat, boatPaidByJoao, lowerTheBill, paymentsIn } from "@/test/paid-boat";
 vi.mock("react-hot-toast");
@@ -104,7 +106,8 @@ it("asks again, and writes nothing, when a claim changes the bill behind the que
   expect(balancesOf(state).find(({ participantId }) => participantId === joao)?.netCents ?? 0).toBe(0);
 });
 
-it("corrects no payment, and shows the other version, when the bill was saved on another phone meanwhile", async () => {
+/** João paid R$ 25,00 of his R$ 50,00 to me and R$ 25,00 to Amigo, and I am about to lower the boat to R$ 20,00. */
+async function joaoPaidBoth() {
   const { server, joao } = await boatPaidByJoao(10_000, ["João"], 2_500);
   await sealPeerSettlement({
     server,
@@ -116,7 +119,43 @@ it("corrects no payment, and shows the other version, when the bill was saved on
   await act(() => loadGroup(GROUP));
   const user = userEvent.setup();
   const dialog = await lowerTheBill(user, { total: "20" });
-  expect(dialog.getByText("Amigo devolve").closest("div")).toHaveTextContent(/15,00/);
+  expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/40,00/);
+  return { server, joao, user, dialog };
+}
+
+const refundRequests = () =>
+  vi
+    .mocked(rpc)
+    .mock.calls.filter(([name]) => name === "append_refunded_expense_version")
+    .map(([, args]) => args);
+
+it("gives back what somebody else received on a bill of its own, and resends it all when the request is lost", async () => {
+  const { server, joao, user, dialog } = await joaoPaidBoth();
+  server.rejectIds.add(`append_refunded_expense_version:${BILL}`);
+
+  await user.click(dialog.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(), { timeout: 15_000 });
+  expect(server.expenses.size).toBe(2);
+  await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+  const again = within(await screen.findByRole("alertdialog", { name: /^João já pagou/ }));
+  await user.click(again.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`), { timeout: 15_000 });
+  await awaitProjectionRefreshes();
+
+  const [first, second, ...more] = refundRequests();
+  expect(second).toEqual(first);
+  expect(more).toEqual([]);
+  expect(await paymentsIn(server)).toEqual([
+    [2_500, true],
+    [2_500, false],
+  ]);
+  const state = await foldServer(server);
+  expect([...state.expenses.keys()].filter(isRefundBill)).toHaveLength(1);
+  expect(balancesOf(state).find(({ participantId }) => participantId === joao)?.netCents ?? 0).toBe(0);
+});
+
+it("writes nothing, and shows the other version, when the bill was saved on another phone meanwhile", async () => {
+  const { server, joao, user, dialog } = await joaoPaidBoth();
 
   const people: ParticipantRef[] = [
     { kind: "user", userId: ME_ID },
@@ -129,10 +168,11 @@ it("corrects no payment, and shows the other version, when the bill was saved on
     );
     await awaitProjectionRefreshes();
   });
-  await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
+  await user.click(dialog.getByRole("button", { name: "Salvar" }));
 
   expect(await screen.findByText(/^Eu alterou esta conta enquanto você editava$/)).toBeInTheDocument();
-  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(refundRequests()).toEqual([]);
   expect(await paymentsIn(server)).toEqual([
     [2_500, false],
     [2_500, false],

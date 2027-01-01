@@ -128,6 +128,8 @@ describe("a deletion the ledger would refuse", () => {
 describe("a guest who paid their part of the bill", () => {
   const joao = { id: "joao", displayName: "João", expenseId: "teste", billCount: 2 };
   const guestRow = (netCents: number) => ({ kind: "guest" as const, participantId: "joao", netCents });
+  /** An id with the mark of a record of money given back. */
+  const REFUND_BILL = "30000000-0000-8000-8000-000000000001";
   /** Bia paid R$ 90 for her, Marina and João. Caio paid another bill, with R$ 10 for Marina and R$ 20 for João. */
   const paidBoth = (receiverId: "bia" | "caio") => {
     const received = (id: string) => (id === receiverId ? 5000 : 0);
@@ -154,33 +156,67 @@ describe("a guest who paid their part of the bill", () => {
     });
   });
 
-  it("holds the deletion back while somebody else has the money", () => {
+  it("gets it all from the viewer, even when somebody else received the money", () => {
+    // Bia paid the bill, so what she gives back only lowers what the others already owe her.
     expect(billDeletion(paidBoth("caio"), "teste", "bia")).toMatchObject({
       block: null,
-      refunds: [{ returns: [{ receiverId: "caio", cents: 3000 }], correction: null }],
-      waitsFor: { id: "caio" },
+      refunds: [{ refundCents: 3000, correction: null, beyondReceivedCents: 3000 }],
+      debtsAfter: [],
     });
   });
 
-  it("lets whoever has part of the money correct it first, and names who comes next", () => {
-    const paid = paidBoth("bia");
-    const shared = {
-      ...paid,
-      payments: [payment("p1", "joao", "bia", 1000, null), payment("p2", "joao", "caio", 4000, null)],
-    };
-    expect(billDeletion(shared, "teste", "bia")).toMatchObject({
-      block: null,
-      refunds: [
-        {
-          returns: [
-            { receiverId: "bia", cents: 1000 },
-            { receiverId: "caio", cents: 2000 },
-          ],
-          correction: { paymentIds: ["p1"], keptCents: 0 },
-        },
-      ],
-      waitsFor: { id: "caio" },
+  it("leaves nobody owing once one of two receivers gives the whole refund", () => {
+    const ana = namedMember("ana", "accepted", "Ana Prado");
+    // Ana's bill has R$ 80,00 for João and Bia's has R$ 20,00 for him and R$ 30,00 for Ana. He paid each R$ 50,00.
+    const shown = group({
+      members: [ana, bia],
+      guests: [joao],
+      balances: [],
+      expenseBalances: { teste: [balance("ana", 8000), guestRow(-8000)] },
+      payments: [payment("p1", "joao", "ana", 5000, null), payment("p2", "joao", "bia", 5000, null)],
     });
+    expect(billDeletion(shown, "teste", "ana")).toMatchObject({
+      block: null,
+      refunds: [{ refundCents: 8000, beyondReceivedCents: 3000 }],
+      debtsAfter: [],
+    });
+  });
+
+  it("is owed to the viewer by whoever received everything", () => {
+    const shown = group({
+      guests: [joao],
+      balances: [],
+      expenseBalances: { teste: [balance("caio", 8000), guestRow(-8000)] },
+      payments: [payment("p1", "joao", "caio", 8000, null)],
+    });
+    expect(owedAfter(shown)).toEqual([["caio", "marina", 8000]]);
+  });
+
+  /** A record of money given back to João, who has paid nothing of it back since. */
+  const givenBack = (overrides: Partial<GroupSnapshot>) =>
+    group({
+      guests: [joao],
+      balances: [],
+      expenseBalances: { [REFUND_BILL]: [balance("bia", 3000), guestRow(-3000)] },
+      payments: [payment("p1", "joao", "caio", 3000, null)],
+      ...overrides,
+    });
+
+  it("keeps a record of money given back while deleting it would leave the guest owed again", () => {
+    expect(billDeletion(givenBack({}), REFUND_BILL, "bia")?.block).toEqual({
+      kind: "refund",
+      guest: expect.objectContaining({ id: "joao" }),
+    });
+  });
+
+  it("lets it go when the viewer received enough to give it back by correcting their own payment", () => {
+    const received = givenBack({ payments: [payment("p1", "joao", "bia", 3000, null)] });
+    expect(billDeletion(received, REFUND_BILL, "bia")?.block).toBeNull();
+  });
+
+  it("lets it go while the guest still owes at least that much", () => {
+    const owing = givenBack({ balances: [guestRow(-3000), balance("bia", 3000)], payments: [] });
+    expect(billDeletion(owing, REFUND_BILL, "bia")?.block).toBeNull();
   });
 });
 
@@ -215,15 +251,26 @@ describe("the debts after the deletion", () => {
     ]);
   });
 
-  it("leaves out a debt that only changes hands", () => {
+  it("leaves out a debt that only changes hands between other people", () => {
     const dora = namedMember("dora", "accepted", "Dora Lima");
     const edu = namedMember("edu", "accepted", "Edu Reis");
     const shown = group({
-      members: [marina, bia, dora, edu],
-      balances: [balance("bia", 1000), balance("marina", 500), balance("dora", -1000), balance("edu", -500)],
-      expenseBalances: { teste: [balance("bia", 600), balance("marina", -600)] },
+      members: [marina, bia, caio, dora, edu],
+      balances: [balance("bia", 1000), balance("caio", 500), balance("dora", -1000), balance("edu", -500)],
+      expenseBalances: { teste: [balance("bia", 600), balance("caio", -600)] },
     });
     expect(owedAfter(shown)).toEqual([]);
+  });
+
+  it("names a debt to the viewer that only changes hands, although nobody ends worse off", () => {
+    // The R$ 30,00 Dani owes Caio go to Marina, who paid nothing of Caio's bill.
+    const dani = namedMember("dani", "accepted", "Dani Lima");
+    const shown = group({
+      members: [marina, dani, caio],
+      balances: [balance("caio", 6000), balance("marina", -3000), balance("dani", -3000)],
+      expenseBalances: { teste: [balance("caio", 6000), balance("marina", -6000)] },
+    });
+    expect(owedAfter(shown)).toEqual([["dani", "marina", 3000]]);
   });
 
   it("is empty for a bill the group no longer counts", () => {

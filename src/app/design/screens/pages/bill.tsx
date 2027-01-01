@@ -20,7 +20,7 @@ import {
   twoPaid,
   twoPaidOneLeft,
 } from "../sample/truco-balances";
-import { dinner, dinnerState, joaoPaidCaio, trip } from "../sample/trip";
+import { caioDinner, dinner, dinnerState, joaoPaidCaio, trip } from "../sample/trip";
 import type { RenderedScreen, Screens } from "../screen";
 import { Tapped } from "../tapped";
 
@@ -75,7 +75,7 @@ export const screens: Screens = {
   "delete-blocked": deletingScreen(groupsState(twoPaidOneLeft)),
   "delete-owing": deletingScreen(groupsState(paidOutsideTheBill)),
   "delete-guest-paid": deletingScreen(dinnerState(trip), dinner),
-  "delete-guest-paid-other": deletingScreen(dinnerState(joaoPaidCaio), dinner),
+  "delete-guest-paid-other": deletingScreen(dinnerState(joaoPaidCaio, caioDinner), caioDinner),
   "delete-error": deletingScreen({
     ...groupsState(truco),
     ledgerRead: { truco: { kind: "error", code: "network" } },

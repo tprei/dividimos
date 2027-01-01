@@ -8,21 +8,18 @@ import type { PaymentRecord } from "@/ledger/domain/settlement-record";
 import { currentSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import { router } from "@/test/next-navigation";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
 import { useDeleteBill } from "./use-delete-bill";
 
 const mocks = vi.hoisted(() => ({
   voidSettlement: vi.fn(),
-  correct: vi.fn(),
   deleteExpense: vi.fn(),
   loadGroup: vi.fn(),
 }));
 
 vi.mock("react-hot-toast");
 vi.mock("@/settlements/application/save-payment", () => ({ voidSettlement: mocks.voidSettlement }));
-vi.mock("@/settlements/application/correct-payments", () => ({ correctPayments: mocks.correct }));
 vi.mock("@/expenses/application/save-expense", () => ({ deleteExpense: mocks.deleteExpense }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
 
@@ -51,11 +48,11 @@ function publish(payments: PaymentRecord[] | undefined, overrides: Partial<Group
   });
 }
 
-function BillScreen() {
+function BillScreen({ billId = "teste" }: { billId?: string }) {
   const { askToDelete, deleteBillDialog } = useDeleteBill();
   return (
     <>
-      <button type="button" onClick={() => askToDelete({ id: "teste", groupId: "g1", title: "Teste" })}>
+      <button type="button" onClick={() => askToDelete({ id: billId, groupId: "g1", title: "Teste" })}>
         Abrir
       </button>
       {deleteBillDialog}
@@ -63,9 +60,9 @@ function BillScreen() {
   );
 }
 
-async function askToDelete() {
+async function askToDelete(billId?: string) {
   const user = userEvent.setup();
-  const { unmount } = render(<BillScreen />);
+  const { unmount } = render(<BillScreen billId={billId} />);
   await user.click(screen.getByRole("button", { name: "Abrir" }));
   return { user, unmount, dialog: within(await screen.findByRole("alertdialog", { name: "Excluir “Teste”?" })) };
 }
@@ -270,7 +267,6 @@ describe("useDeleteBill", () => {
       await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
       await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
       expect(mocks.deleteExpense).toHaveBeenCalledTimes(2);
-      expect(mocks.correct).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -285,7 +281,7 @@ describe("useDeleteBill", () => {
       });
       const { dialog } = await askToDelete();
 
-      const why = "São pagamentos demais pra corrigir de uma vez. Desfaça alguns deles antes.";
+      const why = "São pagamentos demais pra mudar de uma vez. Desfaça alguns no grupo antes.";
       expect(dialog.getByRole("button", { name: "Excluir conta" }).hasAttribute("disabled")).toBe(locked);
       expect(dialog.queryByText(why) !== null).toBe(locked);
     });
@@ -337,38 +333,56 @@ describe("useDeleteBill", () => {
       expect(fresh.corrections.changes).toEqual(first.corrections.changes);
     });
 
-    it("corrects only the viewer's part while somebody else has the rest, and keeps the bill", async () => {
-      const written = Promise.withResolvers<void>();
-      mocks.correct.mockReturnValueOnce(written.promise);
-      publish([joaoPaid(me.id, 1000), joaoPaid("bia", 4000)], { ...withJoao, balances: [joaoRow(0)] });
+    it("gives back what somebody else received in the same write, and says who will owe", async () => {
+      mocks.deleteExpense.mockResolvedValueOnce(undefined);
+      // Bia paid this bill, and João paid R$ 10,00 of his R$ 30,00 to me and R$ 20,00 to her.
+      publish([joaoPaid(me.id, 1000), joaoPaid("bia", 2000)], {
+        guests: [joao],
+        expenseBalances: { teste: [balance("bia", 3000), joaoRow(-3000)] },
+        balances: [balance("bia", 1000), balance(me.id, -1000)],
+      });
       const { user, dialog } = await askToDelete();
-      expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/10,00/);
-      expect(dialog.getByText("Bia devolve").closest("div")).toHaveTextContent(/20,00/);
+      expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/30,00/);
+      expect(dialog.getByText("Bia te deve").closest("li")).toHaveTextContent(/20,00/);
 
-      await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
-      expect(dialog.getByRole("button", { name: "Corrigindo…" })).toHaveAttribute("aria-busy", "true");
-      expect(mocks.correct).toHaveBeenCalledExactlyOnceWith(
-        "g1",
-        expect.objectContaining({ changes: [{ paymentId: "joao-user-1", keptCents: 0 }] }),
+      await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(mocks.deleteExpense).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          corrections: expect.objectContaining({
+            changes: [{ paymentId: "joao-user-1", keptCents: 0 }],
+            handedBack: [{ guestId: "joao", cents: 2000 }],
+          }),
+        }),
       );
-
-      publish([joaoPaid("bia", 4000)], { ...withJoao, balances: [joaoRow(-1000)] });
-      await act(async () => written.resolve());
-      expect(await screen.findByRole("button", { name: "Falar com Bia" })).toBeEnabled();
-      expect(mocks.deleteExpense).not.toHaveBeenCalled();
     });
 
-    it("sends the viewer to whoever has the money", async () => {
-      publish([joaoPaid("bia")], { ...withJoao, balances: [joaoRow(0)] });
-      const user = userEvent.setup();
-      render(<BillScreen />);
-      await user.click(screen.getByRole("button", { name: "Abrir" }));
-      const dialog = within(await screen.findByRole("alertdialog", { name: /^João já pagou/ }));
+    it("closes and says so, without deleting again, when nobody gets money back anymore", async () => {
+      mocks.deleteExpense.mockRejectedValueOnce(new RequestError("refund_changed"));
+      mocks.loadGroup.mockImplementationOnce(async () =>
+        publish([joaoPaid(me.id)], { ...withJoao, balances: [joaoRow(-3000)] }),
+      );
+      publish([joaoPaid(me.id)], { ...withJoao, balances: [joaoRow(0)] });
+      const { user, dialog } = await askToDelete();
 
-      await user.click(dialog.getByRole("button", { name: "Falar com Bia" }));
-      expect(router.push).toHaveBeenCalledWith("/app/conversations/bia");
-      expect(mocks.correct).not.toHaveBeenCalled();
-      expect(mocks.deleteExpense).not.toHaveBeenCalled();
+      await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith("As contas mudaram agora. Confira de novo.");
+      expect(mocks.deleteExpense).toHaveBeenCalledOnce();
+    });
+
+    it("keeps a record of money given back, whose deletion would leave the guest owed again", async () => {
+      const refundBill = "30000000-0000-8000-8000-000000000001";
+      publish([joaoPaid("bia", 3000)], {
+        guests: [joao],
+        expenseBalances: { [refundBill]: [balance("bia", 3000), joaoRow(-3000)] },
+        balances: [joaoRow(0)],
+      });
+      const { dialog } = await askToDelete(refundBill);
+
+      expect(dialog.getByText("Não dá pra excluir porque João ficaria com dinheiro a receber.")).toBeInTheDocument();
+      expect(dialog.getByRole("button", { name: "Excluir conta" })).toBeDisabled();
     });
   });
 

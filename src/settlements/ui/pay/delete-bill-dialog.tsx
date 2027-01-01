@@ -6,17 +6,17 @@ import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupPerson } from "@/groups/domain/event-names";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { sentenceStart } from "@/people/domain/display-name";
-import type { DebtAfterDeletion, DeletionBlock, RecordedPayment } from "@/settlements/domain/bill-deletion";
-import type { GuestRefund } from "@/settlements/domain/guest-refund";
+import type { DeletionBlock, RecordedPayment } from "@/settlements/domain/bill-deletion";
+import type { DebtAfter } from "@/settlements/domain/debts-after";
 import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
-import { CORRECT_MINE, CORRECTING_MINE, GuestCorrectionDialog } from "@/settlements/ui/pay/guest-correction-dialog";
-import { hasOwnReturn, refundLinesOf, TOO_MANY_PAYMENTS } from "@/settlements/ui/pay/guest-refund-copy";
+import { DebtsAfter } from "@/settlements/ui/pay/debts-after";
+import { beyondReceivedOf, TOO_MANY_PAYMENTS, type RefundLine } from "@/settlements/ui/pay/guest-refund-copy";
 import { RefundSums } from "@/settlements/ui/pay/refund-sums";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 import { ConfirmationDialog } from "@/shared/ui/confirmation-dialog";
-import { Money, type MoneyProps } from "@/shared/ui/money";
+import { Money } from "@/shared/ui/money";
 import { PillButton } from "@/shared/ui/pill-button";
 import { Skeleton } from "@/shared/ui/skeleton";
 
@@ -35,22 +35,18 @@ export interface DeleteBillDialogProps {
   /** Why nothing in the dialog can lead to the deletion. It replaces the payments, so nobody undoes one for nothing. */
   block: DeletionBlock | null;
   payments: readonly DeleteBillPayment[];
-  /** Guests who get money back. Their payments are corrected along with the deletion. */
-  refunds: readonly GuestRefund[];
-  /** Somebody else who has to give money back. The viewer corrects only their part then, and the bill stays. */
-  waitsFor: GroupPerson | null;
+  /** Guests the viewer gives money back to. It is recorded along with the deletion. */
+  refunds: readonly RefundLine[];
   /** The refunds take more payments than one write corrects. */
   tooMany: boolean;
   /** What whoever the deletion leaves worse off will owe once every payment is undone or corrected. */
-  debtsAfter: readonly DebtAfterDeletion[];
+  debtsAfter: readonly DebtAfter[];
   deleting: boolean;
   /** Why the last undo or the deletion failed. */
   error: string | null;
   onUndo: (paymentId: string) => void;
   onCancel: () => void;
   onDelete: () => void;
-  /** Opens the conversation with who has to correct a payment. */
-  onTalk: (personId: string) => void;
 }
 
 type LabelOf = (person: GroupPerson) => string;
@@ -71,6 +67,9 @@ function whoCanUndo({ payer, receiver, canUndo }: DeleteBillPayment, labelOf: La
 function whyBlocked(block: DeletionBlock, labelOf: LabelOf): string {
   if (block.kind === "room") return "Só quem criou a sala pode excluir essa conta.";
   if (block.kind === "outsider") return "Peça pra quem criou essa conta excluir.";
+  if (block.kind === "refund") {
+    return `Não dá pra excluir porque ${labelOf(block.guest)} ficaria com dinheiro a receber.`;
+  }
   return `Não dá pra excluir porque ${labelOf(block.person)} saiu do grupo.`;
 }
 
@@ -158,28 +157,6 @@ function PaymentRow({
   );
 }
 
-function DebtRow({
-  debt: { from, to, amountCents },
-  viewerId,
-  labelOf,
-}: {
-  debt: DebtAfterDeletion;
-  viewerId: string;
-  labelOf: LabelOf;
-}) {
-  let tone: MoneyProps["tone"] = "neutral";
-  if (from.id === viewerId) tone = "negative";
-  else if (to.id === viewerId) tone = "positive";
-  return (
-    <li className={cn(APPEAR, "flex items-baseline justify-between gap-4")}>
-      <span className={cn(MAIN, "min-w-0 wrap-anywhere")}>
-        {to.id === viewerId ? `${labelOf(from)} te deve` : `${sentenceStart(labelOf(from))} deve pra ${labelOf(to)}`}
-      </span>
-      <Money cents={amountCents} size="sm" tone={tone} />
-    </li>
-  );
-}
-
 export function DeleteBillDialog({
   open,
   title,
@@ -191,7 +168,6 @@ export function DeleteBillDialog({
   block,
   payments,
   refunds,
-  waitsFor,
   tooMany,
   debtsAfter,
   deleting,
@@ -199,29 +175,13 @@ export function DeleteBillDialog({
   onUndo,
   onCancel,
   onDelete,
-  onTalk,
 }: DeleteBillDialogProps): JSX.Element {
   const noteId = useId();
   const labelOf: LabelOf = ({ id }) => (id === viewerId ? "você" : nameOf(id));
   const countedPayments = payments.filter(({ state }) => state !== "undone").length;
   const canStillUndo = payments.some(({ canUndo, state }) => canUndo && state !== "undone");
-  const toReturn = refundLinesOf(refunds, viewerId, nameOf);
-
-  if (read === "ready" && block === null && waitsFor !== null && !hasOwnReturn(toReturn)) {
-    return (
-      <GuestCorrectionDialog
-        open={open}
-        lines={toReturn}
-        waitsFor={nameOf(waitsFor.id)}
-        tooMany={tooMany}
-        pending={deleting}
-        error={error}
-        onConfirm={onDelete}
-        onTalk={() => onTalk(waitsFor.id)}
-        onCancel={onCancel}
-      />
-    );
-  }
+  const saysWhoOwes =
+    debtsAfter.length > 0 ? countedPayments === 0 || refunds.length > 0 : beyondReceivedOf(refunds) > 0;
 
   let whyLocked: ReactNode = null;
   if (read === "loading") {
@@ -275,16 +235,12 @@ export function DeleteBillDialog({
     <ConfirmationDialog
       open={open}
       title={`Excluir “${title}”?`}
-      description={
-        tooMany
-          ? TOO_MANY_PAYMENTS
-          : (countedPayments > 0 || waitsFor === null) && <p role="status">{whatIsLeft(countedPayments)}</p>
-      }
-      confirmLabel={waitsFor === null ? "Excluir conta" : CORRECT_MINE}
+      description={tooMany ? TOO_MANY_PAYMENTS : <p role="status">{whatIsLeft(countedPayments)}</p>}
+      confirmLabel="Excluir conta"
       confirmDisabled={tooMany || countedPayments > 0}
       cancelLabel={countedPayments < payments.length ? "Fechar" : undefined}
       pending={deleting}
-      pendingLabel={waitsFor === null ? "Excluindo…" : CORRECTING_MINE}
+      pendingLabel="Excluindo…"
       error={error}
       onConfirm={() => {
         haptics.impact();
@@ -292,7 +248,6 @@ export function DeleteBillDialog({
       }}
       onCancel={onCancel}
     >
-      {toReturn.length > 0 && <RefundSums lines={toReturn} />}
       {payments.length > 0 && (
         <ul
           aria-label="Pagamentos dessa conta"
@@ -319,18 +274,8 @@ export function DeleteBillDialog({
           Desfazer não devolve o Pix
         </p>
       )}
-      {countedPayments === 0 && waitsFor === null && debtsAfter.length > 0 && (
-        <div className="space-y-1.5">
-          <p className={cn(SUB, "flex items-center gap-2.5 after:h-px after:flex-1 after:bg-border")}>
-            Depois de excluir
-          </p>
-          <ul className="space-y-1">
-            {debtsAfter.map((debt) => (
-              <DebtRow key={`${debt.from.id}-${debt.to.id}`} debt={debt} viewerId={viewerId} labelOf={labelOf} />
-            ))}
-          </ul>
-        </div>
-      )}
+      {refunds.length > 0 && <RefundSums lines={refunds} />}
+      {saysWhoOwes && <DebtsAfter heading="Depois de excluir" debts={debtsAfter} viewerId={viewerId} nameOf={nameOf} />}
     </ConfirmationDialog>
   );
 }

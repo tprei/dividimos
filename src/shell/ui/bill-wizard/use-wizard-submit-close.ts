@@ -74,7 +74,6 @@ export function useWizardSubmitClose({
         versionNo: recordedVersionNo ?? effectiveBaseVersionNo ?? undefined,
         ...built.value,
         save: send,
-        onOtherVersion: () => void handleStaleVersion(),
       };
     };
     if (activeEditId !== null && useDraftStore.getState().expense?.sentEdit !== undefined) {

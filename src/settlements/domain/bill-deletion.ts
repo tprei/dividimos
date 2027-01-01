@@ -1,9 +1,10 @@
-import { guestOf, type GroupPerson } from "@/groups/domain/event-names";
+import type { GroupPerson } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { departedMembersOf, isAcceptedMember } from "@/groups/domain/membership";
 import { bumpNet } from "@/ledger/domain/nets";
-import { transfersFromBalances } from "@/ledger/domain/transfers";
-import { guestRefunds, receiverToAsk, type GuestRefund } from "@/settlements/domain/guest-refund";
+import { isRefundBill } from "@/ledger/domain/refund-bill";
+import { debtsAfterDeletion, moveRefunds, netsOf, type DebtAfter, type Nets } from "@/settlements/domain/debts-after";
+import { guestRefunds, type GuestRefund } from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { isSettlementParty } from "@/settlements/domain/settlement-policy";
 
@@ -19,27 +20,25 @@ export interface RecordedPayment {
   state: "counted" | "undoing" | "undone";
 }
 
-export interface DebtAfterDeletion {
-  from: GroupPerson;
-  to: GroupPerson;
-  amountCents: number;
-}
-
-/** Why the ledger would refuse the deletion, whatever is undone first. */
-export type DeletionBlock = { kind: "room" } | { kind: "outsider" } | { kind: "departed"; person: GroupPerson };
+/** Why the bill cannot be deleted, whatever is undone first. */
+export type DeletionBlock =
+  | { kind: "room" }
+  | { kind: "outsider" }
+  | { kind: "departed"; person: GroupPerson }
+  /** The bill records money given back to this guest, who would be owed it again. */
+  | { kind: "refund"; guest: GroupPerson };
 
 export interface BillDeletion {
   block: DeletionBlock | null;
   payments: RecordedPayment[];
-  /** Guests who paid more than they owe without this bill, and who returns the difference. */
+  /** Guests who paid more than they owe without this bill, and get the difference back from the viewer. */
   refunds: GuestRefund[];
-  /** Somebody else who has to correct a payment. The bill can only be deleted then. */
-  waitsFor: GroupPerson | null;
-  /** Everything that whoever the deletion leaves worse off will owe, once every payment is undone or corrected. */
-  debtsAfter: DebtAfterDeletion[];
+  /**
+   * What whoever the deletion leaves worse off will owe, and every debt to the viewer that is new or larger, once every
+   * payment is undone or corrected.
+   */
+  debtsAfter: DebtAfter[];
 }
-
-type Nets = Map<string, number>;
 
 function recordedPayments(snapshot: GroupSnapshot, expenseId: string, viewerId: string): RecordedPayment[] {
   const found: RecordedPayment[] = [];
@@ -67,7 +66,7 @@ function recordedPayments(snapshot: GroupSnapshot, expenseId: string, viewerId: 
 }
 
 function netsWithoutPayments(snapshot: GroupSnapshot, expenseId: string): Nets {
-  const nets: Nets = new Map(snapshot.balances.map(({ participantId, netCents }) => [participantId, netCents]));
+  const nets = netsOf(snapshot);
   for (const payment of snapshot.payments ?? []) {
     if (payment.expenseId !== expenseId) continue;
     bumpNet(nets, payment.fromId, -payment.amountCents);
@@ -106,14 +105,13 @@ export function billDeletion(
   const after: Nets = new Map(before);
   for (const { participantId, netCents } of billBalances) bumpNet(after, participantId, -netCents);
   const refunds = guestRefunds(snapshot, viewerId, { expenseId, shares: new Map() });
-  for (const { guestId, refundCents, returns } of refunds) {
-    bumpNet(after, guestId, -refundCents);
-    for (const { receiverId, cents } of returns) bumpNet(after, receiverId, cents);
-  }
+  moveRefunds(after, refunds, viewerId);
 
   let block: DeletionBlock | null = null;
   const refusal = snapshot.editRefusals?.[expenseId];
-  const receiverId = receiverToAsk(refunds, viewerId);
+  const owedAgain = isRefundBill(expenseId)
+    ? refunds.find(({ beyondReceivedCents }) => beyondReceivedCents > 0)
+    : undefined;
   const departed = departedInTheWay(
     snapshot,
     payments,
@@ -122,21 +120,7 @@ export function billDeletion(
   );
   if (refusal !== undefined) block = { kind: refusal === "assignment_room_editor" ? "room" : "outsider" };
   else if (departed !== undefined) block = { kind: "departed", person: departed };
+  else if (owedAgain !== undefined) block = { kind: "refund", guest: personOf(snapshot, owedAgain.guestId) };
 
-  const transfers = transfersFromBalances(
-    Array.from(after, ([participantId, netCents]) => ({
-      kind: guestOf(snapshot, participantId) ? "guest" : "user",
-      participantId,
-      netCents,
-    })),
-  );
-  const debtsAfter = transfers
-    .filter(({ fromId }) => (after.get(fromId) ?? 0) < (before.get(fromId) ?? 0))
-    .map(({ fromId, toId, amountCents }) => ({
-      from: personOf(snapshot, fromId),
-      to: personOf(snapshot, toId),
-      amountCents,
-    }));
-  const waitsFor = receiverId === undefined ? null : personOf(snapshot, receiverId);
-  return { block, payments, refunds, waitsFor, debtsAfter };
+  return { block, payments, refunds, debtsAfter: debtsAfterDeletion(snapshot, before, after, viewerId) };
 }

@@ -6,7 +6,6 @@ import { renameGroup } from "@/groups/application/rename-group";
 import { newDeleteIntent, newEditIntent } from "@/ledger/application/write-intent";
 import { balancesOf } from "@/ledger/domain/group-balances";
 import { paymentsOf } from "@/ledger/domain/ledger-views";
-import { correctPayments } from "@/settlements/application/correct-payments";
 import { agreedCorrections, guestRefunds } from "@/settlements/domain/guest-refund";
 import { useAppStore } from "@/store/app-store";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
@@ -262,128 +261,32 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
     expect(await shown()).toEqual({ payments: [[guestId, 2000]], part: 3000, owes: 1000 });
   });
 
-  it("gives nothing back for a bill that another phone saved meanwhile, even when the refund would be the same", async () => {
-    const [ana, bia] = await createTestUsers(2);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bia] });
-    const [anaActor, biaActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bia)]);
-    const guestId = crypto.randomUUID();
-    const people = [ana.id, bia.id, { guestId, displayName: "João" }];
-    const bill = splitExpense(groupId, people, [0, 0, 10_000]);
-    await anaActor.createExpense(bill);
-    for (const actor of [anaActor, biaActor]) {
-      await actor.recordSettlement(guestPays(groupId, guestId, actor.userId, 5000));
-    }
-    await openApp(anaActor, groupId);
-    const changed = { expenseId: bill.expenseId, shares: new Map([[guestId, 2000]]) };
-    const agreed = agreedCorrections(
-      guestRefunds(useAppStore.getState().groups[groupId], ana.id, changed),
-      ana.id,
-      changed,
-    );
-    const higher = splitExpense(groupId, people, [0, 0, 11_000]);
-    await biaActor.editExpense({ ...higher, expenseId: bill.expenseId, expectedVersionNo: 1 });
-
-    const correct = (versionNo: number) => correctPayments(groupId, agreed, { expenseId: bill.expenseId, versionNo });
-    await expect(correct(1)).resolves.toBe("bill_changed");
-    expect(paymentsOf(await anaActor.sync(groupId)).map(({ amountCents }) => amountCents)).toEqual([5000, 5000]);
-    await expect(correct(2)).resolves.toBe("corrected");
-    expect(paymentsOf(await anaActor.sync(groupId)).map(({ amountCents }) => amountCents)).toEqual([5000]);
-  });
-
-  it.each([
-    ["one after the other", false],
-    ["both confirming at the same time", true],
-  ])(
-    "is shared by two people who received the money, %s, and never gives back more than it takes",
-    async (_name, atOnce) => {
-      const [ana, bia] = await createTestUsers(2);
-      const groupId = await createKeyedGroup({ owner: ana, accepted: [bia] });
-      const [anaActor, biaActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bia)]);
-      const guestId = crypto.randomUUID();
-      const people = [ana.id, bia.id, { guestId, displayName: "João" }];
-      const bill = splitExpense(groupId, people, [0, 0, 10_000]);
-      await anaActor.createExpense(bill);
-      for (const actor of [anaActor, biaActor]) {
-        await actor.recordSettlement(guestPays(groupId, guestId, actor.userId, 5000));
-      }
-      const changed = { expenseId: bill.expenseId, shares: new Map([[guestId, 2000]]) };
-      const refundsFor = (viewerId: string) => guestRefunds(useAppStore.getState().groups[groupId], viewerId, changed);
-
-      await openApp(anaActor, groupId);
-      const anasPart = refundsFor(ana.id);
-      expect(anasPart).toMatchObject([
-        {
-          refundCents: 8000,
-          returns: [
-            { receiverId: ana.id, cents: 5000 },
-            { receiverId: bia.id, cents: 3000 },
-          ],
-        },
-      ]);
-      if (atOnce) {
-        // Bia read the same numbers on her phone, where she gives back all of hers and Ana the rest.
-        await openApp(biaActor, groupId);
-        const biasFirst = refundsFor(bia.id);
-        expect(biasFirst).toMatchObject([{ returns: [{ receiverId: bia.id, cents: 5000 }, { cents: 3000 }] }]);
-        const [anas] = paymentsOf(await anaActor.sync(groupId)).filter(({ toUserId }) => toUserId === ana.id);
-        host.onWrite = async () => {
-          await anaActor.voidSettlement({ groupId, settlementId: anas.id });
-          return "arrives";
-        };
-        await expect(correctPayments(groupId, agreedCorrections(biasFirst, bia.id, changed))).rejects.toMatchObject({
-          code: "refund_changed",
-        });
-        expect(paymentsOf(await biaActor.sync(groupId))).toMatchObject([{ toUserId: bia.id, amountCents: 5000 }]);
-      } else {
-        await correctPayments(groupId, agreedCorrections(anasPart, ana.id, changed));
-        expect(refundsFor(ana.id)).toMatchObject([
-          { correction: null, returns: [{ receiverId: bia.id, cents: 3000 }] },
-        ]);
-      }
-
-      await openApp(biaActor, groupId);
-      const biasPart = refundsFor(bia.id);
-      expect(biasPart).toMatchObject([{ refundCents: 3000, returns: [{ receiverId: bia.id, cents: 3000 }] }]);
-      const lower = splitExpense(groupId, people, [0, 0, 2000]);
-      await editExpense(
-        newEditIntent({
-          groupId,
-          expenseId: bill.expenseId,
-          expectedVersionNo: 1,
-          header: lower.header,
-          payload: lower.payload,
-          corrections: agreedCorrections(biasPart, bia.id, changed),
-        }),
-      );
-      for (const actor of [anaActor, biaActor]) {
-        const state = await actor.sync(groupId);
-        expect(paymentsOf(state)).toMatchObject([{ fromId: guestId, toUserId: bia.id, amountCents: 2000 }]);
-        const nets = new Map(balancesOf(state).map(({ participantId, netCents }) => [participantId, netCents]));
-        expect(nets).toEqual(
-          new Map([
-            [ana.id, 2000],
-            [bia.id, -2000],
-          ]),
-        );
-      }
-    },
-  );
-
   it("keeps a payment that is larger than what its receiver alone is owed", async () => {
     const [ana, bia] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bia] });
     const [anaActor, biaActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bia)]);
     const guestId = crypto.randomUUID();
     const joao = { guestId, displayName: "João" };
-    await anaActor.createExpense(splitExpense(groupId, [ana.id, joao], [0, 9000]));
-    const bias = splitExpense(groupId, [bia.id, joao], [0, 1000]);
-    await biaActor.createExpense(bias);
-    const paid = guestPays(groupId, guestId, bia.id, 5000);
-    await biaActor.recordSettlement(paid);
+    const anas = splitExpense(groupId, [ana.id, bia.id, joao], [0, 0, 9000]);
+    await anaActor.createExpense(anas);
+    await biaActor.createExpense(splitExpense(groupId, [bia.id, joao], [0, 1000]));
+    await biaActor.recordSettlement(guestPays(groupId, guestId, bia.id, 5000));
 
     await openApp(biaActor, groupId);
-    const changes = [{ paymentId: paid.settlementId, keptCents: 3000 }];
-    await correctPayments(groupId, { changes, handedBack: [], shown: "João R$ 20,00", holdOn: () => true });
+    const lower = splitExpense(groupId, [ana.id, bia.id, joao], [0, 0, 2000]);
+    const changed = { expenseId: anas.expenseId, shares: new Map([[guestId, 2000]]) };
+    const refunds = guestRefunds(useAppStore.getState().groups[groupId], bia.id, changed);
+    await editExpense(
+      newEditIntent({
+        groupId,
+        expenseId: anas.expenseId,
+        expectedVersionNo: 1,
+        header: lower.header,
+        payload: lower.payload,
+        corrections: agreedCorrections(refunds, bia.id, changed),
+      }),
+    );
+    // João owes R$ 30,00 and had paid Bia R$ 50,00, more than the R$ 10,00 he owes on her bill.
     expect(paymentsOf(await anaActor.sync(groupId))).toMatchObject([{ toUserId: bia.id, amountCents: 3000 }]);
   });
 });

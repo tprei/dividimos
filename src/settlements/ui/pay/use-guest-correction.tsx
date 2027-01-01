@@ -1,19 +1,18 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type JSX } from "react";
 import toast from "react-hot-toast";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { loadGroup } from "@/groups/application/load-group";
 import { shortNamesIn } from "@/groups/domain/event-names";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
-import { correctPayments } from "@/settlements/application/correct-payments";
+import { debtsToViewerAfter, type DebtAfter } from "@/settlements/domain/debts-after";
 import {
   agreedCorrections,
   guestRefunds,
   guestSharesOf,
   MAX_CORRECTED_PAYMENTS,
-  receiverToAsk,
 } from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { GuestCorrectionDialog } from "@/settlements/ui/pay/guest-correction-dialog";
@@ -35,8 +34,6 @@ export interface ChangedBill {
    * fails with `refund_changed`, when somebody would get other money back than what they read here.
    */
   save: (corrections?: AgreedCorrections) => Promise<unknown>;
-  /** Tells the person that somebody saved another version meanwhile. */
-  onOtherVersion: () => void;
 }
 
 /** The bill as it is at this moment. It changes by itself while the question is open, such as when a guest claims. */
@@ -46,9 +43,10 @@ interface Question {
   bill: ChangedBill;
   readBill: ReadBill;
   lines: RefundLine[];
+  debtsAfter: DebtAfter[];
   agreed: AgreedCorrections;
-  /** Somebody else who has to give money back before the bill can be saved. */
-  waitsFor: { id: string; label: string } | null;
+  viewerId: string;
+  nameOf: (personId: string) => string;
 }
 
 export interface GuestCorrection {
@@ -66,14 +64,18 @@ function questionFor(readBill: ReadBill): Question | null {
   const refunds = guestRefunds(group, me.id, changed);
   if (refunds.length === 0) return null;
   const names = shortNamesIn(group, me.id);
-  const nameOf = (personId: string) => names.get(personId) ?? personOf(group, personId).name;
-  const receiverId = receiverToAsk(refunds, me.id);
+  // Somebody this edit brings to the group is only named by the draft so far.
+  const { participants } = useDraftStore.getState();
+  const nameOf = (personId: string) =>
+    names.get(personId) ?? participants.find(({ id }) => id === personId)?.name ?? personOf(group, personId).name;
   return {
     bill,
     readBill,
-    lines: refundLinesOf(refunds, me.id, nameOf),
+    lines: refundLinesOf(refunds, nameOf),
+    debtsAfter: debtsToViewerAfter(group, me.id, bill, refunds),
     agreed: agreedCorrections(refunds, me.id, changed),
-    waitsFor: receiverId === undefined ? null : { id: receiverId, label: nameOf(receiverId) },
+    viewerId: me.id,
+    nameOf,
   };
 }
 
@@ -83,7 +85,6 @@ function assertSameBill({ bill, readBill }: Question): void {
 
 /** Stops a changed bill while a guest has paid more than it leaves them owing, because nobody could pay them back. */
 export function useGuestCorrection(): GuestCorrection {
-  const router = useRouter();
   const [question, setQuestion] = useState<Question | null>(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -98,27 +99,6 @@ export function useGuestCorrection(): GuestCorrection {
     setError(null);
     setOpen(true);
     return true;
-  }
-
-  async function saveWith({ bill }: Question, agreed?: AgreedCorrections) {
-    await bill.save(agreed);
-    setOpen(false);
-  }
-
-  async function correctOwnPart(asked: Question) {
-    const { groupId, expenseId, versionNo, onOtherVersion } = asked.bill;
-    const outcome = await correctPayments(groupId, asked.agreed, { expenseId, versionNo });
-    if (outcome === "bill_changed") {
-      haptics.error();
-      setOpen(false);
-      onOtherVersion();
-      return;
-    }
-    haptics.success();
-    assertSameBill(asked);
-    const next = questionFor(asked.readBill);
-    if (next === null) await saveWith(asked);
-    else setQuestion(next);
   }
 
   /** A bill, payment or claim landed since the person read the numbers, so they read the new ones before any write. */
@@ -139,8 +119,8 @@ export function useGuestCorrection(): GuestCorrection {
     setError(null);
     try {
       assertSameBill(asked);
-      if (asked.waitsFor === null) await saveWith(asked, asked.agreed);
-      else await correctOwnPart(asked);
+      await asked.bill.save(asked.agreed);
+      setOpen(false);
     } catch (failure) {
       haptics.error();
       const message = requestErrorMessage(failure);
@@ -151,21 +131,20 @@ export function useGuestCorrection(): GuestCorrection {
   }
 
   if (question === null) return { ask, correction: null };
-  const { lines, waitsFor, agreed } = question;
+  const { lines, debtsAfter, agreed, viewerId, nameOf } = question;
   return {
     ask,
     correction: (
       <GuestCorrectionDialog
         open={open}
+        viewerId={viewerId}
+        nameOf={nameOf}
         lines={lines}
-        waitsFor={waitsFor?.label}
+        debtsAfter={debtsAfter}
         tooMany={agreed.changes.length > MAX_CORRECTED_PAYMENTS}
         pending={pending}
         error={error}
         onConfirm={() => void confirm(question)}
-        onTalk={() => {
-          if (waitsFor) router.push(`/app/conversations/${waitsFor.id}`);
-        }}
         onCancel={() => setOpen(false)}
       />
     ),

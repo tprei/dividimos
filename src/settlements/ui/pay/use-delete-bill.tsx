@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type JSX } from "react";
 import toast from "react-hot-toast";
 import { deleteExpense } from "@/expenses/application/save-expense";
@@ -10,11 +9,11 @@ import { shortNamesIn } from "@/groups/domain/event-names";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/ledger/application/write-intent";
 import { useMe } from "@/people/ui/use-me";
-import { correctPayments } from "@/settlements/application/correct-payments";
 import { billDeletion, type BillDeletion } from "@/settlements/domain/bill-deletion";
 import { agreedCorrections, MAX_CORRECTED_PAYMENTS, paymentChanges } from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { DeleteBillDialog } from "@/settlements/ui/pay/delete-bill-dialog";
+import { refundLinesOf } from "@/settlements/ui/pay/guest-refund-copy";
 import { useUndoBillPayments } from "@/settlements/ui/pay/use-undo-bill-payments";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
@@ -32,7 +31,6 @@ export function useDeleteBill(): {
   deleteBillDialog: JSX.Element | null;
 } {
   const me = useMe();
-  const router = useRouter();
   const [bill, setBill] = useState<BillToDelete | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,12 +85,6 @@ export function useDeleteBill(): {
     const corrections =
       refunds.length === 0 ? null : agreedCorrections(refunds, me.id, { expenseId: bill.id, shares: new Map() });
     try {
-      if (deletion?.waitsFor && corrections !== null) {
-        await correctPayments(bill.groupId, corrections);
-        haptics.success();
-        setDeleting(null);
-        return;
-      }
       await deleteSlot.run(
         `delete:${bill.id}:${JSON.stringify(corrections)}`,
         () => newDeleteIntent({ groupId: bill.groupId, expenseId: bill.id, corrections }),
@@ -104,12 +96,20 @@ export function useDeleteBill(): {
     } catch (cause) {
       const message = requestErrorMessage(cause);
       haptics.error();
+      let nobodyOwedNow = false;
       // The dialog follows the group, so it shows the new numbers by the time it asks again.
-      if (cause instanceof RequestError && cause.code === "refund_changed")
+      if (cause instanceof RequestError && cause.code === "refund_changed") {
         await loadGroup(bill.groupId).catch(() => undefined);
+        const now = billDeletion(useAppStore.getState().groups[bill.groupId], bill.id, me.id);
+        nobodyOwedNow = corrections !== null && now?.refunds.length === 0;
+      }
       setDeleting(null);
-      if (askedId.current === bill.id) setError(message);
-      else toast.error(message);
+      if (askedId.current === bill.id && !nobodyOwedNow) {
+        setError(message);
+        return;
+      }
+      if (askedId.current === bill.id) close();
+      toast.error(message);
     }
   };
 
@@ -133,8 +133,7 @@ export function useDeleteBill(): {
         }}
         block={deletion?.block ?? null}
         payments={payments}
-        refunds={deletion?.refunds ?? []}
-        waitsFor={deletion?.waitsFor ?? null}
+        refunds={refundLinesOf(deletion?.refunds ?? [], nameOf)}
         tooMany={paymentChanges(deletion?.refunds ?? []).length > MAX_CORRECTED_PAYMENTS}
         debtsAfter={deletion?.debtsAfter ?? []}
         deleting={deleting !== null}
@@ -147,7 +146,6 @@ export function useDeleteBill(): {
         }}
         onCancel={close}
         onDelete={() => void deleteBill()}
-        onTalk={(personId) => router.push(`/app/conversations/${personId}`)}
       />
     ),
   };

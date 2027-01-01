@@ -42,7 +42,6 @@ const DEADLINE_MS: Partial<Record<keyof Functions, number>> = {
   get_assignment_room_key: LEDGER_SYNC_TIMEOUT_MS,
   append_settlement: PAYMENT_WRITE_DEADLINE_MS,
   append_settlement_void: PAYMENT_WRITE_DEADLINE_MS,
-  correct_payments: PAYMENT_WRITE_DEADLINE_MS,
   append_expense_version: BILL_WRITE_DEADLINE_MS,
   append_corrected_expense_version: BILL_WRITE_DEADLINE_MS,
   append_refunded_expense_version: BILL_WRITE_DEADLINE_MS,
