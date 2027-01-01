@@ -154,6 +154,8 @@ function episodeOf(seed: number, memberCount: number, steps: number): Episode {
         break;
       }
       case "settle": {
+        // A refused payment is never sent, so it leaves a gap in the sequence.
+        if (action.aboveDebt) break;
         settlementCounter += 1;
         const id = sid(settlementCounter);
         settlements.set(action.key, { id });
@@ -361,7 +363,8 @@ describe("fold over planned episodes", () => {
         const { plan, ids, facts } = episodeOf(seed, memberCount, steps);
 
         for (let count = 0; count <= plan.actions.length; count++) {
-          const state = foldGroupLedger(GROUP_ID, facts.slice(0, memberCount + count));
+          const sent = facts.filter((fact) => fact.seq <= memberCount + count);
+          const state = foldGroupLedger(GROUP_ID, sent);
           const model = factsAfter(plan, count, ids);
           const balances = balancesOf(state);
           expect(balances).toEqual(projectBalances(model));
