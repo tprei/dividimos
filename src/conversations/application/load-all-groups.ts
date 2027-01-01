@@ -5,6 +5,7 @@ import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-me
 import { rpc } from "@/shared/backend/rpc";
 import {
   drainGroups,
+  hearGroupVersion,
   moneyCaughtUp,
   publishReadFailure,
   readyMetadataDigest,
@@ -90,28 +91,34 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
     console.warn("[ledger-portfolio] ignored malformed group entries", answer.firstIssue);
   }
 
+  hearAnswer(session, answer);
   const answered = new Map<string, AllGroupsEntry>();
   for (const group of answer.groups) answered.set(group.groupId, group);
   const changed: AllGroupsEntry[] = [];
   const needsGroupRead: string[] = [];
   const prefetched = new Map<string, PrefetchedGroupRead>();
-  const { groups } = useAppStore.getState();
+  const { groups, ledgerRead } = useAppStore.getState();
   for (const { groupId, afterSeq } of known) {
     const snapshot = groups[groupId];
-    if (!isAcceptedMember(snapshot?.members, viewerId) || !sameGroupMetadata(snapshot, groupsAtStart[groupId]))
-      continue;
+    if (!isAcceptedMember(snapshot?.members, viewerId)) continue;
+    const key = groupReadKey(groupId);
+    const sameDetails = sameGroupMetadata(snapshot, groupsAtStart[groupId]);
     const entry = answered.get(groupId);
-    if (entry === undefined) {
-      needsGroupRead.push(groupId);
+    const change = entry?.change ?? null;
+    if (
+      entry === undefined ||
+      change === null ||
+      !sameDetails ||
+      currentReadAttempt(key) !== perGroupAtStart.get(key)
+    ) {
+      const failedMeanwhile = ledgerRead[groupId]?.kind === "error" && !readInFlight(key);
+      if (failedMeanwhile || (entry === undefined && sameDetails)) needsGroupRead.push(groupId);
       continue;
     }
-    const { change, digest } = entry;
-    const key = groupReadKey(groupId);
-    if (change === null || currentReadAttempt(key) !== perGroupAtStart.get(key)) continue;
     changed.push(entry);
     prefetched.set(groupId, {
       snapshot,
-      digest,
+      digest: entry.digest,
       metadata: change.metadata,
       ledger: { afterSeq, page: change.ledger },
       contents: change.contents,
@@ -127,22 +134,36 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
     if (!session.isCurrent()) return;
   }
   await drainGroups([...prefetched.keys(), ...needsGroupRead], async (groupId) => {
-    if (!session.isCurrent() || !sameGroupMetadata(useAppStore.getState().groups[groupId], groupsAtStart[groupId])) {
-      return;
-    }
+    const shown = useAppStore.getState().groups[groupId];
+    if (!session.isCurrent() || shown === undefined) return;
     const group = prefetched.get(groupId);
     if (group === undefined) {
       await readGroup(groupId).catch(() => undefined);
-    } else {
-      const key = groupReadKey(groupId);
-      if (currentReadAttempt(key) !== perGroupAtStart.get(key)) return;
-      await readGroupFrom(groupId, group).catch(() => undefined);
+      return;
     }
+    const key = groupReadKey(groupId);
+    if (!sameGroupMetadata(shown, groupsAtStart[groupId]) || currentReadAttempt(key) !== perGroupAtStart.get(key))
+      return;
+    await readGroupFrom(groupId, group).catch(() => undefined);
   });
   if (!session.isCurrent()) return;
   lastAnswered = { session, sentAt };
   for (const { groupId } of known) {
     if (!moneyCaughtUp(groupId)) loadsBySession.get(session)?.leftBehind.add(groupId);
+  }
+}
+
+/**
+ * Remembers the versions an answer brought before anything can drop it. A group shown as confirmed on an older one is
+ * read by itself when the loads under way end without bringing it.
+ */
+function hearAnswer(session: Session, { groups }: AllGroups): void {
+  const { ledgerRead } = useAppStore.getState();
+  const leftBehind = loadsBySession.get(session)?.leftBehind;
+  for (const { groupId, change } of groups) {
+    if (change === null) continue;
+    hearGroupVersion(groupId, change.metadata.group.ledgerVersion);
+    if (ledgerRead[groupId]?.kind === "ready") leftBehind?.add(groupId);
   }
 }
 
@@ -170,6 +191,13 @@ function readGroupsLeftBehind(leftBehind: Set<string>): void {
       continue;
     void readGroup(groupId).catch(() => undefined);
   }
+}
+
+/** Reads a group its own read left behind, after the loads under way, which may still bring it. */
+export function readLeftBehindGroup(groupId: string): void {
+  const loads = loadsBySession.get(currentSession());
+  if (loads !== undefined && loads.underWay > 0) loads.leftBehind.add(groupId);
+  else readGroupsLeftBehind(new Set([groupId]));
 }
 
 async function askAllGroups(session: Session, groupIds: readonly string[]): Promise<AllGroupsAsk | null> {
@@ -289,7 +317,9 @@ function agreesWithBootstrap(
 async function usedEarlyAnswer(session: Session, early: BootstrapReads): Promise<boolean> {
   const ask = await early.ask;
   const answer = await ask?.answer.catch(() => null);
-  if (!session.isCurrent() || !ask || !answer || !agreesWithBootstrap(ask, answer, early)) return false;
+  if (!session.isCurrent() || !ask || !answer) return false;
+  hearAnswer(session, answer);
+  if (!agreesWithBootstrap(ask, answer, early)) return false;
   // Outside the coalesced reads: whoever asks for every group from here on gets a request that leaves after they ask.
   await runAllGroups(ask);
   return true;
@@ -333,8 +363,10 @@ export function lockedReadsOf(groupId: string): { projection: boolean; conversat
 function publishMissedMoney(error: unknown): void {
   const viewerId = useAppStore.getState().me?.id;
   if (viewerId === undefined) return;
+  const leftBehind = loadsBySession.get(currentSession())?.leftBehind;
   for (const groupId of acceptedGroupIds(viewerId)) {
-    if (useAppStore.getState().ledgerRead[groupId]?.kind === "locked" || moneyCaughtUp(groupId)) continue;
+    const isLocked = useAppStore.getState().ledgerRead[groupId]?.kind === "locked";
+    if (isLocked || moneyCaughtUp(groupId) || leftBehind?.has(groupId)) continue;
     if (readInFlight(groupReadKey(groupId))) void readGroup(groupId).catch(() => undefined);
     else publishReadFailure(groupId, error);
   }

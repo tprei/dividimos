@@ -91,6 +91,7 @@ const withNumber = (label: string, number: string | null) => (number === null ? 
 
 export function firstNameOf(name: string): string {
   const { name: unnumbered, number } = nameAndNumber(name);
+  if (unnumbered === UNREADABLE_PERSON_NAME) return name.trim();
   return withNumber(unnumbered.split(/\s+/)[0], number);
 }
 
@@ -134,6 +135,7 @@ export function sentenceStart(label: string): string {
 }
 
 export const DELETED_TOMBSTONE_NAME = "Conta excluída";
+export const UNREADABLE_PERSON_NAME = "Nome ilegível";
 
 function disambiguateCollidingFullNames(colliding: readonly PersonRef[], taken: string[]): Map<string, string> {
   const assigned = new Map<string, string>();
@@ -246,6 +248,7 @@ export function displayNames(people: readonly PersonRef[], options: DisplayNameO
     seenIds.add(person.id);
     if (viewerId !== undefined && person.id === viewerId) result.set(person.id, selfLabel);
     else if (person.name === DELETED_TOMBSTONE_NAME) result.set(person.id, DELETED_TOMBSTONE_NAME);
+    else if (nameAndNumber(person.name).name === UNREADABLE_PERSON_NAME) result.set(person.id, person.name.trim());
     else others.push(person);
   }
   const taken = others.flatMap(({ name }) => (style === "full" ? [name.trim()] : [name.trim(), firstNameOf(name)]));
