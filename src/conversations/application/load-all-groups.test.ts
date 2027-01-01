@@ -35,7 +35,7 @@ import {
   startEarlyReads,
 } from "./load-all-groups";
 import type { AllGroups, AllGroupsEntry } from "@/conversations/infrastructure/all-groups-wire";
-import { loadContentVersions, loadLedger, loadLedgerFrom } from "@/ledger/application/load-ledger";
+import { loadContentVersions, loadLedger, loadLedgerFrom, resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { startNewSession } from "@/shared/backend/session";
 import { mergeChatBroadcast } from "@/conversations/application/live-chat";
 import { UNOPENED_GROUP_NAME } from "@/groups/domain/group-snapshot";
@@ -453,6 +453,30 @@ describe("a group its reads left behind", () => {
     );
   }
 
+  function batchAt(ledgerVersion: number): AllGroups {
+    return {
+      groups: BATCH.groups.map((entry) =>
+        entry.groupId === id && entry.change !== null
+          ? { ...entry, change: { ...entry.change, metadata: detailsAt(ledgerVersion) } }
+          : entry,
+      ),
+    };
+  }
+
+  function answerOwnReadsAt7(): void {
+    rpcMock.mockImplementation(async (name, args) =>
+      name === "get_group_ledger_metadata" ? detailsAt(7) : ledgerRpc(name, args),
+    );
+    vi.mocked(loadLedger).mockImplementation(async (_groupId, onReached) => {
+      onReached?.(7);
+      return billsThrough(7);
+    });
+  }
+
+  const ownReads = () => rpcMock.mock.calls.filter(([name]) => name === "get_group_ledger_metadata").length;
+  const expectVersion7 = () =>
+    vi.waitFor(() => expect(useAppStore.getState().ledgerRead[id]).toEqual({ kind: "ready", lastSeq: 7 }));
+
   it("is read again when its details are newer than the ledger its read got", async () => {
     const { batch, load } = await heldLoad();
     rpcMock.mockImplementation(async (name, args) =>
@@ -488,28 +512,111 @@ describe("a group its reads left behind", () => {
     const { batch, load } = await heldLoad();
     const held = useAppStore.getState().groups[id];
     useAppStore.setState(({ groups }) => ({ groups: { ...groups, [id]: { ...held, unreadCount: 1 } } }));
-    rpcMock.mockImplementation(async (name, args) =>
-      name === "get_group_ledger_metadata" ? detailsAt(7) : ledgerRpc(name, args),
-    );
-    vi.mocked(loadLedger).mockImplementation(async (_groupId, onReached) => {
-      onReached?.(7);
-      return billsThrough(7);
-    });
+    answerOwnReadsAt7();
 
-    batch.resolve({
-      groups: BATCH.groups.map((entry) =>
-        entry.groupId === id && entry.change !== null
-          ? { ...entry, change: { ...entry.change, metadata: detailsAt(7) } }
-          : entry,
-      ),
-    });
+    batch.resolve(batchAt(7));
     await load;
 
-    await vi.waitFor(() => expect(useAppStore.getState().ledgerRead[id]).toEqual({ kind: "ready", lastSeq: 7 }));
+    await expectVersion7();
     expect(useAppStore.getState().groups[id].balances).toEqual([
       { kind: "user", participantId: ME_ID, netCents: 1100 },
       { kind: "user", participantId: PEER, netCents: -1100 },
     ]);
+  });
+
+  it("keeps its balances, without an error, until it is read again after an account load fails", async () => {
+    await loadAllGroups();
+    const batch = holdBatch();
+    const load = loadVisibleGroups(null);
+    await batch.started;
+    answerOwnReadsAt7();
+    vi.mocked(loadLedger).mockImplementationOnce(async (_groupId, onReached) => {
+      onReached?.(5);
+      return billsThrough(5);
+    });
+    await readGroup(id);
+    const shown: (string | undefined)[] = [];
+    const stop = useAppStore.subscribe(({ ledgerRead }) => shown.push(ledgerRead[id]?.kind));
+
+    batch.reject(new RequestError("network"));
+    await load;
+
+    await expectVersion7();
+    stop();
+    expect(shown).not.toContain("error");
+  });
+
+  it("is read again when the author lookup of a load that has its new bills fails", async () => {
+    await loadAllGroups();
+    const { batch, load } = await heldLoad();
+    answerOwnReadsAt7();
+    vi.mocked(resolveAuthorKeys).mockRejectedValueOnce(new RequestError("network"));
+
+    batch.resolve(batchAt(7));
+    await expect(load).rejects.toMatchObject({ code: "network" });
+
+    await expectVersion7();
+    expect(ownReads()).toBe(1);
+  });
+
+  it("is read again when its own read fails while the load that has its new bills is out", async () => {
+    await loadAllGroups();
+    const { batch, load } = await heldLoad();
+    rpcMock.mockRejectedValueOnce(new RequestError("network"));
+    await expect(readGroup(id)).rejects.toMatchObject({ code: "network" });
+    answerOwnReadsAt7();
+
+    batch.resolve(batchAt(7));
+    await load;
+
+    await expectVersion7();
+  });
+
+  it("is read again when it shows an error and its details change while the load is out", async () => {
+    await loadAllGroups();
+    rpcMock.mockRejectedValueOnce(new RequestError("network"));
+    await expect(readGroup(id)).rejects.toMatchObject({ code: "network" });
+    const { batch, load } = await heldLoad();
+    const held = useAppStore.getState().groups[id];
+    useAppStore.setState(({ groups }) => ({ groups: { ...groups, [id]: { ...held, unreadCount: 1 } } }));
+    answerOwnReadsAt7();
+
+    batch.resolve(batchAt(7));
+    await load;
+
+    await expectVersion7();
+  });
+
+  it("is read again when an early answer with its new bills is dropped and the next load fails", async () => {
+    await loadAllGroups();
+    answerOwnReadsAt7();
+    rpcMock.mockResolvedValueOnce(batchAt(7)).mockRejectedValueOnce(new RequestError("network"));
+    const early = startEarlyReads();
+    const sealed = BATCH.groups.flatMap(({ change }) => (change === null ? [] : [change.metadata]));
+
+    await loadVisibleGroups(null, { ...early, sealed, shown: useAppStore.getState().groups });
+
+    await expectVersion7();
+  });
+
+  it("is read again for each newer version its reads leave behind", async () => {
+    await loadAllGroups();
+    const versions = [7, 7, 9, 9];
+    const reaches = [5, 7, 7, 9];
+    rpcMock.mockImplementation(async (name, args) =>
+      name === "get_group_ledger_metadata" ? detailsAt(versions.shift() ?? 0) : ledgerRpc(name, args),
+    );
+    vi.mocked(loadLedger).mockImplementation(async (_groupId, onReached) => {
+      onReached?.(reaches.shift() ?? 0);
+      return billsThrough(5);
+    });
+
+    await readGroup(id);
+    await vi.waitFor(() => expect(ownReads()).toBe(2));
+    await vi.waitFor(() => expect(readInFlight(groupReadKey(id))).toBe(false));
+    await readGroup(id);
+
+    await vi.waitFor(() => expect(ownReads()).toBe(4));
   });
 
   it("is read again when it fails while a load that answers no change is out", async () => {
