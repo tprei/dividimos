@@ -23,14 +23,15 @@ const PUBLIC_PATHS = [
 ];
 
 // Pages that never wait on, or fail because of, the auth service: the ones
-// people need exactly when something is broken, and the component catalog,
-// which holds no data and loads one frame per example.
+// people need exactly when something is broken, the component catalog, which
+// holds no data and loads one frame per example, and the live version.
 const AUTH_FREE_PAGES: Record<string, true> = {
   "/excluir-conta": true,
   "/suporte": true,
   "/design": true,
   "/design/frame": true,
   "/design/screen": true,
+  "/api/version": true,
 };
 
 type PendingCookie = {

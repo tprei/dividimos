@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   ...(process.env.VERCEL_DEPLOYMENT_ID
     ? { deploymentId: process.env.VERCEL_DEPLOYMENT_ID }
     : {}),
+  // The same ID for src/shell/ui/frame/use-app-update.ts, which compares it with the live one.
+  env: { NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_DEPLOYMENT_ID ?? "" },
   agentRules: false,
   images: {
     remotePatterns: [
