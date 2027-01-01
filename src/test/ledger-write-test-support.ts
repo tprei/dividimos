@@ -41,6 +41,7 @@ vi.mock("@/ledger/infrastructure/ledger-cache", () => ({
 }));
 
 vi.mock("@/ledger/application/load-ledger", () => ({
+  loadContentVersions: vi.fn(async () => []),
   loadExpenseHistory: vi.fn(),
   loadLedgerThrough: vi.fn(),
   loadLedger: vi.fn(),

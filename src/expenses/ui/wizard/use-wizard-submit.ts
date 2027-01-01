@@ -265,6 +265,7 @@ export function useWizardSubmit({
       inFlight.current = true;
       setSubmitting(true);
       let navigating = false;
+      let sentEdit = false;
       try {
         if (!saved) {
           const occurredOn = state.occurredOn ?? todayIsoDate();
@@ -278,7 +279,8 @@ export function useWizardSubmit({
           const { header, payload } = result.value;
           if (editExpenseId) {
             if (state.expense?.id !== editExpenseId) return false;
-            const versionNo = expectedVersionNo ?? state.expense.recordedVersionNo;
+            // The draft first: a save that landed unanswered moves it on after this screen was drawn.
+            const versionNo = state.expense.recordedVersionNo ?? expectedVersionNo ?? undefined;
             if (versionNo === undefined) {
               onStaleVersion();
               return false;
@@ -292,6 +294,8 @@ export function useWizardSubmit({
                 throw new RequestError("refund_changed");
               return false;
             }
+            useDraftStore.getState().updateExpense({ sentEdit: { header, payload } });
+            sentEdit = true;
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload, corrections }),
               async () =>
@@ -361,6 +365,10 @@ export function useWizardSubmit({
         return true;
       } catch (error) {
         haptics.error();
+        // A refusal says what became of the edit. Without an answer it may still be stored.
+        if (sentEdit && !isUnknownOutcome(error) && isCurrentDraft(session, state.draftKey, editExpenseId)) {
+          useDraftStore.getState().updateExpense({ sentEdit: undefined });
+        }
         if (saved) {
           if (!isCurrentAttempt(session, saved.clientId)) return false;
           if (isUnknownOutcome(error)) {

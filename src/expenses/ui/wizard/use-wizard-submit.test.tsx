@@ -240,6 +240,26 @@ describe("useWizardSubmit", () => {
     expect(useDraftStore.getState().expense).not.toBeNull();
   });
 
+  it.each([
+    ["keeps", "network", true],
+    ["forgets", "not_expense_party", false],
+  ] as const)("%s the edit it sent after %s", async (_name, code, kept) => {
+    setupValidSingleExpense("exp-edit-1");
+    let keptWhileSending: unknown;
+    mockEditExpense.mockImplementationOnce(async () => {
+      keptWhileSending = useDraftStore.getState().expense?.sentEdit;
+      throw new RequestError(code);
+    });
+
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    await submit();
+
+    const sent = { header: { title: "Jantar", totalCents: 10_000 }, payload: { shares: [5000, 5000] } };
+    expect(keptWhileSending).toMatchObject(sent);
+    if (kept) expect(useDraftStore.getState().expense?.sentEdit).toMatchObject(sent);
+    else expect(useDraftStore.getState().expense?.sentEdit).toBeUndefined();
+  });
+
   it("edit path with no recorded base calls onStaleVersion and does not save", async () => {
     setupValidSingleExpense("exp-edit-1");
 

@@ -6,6 +6,7 @@ import {
   expenseVersionCandidate,
   type ExpenseDispatch,
 } from "@/expenses/application/append-expense";
+import { savedEditIn } from "@/expenses/application/saved-edit";
 import { loadExpenseHistory } from "@/ledger/application/load-ledger";
 import { prepareCorrections, type PreparedCorrections } from "@/ledger/application/prepare-corrections";
 import {
@@ -16,7 +17,7 @@ import {
   isEpochRefusal,
   assertIntentScope,
 } from "@/ledger/application/write-intent";
-import { decodeMoneyV1, encodeContent, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { MoneyV1, ExpenseContent, DecryptedExpenseVersion } from "@/ledger/domain/facts";
 import type { GroupLedgerState, ExpenseCurrentVersion } from "@/ledger/domain/fold";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
@@ -334,23 +335,10 @@ function holdsOnlySavesOf(
 async function landedEdit(
   intent: EditIntent,
   state: GroupLedgerState,
-  { header, payload }: EditIntent["snapshot"],
+  snapshot: EditIntent["snapshot"],
 ): Promise<ExpenseAppendAck | null> {
   if (intent.corrections !== null) return null;
-  const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (current.lifecycle !== "active" || current.authorId !== accountOrThrow().userId) return null;
-  const built = buildFactPayloads({
-    header,
-    payload,
-    assignmentRoomId: current.money.assignmentRoomId,
-    mintGuestId: () => crypto.randomUUID(),
-  });
-  if (!built.ok || encodeMoneyV1(built.value.money) !== current.moneyJson) return null;
-  const stored = (await readCachedContents([intent.targetId])).get(intent.targetId)?.get(lastVersionNo);
-  if (stored === undefined || encodeContent(stored) !== encodeContent(built.value.content)) return null;
-  const occupant = state.expenses.get(intent.targetId)?.versions.find((version) => version.versionNo === lastVersionNo);
-  if (occupant === undefined) return null;
-  return { expenseId: intent.targetId, versionNo: lastVersionNo, ledgerVersion: occupant.seq, eventId: null };
+  return savedEditIn(state, intent.targetId, snapshot);
 }
 
 async function freezeExpense(
