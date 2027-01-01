@@ -40,7 +40,6 @@ export interface ReferenceLedger {
   departedUserIds: Set<string>;
   expenses: Map<string, ReferenceExpense>;
   settlements: Map<string, ReferenceSettlement>;
-  guestOwners: Map<string, string>;
   guestClaims: Map<string, string>;
   balances: BalanceRow[];
 }
@@ -128,6 +127,25 @@ function departedNetWouldMove(
   return false;
 }
 
+/** Reads a bill as if whoever claimed a guest had been listed by account from the start. */
+export function peopleOn(ledger: ReferenceLedger, money: MoneyV1 | undefined): string[] {
+  const ids: string[] = [];
+  for (const participant of money?.participants ?? []) {
+    const userId = participant.kind === "guest" ? ledger.guestClaims.get(participant.guestId) : participant.userId;
+    if (userId) ids.push(userId);
+  }
+  return ids;
+}
+
+export function activeBillsOf(ledger: ReferenceLedger, guestId: string): MoneyV1[] {
+  const bills: MoneyV1[] = [];
+  for (const { current } of ledger.expenses.values()) {
+    if (current === null || current.lifecycle === "deleted") continue;
+    if (current.money.participants.some((p) => p.kind === "guest" && p.guestId === guestId)) bills.push(current.money);
+  }
+  return bills;
+}
+
 function expenseVerdict(
   ledger: ReferenceLedger,
   fact: DecryptedExpenseVersion,
@@ -157,38 +175,35 @@ function expenseVerdict(
     return "invalid";
   }
 
-  const carriedOver = entry?.current?.participantUserIds ?? [];
+  const current = entry?.current ?? null;
+  const onItBefore = peopleOn(ledger, current?.money);
   for (const userId of userIds) {
-    if (carriedOver.includes(userId)) continue;
+    if (onItBefore.includes(userId)) continue;
     const status = ledger.members.get(userId);
     if (status !== "accepted" && status !== "invited") return "invalid";
   }
   for (const guestId of guestIds) {
     if (ledger.members.has(guestId)) return "invalid";
-    const owner = ledger.guestOwners.get(guestId);
-    if (owner !== undefined && owner !== fact.expenseId) return "invalid";
   }
 
-  const current = entry?.current ?? null;
   if (entry !== undefined && current !== null) {
     const isCreator = entry.creatorId === fact.authorId;
-    if (!isCreator && !current.participantUserIds.includes(fact.authorId)) return "invalid";
+    if (!isCreator && !onItBefore.includes(fact.authorId)) return "invalid";
     if (money.assignmentRoomId !== entry.assignmentRoomId) return "invalid";
     if (entry.assignmentRoomId !== null && !isCreator) return "invalid";
     if (current.lifecycle === "deleted") {
       if (fact.lifecycle === "deleted") return "invalid";
       if (fact.moneyJson !== current.moneyJson) return "invalid";
-      for (const userId of userIds) {
-        if (ledger.members.get(userId) !== "accepted") return "invalid";
-      }
+      if (userIds.some((userId) => ledger.members.get(userId) !== "accepted")) return "invalid";
     } else if (fact.lifecycle === "deleted" && fact.moneyJson !== current.moneyJson) {
       return "invalid";
     }
   }
 
-  const before = contributionOf(entry);
+  const contributed = contributionOf(entry);
+  const before = contributed === null ? [] : expenseRowsOf(contributed);
   const after = fact.lifecycle === "active" ? expenseRowsOf(money) : [];
-  if (departedNetWouldMove(ledger, before === null ? [] : expenseRowsOf(before), after)) return "invalid";
+  if (departedNetWouldMove(ledger, before, after)) return "invalid";
   return "ok";
 }
 
@@ -221,14 +236,6 @@ function applyExpenseVersion(ledger: ReferenceLedger, fact: DecryptedExpenseVers
     next.unsupported = verdict === "unsupported_schema";
   }
   ledger.expenses.set(fact.expenseId, next);
-
-  if (verdict === "ok" && fact.money !== null) {
-    for (const participant of fact.money.participants) {
-      if (participant.kind === "guest" && !ledger.guestOwners.has(participant.guestId)) {
-        ledger.guestOwners.set(participant.guestId, fact.expenseId);
-      }
-    }
-  }
 
   const before = contributionOf(base);
   const after = contributionOf(next);
@@ -271,8 +278,8 @@ function settlementAccepted(ledger: ReferenceLedger, fact: DecryptedSettlement):
     if (ledger.members.get(fact.fromId) !== "accepted") return false;
   } else {
     if (fact.authorId !== fact.toUserId) return false;
-    if (!ledger.guestOwners.has(fact.fromId)) return false;
     if (ledger.guestClaims.has(fact.fromId)) return false;
+    if (activeBillsOf(ledger, fact.fromId).length === 0) return false;
   }
   if (ledger.members.get(fact.toUserId) !== "accepted") return false;
   if (!money.allowOverpay) {
@@ -321,20 +328,13 @@ function applySettlementVoid(ledger: ReferenceLedger, fact: DecryptedSettlementV
 }
 
 function claimAccepted(ledger: ReferenceLedger, fact: DecryptedGuestClaim): boolean {
-  const ownerExpenseId = ledger.guestOwners.get(fact.guestId);
-  if (ownerExpenseId === undefined) return false;
   if (ledger.guestClaims.has(fact.guestId)) return false;
   if (ledger.members.get(fact.userId) !== "accepted") return false;
-  const current = ledger.expenses.get(ownerExpenseId)?.current ?? null;
-  if (current === null || current.lifecycle !== "active") return false;
-  if (
-    !current.money.participants.some(
-      (participant) => participant.kind === "guest" && participant.guestId === fact.guestId,
-    )
-  ) {
-    return false;
-  }
-  return !current.participantUserIds.includes(fact.userId);
+  const bills = activeBillsOf(ledger, fact.guestId);
+  return (
+    bills.length > 0 &&
+    bills.every(({ participants }) => !participants.some((p) => p.kind === "user" && p.userId === fact.userId))
+  );
 }
 
 export function referenceFold(groupId: string, facts: readonly DecryptedFact[]): ReferenceLedger {
@@ -344,7 +344,6 @@ export function referenceFold(groupId: string, facts: readonly DecryptedFact[]):
     departedUserIds: new Set(),
     expenses: new Map(),
     settlements: new Map(),
-    guestOwners: new Map(),
     guestClaims: new Map(),
     balances: [],
   };

@@ -93,6 +93,7 @@ function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsG
       finished={{
         completion: {
           roomId: "room-1",
+          seats: [],
           selfParticipantIndex: 0,
           action,
           bill: {
@@ -171,6 +172,14 @@ describe("paying from a finished room", () => {
     expect(screen.getByRole("button", { name: "Entrar para vincular minha parte" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
     expect(mocks.loadExpense).not.toHaveBeenCalled();
+  });
+
+  it("has no button that can only fail for whoever was tied to a guest from before the room", async () => {
+    show({ kind: "unavailable" });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.getByRole("region", { name: "Sua parte" })).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("offers whoever paid the bill to charge the other person", async () => {

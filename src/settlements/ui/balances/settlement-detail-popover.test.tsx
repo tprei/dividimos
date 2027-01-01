@@ -176,7 +176,7 @@ describe("SettlementDetailPopover", () => {
       groups: {
         g1: {
           ...groupSnapshot(),
-          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1" }],
+          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1", billCount: 1 }],
         },
       },
     });
@@ -192,7 +192,7 @@ describe("SettlementDetailPopover", () => {
       groups: {
         g1: {
           ...groupSnapshot(),
-          formerGuests: [{ id: "guest-caio", displayName: "Caio Antigo", expenseId: "exp-2" }],
+          formerGuests: [{ id: "guest-caio", displayName: "Caio Antigo" }],
         },
       },
     });
@@ -202,20 +202,21 @@ describe("SettlementDetailPopover", () => {
     expect(screen.getByTestId("settlement-detail-payer")).toHaveTextContent("Caio Antigo");
   });
 
-  it("outlines a guest payer, who has no account", () => {
+  it("shows a guest payer as an animal, and not by initials", () => {
     seedStore({ settlement: settlement({ fromKind: "guest", fromId: "guest-ana" }) });
     useAppStore.setState({
       groups: {
         g1: {
           ...groupSnapshot(),
-          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1" }],
+          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1", billCount: 1 }],
         },
       },
     });
 
     renderPopover();
 
-    expect(screen.getByText("AC")).toHaveClass("border-dashed");
+    expect(screen.queryByText("AC")).not.toBeInTheDocument();
+    expect(document.querySelector('img[src^="/guest-animals/"]')).toBeInTheDocument();
     expect(screen.getByText("Ana Convidada")).toBeInTheDocument();
   });
 });

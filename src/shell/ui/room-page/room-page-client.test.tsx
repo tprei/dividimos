@@ -352,7 +352,7 @@ function completionBill(): AssignmentBillBreakdown {
   };
 }
 function decryptedCompletion(action: RoomCompletionAction): RoomCompletion {
-  return { roomId: ROOM_ID, bill: completionBill(), selfParticipantIndex: 0, action };
+  return { roomId: ROOM_ID, bill: completionBill(), seats: [], selfParticipantIndex: 0, action };
 }
 
 function splitRoomView({

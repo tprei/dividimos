@@ -1,13 +1,13 @@
 "use client";
 
-import { AtSign, ChevronDown, ChevronRight, Plus } from "lucide-react";
-import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { AtSign, ChevronDown, ChevronRight, Plus, UserPlus } from "lucide-react";
+import { NewPersonCircle } from "@/people/ui/person-tile";
 import { ContactRowSkeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
-import { PERSON_ROW_CLASS, PersonRow, PersonRowText, RowMark } from "./person-row";
+import { GroupGuestRow, PERSON_ROW_CLASS, PersonRow, PersonRowText, RowMark } from "./person-row";
 import type { PeoplePickerState } from "./use-people-picker";
 
-export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePickerState; emptyHint?: string }) {
+export function PeoplePickerResults({ picker }: { picker: PeoplePickerState }) {
   const {
     idleSuggestions,
     suggestions,
@@ -26,11 +26,12 @@ export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePicke
     setQuery,
     focusInput,
     showGuest,
+    guestMatches,
     trimmedQuery,
     addGuest,
+    addGroupGuest,
     showAllSuggestions,
     setShowAllSuggestions,
-    knownPeople,
   } = picker;
 
   return (
@@ -44,6 +45,10 @@ export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePicke
       >
         {hasResults && (
           <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
+            {guestMatches.map((guest) => (
+              <GroupGuestRow key={guest.id} guest={guest} selected={selected.has(guest.id)} onAdd={addGroupGuest} />
+            ))}
+
             {visiblePeople.map((profile) => (
               <PersonRow key={profile.id} profile={profile} selected={selected.has(profile.id)} onAdd={addPerson} />
             ))}
@@ -101,8 +106,8 @@ export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePicke
                 onClick={addGuest}
                 className={PERSON_ROW_CLASS}
               >
-                <GuestAvatar id={`guest:${trimmedQuery}`} name={trimmedQuery} size="sm" />
-                <PersonRowText title={`Adicionar ${trimmedQuery}`} detail="Não precisa ter conta" />
+                <NewPersonCircle size="sm" icon={<UserPlus />} />
+                <PersonRowText title={`Adicionar ${trimmedQuery}`} detail="Novo convidado" />
                 <RowMark icon={Plus} />
               </Button>
             )}
@@ -142,11 +147,6 @@ export function PeoplePickerResults({ picker, emptyHint }: { picker: PeoplePicke
           </div>
         )}
       </div>
-
-      {idleSuggestions && knownPeople.length === 0 && !emptyHint && (
-        <p className="px-1 text-sm text-muted-foreground">Digite um nome ou @handle para adicionar alguém.</p>
-      )}
-      {emptyHint && trimmedQuery === "" && <p className="px-1 text-sm text-muted-foreground">{emptyHint}</p>}
     </>
   );
 }

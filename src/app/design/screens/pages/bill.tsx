@@ -20,6 +20,7 @@ import {
   twoPaid,
   twoPaidOneLeft,
 } from "../sample/truco-balances";
+import { dinner, dinnerState, joaoPaidCaio, trip } from "../sample/trip";
 import type { RenderedScreen, Screens } from "../screen";
 import { Tapped } from "../tapped";
 
@@ -38,9 +39,9 @@ function billScreen(detail: ExpenseDetail, state: Partial<AppState> = {}): Rende
   };
 }
 
-function deletingScreen(state: Partial<AppState>): RenderedScreen {
+function deletingScreen(state: Partial<AppState>, detail: ExpenseDetail = singleTotalBill): RenderedScreen {
   return {
-    ...billScreen(singleTotalBill, state),
+    ...billScreen(detail, state),
     render: () => (
       <Tapped buttons={DELETE_TAPS}>
         <BillPage />
@@ -73,6 +74,8 @@ export const screens: Screens = {
   "delete-paid": deletingScreen(groupsState(twoPaid)),
   "delete-blocked": deletingScreen(groupsState(twoPaidOneLeft)),
   "delete-owing": deletingScreen(groupsState(paidOutsideTheBill)),
+  "delete-guest-paid": deletingScreen(dinnerState(trip), dinner),
+  "delete-guest-paid-other": deletingScreen(dinnerState(joaoPaidCaio), dinner),
   "delete-error": deletingScreen({
     ...groupsState(truco),
     ledgerRead: { truco: { kind: "error", code: "network" } },

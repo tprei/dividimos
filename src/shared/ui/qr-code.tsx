@@ -52,7 +52,7 @@ export function QrCodeBlank({ children }: { children: ReactNode }) {
       >
         <path d={PENDING_FINDERS} fillRule="evenodd" />
       </svg>
-      <p className="relative text-center text-sm text-balance text-muted-foreground">{children}</p>
+      {children && <p className="relative text-center text-sm text-balance text-muted-foreground">{children}</p>}
     </div>
   );
 }

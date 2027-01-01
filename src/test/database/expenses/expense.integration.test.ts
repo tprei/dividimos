@@ -501,7 +501,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     ]);
   });
 
-  it("binds guest ownership to its first expense through claim and edit", async () => {
+  it("keeps a guest's own id in the history of a bill after a claim and an edit, and off new bills", async () => {
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
     const guestId = crypto.randomUUID();
     const displayName = "Convidado FK Test";
@@ -533,7 +533,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     expect((await brunoActor.sync(groupId)).guestClaims.get(guestId)).toBe(bruno.id);
 
     const copied = { ...input, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID() };
-    await expect((await aliceActor.prepareExpense(copied)).send()).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect((await aliceActor.prepareExpense(copied)).send()).rejects.toMatchObject({ code: "guest_claimed" });
     expect((await brunoActor.sync(groupId)).expenses.has(copied.expenseId)).toBe(false);
     await expectNets([aliceActor, brunoActor], groupId, [
       [alice.id, 1500],
@@ -942,7 +942,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     expect(detail.current.payload.participants[1]).toEqual({ kind: "guest", guestId, displayName: "Zé" });
     expect(detail.participants[1]).toMatchObject({
       kind: "guest",
-      guest: { displayName: "Zé", claimedBy: null, claimLinkGeneration: 0 },
+      guest: { displayName: "Zé", claimLinkGeneration: 0 },
     });
     const { balances } = await expectActorsAgree([aliceActor, brunoActor], groupId);
     expect(balances).toHaveLength(2);
@@ -1208,7 +1208,7 @@ describe.skipIf(!isIntegrationTestReady)("signed expense history after decline",
     const final = await observer.sync(groupId);
     expect(final.members.get(first.id)).toBe("departed");
     expect(final.members.get(second.id)).toBe("departed");
-    expect(final.guestOwners.size).toBe(0);
+    expect(final.guestLabels.size).toBe(0);
     expect(await observer.history(input.expenseId)).toEqual(before);
     expect(await expenseEvents(input)).toEqual(["expense_created"]);
     await expectNets([author, observer], groupId, [
@@ -1408,7 +1408,7 @@ describe.skipIf(!isIntegrationTestReady)("expense operation authorization matrix
     ]);
   });
 
-  it("a claimed guest gets the net, but writes require an explicit user on the latest valid version", async () => {
+  it("whoever claims a guest gets the net and may write from then on, until a valid version leaves them out", async () => {
     const [creator, claimant] = await createTestUsers(2);
     const [author, claimed] = await Promise.all([creator, claimant].map(createE2eeActor));
     const groupId = await createKeyedGroup({ owner: creator, accepted: [claimant] });
@@ -1439,15 +1439,14 @@ describe.skipIf(!isIntegrationTestReady)("expense operation authorization matrix
       })
     ).send();
     await claimed.claimGuest(credential);
-    await deny();
     await expectNets([author, claimed], groupId, [
       [creator.id, 1000],
       [claimant.id, -1000],
     ]);
     expect(await expenseEvents(input)).toEqual(["expense_created", "guest_claimed"]);
 
-    expect((await author.editExpense(editOf(billAsUsers, 1))).versionNo).toBe(2);
-    expect((await claimed.editExpense(editOf(billAsUsers, 2))).versionNo).toBe(3);
+    expect((await claimed.editExpense(editOf(billAsUsers, 1))).versionNo).toBe(2);
+    expect((await author.editExpense(editOf(billAsUsers, 2))).versionNo).toBe(3);
     expect((await claimed.deleteExpense(input)).versionNo).toBe(4);
     expect((await claimed.restoreExpense(input)).versionNo).toBe(5);
     await expectNets([author, claimed], groupId, [

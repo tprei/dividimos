@@ -3,18 +3,20 @@
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { loadExpense } from "@/expenses/application/load-expenses";
-import type { ExpenseDetail } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, GuestParticipant } from "@/ledger/domain/expense-record";
 import { currentSession } from "@/shared/backend/session";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
-interface PickedGuest {
-  guestId: string;
+interface InviteTarget {
+  guest: GuestParticipant;
+  shareCents: number;
+  expenseTitle: string;
   expenseId: string;
 }
 
 /** The invite's props as the store holds the bill now. */
-function inviteOf(detail: ExpenseDetail | undefined, { guestId, expenseId }: PickedGuest) {
+function inviteOf(detail: ExpenseDetail | undefined, guestId: string, expenseId: string): InviteTarget | null {
   const participant = detail?.participants.find((p) => p.guest?.id === guestId);
   if (!detail || !participant?.guest) return null;
   return {
@@ -22,19 +24,19 @@ function inviteOf(detail: ExpenseDetail | undefined, { guestId, expenseId }: Pic
     shareCents: participant.shareCents,
     expenseTitle: detail.current.title,
     expenseId,
-    billVersionNo: detail.expense.currentVersionNo,
   };
 }
 
 /** Opens the invite of a guest, from the expense that brought them in. */
 export function useGuestInvite() {
-  const [picked, setPicked] = useState<PickedGuest | null>(null);
+  const [picked, setPicked] = useState<InviteTarget | null>(null);
   const [invitingGuestId, setInvitingGuestId] = useState<string | null>(null);
   // Only the latest request may open the dialog, so a slow earlier one never swaps the guest under a finger.
   const latestRef = useRef(0);
   const pendingGuestRef = useRef<string | null>(null);
   const detail = useAppStore((s) => (picked ? s.expenseDetails[picked.expenseId] : undefined));
-  const inviteTarget = picked ? inviteOf(detail, picked) : null;
+  // Once a guest claims their place the bill lists their account, so the invite keeps who it was opened for.
+  const inviteTarget = picked && (inviteOf(detail, picked.guest.id, picked.expenseId) ?? picked);
 
   async function openInvite(guestId: string, expenseId: string) {
     if (pendingGuestRef.current === guestId) return;
@@ -46,9 +48,9 @@ export function useGuestInvite() {
     try {
       await loadExpense(expenseId);
       if (request !== latestRef.current || !session.isCurrent()) return;
-      const next = { guestId, expenseId };
-      if (inviteOf(useAppStore.getState().expenseDetails[expenseId], next)) setPicked(next);
-      else toast.error("Não foi possível abrir o convite");
+      const target = inviteOf(useAppStore.getState().expenseDetails[expenseId], guestId, expenseId);
+      if (target === null) toast.error("Não foi possível abrir o convite");
+      else setPicked(target);
     } catch (error) {
       if (request === latestRef.current && session.isCurrent()) toast.error(requestErrorMessage(error));
     } finally {

@@ -1,11 +1,15 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { usePayerSplit, type PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
 import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { displayNames } from "@/people/domain/display-name";
+import { GuestAnimals } from "@/people/ui/guest-avatar";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
 import { JoinersUnread } from "@/rooms/ui/review/joiners-unread";
+import { RoomGuestMatches, type RoomGuestMatchesProps } from "@/rooms/ui/review/room-guest-matches";
+import { recordedNameOf, type RoomGuest } from "@/rooms/domain/room-guests";
 import { RoomPayerSection } from "@/rooms/ui/review/room-payer-section";
 import { Money } from "@/shared/ui/money";
 import { ScreenHeader } from "@/shared/ui/screen-header";
@@ -18,9 +22,15 @@ import {
   activeParticipants,
   buildRoomFailureMessage,
   eligiblePayers,
+  type EligiblePayer,
   type RoomPayerDraft,
 } from "@/rooms/domain/room-payers";
-import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
+import type {
+  RoomFinalizationParticipant,
+  AssignmentBillBreakdown,
+  RoomParticipant,
+  RoomView,
+} from "@/rooms/domain/room";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 
 export type RoomDestination =
@@ -37,9 +47,56 @@ interface RoomReviewProps {
   payers: RoomPayerDraft[];
   payerActions: PayerStoreActions;
   destination: RoomDestination;
+  /** Who came in without an account. The host is only asked about them when the group has guests they could be. */
+  guests: readonly RoomGuest[];
+  onPickGuest: RoomGuestMatchesProps["onPick"];
   onBack: () => void;
   onEditClaims: () => void;
   onFinalize: () => void;
+}
+
+/** How the bill is recorded: whoever the host tied to a guest already has the name and the face of that guest. */
+function nameInBill(guests: readonly RoomGuest[], { id, displayName }: RoomParticipant): string {
+  const guest = guests.find(({ participantId }) => participantId === id);
+  return guest === undefined ? displayName : recordedNameOf(guest);
+}
+
+function faceIdInBill(guests: readonly RoomGuest[], id: string): string {
+  const place = guests.find(({ participantId }) => participantId === id)?.place;
+  return place?.kind === "known" ? place.guest.id : id;
+}
+
+function seatsInBill(guests: readonly RoomGuest[], roomParticipantIds: readonly string[]) {
+  return roomParticipantIds.map((id, index) => ({ roomParticipantId: faceIdInBill(guests, id), index }));
+}
+
+/** Who can have paid, by their account, and then the guests of the room. */
+function seatedPeople(
+  eligible: readonly EligiblePayer[],
+  present: readonly RoomParticipant[],
+  hostUserId: string | undefined,
+  joiningIds: readonly string[],
+  guests: readonly RoomGuest[],
+): SplitPerson[] {
+  const nameOf = (participant: RoomParticipant) => nameInBill(guests, participant);
+  const seated = [
+    ...eligible.map(({ participant, userId }) => ({ participant, id: userId })),
+    ...present
+      .filter(({ isGuest }) => isGuest)
+      .map((participant) => ({ participant, id: faceIdInBill(guests, participant.id) })),
+  ];
+  const labels = displayNames(
+    seated.map(({ participant, id }) => ({ id, name: nameOf(participant) })),
+    { style: "short", viewerId: hostUserId },
+  );
+  return seated.map(({ participant, id }) => ({
+    id,
+    label: labels.get(id) ?? nameOf(participant),
+    name: nameOf(participant),
+    avatarUrl: participant.avatarUrl,
+    isGuest: participant.isGuest,
+    joining: joiningIds.includes(participant.id),
+  }));
 }
 
 // Routed kinds decide participant order and isGuest, matching what finalize signs.
@@ -47,6 +104,7 @@ function canonicalPreviewBill(
   view: Extract<RoomView, { role: "host" }>,
   preview: { payload: ExpensePayload; roomParticipantIds: string[] },
   payers: readonly RoomPayerDraft[],
+  guests: readonly RoomGuest[],
 ): AssignmentBillBreakdown {
   const { payload, roomParticipantIds } = preview;
   const roomParticipants = new Map(view.room.participants.map((participant) => [participant.id, participant]));
@@ -62,7 +120,7 @@ function canonicalPreviewBill(
       if (!participant) throw new Error("preview participant missing from the room");
       return {
         participantIndex,
-        displayName: participant.displayName,
+        displayName: nameInBill(guests, participant),
         avatarUrl: participant.avatarUrl,
         isGuest: ref.kind === "guest",
         erased: participant.erased,
@@ -90,7 +148,21 @@ function totalNoteOf({ serviceFeeBasisPoints, discountCents }: RoomReviewProps["
   return parts.length > 0 ? `com ${parts.join(" e ")}` : null;
 }
 
-export function RoomReview({
+/** The faces are already the ones the bill is recorded with. */
+export function RoomReview(props: RoomReviewProps) {
+  const { view, destination } = props;
+  const place = destination.status === "read" ? destination.place : null;
+  return (
+    <GuestAnimals
+      seats={view.room.participants}
+      groupGuests={place?.kind === "group" ? place.snapshot.guests : undefined}
+    >
+      <ReviewScreen {...props} />
+    </GuestAnimals>
+  );
+}
+
+function ReviewScreen({
   view,
   routes,
   routesFailed,
@@ -99,6 +171,8 @@ export function RoomReview({
   payers,
   payerActions,
   destination,
+  guests,
+  onPickGuest,
   onBack,
   onEditClaims,
   onFinalize,
@@ -113,18 +187,6 @@ export function RoomReview({
   const eligible = useMemo(() => eligiblePayers(view), [view]);
   const payerIds = useMemo(() => eligible.map(({ userId }) => userId), [eligible]);
   const hostUserId = eligible.find(({ participant }) => participant.id === view.room.selfParticipantId)?.userId;
-  const labels = displayNames(
-    eligible.map(({ participant, userId }) => ({ id: userId, name: participant.displayName })),
-    { style: "short", viewerId: hostUserId },
-  );
-  const people = eligible.map(({ participant, userId }) => ({
-    id: userId,
-    label: labels.get(userId) ?? participant.displayName,
-    name: participant.displayName,
-    avatarUrl: participant.avatarUrl,
-    isGuest: false,
-    joining: joiningIds.includes(participant.id),
-  }));
   const payerSplit = usePayerSplit({
     participantIds: payerIds,
     totalCents: view.room.totalCents,
@@ -134,8 +196,10 @@ export function RoomReview({
   });
   const divisionResult = buildAssignmentDivision(view);
   const preview = routes !== null && divisionResult.ok ? previewRoomDivision(view, routes) : null;
-  const previewBill = preview ? canonicalPreviewBill(view, preview, payers) : null;
+  const previewBill = preview ? canonicalPreviewBill(view, preview, payers, guests) : null;
   const paidCents = payers.reduce((sum, payer) => sum + payer.amountCents, 0);
+  const asked = guests.find(({ place }) => place.kind === "asked");
+  const showsGuests = asked !== undefined || guests.some(({ choices }) => choices.length > 0);
 
   let blocker = blockerMessage ?? null;
   if (!blocker && view.room.status !== "closed") {
@@ -148,6 +212,8 @@ export function RoomReview({
     blocker = "Não deu pra carregar a divisão final. Volte e abra a sala de novo.";
   } else if (!blocker && destination.status === "failed") {
     blocker = "Falta ver quem entra no grupo. Tente de novo antes de registrar a conta.";
+  } else if (!blocker && asked) {
+    blocker = `Falta dizer quem é ${asked.displayName}.`;
   } else if (!blocker && (payerSplit.draft.included.length === 0 || payers.length === 0)) {
     blocker = "Falta dizer quem pagou a conta.";
   } else if (!blocker && paidCents !== view.room.totalCents) {
@@ -165,11 +231,11 @@ export function RoomReview({
       />
       <div className="flex-1 space-y-6 px-4 py-3">
         <RoomPayerSection
-          {...payerSplitProps(payerSplit, people)}
+          {...payerSplitProps(payerSplit, seatedPeople(eligible, present, hostUserId, joiningIds, guests))}
           totalCents={view.room.totalCents}
           totalNote={totalNoteOf(view.room)}
-          hasGuests={present.some((participant) => participant.isGuest)}
         />
+        {showsGuests && !loading && <RoomGuestMatches guests={guests} onPick={onPickGuest} />}
         {(loading || previewBill) && (
           <section className="space-y-3" aria-labelledby="room-review-board-heading">
             <h2 id="room-review-board-heading" className="text-base font-medium">
@@ -178,6 +244,7 @@ export function RoomReview({
             {previewBill && !loading ? (
               <RoomFinalBoard
                 bill={previewBill}
+                seats={seatsInBill(guests, preview?.roomParticipantIds ?? [])}
                 selfParticipantIndex={preview?.roomParticipantIds.indexOf(view.room.selfParticipantId) ?? null}
                 joining={
                   destination.status === "read" && preview && joiningIds.length > 0

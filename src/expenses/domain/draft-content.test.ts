@@ -182,6 +182,14 @@ describe("hasMeaningfulDraft", () => {
     expect(hasMeaningfulDraft(state, meId)).toBe(true);
   });
 
+  it("returns false for a group's bill whose guests came along with it", () => {
+    const state = createBaselineSingleAmount();
+    state.expense!.groupId = "group-1";
+    state.participants = [meUser, otherUser];
+    state.guests = [{ id: "guest-1", name: "Guest User", remoteId: "guest-1" }];
+    expect(hasMeaningfulDraft(state, meId)).toBe(false);
+  });
+
   it("returns true when title deviates from baseline", () => {
     const state = createBaselineItemized();
     state.expense!.title = "Bar do Zé";

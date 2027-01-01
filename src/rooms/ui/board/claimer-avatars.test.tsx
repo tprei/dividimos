@@ -40,6 +40,16 @@ describe("ClaimerAvatars", () => {
     expect(screen.queryByText(/^\+/)).not.toBeInTheDocument();
   });
 
+  it("shows a guest's initials, because the room may have given them another animal", () => {
+    const { container } = render(
+      <ClaimerAvatars claimers={[claimer("p1", "Bia Convidada"), claimer("p2", "Ana Souza", "u1")]} />,
+    );
+
+    expect(screen.getByText("BC")).toBeInTheDocument();
+    expect(container.querySelectorAll("path.stroke-muted-foreground")).toHaveLength(1);
+    expect(container.querySelector('img[src^="/guest-animals/"]')).toBeNull();
+  });
+
   it("honors a tighter max", () => {
     render(
       <ClaimerAvatars

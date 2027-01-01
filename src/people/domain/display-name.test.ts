@@ -61,6 +61,12 @@ describe("firstNameOf", () => {
     expect(firstNameOf("  Ana Paula  ")).toBe("Ana");
   });
 
+  it("keeps the number of a guest whose name was taken", () => {
+    expect(firstNameOf("Ana 2")).toBe("Ana 2");
+    expect(firstNameOf("Ana Souza 2")).toBe("Ana 2");
+    expect(firstNameOf("Turma 2025")).toBe("Turma");
+  });
+
   it("returns empty for a blank name", () => {
     expect(firstNameOf("   ")).toBe("");
   });
@@ -180,15 +186,56 @@ describe("displayNames", () => {
     );
   });
 
-  it("numbers guests that stay identical after the convidado marker", () => {
+  it("numbers guests of the same name", () => {
     const people: PersonRef[] = [
       { id: "1", name: "Ana", isGuest: true },
       { id: "2", name: "Ana", isGuest: true },
     ];
     expect(displayNames(people, { style: "short" })).toEqual(
       new Map([
-        ["1", "Ana (convidado)"],
-        ["2", "Ana (convidado) 2"],
+        ["1", "Ana"],
+        ["2", "Ana 2"],
+      ]),
+    );
+  });
+
+  it("keeps the number a guest was recorded with, beside the first one or alone", () => {
+    const first: PersonRef = { id: "ana-1", name: "Ana", isGuest: true };
+    const second: PersonRef = { id: "ana-2", name: "Ana 2", isGuest: true };
+    expect([...displayNames([first, second], { style: "short" }).values()]).toEqual(["Ana", "Ana 2"]);
+    expect([...displayNames([second], { style: "short" }).values()]).toEqual(["Ana 2"]);
+    const surnames = [
+      { id: "souza", name: "Ana Souza 2", isGuest: true },
+      { id: "costa", name: "Ana Costa 2", isGuest: true },
+    ];
+    expect([...displayNames(surnames, { style: "short" }).values()]).toEqual(["Ana S. 2", "Ana C. 2"]);
+  });
+
+  it("never gives somebody the number another guest was recorded with", () => {
+    const guest = (id: string, name: string) => ({ id, name, isGuest: true });
+    for (const style of ["short", "full"] as const) {
+      const older = [guest("a", "Ana"), guest("b", "Ana"), guest("c", "Ana 2")];
+      expect([...displayNames(older, { style }).values()]).toEqual(["Ana", "Ana 3", "Ana 2"]);
+      const atOnce = [guest("a", "Ana"), guest("b", "Ana 2"), guest("c", "Ana 2")];
+      expect([...displayNames(atOnce, { style }).values()]).toEqual(["Ana", "Ana 2", "Ana 3"]);
+      const twice = [...older, guest("d", "Ana 2")];
+      expect([...displayNames(twice, { style }).values()]).toEqual(["Ana", "Ana 3", "Ana 2", "Ana 4"]);
+    }
+    const lastNames = [guest("a", "Ana"), guest("b", "Ana"), guest("c", "Ana Lima 2")];
+    expect([...displayNames(lastNames, { style: "short" }).values()]).toEqual(["Ana", "Ana 3", "Ana 2"]);
+  });
+
+  it("marks the guests as guests, and numbers them, while somebody with an account has their name", () => {
+    const people: PersonRef[] = [
+      { id: "1", name: "Ana", handle: "ana" },
+      { id: "2", name: "Ana", isGuest: true },
+      { id: "3", name: "Ana", isGuest: true },
+    ];
+    expect(displayNames(people, { style: "short" })).toEqual(
+      new Map([
+        ["1", "Ana (@ana)"],
+        ["2", "Ana (convidado)"],
+        ["3", "Ana (convidado) 2"],
       ]),
     );
   });

@@ -12,8 +12,9 @@ import { sealCreationProfile } from "@/groups/application/group-profile";
 import { confirmExpenseVersion } from "@/expenses/application/append-expense";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import { emptyGroupLedgerState, applyFacts } from "@/ledger/domain/fold";
+import { guestsOf } from "@/ledger/domain/ledger-views";
 import type { DecryptedExpenseVersion } from "@/ledger/domain/facts";
-import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
+import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { notify } from "@/notifications/application/announce-event";
@@ -39,6 +40,8 @@ import { type HostRoomView, planRoomFinalize } from "@/rooms/domain/room-bill";
 
 export interface FinalizeRoomInput extends RoomRevisionInput {
   payload: ExpensePayload;
+  /** People of the room the host tied to a guest of the group, and whether that guest already had an account. */
+  knownGuests?: ReadonlyMap<string, { id: string; displayName: string; claimed: boolean }>;
 }
 
 export interface FinalizeRoomOutput {
@@ -97,20 +100,28 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
     readRoomKey(roomId, "host"),
     target.kind === "existing" ? loadGroupKeys() : undefined,
   ]);
-  const plan = planRoomFinalize(view, routes, input.payload.payers);
   const billKey = await importAeadKey(roomKey);
-  const billCt = toPgBytea(
-    await sealRoomBill({ roomId, key: billKey, bill: plan.bill, participantIndexes: plan.participantIndexes }),
-  );
-  const { money, content } = plan;
-  const participantUserIds = money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort();
-  const guestIds = money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort();
   const { userId, generation, signingKey } = roomAccount();
   const send = async () => {
     session.assertCurrent();
     const ledger = target.kind === "existing" ? await loadLedger(groupId) : null;
     if (ledger && ledger.blockedAtSeq !== null) throw new RequestError("group_locked");
     const state = ledger?.state ?? emptyGroupLedgerState(groupId);
+    const isRecorded = state.expenses.get(roomId)?.v1AssignmentRoomId === roomId;
+    const hasNewAccount = [...(input.knownGuests?.values() ?? [])].some(
+      ({ id, claimed }) => state.guestClaims.has(id) !== claimed,
+    );
+    if (hasNewAccount && !isRecorded) throw new RequestError("guest_already_claimed");
+    const plan = planRoomFinalize(view, routes, input.payload.payers, {
+      known: input.knownGuests,
+      groupGuests: guestsOf(state),
+    });
+    const billCt = toPgBytea(
+      await sealRoomBill({ roomId, key: billKey, bill: plan.bill, participantIndexes: plan.participantIndexes }),
+    );
+    const { money, content } = plan;
+    const participantUserIds = money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort();
+    const guestIds = money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort();
     const joiners = participantUserIds.filter((id) => id !== userId && state.members.get(id) !== "accepted");
     const invitees = joiners.filter((id) => state.members.get(id) !== "invited");
     const pending = target.kind === "new" ? await newGroupKeyring({ groupId, memberIds: invitees }) : null;
@@ -156,8 +167,8 @@ export async function finalizeRoom(input: FinalizeRoomInput): Promise<FinalizeRo
       moneyJson: encodeMoneyV1(money),
       signatureValid: true,
     };
-    const verdict = validateExpenseVersion(preflight, candidate);
-    if (!verdict.ok && state.expenses.get(roomId)?.v1AssignmentRoomId !== roomId) {
+    const verdict = checkNewExpenseVersion(preflight, candidate);
+    if (!verdict.ok && !isRecorded) {
       throw new RequestError("fact_rejected", { cause: verdict.reason });
     }
     const epochs = Array.from({ length: epoch }, (_, i) => i + 1);

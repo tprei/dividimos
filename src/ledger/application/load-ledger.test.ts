@@ -25,7 +25,12 @@ import { rpc } from "@/shared/backend/rpc";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { epochKey } from "@/keys/application/epoch-keys";
-import { readCachedContents, readCachedLedger, wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
+import {
+  readCachedContents,
+  readCachedLedger,
+  wipeLedgerCache,
+  writeCachedLedger,
+} from "@/ledger/infrastructure/ledger-cache";
 import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import {
   loadContentVersions,
@@ -362,7 +367,6 @@ function stateJson(state: GroupLedgerState): Record<string, unknown> {
     expenses: Object.fromEntries(state.expenses),
     settlements: Object.fromEntries(state.settlements),
     voidVerdicts: Object.fromEntries(state.voidVerdicts),
-    guestOwners: Object.fromEntries(state.guestOwners),
     guestClaims: Object.fromEntries(state.guestClaims),
     guestLabels: Object.fromEntries(state.guestLabels),
     rawNets: Object.fromEntries(state.rawNets),
@@ -436,6 +440,24 @@ describe("ledger read", () => {
 
     expect(ledgerAfterSeqs).toEqual([4]);
     expect(result.lastSeq).toBe(5);
+  });
+
+  it("reads the whole history again when the saved balances are from another release", async () => {
+    await unlockEpoch();
+    wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
+    await appendSettlementFact();
+    const fresh = await loadLedger(GROUP);
+    const saved = { ...fresh, foldVersion: 8, state: { ...fresh.state, rawNets: new Map([[`user:${ME}`, 999]]) } };
+    await writeCachedLedger(saved, []);
+    ledgerAfterSeqs.length = 0;
+
+    const updated = await loadLedger(GROUP);
+
+    expect(ledgerAfterSeqs[0]).toBe(0);
+    expect(balancesOf(updated.state)).toEqual([
+      { kind: "user", participantId: ME, netCents: 300 },
+      { kind: "user", participantId: OTHER, netCents: -300 },
+    ]);
   });
 
   it("caches prefetched content only when the matching envelope can open it", async () => {

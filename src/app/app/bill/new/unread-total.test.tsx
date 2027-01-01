@@ -6,7 +6,7 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -65,6 +65,7 @@ beforeEach(() => {
       g2: snapshot("g2", { group: { ...snapshot("g2").group, name: "Vizinhos" }, members: [alice, lindalva] }),
     },
     groupOrder: ["g1", "g2"],
+    ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
 });
@@ -152,6 +153,7 @@ describe("a total that cannot be read", () => {
     expect(button("Salvar conta")).toBeDisabled();
 
     await user.click(button(/^Com Firma/));
+    await user.click(button(/Trocar$/));
     await user.click(button("Vizinhos"));
     const save = screen.queryByRole("button", { name: "Salvar conta" });
     if (save) await user.click(save);

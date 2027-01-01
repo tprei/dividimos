@@ -5,7 +5,7 @@ import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
 import { useAppStore } from "@/store/app-store";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -39,7 +39,7 @@ function keepDraft() {
   const draft = useDraftStore.getState();
   draft.setCurrentUser(me);
   draft.createExpense("Barraca da Dalva", "itemized");
-  draft.replacePeople("g1", [me, jurema.user]);
+  draft.replacePeople("g1", { participants: [me, jurema.user] });
   draft.addItem({ description: "Pirão", quantity: 1000, unitPriceCents: 40900, totalPriceCents: 40900 });
   draft.assignItemsEqually([useDraftStore.getState().items[0].id], [me.id, "user-2"]);
   mocks.search = new URLSearchParams("resume=1");
@@ -81,6 +81,7 @@ beforeEach(() => {
       }),
     },
     groupOrder: ["g1", "g2"],
+    ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
 });
@@ -141,6 +142,7 @@ describe("a service fee typed as a number that is not a percentage", () => {
     await typeFee(user, "1000");
 
     await user.click(button(/^Com Viagem/));
+    await user.click(button(/Trocar$/));
     await user.click(button("Sítio"));
     await user.click(button("Tudo igual pra todos"));
 

@@ -210,6 +210,8 @@ function ControlledRoomReview({
       payers={payers}
       payerActions={payerActions}
       destination={destination}
+      guests={[]}
+      onPickGuest={() => undefined}
       onBack={onBack}
       onEditClaims={onEditClaims}
       onFinalize={onFinalize}
@@ -276,12 +278,16 @@ describe("RoomReview", () => {
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
-  it("asks who paid after the host unticks everyone", async () => {
+  it("asks who paid after the host unticks everyone, and never takes a guest for it", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
     render(<ControlledRoomReview view={twoPayerView()} routes={TWO_PAYER_ROUTES} onFinalize={onFinalize} />);
     const payerSection = screen.getByRole("region", { name: "Quem pagou" });
     await user.click(within(payerSection).getByRole("button", { name: /Você/ }));
+    const guest = within(payerSection).getByRole("button", { name: "Bia" });
+    expect(guest).toHaveAttribute("aria-disabled", "true");
+    await user.click(guest);
+    expect(guest).toHaveAttribute("aria-pressed", "false");
     await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
     expect(screen.getByRole("alert")).toHaveTextContent("Falta dizer quem pagou a conta.");
     expect(onFinalize).not.toHaveBeenCalled();

@@ -49,6 +49,7 @@ it("deletes the open bill from its menu", async () => {
     kind: "delete_expense",
     groupId: "g1",
     expenseId: "e1",
+    corrections: null,
   });
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 });

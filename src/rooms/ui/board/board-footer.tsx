@@ -98,15 +98,18 @@ function OwnPart({
 }: Pick<BoardFooterProps, "money" | "people" | "whenLanded"> & { room: RoomSnapshot }) {
   const total = explainParticipantTotal(room, room.selfParticipantId, money);
   const cents = useLandedCents(total.resultCents, whenLanded);
+  const lit = room.status === "open";
+  const isGuest = people.byId.get(room.selfParticipantId)?.isGuest === true;
   return (
     <div className="flex items-center gap-2.5">
       <span data-rail-window="" aria-hidden="true" className="-ml-1.25 flex shrink-0 p-1.25">
-        <span className={cn("flex rounded-full", room.status === "open" && LIT_RING)}>
+        <span className={cn("flex rounded-full", lit && !isGuest && LIT_RING)}>
           <span data-rail-face={room.selfParticipantId} className="flex">
             <RoomFace
-              face={{ participantId: room.selfParticipantId, marked: false }}
+              face={{ participantId: room.selfParticipantId, marked: lit }}
               people={people}
-              className="size-10 animate-none"
+              markClass=""
+              className={cn("size-10 animate-none", lit && isGuest && "-m-1.25 size-12.5")}
             />
           </span>
         </span>

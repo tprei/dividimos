@@ -13,7 +13,11 @@ import { useAppStore } from "@/store/app-store";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() }));
-vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn(), revokeGuestClaimToken: vi.fn() }));
+vi.mock("@/groups/application/claim-guest", () => ({
+  createGuestClaimToken: vi.fn(),
+  renewGuestClaimToken: vi.fn(() => new Promise(() => undefined)),
+  revokeGuestClaimToken: vi.fn(),
+}));
 
 const me: Me = {
   id: "user-me",
@@ -42,7 +46,7 @@ const detail = {
   participants: snapshot.guests.map(({ id, displayName }) => ({
     kind: "guest",
     shareCents: 500,
-    guest: { id, displayName, claimedBy: null, claimLinkGeneration: 1 },
+    guest: { id, displayName, claimLinkGeneration: 1 },
   })),
 } as unknown as ExpenseDetail;
 

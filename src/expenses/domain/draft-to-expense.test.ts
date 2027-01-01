@@ -147,7 +147,7 @@ describe("buildExpensePayload", () => {
     expect(result.value.header.receiptAccessKey).toBe("12345678901234567890123456789012345678901234");
   });
 
-  it("handles guest participant with guestId null for locally added guests", () => {
+  it("records a new guest under the id they were given in the draft", () => {
     const store = useDraftStore.getState();
     store.createExpense("Almoço", "itemized");
     store.addParticipant(userAlice);
@@ -171,7 +171,7 @@ describe("buildExpensePayload", () => {
     const { payload } = result.value;
     expect(payload.participants).toEqual([
       { kind: "user", userId: "user-alice" },
-      { kind: "guest", guestId: null, displayName: "Daniel" },
+      { kind: "guest", guestId: guestId.slice("guest_".length), displayName: "Daniel" },
     ]);
 
     expect(payload.shares).toEqual([2200, 2200]);
@@ -202,12 +202,7 @@ describe("buildExpensePayload", () => {
         }),
         participants: [
           makeUserParticipant(0, 5000, 10000),
-          makeGuestParticipant(1, 5000, {
-            id: "uuid-guest-helena",
-            displayName: "Helena",
-            claimedBy: null,
-            claimLinkGeneration: 0,
-          }),
+          makeGuestParticipant(1, 5000, { id: "uuid-guest-helena", displayName: "Helena", claimLinkGeneration: 0 }),
         ],
       }),
       [],

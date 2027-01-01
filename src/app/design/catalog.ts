@@ -34,6 +34,7 @@ import { emptyStateExamples } from "@/shared/ui/empty-state.examples";
 import { groupAvatarExamples } from "@/groups/ui/profile/group-avatar.examples";
 import { groupPickListExamples } from "@/groups/ui/list/group-pick-list.examples";
 import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
+import { guestCorrectionDialogExamples } from "@/settlements/ui/pay/guest-correction-dialog.examples";
 import { heroChromeButtonExamples } from "@/shared/ui/hero-chrome-button.examples";
 import { identityWatermarkExamples } from "@/shared/ui/identity-watermark.examples";
 import { inviteAnswerExamples } from "@/shared/ui/invite-answer.examples";
@@ -46,6 +47,10 @@ import { miniatureExamples } from "@/shared/ui/miniature.examples";
 import { moneyExamples } from "@/shared/ui/money.examples";
 import { myPartExamples } from "@/shared/ui/my-part.examples";
 import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
+import { groupPeopleExamples } from "@/expenses/ui/wizard/group-people.examples";
+import { voiceReviewExamples } from "@/expenses/ui/voice/voice-review.examples";
+import { personToggleExamples } from "@/expenses/ui/wizard/person-toggle.examples";
+import { whoIsInExamples } from "@/expenses/ui/wizard/who-is-in.examples";
 import { quantityPriceExamples } from "@/expenses/ui/quantity-price.examples";
 import { quantityStepperExamples } from "@/expenses/ui/quantity-stepper.examples";
 import { peopleRailExamples } from "@/rooms/ui/board/people-rail.examples";
@@ -125,8 +130,10 @@ export const CATALOG: readonly ExampleSet[] = [
   deleteBillDialogExamples,
   emptyStateExamples,
   groupAvatarExamples,
+  groupPeopleExamples,
   groupPickListExamples,
   guestAvatarExamples,
+  guestCorrectionDialogExamples,
   heroChromeButtonExamples,
   identityWatermarkExamples,
   inviteAnswerExamples,
@@ -153,6 +160,7 @@ export const CATALOG: readonly ExampleSet[] = [
   peopleRailExamples,
   personLabelExamples,
   personTileExamples,
+  personToggleExamples,
   pickListExamples,
   pullToRefreshIndicatorExamples,
   qrCardExamples,
@@ -175,6 +183,8 @@ export const CATALOG: readonly ExampleSet[] = [
   unreadBadgeExamples,
   userAvatarExamples,
   viewLayerExamples,
+  voiceReviewExamples,
+  whoIsInExamples,
 ];
 
 export interface FoundExample {

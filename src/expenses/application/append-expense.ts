@@ -5,7 +5,7 @@ import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { ExpenseContent, DecryptedExpenseVersion, MoneyV1 } from "@/ledger/domain/facts";
-import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
+import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
 import { rpc } from "@/shared/backend/rpc";
 import { showPendingFacts } from "@/groups/application/read-group";
 import { RequestError } from "@/shared/kernel/request-error";
@@ -26,6 +26,7 @@ import {
   freshState,
   withLedgerWrite,
 } from "@/ledger/application/append-fact";
+import type { PreparedCorrections } from "@/ledger/application/prepare-corrections";
 import type { AppendNewExpenseInput } from "@/ledger/application/write-inputs";
 import {
   dispatchRoomExpenseVersion,
@@ -90,7 +91,7 @@ function appendExpenseVersion(input: {
 function assertNewOrRetried(state: GroupLedgerState, candidate: DecryptedExpenseVersion): void {
   const prior = state.expenses.get(candidate.expenseId);
   if (prior === undefined) {
-    assertValid(validateExpenseVersion(state, candidate));
+    assertValid(checkNewExpenseVersion(state, candidate));
     return;
   }
   const original = prior.versions.find(({ versionNo }) => versionNo === 1);
@@ -226,8 +227,12 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, session: Sessi
   });
 }
 
-export type ExpenseDispatch =
-  { kind: "direct"; args: ExpenseVersionArgs } | { kind: "room"; outer: RoomExpenseDispatch };
+/** What goes to the server: a version, the room it belongs to and the payments corrected in the same transaction. */
+export interface ExpenseDispatch {
+  args: ExpenseVersionArgs;
+  room: RoomExpenseDispatch | null;
+  corrections: PreparedCorrections["args"] | null;
+}
 
 export async function prepareExpenseDispatch(input: {
   session: Session;
@@ -235,25 +240,34 @@ export async function prepareExpenseDispatch(input: {
   candidate: DecryptedExpenseVersion;
   content: ExpenseContent;
   args: ExpenseVersionArgs;
+  corrections?: PreparedCorrections["args"];
 }): Promise<ExpenseDispatch> {
+  const { args, corrections = null } = input;
   const money = input.candidate.money;
   const roomId = money?.assignmentRoomId;
   if (roomId && money && input.candidate.versionNo > 1) {
-    const outer = await sealRoomExpenseVersion.call({
+    const room = await sealRoomExpenseVersion.call({
       roomId,
-      args: input.args,
+      args,
       money,
       content: input.content,
       guestClaims: input.state.guestClaims,
       session: input.session,
     });
-    return { kind: "room", outer };
+    return { args, room, corrections };
   }
-  return { kind: "direct", args: input.args };
+  return { args, room: null, corrections };
 }
 
-export function sendExpenseDispatch(dispatch: ExpenseDispatch): Promise<ExpenseAppendAck> {
-  return dispatch.kind === "room"
-    ? dispatchRoomExpenseVersion(dispatch.outer)
-    : rpc("append_expense_version", dispatch.args, decodeExpenseAppendAck);
+export function sendExpenseDispatch({ args, room, corrections }: ExpenseDispatch): Promise<ExpenseAppendAck> {
+  if (corrections !== null) {
+    return rpc(
+      "append_corrected_expense_version",
+      { ...room, ...corrections, p_version: args },
+      decodeExpenseAppendAck,
+    );
+  }
+  return room === null
+    ? rpc("append_expense_version", args, decodeExpenseAppendAck)
+    : dispatchRoomExpenseVersion({ ...room, p_version: args });
 }

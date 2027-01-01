@@ -296,7 +296,7 @@ test.describe("Assignment room on a phone", () => {
     }
   });
 
-  test("keeps showing a claimer their part once the host puts their account on the bill", async ({
+  test("keeps showing a claimer their part after the host edits the bill", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
     const host = await seed.createUser({ name: "Odete Ramos" });
@@ -329,8 +329,8 @@ test.describe("Assignment room on a phone", () => {
       const people = page.getByRole("list", { name: "Quem participou" });
       await expect(people.getByRole("button", { name: "Ciro", exact: true })).toBeVisible({ timeout: 20_000 });
       await expect(people.getByRole("button", { name: "Cirinho", exact: true })).toHaveCount(0, { timeout: 20_000 });
-      await page.getByRole("button", { name: "Outra pessoa" }).click();
-      await page.getByRole("button", { name: "Adicionar Ciro Nunes" }).click();
+      await page.getByRole("button", { name: /^Mudar .+, R\$/ }).click();
+      await page.getByRole("textbox", { name: "Nome da conta" }).fill("Café da manhã");
       await page.getByRole("button", { name: "Salvar alterações" }).click();
       await expect(page).toHaveURL(new RegExp(`${billPath}$`), { timeout: 20_000 });
       const { current } = await seed.getExpense(host.id, billPath.split("/").at(-1) as string);

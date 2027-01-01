@@ -9,6 +9,7 @@ function runsProxy(url: string): boolean {
 describe("proxy matcher", () => {
   it.each([
     "/item-icons/coffee.svg",
+    "/guest-animals/toucan.svg",
     "/icon.svg",
     "/apple-touch-icon.png",
     "/icon-maskable-192.png",

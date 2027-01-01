@@ -11,7 +11,7 @@ import type { Database } from "@/shared/backend/database";
 import { toBase64Url } from "@/shared/kernel/bytes";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { prepareActorClaim, prepareOneBillClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import {
   authenticateAs,
@@ -43,9 +43,12 @@ async function guestOf(owner: TestUser, accepted: TestUser[] = []) {
   const actor = await createE2eeActor(owner);
   const guestId = crypto.randomUUID();
   const { versionNo } = await actor.createExpense(lunchExpenseWithGuest({ groupId, guestId, payerId: owner.id }));
-  const { args } = await prepareActorClaim(actor, { groupId, guestId, versionNo, epoch: 1, preview: PREVIEW });
-  return { groupId, guestId, args };
+  const input = { groupId, guestId, versionNo, epoch: 1, preview: PREVIEW };
+  const [{ args }, older] = await Promise.all([prepareActorClaim(actor, input), prepareOneBillClaim(actor, input)]);
+  return { groupId, guestId, args, serverMadeArgs: older.args };
 }
+
+type ClaimedGuest = Awaited<ReturnType<typeof guestOf>>;
 
 async function groupOf(owner: TestUser, accepted: TestUser[] = []) {
   const groupId = await createKeyedGroup({ owner, accepted });
@@ -74,7 +77,7 @@ const opens = (user: TestUser, token: string) =>
   rpcDecoded(
     authenticateAs(user),
     "resolve_ledger_guest_claim",
-    { p_token: token, p_preview_version: 2 },
+    { p_token: token, p_preview_version: 3 },
     decodeLedgerClaimCapability,
   );
 const previewOf = (user: TestUser, token: string) =>
@@ -145,15 +148,15 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
   }
 
   it.each([
-    { maker: "the app", token: newGuestToken },
-    { maker: "the server", token: () => undefined },
-  ])("keeps a guest token made by $maker from another group's guest, replaced, live or revoked", async ({ token }) => {
+    { maker: "the app", linkOf: ({ args }: ClaimedGuest) => ({ ...args, p_token: newGuestToken() }) },
+    { maker: "the server", linkOf: ({ serverMadeArgs }: ClaimedGuest) => serverMadeArgs },
+  ])("keeps a guest token made by $maker from another group's guest, replaced, live or revoked", async ({ linkOf }) => {
     const [ana, eve] = await createTestUsers(2);
     const [mine, theirs] = [await guestOf(ana), await guestOf(eve)];
     const takeOver = (taken: string) => claimRefusal(eve, { ...theirs.args, p_token: taken });
 
-    const first = await issueClaim(ana, { ...mine.args, p_token: token() });
-    const second = await issueClaim(ana, { ...mine.args, p_token: token() });
+    const first = await issueClaim(ana, linkOf(mine));
+    const second = await issueClaim(ana, linkOf(mine));
     expect(await takeOver(first.token)).toEqual(UNAVAILABLE);
     expect(await opens(eve, first.token)).toEqual({ status: "not_found" });
     expect(await takeOver(second.token)).toEqual(UNAVAILABLE);
@@ -235,7 +238,7 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     const [guest, group] = [await guestOf(ana), await groupOf(ana)];
     const [claimant, joiner] = await Promise.all([createE2eeActor(bruno), createE2eeActor(carla)]);
 
-    const claim = await issueClaim(ana, guest.args);
+    const claim = await issueClaim(ana, guest.serverMadeArgs);
     expect(claim.token).toMatch(/^gst1_/);
     expect(await opens(bruno, claim.token)).toMatchObject({ status: "ready", guestId: guest.guestId });
     const claimed = await rpcDecoded(
@@ -345,7 +348,7 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
     expect(refusal).toEqual(UNAVAILABLE);
   });
 
-  it("refuses a repeated guest request after the bill changed, because its link stopped opening too", async () => {
+  it("refuses a repeated guest request after the bill changed, although its link still opens", async () => {
     const [ana] = await createTestUsers(1);
     const { groupId, guestId, args } = await guestOf(ana);
     const request = { ...args, p_token: newGuestToken() };
@@ -365,7 +368,7 @@ describe.skipIf(!isIntegrationTestReady)("used link tokens", () => {
       expectedVersionNo: 1,
     });
 
-    expect(await opens(ana, issued.token)).toEqual({ status: "not_found" });
+    expect(await opens(ana, issued.token)).toMatchObject({ status: "ready", guestId });
     expect(await claimRefusal(ana, request)).toEqual({ ...UNAVAILABLE, message: "stale_version" });
   });
 

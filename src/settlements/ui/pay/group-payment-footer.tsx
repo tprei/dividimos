@@ -9,9 +9,6 @@ interface GroupPaymentFooterProps {
   isConfirming: boolean;
   amountCents: number;
   isDisabled: boolean;
-  /** Null when the form takes no changes, so going past the debt cannot be offered. */
-  overpayLabel: string | null;
-  onToggleOverpaying: () => void;
   onConfirm: () => void;
   onLeavePending: () => void;
 }
@@ -22,8 +19,6 @@ export function GroupPaymentFooter({
   isConfirming,
   amountCents,
   isDisabled,
-  overpayLabel,
-  onToggleOverpaying,
   onConfirm,
   onLeavePending,
 }: GroupPaymentFooterProps) {
@@ -49,16 +44,6 @@ export function GroupPaymentFooter({
       >
         {amountCents > 0 ? `Registrar ${formatBRL(amountCents)}` : "Registrar"}
       </Button>
-      {overpayLabel !== null && (
-        <Button
-          variant="ghost"
-          className="mt-1 -mb-2 w-full text-muted-foreground"
-          onClick={onToggleOverpaying}
-          data-testid="group-payment-overpay-toggle"
-        >
-          {overpayLabel}
-        </Button>
-      )}
     </div>
   );
 }

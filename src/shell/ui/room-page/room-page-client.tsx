@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { GuestAnimals } from "@/people/ui/guest-avatar";
 import { foundBill } from "@/rooms/application/room-number";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { RoomSkeleton } from "@/rooms/ui/room-skeleton";
@@ -80,21 +81,23 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     return <RoomUnavailable message={pageError} signedIn={accountId !== null} onBack={leave} />;
   }
 
+  const inRoom = (screen: ReactNode) => <GuestAnimals seats={view.room.participants}>{screen}</GuestAnimals>;
+
   if (view.room.status === "finalized") {
-    return (
+    return inRoom(
       <RoomFinished
         view={view}
         finished={finished}
         pageError={pageError}
         justRecorded={review.recordedHere}
         onBack={leave}
-      />
+      />,
     );
   }
 
   const closedByHost = view.role === "host" && view.room.status === "closed";
   if (view.role === "host" && closedByHost && !review.editingClosed) {
-    return (
+    return inRoom(
       <RoomReviewing
         key={accountId}
         view={view}
@@ -102,7 +105,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         review={review}
         removingSomeone={actions.pendingParticipantIds.length > 0}
         onBack={leaveRoom}
-      />
+      />,
     );
   }
 
@@ -111,7 +114,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     notices.clear();
   }
 
-  return (
+  return inRoom(
     <RoomClaiming
       roomId={roomId}
       view={view}
@@ -123,7 +126,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       onBack={review.editingClosed ? stopEditingClosed : leave}
       onReview={closedByHost ? stopEditingClosed : undefined}
       onCreateBill={createBill}
-    />
+    />,
   );
 }
 

@@ -68,6 +68,105 @@ describe("VoiceReview", () => {
     expect(screen.getByText("Confirmar").closest("button")).toBeDisabled();
   });
 
+  it("knows a guest the group already has by the name that was spoken", async () => {
+    const lu = { id: "guest-lu", name: "Lu", handle: "", avatarUrl: null, isBot: false, guestLabel: "Lu" };
+    const spoken: SpokenExpense = {
+      ...singleResult,
+      participants: [{ spokenName: "lu", matchedHandle: null, confidence: "low" }],
+    };
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <VoiceReview
+        me={signedInUser}
+        result={spoken}
+        people={[...people, lu]}
+        inGroup
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Convidado existente")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+    expect(onConfirm.mock.calls[0][1]).toEqual([{ type: "guest", name: "Lu", guestId: "guest-lu" }]);
+  });
+
+  it.each([
+    ["the parser is sure it is the member", { spokenName: "João", matchedHandle: "joao123", confidence: "high" }],
+    ["the parser does not know", { spokenName: "João", matchedHandle: null, confidence: "low" }],
+  ] as const)("asks who it is when a member and a guest have the spoken name and %s", async (_, participant) => {
+    const joao = { id: "guest-joao", name: "João", handle: "", avatarUrl: null, isBot: false, guestLabel: "João" };
+    const spoken: SpokenExpense = { ...singleResult, participants: [participant] };
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <VoiceReview
+        me={signedInUser}
+        result={spoken}
+        people={[...people, joao]}
+        inGroup
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Atribuir João" }));
+    await user.click(screen.getByRole("button", { name: /Convidado existente/ }));
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    expect(onConfirm.mock.calls[0][1]).toEqual([{ type: "guest", name: "João", guestId: "guest-joao" }]);
+  });
+
+  it.each(["@joao123", "João Silva"])("takes the member when %j says which João it is", (spokenName) => {
+    const guests = ["guest-1", "guest-2"].map((id) => ({
+      id,
+      name: "João",
+      handle: "",
+      avatarUrl: null,
+      isBot: false,
+      guestLabel: "João",
+    }));
+    const spoken: SpokenExpense = {
+      ...singleResult,
+      participants: [{ spokenName, matchedHandle: "joao123", confidence: "high" }],
+    };
+    render(
+      <VoiceReview
+        me={signedInUser}
+        result={spoken}
+        people={[...people, ...guests]}
+        inGroup
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: `Alterar ${spokenName}` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
+  });
+
+  it("asks when two guests have the name the parser gave to a member", () => {
+    const guests = [
+      ["guest-1", "João"],
+      ["guest-2", "João 2"],
+    ].map(([id, guestLabel]) => ({ id, name: "João", handle: "", avatarUrl: null, isBot: false, guestLabel }));
+    render(
+      <VoiceReview
+        me={signedInUser}
+        result={singleResult}
+        people={[...people, ...guests]}
+        inGroup
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Atribuir João" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  });
+
   it("opens the member picker from Atribuir", async () => {
     const unmatched: SpokenExpense = {
       ...singleResult,
@@ -138,7 +237,7 @@ describe("VoiceReview", () => {
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
     await user.click(screen.getByRole("button", { name: "Adicionar Pedro como convidado" }));
 
-    expect(screen.getByText("Convidado")).toBeInTheDocument();
+    expect(screen.getByText("Novo convidado")).toBeInTheDocument();
     expect(screen.queryByText("Atribua todos os participantes antes de confirmar")).not.toBeInTheDocument();
 
     await user.click(screen.getByText("Confirmar"));

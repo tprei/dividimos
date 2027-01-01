@@ -31,9 +31,13 @@ export async function appendStaged<T>(input: {
   groupId: string;
   fact: DecryptedFact;
   content?: ExpenseContent;
+  /** Facts written in the same request, right before this one. */
+  before?: readonly DecryptedFact[];
   append: () => Promise<T>;
 }): Promise<T> {
-  const unstage = stageLedgerFact(input.groupId, input.fact, input.content);
+  const staged = (input.before ?? []).map((fact) => stageLedgerFact(input.groupId, fact));
+  staged.push(stageLedgerFact(input.groupId, input.fact, input.content));
+  const unstage = () => staged.forEach((remove) => remove());
   // This only previews; the read after every write publishes what the server kept.
   const preview = () => void input.show(input.groupId, input.session).catch(() => undefined);
   preview();
@@ -103,6 +107,9 @@ const PREFLIGHT_CODES: Partial<Record<FactInvalidReason, RequestErrorCode>> = {
   settlement_unknown: "settlement_not_found",
   settlement_guest_claimed: "guest_claimed",
   settlement_guest_former: "guest_not_receivable",
+  guest_already_claimed: "guest_claimed",
+  person_listed_twice: "duplicate_participant",
+  guest_would_be_owed: "guest_would_be_owed",
 };
 
 export function assertValid(verdict: FactValidation): void {

@@ -1,4 +1,4 @@
-import { takeBillToGroup } from "@/expenses/application/bill-company";
+import { addGuestToBill, takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
@@ -23,8 +23,10 @@ export function startBillFromVoice(
         avatarUrl: person.avatarUrl ?? null,
         isBot: false,
       });
+    } else if (person.guestId !== undefined) {
+      draft.addGroupGuest({ id: person.guestId, name: person.name, remoteId: person.guestId });
     } else {
-      draft.addGuest(person.name);
+      addGuestToBill(person.name);
     }
   }
 

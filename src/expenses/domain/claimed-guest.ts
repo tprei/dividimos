@@ -3,30 +3,6 @@ import { centsAbove, equalItemSplits } from "@/expenses/domain/edit-items";
 import type { DraftChange, DraftSplit, ExpenseDraft } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
 
-export interface BillPeopleIds {
-  userIds: readonly string[];
-  guestIds: readonly string[];
-}
-
-export function guestCountedTwice(
-  { userIds, guestIds }: BillPeopleIds,
-  recordedUserIds: readonly string[],
-  claims: ReadonlyMap<string, string>,
-): string | undefined {
-  const tookAnotherPlace = new Set(
-    [...claims].flatMap(([guestId, claimerId]) => (guestIds.includes(guestId) ? [] : [claimerId])),
-  );
-  return guestIds.find((guestId) => {
-    const claimerId = claims.get(guestId);
-    return (
-      claimerId !== undefined &&
-      userIds.includes(claimerId) &&
-      !recordedUserIds.includes(claimerId) &&
-      !tookAnotherPlace.has(claimerId)
-    );
-  });
-}
-
 export function handOverGuestPlace(draft: ExpenseDraft, guestId: string, person: Person): DraftChange {
   const { participants, guests, items, splits, billSplits, totalAmountInput } = draft;
   return {

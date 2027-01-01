@@ -7,13 +7,18 @@ import { billBlocker } from "@/expenses/domain/bill-progress";
 import { peopleWithItems } from "@/expenses/domain/division";
 import { hasUnreadTotal } from "@/expenses/domain/expense-draft";
 import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
+import type { AwaitedGuests } from "@/expenses/domain/group-people";
 import { usePayerSplit } from "@/expenses/ui/division/use-payer-split";
 import { useBillPeople } from "@/expenses/ui/wizard/use-bill-people";
 import { useConsumptionSplit } from "@/expenses/ui/wizard/use-consumption-split";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
-import type { GroupSnapshot } from "@/groups/domain/group";
 import { todayIsoDate } from "@/shared/kernel/dates";
 import { parseDiscountCents } from "@/shared/kernel/discount";
+
+const AWAITED_TEXT: Record<AwaitedGuests, string> = {
+  reading: "Carregando as pessoas…",
+  failed: "Não deu pra carregar os convidados",
+};
 
 function useBillDraft() {
   return useDraftStore(
@@ -33,6 +38,8 @@ function useBillDraft() {
       addParticipant: state.addParticipant,
       removeParticipant: state.removeParticipant,
       addGuest: state.addGuest,
+      addGroupGuest: state.addGroupGuest,
+      stopAwaitingGuests: state.stopAwaitingGuests,
       removeGuest: state.removeGuest,
       addItem: state.addItem,
       updateItem: state.updateItem,
@@ -56,19 +63,20 @@ function useBillDraft() {
  */
 export function useBillForm({
   meId,
-  billGroup,
   outsideReason,
+  awaitedGuests,
 }: {
   meId: string;
-  billGroup: GroupSnapshot | null;
   outsideReason: string | null;
+  /** The group's guests are not known yet, so neither is how many people there are. */
+  awaitedGuests: AwaitedGuests | null;
 }) {
   const store = useBillDraft();
   const itemized = store.expense?.expenseType === "itemized";
   const amountValid = !hasUnreadTotal(store.expense);
   const totalCents = store.getGrandTotal();
   const title = store.expense?.title ?? "";
-  const people = useBillPeople(meId, store.participants, store.guests, billGroup);
+  const people = useBillPeople(meId, store.participants, store.guests);
   const itemInputs = useItemizedInputs(store);
   const consumption = useConsumptionSplit(people.peopleIds, totalCents, !itemized);
   const payers = usePayerSplit({
@@ -81,7 +89,7 @@ export function useBillForm({
 
   const shareOf = (id: string) => (itemized ? store.getParticipantTotal(id) : (consumption.centsById[id] ?? 0));
   const paidBy = (id: string) => payers.centsById[id] ?? 0;
-  const mineCents = people.mineIds.reduce((sum, id) => sum + shareOf(id), 0);
+  const mineCents = shareOf(meId);
   const eating = peopleWithItems(store.splits);
   const involvedIds = people.peopleIds.filter((id) => eating.has(id) || shareOf(id) > 0 || paidBy(id) > 0);
   const unassignedCount = itemized ? unassignedItemCount(store.items, store.splits, new Set(people.peopleIds)) : 0;
@@ -107,10 +115,11 @@ export function useBillForm({
     mineCents,
     involvedIds,
     unassignedCount,
+    awaitedGuests,
     /** Above zero when I get money back, below when I owe. */
     netCents: paidBy(meId) - mineCents,
     blocker: billBlocker({
-      outsideReason,
+      outsideReason: outsideReason ?? (awaitedGuests && AWAITED_TEXT[awaitedGuests]),
       title,
       amountValid,
       totalCents,

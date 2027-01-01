@@ -3,9 +3,14 @@
 import { useCallback } from "react";
 import type { useRouter } from "next/navigation";
 import { useBackHandler } from "@/shared/device/use-back-handler";
+import { useDraftStore } from "@/expenses/application/draft-store";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
+import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
 import { planGroup, useWizardSubmit, type SavedBill } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
+import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
+import { useGuestCorrection } from "@/settlements/ui/pay/use-guest-correction";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import type { WizardData } from "./use-wizard-data";
 import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardSelection } from "./use-wizard-selection";
@@ -48,8 +53,19 @@ export function useWizardSubmitClose({
     onSaved: useCallback((bill: SavedBill) => dispatch({ type: "saved", bill }), [dispatch]),
   });
 
+  const { ask: askToCorrect, correction } = useGuestCorrection();
   const save = () => {
-    if (me) void submit(() => planGroup({ meId: me.id, defaultGroupName }));
+    if (!me) return;
+    const send = (corrections?: AgreedCorrections) =>
+      submit(() => planGroup({ meId: me.id, defaultGroupName }), corrections);
+    const draft = useDraftStore.getState();
+    const groupId = draft.expense?.groupId;
+    if (activeEditId !== null && groupId) {
+      const built = buildExpensePayload(withoutBystanders(draft), draft.occurredOn ?? todayIsoDate());
+      if (built.ok && askToCorrect({ groupId, expenseId: activeEditId, payload: built.value.payload, save: send }))
+        return;
+    }
+    void send();
   };
 
   let closeHref = "/app";
@@ -71,5 +87,5 @@ export function useWizardSubmitClose({
   };
   useBackHandler(!scanning && !asksRoomGroupFirst, goBack);
 
-  return { submitting, openingRecorded, save, closeHref, requestClose, openSaved };
+  return { submitting, openingRecorded, save, correction, closeHref, requestClose, openSaved };
 }

@@ -1,3 +1,4 @@
+import { NEW_BILL_PAGE } from "./new-bill-page";
 import { screenEntries, type PageScreens, type ScreenEntry } from "./screen";
 
 const OPENING = "Opening the app";
@@ -37,6 +38,7 @@ export const PAGES: readonly PageScreens[] = [
     page: "src/app/app/groups/[id]/page.tsx",
     states: { filled: "One bill and an open room", empty: "No bills yet", loading: OPENING },
     more: {
+      "guest-owes": "Someone without an account owes two people",
       invite: "Invite someone from recent conversations",
       "invite-empty": "Invite by handle with no suggestions",
     },
@@ -48,27 +50,10 @@ export const PAGES: readonly PageScreens[] = [
     title: "Group chat",
     page: "src/app/app/groups/[id]/chat/page.tsx",
     states: { filled: "Messages, a bill and a payment", empty: "Nobody said anything yet", loading: OPENING },
-    more: { invite: "Invited, not in the group yet" },
+    more: { invite: "Invited, not in the group yet", split: "Splitting a bill from the chat, with the group's guests" },
     load: () => import("./pages/group-chat"),
   },
-  {
-    kind: "sample",
-    slug: "new-bill",
-    title: "New bill",
-    page: "src/app/app/bill/new/page.tsx",
-    states: { filled: "Checking the split", empty: "Nothing answered yet", loading: OPENING },
-    more: {
-      receipt: "Receipt read from a photo",
-      "receipt-discount": "Receipt with a voucher and a service fee printed in reais",
-      "receipt-missing-item": "Receipt with a dish the scan did not read",
-      "receipt-left-over": "Receipt with a discount and a fee the scan did not read",
-      discount: "Handing out the dishes of a bill with a discount",
-      "shared-reading": "Reading an image shared by another app",
-      "with-whom": "Choosing who splits it",
-      "room-with-whom": "Choosing the group before opening a room",
-    },
-    load: () => import("./pages/new-bill"),
-  },
+  NEW_BILL_PAGE,
   {
     kind: "sample",
     slug: "share",
@@ -100,6 +85,10 @@ export const PAGES: readonly PageScreens[] = [
       "invite-expired": "The number to join ran out after five minutes",
       "joining-by-number": "Whose bill a typed number opens, before joining",
       review: "Reviewing the split before recording it",
+      "review-guests": "Reviewing it with two people who are new, one called like a guest of the group",
+      "review-guest-pick": "Saying which guest of the group somebody is",
+      "review-guest-tied": "One of them is a guest the group already has",
+      "review-guest-asked": "The picked guest made an account while it was being reviewed",
       "units-pair": "Breakfast for two, items with several units",
       "units-pair-guest": "The same breakfast for someone invited",
       "units-table": "Breakfast for four",
@@ -109,6 +98,8 @@ export const PAGES: readonly PageScreens[] = [
       discount: "A delivery with a voucher and a fee, one dish still free",
       ended: "Recorded, with your part still open",
       "ended-settled": "Recorded, with nothing left to pay",
+      "ended-guest": "Recorded, for somebody new without an account",
+      "ended-tied": "Recorded, for somebody the host tied to a guest from before the room",
       "ended-locked": "Recorded, and the group's key has not arrived yet",
       "ended-discount": "Recorded, a delivery with a voucher and a fee",
     },
@@ -138,6 +129,8 @@ export const PAGES: readonly PageScreens[] = [
       "delete-paid": "Deleting it waits for its payments to be undone",
       "delete-blocked": "It cannot be deleted because someone who paid left the group",
       "delete-owing": "Deleting it leaves someone owing a payment that did not record its bill",
+      "delete-guest-paid": "Deleting a bill a guest already paid you for",
+      "delete-guest-paid-other": "Deleting a bill a guest paid to someone else",
       "delete-error": "Deleting it while the group balance could not be opened",
       deleted: "Deleted by someone in the group",
     },
@@ -301,7 +294,13 @@ export const PAGES: readonly PageScreens[] = [
     title: "Claim",
     page: "src/app/claim/page.tsx",
     states: { filled: "Back from signing in", empty: "A link without its code", loading: "Reading the invite" },
-    more: { "signed-out": "Someone signed out", taken: "Someone already used it" },
+    more: {
+      "signed-out": "Someone signed out",
+      several: "On 14 bills",
+      settled: "On 14 bills, nothing left to pay",
+      changed: "On 14 bills, some changed after the link was made",
+      taken: "Someone already used it",
+    },
     load: () => import("./pages/claim"),
   },
   {

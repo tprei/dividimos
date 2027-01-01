@@ -205,6 +205,22 @@ describe("RoomPageClient picks", () => {
     expect(leaving()).toBe(true);
   });
 
+  it("shows two guests as different animals, even when both came in with the same one", async () => {
+    const [joao, lu] = ["9f1c3a2e-0000-4000-8000-000000000001", "9f1c3a2e-0000-4000-8000-000000000006"];
+    const view = room();
+    const [ana, bia] = view.room.participants;
+    const participants = [
+      ana,
+      { ...bia, id: joao, displayName: "João" },
+      { ...bia, id: lu, ordinal: 2, displayName: "Lu" },
+    ];
+    await open({ ...view, room: { ...view.room, participants } });
+    const animal = (name: string) => screen.getByRole("button", { name }).querySelector("img")?.getAttribute("src");
+
+    expect(animal("João")).toBe("/guest-animals/rabbit.svg");
+    expect(animal("Lu")).toBe("/guest-animals/sea-turtle.svg");
+  });
+
   it("marks an item for the one person lit in the rail", async () => {
     const user = await open(room());
 

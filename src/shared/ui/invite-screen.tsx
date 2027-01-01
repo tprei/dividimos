@@ -26,18 +26,23 @@ export interface InviteScreenProps {
   /** Adds the logo and what the app does, for someone without an account here. */
   about?: boolean;
   onBack?: () => void;
+  /** The face has a circle of its own, like a guest's, so nothing else round is drawn around it. */
+  ownCircle?: boolean;
 }
 
 function InviteLayout({
   face,
   about = false,
   onBack,
+  ownCircle,
   children,
-}: Pick<InviteScreenProps, "face" | "about" | "onBack" | "children">) {
+}: Pick<InviteScreenProps, "face" | "about" | "onBack" | "ownCircle" | "children">) {
   return (
     <div data-slot="invite-screen" className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
       <div className="relative isolate h-64 shrink-0 overflow-hidden md:rounded-3xl compact:h-40">
-        <FaceScenery className="h-full">{face}</FaceScenery>
+        <FaceScenery className="h-full" ownCircle={ownCircle}>
+          {face}
+        </FaceScenery>
         {onBack && (
           <HeroChromeButton label="Voltar" align="left" onClick={onBack}>
             <ArrowLeft className="size-5" />
@@ -94,9 +99,10 @@ export function InviteScreen({
   actions,
   about,
   onBack,
+  ownCircle,
 }: InviteScreenProps) {
   return (
-    <InviteLayout face={face ?? <DeadLink />} about={about} onBack={onBack}>
+    <InviteLayout face={face ?? <DeadLink />} about={about} onBack={onBack} ownCircle={ownCircle}>
       <header role={face === undefined ? "alert" : undefined} className="text-center">
         <h1 dir="auto" className="text-2xl leading-8 font-bold tracking-tight text-balance wrap-anywhere">
           {title}
@@ -119,16 +125,18 @@ export function InviteScreen({
   );
 }
 
-export function InviteScreenSkeleton({ about, onBack }: Pick<InviteScreenProps, "about" | "onBack">) {
+export function InviteScreenSkeleton({
+  about,
+  onBack,
+  ownCircle,
+}: Pick<InviteScreenProps, "about" | "onBack" | "ownCircle">) {
+  const circle = <Skeleton className="size-22 rounded-full" />;
   return (
     <InviteLayout
-      face={
-        <InviteFace>
-          <Skeleton className="size-22 rounded-full" />
-        </InviteFace>
-      }
+      face={ownCircle ? circle : <InviteFace>{circle}</InviteFace>}
       about={about}
       onBack={onBack}
+      ownCircle={ownCircle}
     >
       <div role="status" aria-label="Abrindo convite…" className="flex flex-col items-center">
         <span className="flex h-8 items-center">

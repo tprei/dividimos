@@ -81,10 +81,17 @@ export function initialsOf(name: string): string {
   return "?";
 }
 
+/** "Ana Souza 2" is Ana Souza, number 2. The number tells guests with the same name apart, so no label drops it. */
+export function nameAndNumber(name: string): { name: string; number: string | null } {
+  const [, start, number] = /^(.*\S)\s+(\d{1,2})$/u.exec(name.trim()) ?? [];
+  return start === undefined ? { name: name.trim(), number: null } : { name: start, number };
+}
+
+const withNumber = (label: string, number: string | null) => (number === null ? label : `${label} ${number}`);
+
 export function firstNameOf(name: string): string {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return "";
-  return trimmed.split(/\s+/)[0];
+  const { name: unnumbered, number } = nameAndNumber(name);
+  return withNumber(unnumbered.split(/\s+/)[0], number);
 }
 
 const nameList = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
@@ -104,13 +111,17 @@ export function defaultGroupName(names: string[]): string {
     : `${firstNames.slice(0, 2).join(", ")} +${firstNames.length - 2}`;
 }
 
-export function avatarToneIndex(id: string): number {
+export function idHash(id: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) {
     hash ^= id.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0) % 8;
+  return hash >>> 0;
+}
+
+export function avatarToneIndex(id: string): number {
+  return idHash(id) % 8;
 }
 
 export function sentenceStart(label: string): string {
@@ -124,22 +135,23 @@ export function sentenceStart(label: string): string {
 
 export const DELETED_TOMBSTONE_NAME = "Conta excluída";
 
-function disambiguateCollidingFullNames(colliding: readonly PersonRef[]): Map<string, string> {
+function disambiguateCollidingFullNames(colliding: readonly PersonRef[], taken: string[]): Map<string, string> {
   const assigned = new Map<string, string>();
+  const areAllGuests = colliding.every((person) => person.isGuest);
   let ordinal = 1;
 
   for (const person of colliding) {
     const base = person.name.trim();
     if (person.handle && person.handle.trim().length > 0) {
       assigned.set(person.id, base + " (@" + person.handle.trim() + ")");
-    } else if (person.isGuest) {
+    } else if (person.isGuest && !areAllGuests) {
       assigned.set(person.id, base + " (convidado)");
     } else {
-      if (ordinal === 1) {
-        assigned.set(person.id, base);
-      } else {
-        assigned.set(person.id, base + " " + ordinal);
-      }
+      const { name } = nameAndNumber(base);
+      const numbered = () => (ordinal === 1 ? base : `${name} ${ordinal}`);
+      while (ordinal > 1 && taken.some((label) => sameLabel(label, numbered()))) ordinal++;
+      assigned.set(person.id, numbered());
+      taken.push(numbered());
       ordinal++;
     }
   }
@@ -181,17 +193,19 @@ function groupByLabel(people: readonly PersonRef[], labelOf: (person: PersonRef)
   return groups;
 }
 
-function fullLabels(people: readonly PersonRef[]): [string, string][] {
+/** Numbers whoever has the same name, skipping the numbers other guests were recorded with. */
+function fullLabels(people: readonly PersonRef[], taken: string[]): [string, string][] {
   return groupByLabel(people, (person) => person.name.trim()).flatMap((group) =>
     group.length === 1
       ? [[group[0].id, group[0].name.trim()] satisfies [string, string]]
-      : [...disambiguateCollidingFullNames(group)],
+      : [...disambiguateCollidingFullNames(group, taken)],
   );
 }
 
 /** "Ana S." from "Ana de Souza". The whole name when there is no last name to shorten. */
 function firstNameAndInitial(name: string): string {
-  const tokens = name
+  const { name: unnumbered, number } = nameAndNumber(name);
+  const tokens = unnumbered
     .normalize("NFC")
     .trim()
     .split(/[\s-]+/)
@@ -202,10 +216,10 @@ function firstNameAndInitial(name: string): string {
     .find((token) => PT_PARTICLES[token.toLowerCase()] !== true);
   if (lastName === undefined) return name.trim();
   const initial = getLetterOrNumberGraphemes(lastName)[0].toLocaleUpperCase("pt-BR");
-  return `${firstNameOf(name)} ${initial}.`;
+  return withNumber(`${firstNameOf(unnumbered)} ${initial}.`, number);
 }
 
-function shortLabels(people: readonly PersonRef[]): [string, string][] {
+function shortLabels(people: readonly PersonRef[], taken: string[]): [string, string][] {
   return groupByLabel(people, (person) => firstNameOf(person.name)).flatMap((group) => {
     if (group.length === 1) return [[group[0].id, firstNameOf(group[0].name)] satisfies [string, string]];
     const candidates = group.map((person) => ({ person, label: firstNameAndInitial(person.name) }));
@@ -214,7 +228,10 @@ function shortLabels(people: readonly PersonRef[]): [string, string][] {
     const repeated = candidates.filter(({ label }) => !isUnique(label));
     return [
       ...unique.map(({ person, label }): [string, string] => [person.id, label]),
-      ...fullLabels(repeated.map(({ person }) => person)),
+      ...fullLabels(
+        repeated.map(({ person }) => person),
+        taken,
+      ),
     ];
   });
 }
@@ -231,7 +248,8 @@ export function displayNames(people: readonly PersonRef[], options: DisplayNameO
     else if (person.name === DELETED_TOMBSTONE_NAME) result.set(person.id, DELETED_TOMBSTONE_NAME);
     else others.push(person);
   }
-  for (const [id, label] of style === "full" ? fullLabels(others) : shortLabels(others)) {
+  const taken = others.flatMap(({ name }) => (style === "full" ? [name.trim()] : [name.trim(), firstNameOf(name)]));
+  for (const [id, label] of style === "full" ? fullLabels(others, taken) : shortLabels(others, taken)) {
     result.set(id, label);
   }
   return result;

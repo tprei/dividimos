@@ -41,6 +41,32 @@ describe("ComputedAmount", () => {
     expect(within(calculation).getByText("R$ 33,34")).toBeVisible();
   });
 
+  it("shows a guest among the sharers by their animal", async () => {
+    const user = userEvent.setup();
+    const withGuest = new Map([...people, ["p-lu", { displayName: "Lu", avatarUrl: null, isGuest: true }] as const]);
+    render(
+      <ComputedAmount
+        cents={4500}
+        label="Por pessoa"
+        people={withGuest}
+        explanation={{
+          operands: [
+            { op: "start", label: "Feijoada", cents: 9000 },
+            { op: "divide", label: "2 pessoas", people: ["p-mari", "p-lu"] },
+          ],
+          resultCents: 4500,
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "R$ 45,00 ver cálculo" }));
+
+    const calculation = await screen.findByRole("dialog");
+    expect(calculation.querySelectorAll('img[src^="/guest-animals/"]')).toHaveLength(1);
+    expect(within(calculation).queryByText("LU")).toBeNull();
+    expect(within(calculation).getByText("MA")).toBeInTheDocument();
+  });
+
   it("reads a discount as money taken off", async () => {
     const user = userEvent.setup();
     render(

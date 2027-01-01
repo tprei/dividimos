@@ -19,7 +19,7 @@ export function QuickExpenseForms({ quick }: { quick: QuickExpenses }) {
   const {
     me,
     others: [first, ...rest],
-    people,
+    company,
     scope,
     charge,
     split,
@@ -51,7 +51,9 @@ export function QuickExpenseForms({ quick }: { quick: QuickExpenses }) {
         <QuickSplitSheet
           key={`split:${scope}`}
           viewerId={me.id}
-          people={people}
+          people={company.participants}
+          guests={company.guests}
+          includedIds={company.includedIds}
           onClose={split.close}
           onConfirm={quick.confirmSplit}
           status={split.status}

@@ -18,8 +18,8 @@ const ACK: SettlementMutationAck = {
   settlementId: "settlement-1",
 };
 
-function groupWithGuest(guestId: string, edgeCents: number, former = false): GroupSnapshot {
-  const guest = { id: guestId, displayName: "Ana Guest", expenseId: "e1" };
+function groupWithGuest(guestId: string, edgeCents: number, former = false, owedToBrunoCents = 0): GroupSnapshot {
+  const guest = { id: guestId, displayName: "Ana Guest", expenseId: "e1", billCount: 1 };
   return {
     group: {
       id: "group-1",
@@ -38,8 +38,11 @@ function groupWithGuest(guestId: string, edgeCents: number, former = false): Gro
       edgeCents === 0
         ? []
         : [
-            { kind: "guest", participantId: guestId, netCents: -edgeCents },
+            { kind: "guest", participantId: guestId, netCents: -edgeCents - owedToBrunoCents },
             { kind: "user", participantId: "user-alice", netCents: edgeCents },
+            ...(owedToBrunoCents === 0
+              ? []
+              : [{ kind: "user" as const, participantId: "user-bruno", netCents: owedToBrunoCents }]),
           ],
     guests: former ? [] : [guest],
     settlements: [],
@@ -58,10 +61,10 @@ function groupWithGuest(guestId: string, edgeCents: number, former = false): Gro
 }
 
 // Held receipts live at module scope, so each test uses its own guest.
-function openSheet(guestId: string, { edgeCents = 10000, former = false } = {}) {
+function openSheet(guestId: string, { edgeCents = 10000, former = false, owedToBrunoCents = 0 } = {}) {
   useAppStore.setState({
     ledgerRead: { "group-1": { kind: "ready", lastSeq: 1 } },
-    groups: { "group-1": groupWithGuest(guestId, edgeCents, former) },
+    groups: { "group-1": groupWithGuest(guestId, edgeCents, former, owedToBrunoCents) },
   });
   const onClose = vi.fn();
   const view = render(
@@ -104,6 +107,25 @@ describe("GuestSettlementSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Registrar R$\u00a0100,00" }));
     await waitFor(() =>
       expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amountCents: 10000 })),
+    );
+  });
+
+  it("takes all the guest owes in the group, and never more", async () => {
+    vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
+    const only = openSheet("guest-owes-me-only");
+    chooseAmount("100,01");
+    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
+    only.unmount();
+
+    openSheet("guest-owes-two", { owedToBrunoCents: 5000 });
+    expect(screen.getByRole("button", { name: "Registrar R$\u00a0100,00" })).toBeEnabled();
+    chooseAmount("150,01");
+    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
+    submitTyped("120,00");
+    await waitFor(() =>
+      expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ amountCents: 12000, allowOverpay: true }),
+      ),
     );
   });
 

@@ -1,9 +1,11 @@
 import { foldForSearch } from "@/people/domain/person-search";
 import type { Person } from "@/people/domain/person";
 
-export interface VoiceNameMatch {
-  match: Person | null;
-  ranked: Person[];
+type Named = Pick<Person, "name" | "handle">;
+
+export interface VoiceNameMatch<P extends Named> {
+  match: P | null;
+  ranked: P[];
   suggested: number;
 }
 
@@ -17,7 +19,7 @@ function fold(text: string): string {
   return foldForSearch(text).replace(/\s+/g, " ");
 }
 
-function tierOf(query: string, person: Person): number {
+function tierOf(query: string, person: Named): number {
   const name = fold(person.name);
   const handle = fold(person.handle);
   if (query === name || query === handle || query === name.split(" ")[0]) return EXACT;
@@ -30,8 +32,18 @@ export function isFirstPersonMention(spokenName: string): boolean {
   return FIRST_PERSON.has(fold(spokenName).trim());
 }
 
-export function matchSpokenName(spokenName: string, people: readonly Person[]): VoiceNameMatch {
-  const query = fold(spokenName).replace(/^@/, "").trim();
+function queryOf(spokenName: string): string {
+  return fold(spokenName).replace(/^@/, "").trim();
+}
+
+/** Their whole name, their first name or their handle. */
+export function isCalled(spokenName: string, person: Named): boolean {
+  const query = queryOf(spokenName);
+  return query !== "" && tierOf(query, person) === EXACT;
+}
+
+export function matchSpokenName<P extends Named>(spokenName: string, people: readonly P[]): VoiceNameMatch<P> {
+  const query = queryOf(spokenName);
   if (query === "") return { match: null, ranked: [...people], suggested: 0 };
   const scored = people.map((person, index) => ({ person, index, tier: tierOf(query, person) }));
   scored.sort((a, b) => a.tier - b.tier || a.index - b.index);

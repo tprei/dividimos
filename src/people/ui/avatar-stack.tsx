@@ -29,9 +29,9 @@ export function AvatarStack({
   const hidden = people.length - shown.length;
   const shownNames = shown.map((person) => person.name).join(", ");
   const ring = cn("ring-2", {
-    "ring-card": surface === "card",
-    "ring-background": surface === "background",
-    "ring-muted": surface === "muted",
+    "bg-card ring-card": surface === "card",
+    "bg-background ring-background": surface === "background",
+    "bg-muted ring-muted": surface === "muted",
   });
   return (
     <div

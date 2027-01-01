@@ -8,6 +8,11 @@ import {
 } from "@/expenses/application/append-expense";
 import { loadExpenseHistory } from "@/ledger/application/load-ledger";
 import {
+  MAX_CORRECTION_TRIES,
+  prepareCorrections,
+  type PreparedCorrections,
+} from "@/ledger/application/prepare-corrections";
+import {
   type EditIntent,
   type DeleteIntent,
   type RestoreIntent,
@@ -15,7 +20,6 @@ import {
   isEpochRefusal,
   assertIntentScope,
 } from "@/ledger/application/write-intent";
-import { guestCountedTwice } from "@/expenses/domain/claimed-guest";
 import { decodeMoneyV1, encodeContent, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { MoneyV1, ExpenseContent, DecryptedExpenseVersion } from "@/ledger/domain/facts";
 import type { GroupLedgerState, ExpenseCurrentVersion } from "@/ledger/domain/fold";
@@ -37,7 +41,7 @@ import {
   assertValid,
 } from "@/ledger/application/append-fact";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
-import { validateExpenseVersion } from "@/ledger/domain/fact-rules";
+import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
 
 function currentEntry(
   state: GroupLedgerState,
@@ -121,6 +125,7 @@ export type FrozenExpense = {
   base: ExpenseBase;
   candidate: DecryptedExpenseVersion;
   sealed: SealedExpenseVersion;
+  corrections: PreparedCorrections | null;
   dispatch: ExpenseDispatch;
   epochRefused: boolean;
   ack: ExpenseAppendAck | null;
@@ -169,12 +174,23 @@ async function sendExpenseIntent(
   intent: ExpenseIntent,
   buildBase: (state: GroupLedgerState) => Promise<ExpenseBase>,
 ): Promise<ExpenseAppendAck> {
-  try {
-    return await sendExpense(intent, buildBase);
-  } catch (error) {
-    if (!keepsFrozenWrite(error)) expenseFrozen.delete(intent.intentId);
-    throw error;
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await sendExpense(intent, buildBase);
+    } catch (error) {
+      const refused = expenseFrozen.get(intent.intentId);
+      if (!keepsFrozenWrite(error)) expenseFrozen.delete(intent.intentId);
+      // Corrections go against one exact ledger, so any fact that landed meanwhile refuses them. They are sealed again
+      // on the new one, which fails before anything is sent when the bill or what goes back to a guest changed.
+      const ledgerMoved = error instanceof RequestError && error.code === "stale_version" && refused?.corrections;
+      if (!ledgerMoved || tries === MAX_CORRECTION_TRIES) throw error;
+    }
   }
+}
+
+function correctionsOf(intent: ExpenseIntent, state: GroupLedgerState): Promise<PreparedCorrections> | null {
+  if (intent.kind === "restore_expense" || intent.corrections === null) return null;
+  return prepareCorrections(state, intent.corrections);
 }
 
 async function sendExpense(
@@ -192,8 +208,10 @@ async function sendExpense(
       expenseFrozen.delete(intent.intentId);
       if (!lifecycleUndoneSince(intent, held.base, state)) return landed;
       held = undefined;
+    } else if (held.corrections !== null) {
+      if (held.corrections.args.p_expected_last_seq !== state.lastSeq) held = undefined;
     } else {
-      assertNobodyTwice(held.base, state);
+      assertValid(checkNewExpenseVersion(state, held.candidate));
     }
   }
   const frozen = held ?? (await freezeExpense(intent, await buildBase(state), state));
@@ -202,6 +220,7 @@ async function sendExpense(
     show: showPendingFacts,
     session: intent.session,
     groupId: intent.groupId,
+    before: frozen.corrections?.facts,
     fact: frozen.candidate,
     content: frozen.base.content,
     append: async () => {
@@ -236,14 +255,13 @@ function dispatchExpense(intent: ExpenseIntent, frozen: FrozenExpense): Promise<
 }
 
 async function resealExpense(intent: ExpenseIntent, frozen: FrozenExpense, state: GroupLedgerState): Promise<void> {
-  const { candidate, sealed } = await sealExpense(intent, frozen.base, state);
+  const corrections = await correctionsOf(intent, state);
+  const { candidate, sealed } = await sealExpense(intent, frozen.base, corrections?.state ?? state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: frozen.base.expectedVersionNo });
   frozen.candidate = candidate;
   frozen.sealed = sealed;
-  frozen.dispatch =
-    frozen.dispatch.kind === "room"
-      ? { kind: "room", outer: { ...frozen.dispatch.outer, p_version: args } }
-      : { kind: "direct", args };
+  frozen.corrections = corrections;
+  frozen.dispatch = { room: frozen.dispatch.room, args, corrections: corrections?.args ?? null };
   frozen.epochRefused = false;
 }
 
@@ -321,7 +339,8 @@ async function freezeExpense(
   base: ExpenseBase,
   state: GroupLedgerState,
 ): Promise<FrozenExpense> {
-  const { candidate, sealed } = await sealExpense(intent, base, state);
+  const corrections = await correctionsOf(intent, state);
+  const { candidate, sealed } = await sealExpense(intent, base, corrections?.state ?? state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: base.expectedVersionNo });
   const dispatch = await prepareExpenseDispatch({
     session: intent.session,
@@ -329,8 +348,9 @@ async function freezeExpense(
     candidate,
     content: base.content,
     args,
+    corrections: corrections?.args,
   });
-  return { base, candidate, sealed, dispatch, epochRefused: false, ack: null };
+  return { base, candidate, sealed, corrections, dispatch, epochRefused: false, ack: null };
 }
 
 async function sealExpense(
@@ -338,7 +358,6 @@ async function sealExpense(
   base: ExpenseBase,
   state: GroupLedgerState,
 ): Promise<{ candidate: DecryptedExpenseVersion; sealed: SealedExpenseVersion }> {
-  assertNobodyTwice(base, state);
   const { epoch, key } = await currentEpochKey(base.groupId);
   assertIntentScope(intent);
   const account = accountOrThrow();
@@ -354,7 +373,7 @@ async function sealExpense(
     money: base.money,
     moneyJson: base.moneyJson,
   });
-  assertValid(validateExpenseVersion(state, candidate));
+  assertValid(checkNewExpenseVersion(state, candidate));
   const sealed = await sealExpenseVersion({
     metadata: expenseVersionMetadata(candidate),
     money: base.money,
@@ -364,16 +383,6 @@ async function sealExpense(
     prevHash: base.prevHash,
   });
   return { candidate, sealed };
-}
-
-function assertNobodyTwice({ expenseId, money: { participants } }: ExpenseBase, state: GroupLedgerState): void {
-  const { participantUserIds } = currentEntry(state, expenseId).current;
-  const userIds = participants.flatMap((person) => (person.kind === "user" ? [person.userId] : []));
-  const guestIds = participants.flatMap((person) => (person.kind === "guest" ? [person.guestId] : []));
-  const claims = new Map([...state.guestClaims].filter(([guestId]) => state.guestOwners.get(guestId) === expenseId));
-  if (guestCountedTwice({ userIds, guestIds }, participantUserIds, claims) !== undefined) {
-    throw new RequestError("duplicate_participant");
-  }
 }
 
 export async function editBase(

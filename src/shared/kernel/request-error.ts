@@ -94,6 +94,8 @@ export const REQUEST_ERROR_CODES = [
   "guest_claimed",
   "guest_receipt_unresolved",
   "guest_not_receivable",
+  "guest_would_be_owed",
+  "refund_changed",
   "guest_balance_unconfirmed",
   "request_obsolete",
   "request_not_found",
@@ -214,6 +216,8 @@ const MESSAGES: Record<RequestErrorCode, string> = {
   guest_receipt_unresolved:
     "Um recebimento anterior deste convidado ainda não foi confirmado. Registre o mesmo valor para concluí-lo.",
   guest_not_receivable: "Este convidado não tem valor a receber agora.",
+  guest_would_be_owed: "Um convidado já pagou mais que isso. Corrija o pagamento dele antes.",
+  refund_changed: "As contas mudaram agora. Confira de novo.",
   guest_balance_unconfirmed: "Não conseguimos confirmar o saldo deste convidado agora. Tente de novo em instantes.",
   request_obsolete: "Esse pedido de chaves não é mais válido.",
   request_not_found: "Não achamos esse pedido.",

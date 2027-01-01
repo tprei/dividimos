@@ -7,6 +7,7 @@ import {
   formerGuestsOf,
   groupSpendingOf,
   guestsOf,
+  lastBillPeopleOf,
   paymentsOf,
   settlementsOf,
   type ContentVersions,
@@ -59,13 +60,14 @@ export function projectGroup(input: {
     if (entry.current?.lifecycle !== "active") continue;
     expenseVersions[expenseId] = entry.current.versionNo;
     if (!entry.unsupported) expenseCount += 1;
-    const refusal = editRefusalOf(entry, viewerId);
+    const refusal = editRefusalOf(state, entry, viewerId);
     if (refusal !== null) editRefusals[expenseId] = refusal;
   }
   const settlements = settlementsOf(state);
   const money = {
     balances: balancesOf(state),
     guests: guestsOf(state),
+    lastBillPeople: lastBillPeopleOf(state),
     formerGuests: formerGuestsOf(state),
     settlements: settlements.filter(({ status }) => status === "confirmed").slice(0, RECENT_SETTLEMENTS),
     voidedSettlementIds: settlements.flatMap(({ id, status }) => (status === "voided" ? [id] : [])),

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { GroupPerson } from "@/groups/domain/event-names";
+import type { GuestRefund } from "@/settlements/domain/guest-refund";
 import {
   DeleteBillDialog,
   type DeleteBillDialogProps,
@@ -28,6 +29,23 @@ const SHORT_NAMES: Record<string, string> = {
   maria: "Maria A.",
   bernardo: "Bernardo",
   wellington: "Wellington",
+  joao: "João",
+  lu: "Lu",
+};
+
+const joaoPaid: GuestRefund = {
+  guestId: "joao",
+  paidCents: 5000,
+  refundCents: 3000,
+  returns: [{ receiverId: "marina", cents: 3000 }],
+  correction: { paymentIds: ["pix"], keptCents: 2000 },
+};
+const luPaid: GuestRefund = {
+  guestId: "lu",
+  paidCents: 8000,
+  refundCents: 8000,
+  returns: [{ receiverId: "marina", cents: 8000 }],
+  correction: { paymentIds: ["cash"], keptCents: 0 },
 };
 
 function payment(
@@ -48,7 +66,7 @@ function payment(
 }
 
 interface DialogExampleProps extends Partial<
-  Pick<DeleteBillDialogProps, "title" | "read" | "block" | "deleting" | "error" | "debtsAfter">
+  Pick<DeleteBillDialogProps, "title" | "read" | "block" | "refunds" | "waitsFor" | "deleting" | "error" | "debtsAfter">
 > {
   viewer: GroupPerson;
   payments?: readonly DeleteBillPayment[];
@@ -60,6 +78,8 @@ function DialogExample({
   title = "Teste",
   read = "ready",
   block = null,
+  refunds = [],
+  waitsFor = null,
   debtsAfter = [],
   deleting: startsDeleting = false,
   error = null,
@@ -98,6 +118,8 @@ function DialogExample({
         }}
         block={block}
         payments={payments}
+        refunds={refunds}
+        waitsFor={waitsFor}
         debtsAfter={debtsAfter}
         deleting={deleting}
         error={error}
@@ -106,6 +128,7 @@ function DialogExample({
           window.setTimeout(() => move(paymentId, error ? "counted" : "undone"), ROUND_TRIP_MS);
         }}
         onCancel={() => setOpen(false)}
+        onTalk={() => setOpen(false)}
         onDelete={() => {
           setDeleting(true);
           window.setTimeout(() => {
@@ -183,6 +206,59 @@ export const deleteBillDialogExamples: ExampleSet = {
       title: "Older payments that did not record their bill",
       frame: "screen",
       render: () => <DialogExample viewer={marina} debtsAfter={[{ from: bia, to: marina, amountCents: 3000 }]} />,
+    },
+    {
+      id: "guest",
+      title: "A guest already paid you for it and for another bill",
+      frame: "screen",
+      render: () => (
+        <DialogExample viewer={marina} payments={[payment(caio, marina, 3000, marina)]} refunds={[joaoPaid]} />
+      ),
+    },
+    {
+      id: "two-guests",
+      title: "Two guests already paid you for it",
+      frame: "screen",
+      render: () => <DialogExample viewer={marina} refunds={[joaoPaid, luPaid]} />,
+    },
+    {
+      id: "correcting",
+      title: "Correcting the payment and deleting",
+      frame: "screen",
+      render: () => <DialogExample viewer={marina} refunds={[joaoPaid]} deleting />,
+    },
+    {
+      id: "own-part",
+      title: "Somebody else received part of the money",
+      frame: "screen",
+      render: () => (
+        <DialogExample
+          viewer={marina}
+          refunds={[
+            {
+              ...joaoPaid,
+              returns: [
+                { receiverId: "marina", cents: 1000 },
+                { receiverId: "caio", cents: 2000 },
+              ],
+              correction: { paymentIds: ["pix"], keptCents: 0 },
+            },
+          ]}
+          waitsFor={caio}
+        />
+      ),
+    },
+    {
+      id: "guest-elsewhere",
+      title: "A guest already paid someone else for it",
+      frame: "screen",
+      render: () => (
+        <DialogExample
+          viewer={marina}
+          refunds={[{ ...joaoPaid, returns: [{ receiverId: "caio", cents: 3000 }], correction: null }]}
+          waitsFor={caio}
+        />
+      ),
     },
     {
       id: "simple",

@@ -1,4 +1,7 @@
+import { useId } from "react";
 import { initialsOf } from "@/people/domain/display-name";
+import { guestLook } from "@/people/domain/guest-look";
+import { BrokenCircle } from "@/people/ui/guest-avatar";
 import { avatarStyle } from "@/people/ui/user-avatar";
 import { cn } from "@/shared/ui/cn";
 import styles from "./debt-graph.module.css";
@@ -12,6 +15,8 @@ export interface DebtGraphNode {
   isGuest?: boolean;
 }
 
+const FACE_RADIUS = NODE_RADIUS - 4;
+
 interface GraphNodeProps {
   participant: DebtGraphNode;
   position: { x: number; y: number };
@@ -21,8 +26,9 @@ interface GraphNodeProps {
 }
 
 export function GraphNode({ participant, position, label, accessibleLabel, onSelect }: GraphNodeProps) {
-  const initials = initialsOf(participant.name);
+  const faceId = useId();
   const tone = avatarStyle(participant.id);
+  const look = guestLook(participant.id);
 
   return (
     <g {...(onSelect ? selectable(accessibleLabel ?? participant.name, onSelect) : {})}>
@@ -36,23 +42,46 @@ export function GraphNode({ participant, position, label, accessibleLabel, onSel
           fill="transparent"
         />
       )}
-      <circle
-        cx={position.x}
-        cy={position.y}
-        r={NODE_RADIUS}
-        style={{ fill: tone.backgroundColor, stroke: tone.color }}
-        strokeDasharray={participant.isGuest ? "3 3" : undefined}
-        strokeWidth={1.5}
-      />
-      <text
-        x={position.x}
-        y={position.y + 5}
-        textAnchor="middle"
-        className="text-sm font-semibold pointer-events-none"
-        style={{ fill: tone.color }}
-      >
-        {initials}
-      </text>
+      {participant.isGuest ? (
+        <>
+          <clipPath id={faceId}>
+            <circle cx={position.x} cy={position.y} r={FACE_RADIUS} />
+          </clipPath>
+          <circle cx={position.x} cy={position.y} r={NODE_RADIUS} className="fill-card" />
+          <g transform={`translate(${position.x - NODE_RADIUS} ${position.y - NODE_RADIUS})`}>
+            <BrokenCircle size="md" />
+          </g>
+          <circle cx={position.x} cy={position.y} r={FACE_RADIUS} style={{ fill: `var(--avatar-tone-${look.tone})` }} />
+          <image
+            href={`/guest-animals/${look.animal}.svg`}
+            x={position.x - FACE_RADIUS}
+            y={position.y - FACE_RADIUS}
+            width={FACE_RADIUS * 2}
+            height={FACE_RADIUS * 2}
+            clipPath={`url(#${faceId})`}
+            className="pointer-events-none"
+          />
+        </>
+      ) : (
+        <>
+          <circle
+            cx={position.x}
+            cy={position.y}
+            r={NODE_RADIUS}
+            style={{ fill: tone.backgroundColor, stroke: tone.color }}
+            strokeWidth={1.5}
+          />
+          <text
+            x={position.x}
+            y={position.y + 5}
+            textAnchor="middle"
+            className="text-sm font-semibold pointer-events-none"
+            style={{ fill: tone.color }}
+          >
+            {initialsOf(participant.name)}
+          </text>
+        </>
+      )}
       <text
         x={position.x}
         y={position.y + NODE_RADIUS + 13}

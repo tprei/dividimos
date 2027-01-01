@@ -1,4 +1,5 @@
 import type { ParticipantKind } from "@/ledger/domain/balances";
+import type { GroupLedgerState } from "@/ledger/domain/fold";
 
 export interface PaymentRecord {
   id: string;
@@ -7,6 +8,19 @@ export interface PaymentRecord {
   toUserId: string;
   amountCents: number;
   createdAt: string;
+}
+
+/** A payment being corrected down to `keptCents`. Zero undoes it. */
+export interface PaymentChange {
+  paymentId: string;
+  keptCents: number;
+}
+
+/** What somebody agreed to correct, after reading who gets how much back. */
+export interface AgreedCorrections {
+  changes: readonly PaymentChange[];
+  /** Whether the same people still get the same money back on this ledger. When not, the person has to be asked again. */
+  holdOn: (state: GroupLedgerState) => boolean;
 }
 
 export type SettlementStatus = "confirmed" | "voided";

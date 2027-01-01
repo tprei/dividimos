@@ -20,9 +20,10 @@ const preview = {
   kind: "ready",
   guestId: "guest",
   displayName: "Dani",
-  expenseTitle: "Almoço",
   groupName: "Praia",
-  shareCents: 500,
+  billCount: 1,
+  numbers: { expenseTitle: "Almoço", shareCents: 500, owedCents: 500 },
+  shownAtSeq: 4,
   groupId: "g1",
   currentEpoch: 1,
   sealedKeyring: "\\x01",
@@ -39,8 +40,8 @@ beforeEach(() => {
 });
 
 it.each([
-  ["Praia", "Te colocaram nessa conta como Dani, no grupo Praia."],
-  ["", "Te colocaram nessa conta como Dani."],
+  ["Praia", /^Convite pra Dani, do grupo Praia$/],
+  ["", /^Convite pra Dani$/],
 ])("names the bill, the guest and the share with group name %j", async (groupName, sentence) => {
   vi.mocked(previewGuestClaim).mockResolvedValueOnce({ ...preview, groupName });
   render(<ClaimPageClient />);
@@ -51,6 +52,58 @@ it.each([
   expect(screen.getByRole("button", { name: "Confirmar minha parte" })).toBeEnabled();
 });
 
+it("speaks for the group once the guest is on several bills, and takes them there", async () => {
+  vi.mocked(previewGuestClaim).mockResolvedValue({
+    ...preview,
+    billCount: 14,
+    numbers: { ...preview.numbers, owedCents: 32_000 },
+  });
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+
+  expect(await screen.findByRole("heading", { name: "Praia" })).toBeVisible();
+  expect(screen.getByText("Dani").closest("p")).toHaveTextContent(/^Convite pra Dani$/);
+  expect(screen.getByRole("term")).toHaveTextContent("Falta acertar em 14 contas");
+  expect(screen.getByRole("definition")).toHaveTextContent(/^R\$\s320,00$/);
+  expect(screen.queryByText("Almoço")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
+  expect(mocks.replace).toHaveBeenCalledWith("/app/groups/g1");
+});
+
+it("says there is nothing left to pay", async () => {
+  vi.mocked(previewGuestClaim).mockResolvedValue({
+    ...preview,
+    billCount: 3,
+    numbers: { ...preview.numbers, owedCents: 0 },
+  });
+  render(<ClaimPageClient />);
+
+  expect(await screen.findByText("Tudo acertado")).toBeVisible();
+  expect(screen.getByRole("term")).toHaveTextContent("3 contas");
+  expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+});
+
+it.each([
+  { billCount: 3, bills: "3 contas", landing: "/app/groups/g1" },
+  { billCount: 1, bills: "1 conta", landing: "/app/bill/bill" },
+])(
+  "shows no amount or bill once something changed after the link was made ($bills)",
+  async ({ billCount, bills, landing }) => {
+    vi.mocked(previewGuestClaim).mockResolvedValue({ ...preview, billCount, numbers: null });
+    const user = userEvent.setup();
+    render(<ClaimPageClient />);
+
+    expect(await screen.findByRole("heading", { name: "Praia" })).toBeVisible();
+    expect(screen.getByText("Dani").closest("p")).toHaveTextContent(/^Convite pra Dani$/);
+    expect(screen.getByText(bills)).toBeVisible();
+    expect(screen.queryByText(/R\$|Almoço|Tudo acertado/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
+    expect(mocks.replace).toHaveBeenCalledWith(landing);
+  },
+);
+
 it("tries the link again after the connection failed", async () => {
   vi.mocked(previewGuestClaim).mockRejectedValueOnce(new RequestError("network"));
   const user = userEvent.setup();
@@ -60,6 +113,29 @@ it("tries the link again after the connection failed", async () => {
   await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
 
   expect(await screen.findByRole("heading", { name: "Almoço" })).toBeVisible();
+});
+
+it("shows what changed and waits for another tap when a bill was added after the page opened", async () => {
+  const answer = Promise.withResolvers<typeof grown>();
+  const grown = { ...preview, billCount: 2, numbers: null, shownAtSeq: 9 };
+  vi.mocked(previewGuestClaim).mockResolvedValueOnce(preview).mockReturnValueOnce(answer.promise);
+  vi.mocked(claimGuest).mockRejectedValueOnce(new RequestError("stale_version"));
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+  await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
+
+  expect(await screen.findByRole("status")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Confirmar minha parte" })).not.toBeInTheDocument();
+  await act(async () => answer.resolve(grown));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("As contas mudaram agora. Confira de novo.");
+  expect(screen.getByText("2 contas")).toBeVisible();
+  expect(claimGuest).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
+  expect(claimGuest).toHaveBeenLastCalledWith(credential, 9);
+  expect(mocks.replace).toHaveBeenCalledWith("/app/groups/g1");
 });
 
 it("says a share was already confirmed when someone else got there first", async () => {
@@ -89,7 +165,7 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   history.replaceState(null, "", "/claim?handoff=1");
   const returned = render(<ClaimPageClient />);
   await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
-  expect(claimGuest).toHaveBeenCalledWith(credential);
+  expect(claimGuest).toHaveBeenCalledWith(credential, 4);
   expect(mocks.replace).toHaveBeenCalledWith("/app/bill/bill");
   expect(location.search).toBe("");
   expect(sessionStorage.length).toBe(0);
@@ -143,7 +219,7 @@ it("opens and claims through a short link", async () => {
   await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
 
   expect(previewGuestClaim).toHaveBeenCalledWith(secret);
-  expect(claimGuest).toHaveBeenCalledExactlyOnceWith({ token: null, linkKey: secret });
+  expect(claimGuest).toHaveBeenCalledExactlyOnceWith({ token: null, linkKey: secret }, 4);
   expect(location.href).toBe(`${location.origin}/claim`);
 });
 

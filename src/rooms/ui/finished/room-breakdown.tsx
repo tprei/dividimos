@@ -8,10 +8,11 @@ import { Miniature } from "@/shared/ui/miniature";
 import { Money } from "@/shared/ui/money";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { Button } from "@/shared/ui/button";
-import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
+import type { AssignmentBillBreakdown, RoomBillIndex } from "@/rooms/domain/room";
 
 interface RoomBreakdownProps {
   bill: AssignmentBillBreakdown;
+  seats?: readonly RoomBillIndex[];
   selfParticipantIndex?: number | null;
   heading?: string;
   actionLabel?: string;
@@ -29,6 +30,7 @@ function serviceFeePercentText(basisPoints: number): string {
 
 export function RoomBreakdown({
   bill,
+  seats = [],
   selfParticipantIndex,
   heading = "Conta registrada",
   actionLabel,
@@ -120,7 +122,7 @@ export function RoomBreakdown({
           <h2 id="room-final-board-heading" className="text-base font-medium">
             Quadro final
           </h2>
-          <RoomFinalBoard bill={bill} selfParticipantIndex={selfIndex} />
+          <RoomFinalBoard bill={bill} seats={seats} selfParticipantIndex={selfIndex} />
         </section>
       </div>
 

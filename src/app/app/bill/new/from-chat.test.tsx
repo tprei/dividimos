@@ -1,16 +1,17 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chargeAttempts, draftAttempts } from "@/conversations/application/quick-expense-attempts";
+import { chargeAttempts, draftAttempts, splitAttempts } from "@/conversations/application/quick-expense-attempts";
 import { GroupComposer } from "@/conversations/ui/composer/group-composer";
 import { useQuickExpenses } from "@/conversations/ui/quick-actions/use-quick-expenses";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { __resetAiConsentForTests, grantAiConsent } from "@/expenses/infrastructure/ai-consent";
+import "@/expenses/ui/wizard/type-step";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { ConversationComposer } from "@/shell/ui/conversation-page/conversation-composer";
 import { useAppStore } from "@/store/app-store";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -69,6 +70,84 @@ async function saveInWizard(user: UserEvent, leaveChat: () => void) {
   const { groupId, header, payload } = mocks.createExpense.mock.calls[0][0];
   return { groupId, header, payload };
 }
+
+describe("a bill split from the group chat and one from the wizard", () => {
+  const nina = namedMember("user-nina", "invited", "Nina Teles");
+  const lu = { id: "guest-lu", displayName: "Lu", expenseId: "e1", billCount: 1 };
+  const joao = { id: "guest-joao", displayName: "João", expenseId: "e0", billCount: 1 };
+  const user = (userId: string) => ({ kind: "user", userId });
+  const guest = (guestId: string, displayName: string) => ({ kind: "guest", guestId, displayName });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearAttemptIds();
+    splitAttempts.setState({ entries: {} });
+    mocks.search = new URLSearchParams("groupId=g1");
+    mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
+    useDraftStore.getState().reset();
+    useAppStore.getState().reset();
+  });
+
+  const participantsSent = () => mocks.createExpense.mock.calls.map(([{ payload }]) => payload.participants);
+
+  it.each([
+    {
+      last: "left a member and a guest out",
+      lastBillPeople: [me.id, "user-iracema", "guest-lu"],
+      expected: [user(me.id), user("user-iracema"), guest("guest-lu", "Lu")],
+    },
+    {
+      last: "had somebody who has not accepted the invitation",
+      lastBillPeople: [me.id, "user-nina"],
+      expected: [user(me.id), user("user-nina")],
+    },
+    {
+      last: "was without me",
+      lastBillPeople: ["user-davi", "guest-joao"],
+      expected: [user(me.id), user("user-davi"), guest("guest-joao", "João")],
+    },
+    {
+      last: "had only people who left",
+      lastBillPeople: ["somebody-who-left"],
+      expected: [
+        user(me.id),
+        user("user-iracema"),
+        user("user-davi"),
+        user("user-nina"),
+        guest("guest-lu", "Lu"),
+        guest("guest-joao", "João"),
+      ],
+    },
+  ])("start with the same people when the last bill $last", async ({ lastBillPeople, expected }) => {
+    const trip = snapshot("g1", { members: [alice, iracema, davi, nina], guests: [lu, joao], lastBillPeople });
+    useAppStore.setState({
+      me,
+      groups: { g1: trip },
+      groupOrder: ["g1"],
+      ledgerRead: readyReads("g1"),
+      bootstrapStatus: "ready",
+    });
+    const tap = userEvent.setup();
+    const chat = render(<GroupComposer me={me} group={trip} debts={[]} locked={false} moneyReady />);
+    await tap.click(screen.getByRole("button", { name: "Adicionar" }));
+    await tap.click(screen.getByRole("button", { name: "Dividir conta" }));
+    await tap.type(screen.getByTestId("quick-split-title"), "Uber");
+    await tap.type(screen.getByRole("textbox", { name: "Valor total" }), "84,00");
+    await tap.click(screen.getByTestId("quick-split-confirm"));
+    await waitFor(() => expect(mocks.createExpense).toHaveBeenCalledTimes(1));
+    chat.unmount();
+
+    render(<NewBillPage />);
+    await tap.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Uber");
+    await tap.type(screen.getByRole("textbox", { name: "Valor total" }), "84,00");
+    await tap.click(screen.getByRole("button", { name: "OK" }));
+    await tap.click(screen.getByRole("button", { name: "Salvar conta" }));
+    await waitFor(() => expect(mocks.createExpense).toHaveBeenCalledTimes(2));
+
+    expect(participantsSent()).toEqual([expected, expected]);
+  });
+});
 
 describe("a bill taken from a chat form to the wizard", () => {
   beforeEach(() => {

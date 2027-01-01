@@ -78,7 +78,11 @@ export function TypeStepVoice({ step }: { step: TypeStepState }) {
     <div className="space-y-4">
       <VoiceExpenseButton
         preview
-        members={voiceInGroup ? people.map((m) => ({ handle: m.handle, name: m.name })) : []}
+        members={
+          voiceInGroup
+            ? people.filter(({ guestLabel }) => guestLabel === undefined).map(({ handle, name }) => ({ handle, name }))
+            : []
+        }
         onResult={handleVoiceResult}
         onError={handleVoiceError}
         onRecordStart={handleVoiceRecordStart}

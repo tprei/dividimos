@@ -3,7 +3,7 @@
 import { ArrowLeft, Contact, QrCode, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { PeoplePicker } from "@/expenses/ui/wizard/people-picker";
+import { PeoplePicker, type GroupGuestOption } from "@/expenses/ui/wizard/people-picker";
 import type { Me, Person } from "@/people/domain/person";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
@@ -25,9 +25,12 @@ export interface FindPersonProps {
   /** Offers known people before anything is typed, for when they are not on the screen behind. */
   showSuggestions: boolean;
   hasContactPicker: boolean;
+  /** People with no account who are already in the bill's group. */
+  groupGuests: readonly GroupGuestOption[];
   onPickContacts: () => Promise<void>;
   onAddPerson: (person: Person) => void;
   onAddGuest: (name: string) => void;
+  onAddGroupGuest: (id: string) => void;
 }
 
 /** Finds someone known, adds a guest by name or looks up an exact @, with contacts and QR one tap away. */
@@ -36,9 +39,11 @@ export function FindPerson({
   selectedIds,
   showSuggestions,
   hasContactPicker,
+  groupGuests,
   onPickContacts,
   onAddPerson,
   onAddGuest,
+  onAddGroupGuest,
 }: FindPersonProps) {
   const [scanning, setScanning] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -62,9 +67,10 @@ export function FindPerson({
         selectedIds={selectedIds}
         showSuggestions={showSuggestions}
         autoFocus
-        emptyHint="Quem não tem conta entra só com o nome e recebe a parte por um link."
+        groupGuests={groupGuests}
         onAddPerson={onAddPerson}
         onAddGuest={onAddGuest}
+        onAddGroupGuest={onAddGroupGuest}
       />
       <div className="flex flex-wrap gap-2">
         {hasContactPicker && (

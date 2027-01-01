@@ -1,5 +1,6 @@
 import { selectTransfers } from "@/groups/application/group-transfers";
 import { selectMoneyRead, selectGroup } from "@/groups/application/money-read";
+import { guestOwedCents, userNetCents } from "@/ledger/domain/group-balances";
 import type { AppState } from "@/store/app-store";
 
 /**
@@ -23,4 +24,14 @@ export function selectGuestReceiptCents(state: AppState, groupId: string, guestI
   if (selectMoneyRead(state, groupId) !== "ready") return 0;
   if (!selectGroup(state, groupId)?.guests.some((guest) => guest.id === guestId)) return 0;
   return selectPairEdgeCents(state, groupId, guestId, creditorId);
+}
+
+/** Everything a member owes in the group, whoever it is owed to: the most they can pay anyone. */
+export function selectMemberDebtCents(state: AppState, groupId: string, userId: string): number {
+  return Math.max(0, -userNetCents(selectGroup(state, groupId)?.balances ?? [], userId));
+}
+
+/** Everything the guest owes in the group, whoever it is owed to: the most they can pay anyone. */
+export function selectGuestDebtCents(state: AppState, groupId: string, guestId: string): number {
+  return guestOwedCents(selectGroup(state, groupId)?.balances ?? [], guestId);
 }

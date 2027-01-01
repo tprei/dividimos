@@ -13,7 +13,11 @@ import { useAppStore } from "@/store/app-store";
 
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() }));
-vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn(), revokeGuestClaimToken: vi.fn() }));
+vi.mock("@/groups/application/claim-guest", () => ({
+  createGuestClaimToken: vi.fn(),
+  renewGuestClaimToken: vi.fn(() => new Promise(() => undefined)),
+  revokeGuestClaimToken: vi.fn(),
+}));
 
 const me: Me = {
   id: "user-1",
@@ -45,11 +49,7 @@ function detail(claimLinkGeneration: number) {
     expense: { currentVersionNo: 1 },
     current: { title: "Churrasco" },
     participants: [
-      {
-        shareCents: 302,
-        kind: "guest",
-        guest: { id: "guest-1", displayName: "Lucas", claimedBy: null, claimLinkGeneration },
-      },
+      { shareCents: 302, kind: "guest", guest: { id: "guest-1", displayName: "Lucas", claimLinkGeneration } },
     ],
   } as unknown as ExpenseDetail;
 }

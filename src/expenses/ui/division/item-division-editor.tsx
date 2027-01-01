@@ -101,7 +101,7 @@ export function ItemDivisionEditor({
       emptyText="Escolha quem consumiu."
       shareVerb="consumiu"
       remainderCents={split.remainderCents}
-      outText="fora"
+      fadesOut
     />
   );
 }

@@ -48,7 +48,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
     voiceResult,
     voiceError,
     voiceMembers,
-    modalMembers,
+    reviewPeople,
     discardDialogOpen,
     draftSnapshot,
     toggleVoiceInput,
@@ -128,7 +128,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
                   <VoiceReview
                     result={voiceResult}
                     me={user}
-                    people={modalMembers}
+                    people={reviewPeople}
                     inGroup
                     onConfirm={handleVoiceConfirm}
                     onCancel={handleVoiceCancel}

@@ -10,7 +10,7 @@ import { GroupExpensesSection } from "@/expenses/ui/list/group-expenses-section"
 import "@/expenses/ui/wizard/type-step";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -140,6 +140,7 @@ beforeEach(() => {
       g2: snapshot("g2", { group: { ...snapshot("g2").group, name: "Vôlei de praia" }, members: volleyball }),
     },
     groupOrder: ["g1", "g2"],
+    ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
   grantAiConsent(me.id);
@@ -150,7 +151,7 @@ afterEach(() => {
 });
 
 describe("a bill spoken in the wizard", () => {
-  it("takes the member and the guest it names into the group it started from", async () => {
+  async function speakOfNairAndZeca() {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -168,14 +169,82 @@ describe("a bill spoken in the wizard", () => {
     await user.click(await screen.findByRole("button", { name: "Falar" }));
     await user.click(button("Gravar conta"));
     await screen.findByRole("region", { name: "Confira sua conta" });
+    return user;
+  }
+
+  it("takes the member and the guest it names into the group it started from", async () => {
+    const user = await speakOfNairAndZeca();
     await user.click(button("Atribuir Zeca"));
     await user.click(await screen.findByRole("button", { name: "Adicionar Zeca como convidado" }));
     await user.click(button("Confirmar"));
-
     const draft = useDraftStore.getState();
     expect(draft.expense).toMatchObject({ title: "Rede nova", groupId: "g2" });
     expect(draft.participants.map((person) => person.id)).toEqual([me.id, nair.userId]);
-    expect(draft.guests.map((guest) => guest.name)).toEqual(["Zeca"]);
+    expect(draft.guests).toMatchObject([{ name: "Zeca", remoteId: null }]);
+  });
+
+  it("takes a guest it names for the one the group already has", async () => {
+    const { groups } = useAppStore.getState();
+    const zeca = { id: "guest-zeca", displayName: "Zeca", expenseId: "net", billCount: 1 };
+    useAppStore.setState({ groups: { ...groups, g2: { ...groups.g2, guests: [zeca] } } });
+    const user = await speakOfNairAndZeca();
+    await user.click(button("Confirmar"));
+    expect(useDraftStore.getState().guests).toEqual([{ id: zeca.id, name: "Zeca", remoteId: zeca.id }]);
+  });
+});
+
+describe("a bill spoken in a group that has guests", () => {
+  it("uses the guest the group already has instead of creating another one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ...SPOKEN,
+          participants: [{ spokenName: "Mari", matchedHandle: null, confidence: "low" }],
+        }),
+      ),
+    );
+    const guests = [{ id: "guest-mari", displayName: "Mari", expenseId: "e1", billCount: 1 }];
+    useAppStore.setState((state) => ({ groups: { ...state.groups, g2: { ...state.groups.g2, guests } } }));
+    const user = userEvent.setup();
+    openGroupBills();
+    await speakBill(user);
+    expect(screen.getByText("Convidado existente")).toBeInTheDocument();
+    await user.click(button("Confirmar"));
+
+    expect(useDraftStore.getState().guests).toEqual([{ id: "guest-mari", name: "Mari", remoteId: "guest-mari" }]);
+  });
+
+  it("asks which one it is when two have the name, and a new guest is a third person", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ...SPOKEN,
+          participants: [{ spokenName: "João", matchedHandle: null, confidence: "low" }],
+        }),
+      ),
+    );
+    const guests = ["guest-joao-1", "guest-joao-2"].map((id) => ({
+      id,
+      displayName: "João",
+      expenseId: "e1",
+      billCount: 1,
+    }));
+    useAppStore.setState((state) => ({ groups: { ...state.groups, g2: { ...state.groups.g2, guests } } }));
+    const user = userEvent.setup();
+    openGroupBills();
+    await speakBill(user);
+    expect(screen.queryByText("Convidado existente")).not.toBeInTheDocument();
+    await user.click(button(/^Atribuir/));
+    await user.click(button("Adicionar João como convidado"));
+    expect(screen.getByText("Novo convidado")).toBeInTheDocument();
+    await user.click(button("Confirmar"));
+
+    const [added, ...others] = useDraftStore.getState().guests;
+    expect(others).toEqual([]);
+    expect(added).toMatchObject({ name: "João 3", remoteId: null });
+    expect(["guest-joao-1", "guest-joao-2"]).not.toContain(added.mintedId);
   });
 });
 

@@ -3,7 +3,7 @@
 import { Receipt, Share2, Trash2, UserPlus } from "lucide-react";
 import type { RefObject } from "react";
 import toast from "react-hot-toast";
-import type { ExpenseDetail, RoomExpenseMetadata } from "@/ledger/domain/expense-record";
+import type { ExpenseDetail, Participant, RoomExpenseMetadata } from "@/ledger/domain/expense-record";
 import { copyText } from "@/shared/device/clipboard";
 import { haptics } from "@/shared/device/haptics";
 import { shareLink } from "@/shared/device/share";
@@ -29,11 +29,11 @@ export function ExpenseActionsMenu({
   isDeleted: boolean;
   canManage: boolean;
   assignmentRoom: RoomExpenseMetadata | undefined;
-  onInvite: (participantIndex: number) => void;
+  onInvite: (guest: Participant) => void;
   onDelete: () => void;
 }) {
   const { opening, openRoom } = useOpenExpenseRoom({ groupId: detail.group.id, menuOpen: open });
-  const unclaimedGuest = detail.participants.find((p) => p.guest?.claimedBy === null);
+  const guest = detail.participants.find((participant) => participant.guest !== null);
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -63,13 +63,13 @@ export function ExpenseActionsMenu({
           <Share2 className="size-4" />
           Compartilhar conta
         </Button>
-        {!isDeleted && unclaimedGuest && (
+        {!isDeleted && guest && (
           <Button
             variant="ghost"
             className="w-full justify-start"
             onClick={() => {
               onOpenChange(false);
-              onInvite(unclaimedGuest.participantIndex);
+              onInvite(guest);
             }}
           >
             <UserPlus className="size-4" />

@@ -1,4 +1,4 @@
-import type { GroupSpending, GroupGuest } from "@/ledger/domain/spending";
+import type { FormerGuest, GroupGuest, GroupSpending } from "@/ledger/domain/spending";
 import type { PaymentRecord, Settlement } from "@/ledger/domain/settlement-record";
 import type {
   ExpenseReadHealth,
@@ -15,6 +15,7 @@ import { checkContentAgainstMoney } from "@/ledger/domain/build-facts";
 import { type ExpenseCurrentVersion, type ExpenseFoldEntry, type GroupLedgerState } from "./fold";
 import { groupSpendingOf as groupSpendingFoldOf } from "./group-spending";
 import { expenseShareOf, payerOf } from "./group-balances";
+import { assignmentsByAccount, moneyByAccount, type MoneyByAccount } from "./by-account";
 import { buildChangeSummary } from "./change-summary";
 import { discountCentsOf, type ExpenseContent, type MoneyV1 } from "./facts";
 
@@ -75,7 +76,7 @@ export function byCreatedAtDescIdDesc(
   return 0;
 }
 
-function payloadOf(money: MoneyV1, content: ExpenseContent): ExpensePayload {
+function payloadOf({ money, placeOf }: MoneyByAccount, content: ExpenseContent): ExpensePayload {
   return {
     items: content.items.map((item) => ({
       description: item.description,
@@ -84,54 +85,25 @@ function payloadOf(money: MoneyV1, content: ExpenseContent): ExpensePayload {
       totalPriceCents: item.totalPriceCents,
       ...(item.icon === null ? {} : { icon: item.icon }),
     })),
-    participants: money.participants.map((participant) =>
-      participant.kind === "user"
-        ? { kind: "user" as const, userId: participant.userId }
-        : {
-            kind: "guest" as const,
-            guestId: participant.guestId,
-            displayName: participant.displayName,
-          },
-    ),
-    shares: [...money.shares],
-    payers: money.payers.map((payer) => ({ ...payer })),
-    itemAssignments: content.itemAssignments?.map((row) => ({ ...row })) ?? null,
+    participants: money.participants,
+    shares: money.shares,
+    payers: money.payers,
+    itemAssignments: content.itemAssignments && assignmentsByAccount(content.itemAssignments, placeOf),
     splitMethod: content.splitMethod,
   };
 }
 
-function participantsOf(state: GroupLedgerState, money: MoneyV1, meta: LedgerMeta): Participant[] {
-  const paid = new Array<number>(money.participants.length).fill(0);
-  for (const payer of money.payers) {
-    if (payer.participantIndex >= 0 && payer.participantIndex < paid.length) {
-      paid[payer.participantIndex] += payer.amountCents;
-    }
-  }
-  return money.participants.map((participant, index): Participant => {
+function participantsOf({ participants, shares, payers }: MoneyV1, meta: LedgerMeta): Participant[] {
+  const paid = participants.map(() => 0);
+  for (const { participantIndex, amountCents } of payers) paid[participantIndex] += amountCents;
+  return participants.map((participant, participantIndex): Participant => {
+    const part = { participantIndex, shareCents: shares[participantIndex], paidCents: paid[participantIndex] };
     if (participant.kind === "user") {
-      return {
-        participantIndex: index,
-        kind: "user",
-        shareCents: money.shares[index] ?? 0,
-        paidCents: paid[index],
-        user: meta.profiles.get(participant.userId) ?? null,
-        guest: null,
-      };
+      return { ...part, kind: "user", user: meta.profiles.get(participant.userId) ?? null, guest: null };
     }
-    const claimerId = state.guestClaims.get(participant.guestId);
-    return {
-      participantIndex: index,
-      kind: "guest",
-      shareCents: money.shares[index] ?? 0,
-      paidCents: paid[index],
-      user: claimerId === undefined ? null : (meta.profiles.get(claimerId) ?? null),
-      guest: {
-        id: participant.guestId,
-        displayName: participant.displayName,
-        claimedBy: claimerId ?? null,
-        claimLinkGeneration: meta.guestClaimLinkGenerations.get(participant.guestId) ?? 0,
-      },
-    };
+    const { guestId: id, displayName } = participant;
+    const claimLinkGeneration = meta.guestClaimLinkGenerations.get(id) ?? 0;
+    return { ...part, kind: "guest", user: null, guest: { id, displayName, claimLinkGeneration } };
   });
 }
 
@@ -205,7 +177,7 @@ export function expenseSummariesOf(input: {
       totalCents: current.money.totalCents,
       myShareCents: shares.myShareCents,
       myPaidCents: shares.myPaidCents,
-      participantCount: current.money.participants.length,
+      participantCount: moneyByAccount(state.guestClaims, current.money).money.participants.length,
     });
   }
   return rows.sort(byCreatedAtDescIdDesc);
@@ -232,6 +204,7 @@ export function expenseDetailOf(input: {
     const row = versionRowOf(meta, current, expenseId, record.versionNo);
     const content = contentAt(contents, expenseId, record.versionNo);
     if (row === null || content === null) continue;
+    const byAccount = moneyByAccount(state.guestClaims, row.money);
     const previousNo = previousValidVersionNo(entry, record.versionNo);
     const previous = previousNo === null ? null : versionRowOf(meta, current, expenseId, previousNo);
     const previousContent = previousNo === null ? null : contentAt(contents, expenseId, previousNo);
@@ -248,13 +221,12 @@ export function expenseDetailOf(input: {
       serviceFeeBasisPoints: content.serviceFeeBasisPoints,
       fixedFeeCents: content.fixedFeeCents,
       discountCents: discountCentsOf(content),
-      payload: payloadOf(row.money, content),
+      payload: payloadOf(byAccount, content),
       changeSummary:
         previous !== null && previousContent !== null
           ? buildChangeSummary(
-              { money: previous.money, title: previousContent.title },
-              { money: row.money, title: content.title },
-              state.guestClaims,
+              { money: moneyByAccount(state.guestClaims, previous.money).money, title: previousContent.title },
+              { money: byAccount.money, title: content.title },
             )
           : null,
     });
@@ -280,7 +252,7 @@ export function expenseDetailOf(input: {
     expense,
     current: currentVersion,
     versions,
-    participants: participantsOf(state, current.money, meta),
+    participants: participantsOf(moneyByAccount(state.guestClaims, current.money).money, meta),
     group: meta.group,
   };
 }
@@ -306,31 +278,54 @@ export function groupSpendingOf(state: GroupLedgerState, profiles: ReadonlyMap<s
   };
 }
 
+/** Each guest on an active bill, once however many they are on, with the bill that changed last. */
 export function guestsOf(state: GroupLedgerState): GroupGuest[] {
-  const guests: GroupGuest[] = [];
-  for (const [guestId, expenseId] of state.guestOwners) {
-    if (state.guestClaims.has(guestId)) continue;
-    const entry = state.expenses.get(expenseId);
-    const current = entry?.current ?? null;
-    if (current === null || current.lifecycle !== "active") continue;
-    const participant = current.money.participants.find(
-      (candidate) => candidate.kind === "guest" && candidate.guestId === guestId,
-    );
-    if (participant === undefined || participant.kind !== "guest") continue;
-    guests.push({ id: guestId, displayName: participant.displayName, expenseId });
+  const bills = [...state.expenses]
+    .flatMap(([expenseId, { current, versions }]) => {
+      if (current?.lifecycle !== "active") return [];
+      const written = versions.findLast(({ versionNo, valid }) => valid && versionNo === current.versionNo);
+      const { participants } = current.money;
+      return [{ expenseId, participants, seq: written?.seq ?? 0 }];
+    })
+    .sort((a, b) => a.seq - b.seq);
+  const guests = new Map<string, GroupGuest>();
+  for (const { expenseId, participants } of bills) {
+    for (const participant of participants) {
+      if (participant.kind === "user" || state.guestClaims.has(participant.guestId)) continue;
+      const { guestId: id, displayName } = participant;
+      const before = guests.get(id);
+      guests.set(id, {
+        id,
+        displayName: state.guestLabels.get(id) ?? displayName,
+        expenseId,
+        billCount: (before?.billCount ?? 0) + 1,
+      });
+    }
   }
-  return guests.sort((a, b) => (a.id < b.id ? -1 : 1));
+  return [...guests.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
-export function formerGuestsOf(state: GroupLedgerState): GroupGuest[] {
-  const current = new Set(guestsOf(state).map((guest) => guest.id));
-  const formers: GroupGuest[] = [];
-  for (const [guestId, displayName] of state.guestLabels) {
-    const expenseId = state.guestOwners.get(guestId);
-    if (expenseId === undefined || current.has(guestId)) continue;
-    formers.push({ id: guestId, displayName, expenseId, claimedBy: state.guestClaims.get(guestId) });
+/** Who shares the active bill recorded last, by account or guest id. The next bill starts from them. */
+export function lastBillPeopleOf(state: GroupLedgerState): string[] {
+  let newest: { recordedSeq: number; money: MoneyV1 } | null = null;
+  for (const { current, versions } of state.expenses.values()) {
+    if (current?.lifecycle !== "active") continue;
+    const recordedSeq = versions[0]?.seq ?? 0;
+    if (newest === null || recordedSeq > newest.recordedSeq) newest = { recordedSeq, money: current.money };
   }
-  return formers.sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (newest === null) return [];
+  const { participants, shares } = moneyByAccount(state.guestClaims, newest.money).money;
+  return participants
+    .filter((_, index) => shares[index] > 0)
+    .map((participant) => (participant.kind === "user" ? participant.userId : participant.guestId));
+}
+
+export function formerGuestsOf(state: GroupLedgerState): FormerGuest[] {
+  const current = new Set(guestsOf(state).map((guest) => guest.id));
+  return [...state.guestLabels]
+    .filter(([id]) => !current.has(id))
+    .map(([id, displayName]) => ({ id, displayName, claimedBy: state.guestClaims.get(id) }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 /**

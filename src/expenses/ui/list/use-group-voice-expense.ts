@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { GroupMember } from "@/groups/domain/group";
 import { acceptedMembers } from "@/groups/domain/membership";
 import type { Person } from "@/people/domain/person";
+import { voiceGuests } from "@/expenses/application/voice-people";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { draftSummary, hasMeaningfulDraft, UNTITLED_BILL } from "@/expenses/domain/draft-content";
 import { useDraftStore } from "@/expenses/application/draft-store";
@@ -13,6 +14,7 @@ import { startBillFromVoice } from "@/expenses/ui/voice/start-bill-from-voice";
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import { refuseWhileSavePending } from "@/expenses/ui/wizard/pending-create";
 import { haptics } from "@/shared/device/haptics";
+import { useAppStore } from "@/store/app-store";
 
 interface GroupVoiceExpenseOptions {
   groupId: string;
@@ -37,10 +39,14 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     isEdit: boolean;
   } | null>(null);
 
-  const { voiceMembers, modalMembers } = useMemo(() => {
+  const group = useAppStore((state) => state.groups[groupId]);
+  const { voiceMembers, reviewPeople } = useMemo(() => {
     const people = acceptedMembers(members).map((member) => member.user);
-    return { voiceMembers: people.map(({ handle, name }) => ({ handle, name })), modalMembers: people };
-  }, [members]);
+    return {
+      voiceMembers: people.map(({ handle, name }) => ({ handle, name })),
+      reviewPeople: [...people, ...voiceGuests(group)],
+    };
+  }, [members, group]);
 
   const toggleVoiceInput = () => {
     haptics.selectionChanged();
@@ -116,7 +122,7 @@ export function useGroupVoiceExpense({ groupId, members, user }: GroupVoiceExpen
     voiceResult,
     voiceError,
     voiceMembers,
-    modalMembers,
+    reviewPeople,
     discardDialogOpen,
     draftSnapshot,
     toggleVoiceInput,

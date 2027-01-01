@@ -8,7 +8,7 @@ interface GroupPersonAvatarProps {
   className?: string;
 }
 
-/** A payer or recipient: guests keep their dashed outline. */
+/** A payer or recipient, with or without an account. */
 export function GroupPersonAvatar({ person, size = "sm", className }: GroupPersonAvatarProps) {
   if (person.isGuest) return <GuestAvatar id={person.id} name={person.name} size={size} className={className} />;
   return (

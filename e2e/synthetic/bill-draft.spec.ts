@@ -46,6 +46,8 @@ test.describe("Bill draft", () => {
       shares: [3000, 3000, 3000],
       payers: [{ participantIndex: 0, amountCents: 9000 }],
     });
+    // Zeca is not on the group's last bill, so only the edit left open could bring him to the new one.
+    await seed.createExpense(group.id, alice.id, [alice.id, bob.id], { title: "Bola nova", totalCents: 8000 });
     await loginAs(alice, { navigate: false });
 
     await page.goto(`/app/bill/${recorded.id}`);
@@ -65,7 +67,7 @@ test.describe("Bill draft", () => {
     await page.getByRole("button", { name: "Descartar rascunho" }).click();
 
     await expect(page.getByRole("button", { name: /^Com.*Quadra de quinta/ })).toBeVisible();
-    await expect(page.getByText("Zeca")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Divide/ })).toContainText("Igual entre 2");
     await page.getByRole("button", { name: "Salvar conta" }).click();
     await expect(page).toHaveURL(/\/app\/bill\/(?!new)[0-9a-f-]{36}$/, { timeout: 15000 });
 
@@ -164,6 +166,7 @@ test.describe("Bill draft", () => {
     await second.goto("/app/bill/new");
     await second.getByRole("button", { name: "Continuar", exact: true }).click();
     await second.getByRole("button", { name: /^Com Rancho do Peri/ }).click();
+    await second.getByRole("button", { name: /^Rancho do Peri/ }).click();
     await second.getByRole("button", { name: "Sítio do Tatu" }).click();
     await expect(second.getByRole("button", { name: /^Com Sítio do Tatu/ })).toBeVisible();
 
@@ -198,6 +201,7 @@ test.describe("Bill draft", () => {
     await total.pressSequentially("1,352.68");
     await expect(page.getByRole("button", { name: "Salvar conta" })).toBeDisabled();
     await page.getByRole("button", { name: /^Com Almoço da firma/ }).click();
+    await page.getByRole("button", { name: /^Almoço da firma/ }).click();
     await page.getByRole("button", { name: "Vizinhos do bloco" }).click();
 
     await expect(total).toHaveValue("1,352.68");

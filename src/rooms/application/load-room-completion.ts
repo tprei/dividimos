@@ -38,6 +38,7 @@ export async function loadRoomCompletion(roomId: string): Promise<RoomCompletion
     roomId,
     bill: withErasedParticipants({ bill, participantIndexes, roomParticipants: view.room.participants }),
     action: wire.action,
+    seats: participantIndexes,
     selfParticipantIndex:
       participantIndexes.find(({ roomParticipantId }) => roomParticipantId === view.room.selfParticipantId)?.index ??
       null,

@@ -8,6 +8,7 @@ import { playSound } from "@/shared/device/sounds";
 import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
 import { createExpense, editExpense, expenseGroupId, isExpenseRecorded } from "@/expenses/application/save-expense";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
+import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 import { endsAttempt } from "@/ledger/infrastructure/attempt-storage";
 import { createExpenseWithGroup } from "@/expenses/application/create-expense-with-group";
 import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
@@ -42,7 +43,7 @@ export type GroupPlan =
   | { kind: "none" }
   | { kind: "invalid" };
 
-/** Someone with no account in a bill that was just saved, who still has to get a link. */
+/** Someone with no account who came in on a bill that was just saved, and still has to get their one link. */
 export interface SavedGuest {
   participantIndex: number;
   /** Who they were in the draft, until the saved bill gives them an id. */
@@ -66,21 +67,26 @@ function savedBill(
   draftGuests: readonly Guest[],
 ): SavedBill {
   // Guests go into the payload in draft order, so the n-th one there is the n-th one here.
-  const involved = payload.participants.flatMap((participant, participantIndex) =>
-    participant.kind === "guest" ? [{ participantIndex, name: participant.displayName }] : [],
-  );
+  const involved = payload.participants
+    .flatMap((participant, participantIndex) =>
+      participant.kind === "guest" ? [{ ...participant, participantIndex }] : [],
+    )
+    .map((guest, index) => ({ ...guest, draftGuest: draftGuests[index] }));
   return {
     expenseId,
     title: header.title,
     occurredOn: header.occurredOn,
     totalCents: header.totalCents,
-    guests: involved.map(({ participantIndex, name }, index) => ({
-      participantIndex,
-      draftId: draftGuests[index]?.id ?? name,
-      name,
-      shareCents: payload.shares[participantIndex],
-      phone: draftGuests[index]?.phone || null,
-    })),
+    // Whoever was already a guest of the group keeps the link they have.
+    guests: involved
+      .filter(({ draftGuest }) => !draftGuest?.remoteId)
+      .map(({ participantIndex, displayName, draftGuest }) => ({
+        participantIndex,
+        draftId: draftGuest?.id ?? displayName,
+        name: displayName,
+        shareCents: payload.shares[participantIndex],
+        phone: draftGuest?.phone || null,
+      })),
   };
 }
 
@@ -248,7 +254,7 @@ export function useWizardSubmit({
   const inFlight = useRef(false);
 
   const submit = useCallback(
-    async (planGroup: () => Promise<GroupPlan>): Promise<boolean> => {
+    async (planGroup: () => Promise<GroupPlan>, corrections: AgreedCorrections | null = null): Promise<boolean> => {
       if (inFlight.current) return false;
 
       const session = currentSession();
@@ -283,7 +289,7 @@ export function useWizardSubmit({
             await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true), isStillWanted);
             if (!isStillWanted()) return false;
             await editSlot.run(
-              JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload }),
+              JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload, corrections }),
               async () =>
                 newEditIntent({
                   groupId,
@@ -291,6 +297,7 @@ export function useWizardSubmit({
                   expectedVersionNo: versionNo,
                   header,
                   payload,
+                  corrections,
                 }),
               editExpense,
             );
@@ -366,6 +373,8 @@ export function useWizardSubmit({
           const mayStillArrive = state.pendingCreate !== null && !isIdUsedUp(error);
           if (!mayStillArrive) useDraftStore.getState().rotateDraftKey();
         }
+        // Whoever showed the numbers asks again with the new ones.
+        if (error instanceof RequestError && error.code === "refund_changed") throw error;
         if (error instanceof RequestError && error.code === "stale_version") {
           if (isCurrentDraft(session, state.draftKey, editExpenseId)) {
             onStaleVersion();

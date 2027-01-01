@@ -2,16 +2,17 @@
 
 import { Users2 } from "lucide-react";
 import { useState } from "react";
-import { GuestPayerNotice, PayerSplit } from "@/expenses/ui/division/payer-split";
+import { PayerSplit } from "@/expenses/ui/division/payer-split";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { CheckLine } from "@/expenses/ui/wizard/check-line";
-import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
+import { payerChoices, payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { eachPart } from "@/expenses/ui/wizard/share-text";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import { formatBRL } from "@/shared/kernel/cents";
 import { namesInLine } from "@/people/domain/display-name";
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { AddPersonTile, PersonTile, PersonTileGrid } from "@/people/ui/person-tile";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
 
 export interface PayerLineProps {
@@ -24,7 +25,7 @@ export interface PayerLineProps {
 export function PayerLine({ form, open, onOpenChange }: PayerLineProps) {
   const { payers, people } = form;
   const { draft, centsById } = payers;
-  const candidates = people.splitPeople.filter((person) => people.participantIds.includes(person.id));
+  const candidates = payerChoices(people.splitPeople);
   const paying = candidates.filter((person) => draft.included.includes(person.id));
   const paidTogether = paying.length > 1 || draft.mode !== "equal";
   const [together, setTogether] = useState(false);
@@ -43,36 +44,33 @@ export function PayerLine({ form, open, onOpenChange }: PayerLineProps) {
       }}
     >
       {paidTogether || together ? (
-        <PayerSplit {...payerSplitProps(payers, candidates)} hasGuests={people.hasGuests} />
+        <PayerSplit {...payerSplitProps(payers, candidates)} />
       ) : (
-        <div className="space-y-2">
-          <PersonTileGrid
-            label="Quem pagou"
-            size="sm"
-            words={[...candidates.map((person) => person.label), "Mais", "gente"]}
-          >
-            {candidates.map((person) => (
-              <PersonTile
-                key={person.id}
-                {...person}
-                size="sm"
-                selected={draft.included.includes(person.id)}
-                onPress={() => {
-                  payers.only(person.id);
-                  onOpenChange(false);
-                }}
-              />
-            ))}
-            <AddPersonTile
-              label="Mais gente"
-              actionLabel="Mais de uma pessoa pagou"
+        <PersonTileGrid
+          label="Quem pagou"
+          size="sm"
+          words={[...candidates.map((person) => person.label), "Mais", "gente"]}
+        >
+          {candidates.map((person) => (
+            <PersonTile
+              key={person.id}
+              {...person}
               size="sm"
-              icon={<Users2 aria-hidden="true" />}
-              onPress={() => setTogether(true)}
+              selected={draft.included.includes(person.id)}
+              onPress={() => {
+                payers.only(person.id);
+                onOpenChange(false);
+              }}
             />
-          </PersonTileGrid>
-          {people.hasGuests && <GuestPayerNotice />}
-        </div>
+          ))}
+          <AddPersonTile
+            label="Mais gente"
+            actionLabel="Mais de uma pessoa pagou"
+            size="sm"
+            icon={<Users2 aria-hidden="true" />}
+            onPress={() => setTogether(true)}
+          />
+        </PersonTileGrid>
       )}
     </CheckLine>
   );
@@ -95,5 +93,6 @@ function payerNote(
 
 function PayerAvatar({ payer }: { payer: SplitPerson | undefined }) {
   if (!payer) return null;
+  if (payer.isGuest) return <GuestAvatar id={payer.id} name={payer.name} size="sm" />;
   return <UserAvatar id={payer.id} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" />;
 }

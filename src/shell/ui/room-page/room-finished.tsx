@@ -67,6 +67,7 @@ export function RoomFinished({ view, finished, pageError, justRecorded, onBack }
       )}
       <RoomBreakdown
         bill={completion.bill}
+        seats={completion.seats}
         selfParticipantIndex={completion.selfParticipantIndex}
         heading={headingFor(view)}
         actionLabel={ACTION_LABELS[completion.action.kind]}

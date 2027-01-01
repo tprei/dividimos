@@ -17,6 +17,7 @@ import { Money } from "@/shared/ui/money";
 import { useMe } from "@/people/ui/use-me";
 import { attributePayers, ownPart } from "@/expenses/domain/expense-attribution";
 import { canManageExpense, canRestoreExpense } from "@/expenses/domain/expense-policy";
+import type { Participant } from "@/ledger/domain/expense-record";
 import { displayNames } from "@/people/domain/display-name";
 import { fullDate, shortDate } from "@/shared/kernel/dates";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
@@ -38,7 +39,7 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
   const { restoring, restore } = useRestoreExpense(expenseId);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLButtonElement>(null);
-  const [inviteIndex, setInviteIndex] = useState<number | null>(null);
+  const [invited, setInvited] = useState<Participant | null>(null);
   const [roomSection, setRoomSection] = useState({ expenseId, value: "people" });
   const activeRoomSection = roomSection.expenseId === expenseId ? roomSection.value : "people";
   const read = useAppStore((s) => s.reads[expenseReadKey(expenseId)] ?? IDLE_READ);
@@ -64,8 +65,8 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
   const isDeleted = expense.status === "deleted";
   const canManage = canManageExpense(assignmentRoom, me?.id);
   const canRestore = canRestoreExpense(detail, assignmentRoom, me?.id);
-  const inviteParticipant =
-    inviteIndex === null ? null : (detail.participants.find((p) => p.participantIndex === inviteIndex) ?? null);
+  // Once a guest claims their place the bill lists their account, so the invite keeps who it was opened for.
+  const inviting = detail.participants.find((p) => p.guest !== null && p.guest.id === invited?.guest?.id) ?? invited;
   const names = displayNames(
     detail.participants.map((p) => ({
       id: people.participantId(p.participantIndex),
@@ -126,7 +127,7 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
         isDeleted={isDeleted}
         canManage={canManage}
         assignmentRoom={assignmentRoom}
-        onInvite={setInviteIndex}
+        onInvite={setInvited}
         onDelete={() => onDelete({ id: expenseId, groupId: detail.group.id, title: current.title })}
       />
       <ExpenseDetailBody
@@ -137,21 +138,20 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
         assignmentRoom={assignmentRoom}
         activeRoomSection={activeRoomSection}
         onRoomSectionChange={(value) => setRoomSection({ expenseId, value })}
-        onInvite={setInviteIndex}
+        onInvite={setInvited}
         people={people}
       />
 
-      {!isDeleted && inviteParticipant?.guest && (
+      {!isDeleted && inviting?.guest && (
         <GuestInviteDialog
           open
           onOpenChange={(open) => {
-            if (!open) setInviteIndex(null);
+            if (!open) setInvited(null);
           }}
-          guest={inviteParticipant.guest}
-          shareCents={inviteParticipant.shareCents}
+          guest={inviting.guest}
+          shareCents={inviting.shareCents}
           expenseTitle={current.title}
           expenseId={expenseId}
-          billVersionNo={detail.expense.currentVersionNo}
           groupId={detail.group.id}
         />
       )}

@@ -84,7 +84,7 @@ describe("debtRowsForGroup", () => {
         { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
       ],
       balances: [balance("user", me.id, -8000), balance("user", carol.id, 5000), balance("guest", "guest-1", 3000)],
-      guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
+      guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
     });
 
     const rows = debtRowsForGroup(group, me.id);
@@ -229,7 +229,7 @@ describe("debtRowsForGroup", () => {
     const group = snapshot("g6", {
       members: [{ groupId: "g6", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me }],
       balances: [balance("user", me.id, -4143), balance("guest", "guest-ana", 4143)],
-      formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga", expenseId: "exp-1" }],
+      formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga" }],
     });
 
     expect(debtRowsForGroup(group, me.id)).toEqual([
