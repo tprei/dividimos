@@ -45,7 +45,6 @@ function compressed(bytes: Uint8Array) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.groupProfileAtCurrentEpoch.mockResolvedValue(current);
   mocks.setGroupProfile.mockResolvedValue(undefined);
   mocks.loadGroup.mockResolvedValue(undefined);

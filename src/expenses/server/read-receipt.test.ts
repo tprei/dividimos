@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { ScannedReceipt } from "../domain/receipt";
 import { computeExpenseLineTotalCents, parseExpenseQuantity } from "@/shared/kernel/quantity";
 import { brandExpenseCents } from "@/shared/kernel/cents";
@@ -43,10 +43,6 @@ describe("parseReceiptImage", () => {
     adjustments: [{ label: "Serviço 10%", kind: "service_fee", amountCents: 820, percentBasisPoints: 1000 }],
     totalCents: 9020,
   };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it("returns structured receipt data from Gemini response", async () => {
     mockGenerateContent.mockResolvedValue({

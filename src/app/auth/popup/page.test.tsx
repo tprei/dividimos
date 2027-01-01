@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 
 const mockReplace = vi.fn();
@@ -20,10 +20,6 @@ vi.mock("@/account/infrastructure/native-sign-in", () => ({
 import AuthPopupPage from "./page";
 
 describe("google redirect return page", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("continues to the onboarding decision with the destination it stored", async () => {
     mockCompleteGoogleRedirect.mockResolvedValue({ signedIn: true, next: "/join/abc123" });
     render(<AuthPopupPage />);

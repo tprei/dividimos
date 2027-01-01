@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { TypedExpense, MemberContext } from "../domain/parsed-expense";
 
 const mockGenerateContent = vi.fn();
@@ -38,10 +38,6 @@ function mockGemini(result: Partial<TypedExpense>) {
 
 describe("parseChatExpense", () => {
   const fakeApiKey = "test-api-key";
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it("parses a simple single_amount expense", async () => {
     mockGemini({
@@ -212,10 +208,6 @@ describe("parseChatExpense", () => {
 
 describe("parseChatExpense — strict decoding (no repair, no silent defaults)", () => {
   const fakeApiKey = "test-api-key";
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   async function expectRejected(overrides: Record<string, unknown>) {
     mockGeminiJson({ ...makeResult(), ...overrides });
@@ -388,10 +380,6 @@ describe("parseChatExpense — strict decoding (no repair, no silent defaults)",
 
 describe("prompt-injection hardening", () => {
   const fakeApiKey = "test-api-key";
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it("keeps the system instruction identical no matter who is in the conversation", async () => {
     mockGenerateContent.mockResolvedValue({ text: JSON.stringify(makeResult({})) });

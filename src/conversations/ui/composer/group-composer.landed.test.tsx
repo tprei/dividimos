@@ -67,7 +67,6 @@ function showLanded(operationId: string) {
 
 describe("a group payment whose answer was lost", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     clearAttemptIds();
     useAppStore.getState().reset();
     useAppStore.setState({ me });

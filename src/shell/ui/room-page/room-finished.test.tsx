@@ -137,7 +137,6 @@ function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsG
 const viewExpense: RoomCompletionAction = { kind: "view_expense", expenseId: "exp-1", groupId: "g1" };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.loadExpense.mockResolvedValue(undefined);
   mocks.loadGroup.mockResolvedValue(undefined);
   mocks.loadMissingGroupKey.mockResolvedValue(undefined);

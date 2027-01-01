@@ -176,7 +176,6 @@ async function openPayment(openCents = 10000) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   mocks.recordSettlement.mockResolvedValue({ eventId: 1 });
   mocks.openPixCode.mockResolvedValue((cents: number) => `br-code-${cents}`);

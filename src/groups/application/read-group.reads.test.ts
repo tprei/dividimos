@@ -213,7 +213,6 @@ const doubled = money(ME, [
 ]);
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   seq = 0;
   invalidateReadAttempts();
   useAppStore.getState().reset();

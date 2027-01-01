@@ -97,7 +97,6 @@ function renderPopover(onOpenChange: (open: boolean) => void = () => {}) {
 
 describe("SettlementDetailPopover", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
   });
 

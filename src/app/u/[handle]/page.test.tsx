@@ -46,7 +46,6 @@ function renderPage(handle: string): Promise<string> {
 beforeEach(() => {
   mocks.lookupProfile.mockReset();
   mocks.getClaims.mockReset();
-  mocks.notFound.mockClear();
 });
 
 describe("/u/[handle]", () => {

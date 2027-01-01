@@ -293,7 +293,6 @@ describe("SettingsPage", () => {
   });
 
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
   });
 
@@ -413,8 +412,6 @@ describe("SettingsPage", () => {
 
 describe("SettingsPage confirmations", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     useAppStore.getState().reset();
   });
 
@@ -450,7 +447,6 @@ describe("SettingsPage confirmations", () => {
 
 describe("SettingsPage notification deltas", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
     updateProfileMock.mockImplementation(makeServerMerge());
   });
@@ -622,7 +618,6 @@ describe("SettingsPage browser notification previews", () => {
   };
 
   beforeEach(() => {
-    setEnabled.mockClear();
     useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
   });
 
@@ -706,7 +701,6 @@ describe("SettingsPage browser notification previews", () => {
 
 describe("SettingsPage notifications on this device", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
   });
 
@@ -746,7 +740,6 @@ describe("SettingsPage notifications on this device", () => {
 
 describe("SettingsPage account", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
   });
 

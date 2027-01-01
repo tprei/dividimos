@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { ConversationArchiveButton } from "./conversation-archive-button";
@@ -63,8 +63,6 @@ function conversation(overrides: { netCents?: number; archivedAt?: string } = {}
     formerMembers: [],
   };
 }
-
-beforeEach(() => vi.clearAllMocks());
 
 describe("ConversationArchiveButton", () => {
   it("archives a settled conversation", async () => {

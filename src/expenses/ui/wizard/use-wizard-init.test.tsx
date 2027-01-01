@@ -179,7 +179,6 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
 
 describe("useWizardInit chat actors", () => {
   beforeEach(() => {
-    localStorage.clear();
     useDraftStore.getState().reset();
     useAppStore.setState({
       me,
@@ -461,7 +460,6 @@ describe("a draft another screen just filled", () => {
   };
 
   beforeEach(() => {
-    localStorage.clear();
     useDraftStore.getState().reset();
     useDraftStore.getState().setCurrentUser(me);
   });

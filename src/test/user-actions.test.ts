@@ -250,7 +250,6 @@ describe("mutations", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
     globalThis.fetch = vi.fn(async () => new Response("{}", { status: 200 }));

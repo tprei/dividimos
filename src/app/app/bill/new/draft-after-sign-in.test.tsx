@@ -98,8 +98,6 @@ async function answerWhat(user: UserEvent, title: string, amount: string) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   localStorage.setItem(`dividimos_tour_completed_${alice.id}`, "true");
   mocks.auth.userId = null;
   mocks.auth.handlers.clear();

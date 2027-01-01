@@ -261,7 +261,6 @@ function seedStore(status: "active" | "deleted" = "active", assignmentRoom?: { i
 beforeEach(() => {
   useAppStore.getState().reset();
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
-  vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue({
     token: "gst1_token",

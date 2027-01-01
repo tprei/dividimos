@@ -228,7 +228,6 @@ function editDetail(
 
 describe("edit base version", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mocks.search = new URLSearchParams("edit=exp-edit-1");
     localStorage.clear();
     useDraftStore.getState().reset();

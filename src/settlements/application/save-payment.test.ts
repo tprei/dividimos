@@ -51,7 +51,6 @@ function detail(): Settlement {
 }
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   vi.mocked(readGroup).mockResolvedValue();
   vi.mocked(loadSettlement).mockResolvedValue();
   useAppStore.getState().reset();

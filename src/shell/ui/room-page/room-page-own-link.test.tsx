@@ -231,7 +231,6 @@ async function closeTheBill(user: UserEvent) {
 describe("the host opening their own room link on another device", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    localStorage.clear();
     localStorage.setItem("dividimos_room_guide_seen", "host");
     useAppStore.setState({
       me: {

@@ -58,8 +58,6 @@ async function share(name: string) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  window.localStorage.clear();
   useAppStore.getState().reset();
   useAppStore.setState({ me, expenseDetails: { e1: detail } });
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });

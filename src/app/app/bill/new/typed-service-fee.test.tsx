@@ -61,8 +61,6 @@ async function savedBill(user: UserEvent) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
   useDraftStore.getState().reset();

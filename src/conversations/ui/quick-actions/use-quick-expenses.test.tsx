@@ -36,7 +36,6 @@ function splitPizza(groupId: string) {
 
 describe("the sound of a bill split from the chat", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     clearAttemptIds();
   });
 
@@ -76,7 +75,6 @@ describe("a bill whose first request can still arrive after its retry was refuse
   });
 
   beforeEach(() => {
-    vi.clearAllMocks();
     clearAttemptIds();
     vi.mocked(createExpense)
       .mockReset()

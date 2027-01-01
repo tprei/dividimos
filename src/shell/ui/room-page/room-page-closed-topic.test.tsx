@@ -156,7 +156,6 @@ function setVisibility(value: DocumentVisibilityState) {
 describe("a room whose live topic the server closed when the session token expired", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    localStorage.clear();
     rememberRoomGuide("host");
     resetRoomRuntime();
     realtime.joins = [];
@@ -178,7 +177,6 @@ describe("a room whose live topic the server closed when the session token expir
   });
 
   afterEach(() => {
-    cleanup();
     setVisibility("visible");
   });
 

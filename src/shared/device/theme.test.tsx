@@ -45,7 +45,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.clearAllMocks();
   vi.restoreAllMocks();
   document.documentElement.className = "";
   document.documentElement.style.colorScheme = "";

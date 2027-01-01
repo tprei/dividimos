@@ -148,7 +148,6 @@ const defaultProps = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.openPixCode.mockReset();
   mocks.openPixCode.mockResolvedValue(codeFor);
   useAppStore.getState().reset();
@@ -310,7 +309,6 @@ describe("PixQrModal", () => {
 
     afterEach(() => {
       window.removeEventListener("click", stayOnPage);
-      localStorage.clear();
     });
 
     async function copyAndPick(bank: string) {

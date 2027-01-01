@@ -150,7 +150,6 @@ function renderProfile(avatar: GroupAvatar = { kind: "initials" }, shownGroupId 
 beforeEach(() => {
   useAppStore.getState().reset();
   useAppStore.setState({ hydrated: true, me });
-  vi.clearAllMocks();
   objectUrlCounter = 0;
   createObjectURL.mockReset();
   createObjectURL.mockImplementation(() => `blob:http://localhost/group-photo-${++objectUrlCounter}`);

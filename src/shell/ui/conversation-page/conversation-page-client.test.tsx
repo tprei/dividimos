@@ -233,7 +233,6 @@ function openCharge() {
 
 describe("ConversationPageClient", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useKeyStore.getState().reset();
     aiParse.result = null;
     clearAttemptIds();

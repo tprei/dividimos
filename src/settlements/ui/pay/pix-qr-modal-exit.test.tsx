@@ -40,7 +40,6 @@ function dialog(billCents: number) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   useAppStore.setState({
     me,

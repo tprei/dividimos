@@ -44,7 +44,6 @@ const onDismiss = vi.fn();
 const confirmButton = () => screen.getByTestId("group-payment-confirm");
 
 beforeEach(() => {
-  vi.clearAllMocks();
   __resetBackHandlerStackForTests();
 });
 

@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { act, fireEvent, render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { haptics } from "@/shared/device/haptics";
 import { PULL_IGNORE_CONTROLS, PULL_IGNORE_FIELDS, usePullGesture } from "./use-pull-gesture";
 
@@ -36,10 +36,6 @@ const pullDown = async (target: HTMLElement) => {
 };
 
 describe("usePullGesture", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("fires when the pull starts on a button under the fields-only ignore list", async () => {
     const onPull = vi.fn();
     const { container } = render(createElement(PullHost, { ignore: PULL_IGNORE_FIELDS, onPull }));

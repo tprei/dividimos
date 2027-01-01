@@ -77,7 +77,6 @@ const nameField = () => screen.getByRole("textbox", { name: "Nome" });
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  vi.clearAllMocks();
   seedGroup("Viagem");
   mocks.changeGroupPhoto.mockResolvedValue(undefined);
   mocks.renameGroup.mockImplementation(async (_id: string, name: string) => seedGroup(name));

@@ -205,7 +205,6 @@ beforeEach(() => {
 
 describe("AppShell hydration & auth lifecycle", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
     useAppStore.setState({
       hydrated: false,
@@ -470,7 +469,6 @@ describe("AppShell hydration & auth lifecycle", () => {
 
 describe("AppShell header", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
     useAppStore.setState({
       hydrated: true,
@@ -631,7 +629,6 @@ describe("AppShell header", () => {
 
 describe("AppShell navigation", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
     useAppStore.setState({
       hydrated: true,
@@ -712,7 +709,6 @@ describe("AppShell navigation", () => {
 
 describe("AppShell pending navigation", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/groups");
     useAppStore.setState({
       hydrated: true,
@@ -798,7 +794,6 @@ const groupAt = (lastActivityAt: string): GroupSnapshot => ({
 
 describe("AppShell navigation safety", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.useFakeTimers();
     mockPathname.mockReturnValue("/app/groups");
     window.history.replaceState(null, "", "/app/groups?arquivados=1");
@@ -884,7 +879,6 @@ describe("AppShell navigation safety", () => {
 
 describe("AppShell haptics", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
     useAppStore.setState({
       hydrated: true,
@@ -1277,7 +1271,6 @@ describe("AppShell haptics", () => {
 
 describe("AppShell activity bell", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
     useAppStore.setState({
       hydrated: true,
@@ -1387,7 +1380,6 @@ describe("AppShell activity bell", () => {
 
 describe("AppShell keyboard padding", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
     useAppStore.setState({
       hydrated: true,
@@ -1445,7 +1437,6 @@ describe("AppShell notification taps", () => {
   }
 
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
     mockNativePlatform = true;
     tapHandler = null;
@@ -1652,7 +1643,6 @@ describe("AppShell notification taps", () => {
 
 describe("AppShell account deletion finish", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
     useAppStore.setState({
       hydrated: false,
@@ -1853,7 +1843,6 @@ describe("AppShell session capture deadline", () => {
   const SESSION_COPY = "Não conseguimos confirmar sua sessão agora. Tente de novo em instantes.";
 
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.useFakeTimers();
     mockPathname.mockReturnValue("/app");
     useAppStore.setState({
@@ -1952,7 +1941,6 @@ describe("AppShell session capture deadline", () => {
 
 describe("AppShell persisted cache against the live session", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
     useAppStore.setState({
       hydrated: false,

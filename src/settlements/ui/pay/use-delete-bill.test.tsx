@@ -75,7 +75,6 @@ async function askToDelete() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.loadGroup.mockResolvedValue(undefined);
   useAppStore.getState().reset();
 });

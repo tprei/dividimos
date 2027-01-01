@@ -94,7 +94,6 @@ function renderDecline(onDeclined = vi.fn()) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mockPreviewNet.mockResolvedValue(0);
   useAppStore.getState().reset();
   useAppStore.setState({

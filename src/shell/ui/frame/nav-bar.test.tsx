@@ -22,7 +22,6 @@ function tap(name: string): boolean {
 }
 
 beforeEach(() => {
-  onReselect.mockClear();
   path.current = "/app/groups";
 });
 

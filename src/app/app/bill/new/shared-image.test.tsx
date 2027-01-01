@@ -40,8 +40,6 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const cameraOrGallery = () => document.querySelector('video, input[type="file"][capture]');
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   mocks.scanReceipt.mockResolvedValue(order);
   useDraftStore.getState().reset();
   useAppStore.getState().reset();

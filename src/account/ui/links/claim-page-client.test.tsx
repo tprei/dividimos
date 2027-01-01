@@ -31,7 +31,6 @@ const preview = {
 const ack = { groupId: "g1", expenseId: "bill", eventId: 7, ledgerVersion: 2 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   sessionStorage.clear();
   history.replaceState(null, "", link);
   mocks.session.mockResolvedValue("owner-a");

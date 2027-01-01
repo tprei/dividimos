@@ -64,7 +64,6 @@ vi.mock("@/settlements/application/pix-keys", () => ({
 describe("QuickChargeModal", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
-    vi.clearAllMocks();
     vi.mocked(generateSelfPixCode).mockResolvedValue("00020126580014br.gov.bcb.pix");
   });
 

@@ -30,7 +30,6 @@ const peopleIds = () => draft().participants.map((person) => person.id);
 const guests = () => draft().guests.map(({ name, remoteId }) => [name, remoteId]);
 
 beforeEach(() => {
-  localStorage.clear();
   draft().reset();
   useAppStore.getState().reset();
   useAppStore.setState({

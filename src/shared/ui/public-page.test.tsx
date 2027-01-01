@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import ExcluirContaPage from "@/app/excluir-conta/page";
 import SuportePage from "@/app/suporte/page";
 
@@ -9,8 +9,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const openWithHistory = (entries: number) => vi.spyOn(window.history, "length", "get").mockReturnValue(entries);
 const goBack = () => userEvent.click(screen.getByRole("button", { name: "Voltar" }));
-
-beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

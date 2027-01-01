@@ -55,8 +55,6 @@ function detail(claimLinkGeneration: number) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  window.localStorage.clear();
   useAppStore.getState().reset();
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
   useAppStore.setState({

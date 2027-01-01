@@ -190,7 +190,6 @@ function rowLinks(container: HTMLElement): Array<string | null> {
 
 describe("HistoryContent", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
   });
 

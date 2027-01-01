@@ -159,7 +159,6 @@ function respond(answers: Record<string, unknown>): void {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   useAppStore.setState({ me });
   vi.mocked(newGroupKeyring).mockResolvedValue({

@@ -53,8 +53,6 @@ const tile = (grid: string, name: string) =>
   within(screen.getByRole("list", { name: grid })).getByRole("button", { name });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });

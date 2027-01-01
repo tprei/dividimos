@@ -77,7 +77,6 @@ function seedStoreWithContacts() {
 
 describe("NewConversationButton", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     seedStoreWithContacts();
   });
 

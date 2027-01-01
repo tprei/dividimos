@@ -105,8 +105,6 @@ describe("useWizardSubmit", () => {
   const onSaved = vi.fn<(bill: SavedBill) => void>();
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     useDraftStore.getState().reset();
     useAppStore.setState({ me: meAlice });
   });

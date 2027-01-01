@@ -44,8 +44,6 @@ const nameField = () => screen.findByRole("textbox", { name: "Nome da conta" });
 const amountField = () => screen.getByRole("textbox", { name: "Valor total" });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
   mocks.createExpenseWithGroup.mockResolvedValue({ groupId: "g2", ledgerVersion: 1, eventId: 1, expenseId: "exp-2" });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@capacitor/haptics", () => ({
   Haptics: {
@@ -18,10 +18,6 @@ vi.mock("@capacitor/haptics", () => ({
 
 import { Haptics } from "@capacitor/haptics";
 import { haptics } from "./haptics";
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("haptics", () => {
   it("tap() calls Haptics.impact with Light style", async () => {

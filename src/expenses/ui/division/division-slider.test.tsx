@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { haptics } from "@/shared/device/haptics";
@@ -40,10 +40,6 @@ function renderSlider(initial = 5000, props: Partial<DivisionSliderProps> = {}) 
 }
 
 describe("DivisionSlider", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("forwards dragged values to the same onChange the numeric input drives", () => {
     const { onChange, slider } = renderSlider();
     fireEvent.change(slider, { target: { value: "4987" } });

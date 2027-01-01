@@ -21,7 +21,6 @@ vi.mock("@capacitor/camera", () => ({
 const fakeBlob = new Blob(["fake-image"], { type: "image/jpeg" });
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mockGetPlatform.mockReturnValue("android");
   mockGetPhoto.mockResolvedValue({
     webPath: "capacitor://localhost/photo.jpeg",

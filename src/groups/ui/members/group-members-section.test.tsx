@@ -119,7 +119,6 @@ const ME: Me = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.setState({ me: ME });
 });
 

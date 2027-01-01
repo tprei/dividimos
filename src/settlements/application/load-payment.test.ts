@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { completeLedger } from "@/ledger/application/ready-ledger";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
@@ -70,10 +70,6 @@ const unclaimed: DecryptedFact[] = [
     createdAt: AT,
   },
 ];
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("loadStaleSettlements", () => {
   it("reads an open payment again once its guest payer is claimed", async () => {

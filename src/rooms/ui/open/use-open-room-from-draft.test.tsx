@@ -55,7 +55,6 @@ const receipt: ScannedReceipt = {
 
 describe("useRoomEntry", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
     mocks.create.mockResolvedValue(roomView);
     vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("00000000-0000-4000-8000-000000000009");

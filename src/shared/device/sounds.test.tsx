@@ -12,7 +12,6 @@ vi.mock("@capacitor/core", () => ({
 import { hasSounds, playSound, readSoundPreference, setSoundPreference } from "./sounds";
 
 beforeEach(() => {
-  localStorage.clear();
   play.mockReset().mockResolvedValue(undefined);
   isPluginAvailable.mockReset().mockImplementation((name) => name === "Sounds");
 });

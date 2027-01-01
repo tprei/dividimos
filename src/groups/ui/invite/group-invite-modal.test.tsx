@@ -56,7 +56,6 @@ const groupId = "g1";
 const groupName = "Viagem";
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.setState({ me: ME });
   useKeyStore.setState({ groupEpochs: { [groupId]: 1 } });
   Object.defineProperty(navigator, "clipboard", {

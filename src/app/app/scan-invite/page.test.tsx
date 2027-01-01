@@ -77,7 +77,6 @@ function setDevices(kinds: MediaDeviceKind[]) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   decodeHolder.payload = "";
   setDevices(["videoinput"]);
 });

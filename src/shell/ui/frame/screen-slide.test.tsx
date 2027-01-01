@@ -5,7 +5,6 @@ import { ScreenSlide } from "@/shell/ui/frame/screen-slide";
 const animate = vi.fn<(keyframes: Keyframe[]) => void>();
 
 beforeEach(() => {
-  animate.mockClear();
   Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
 });
 

@@ -189,7 +189,6 @@ function renderDialog(row: DebtRow, nudgeState: "idle" | "sending" | "sent" = "i
 
 describe("CounterpartyDialog", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     inviteProps.current = null;
     useAppStore.getState().reset();
     useAppStore.setState({

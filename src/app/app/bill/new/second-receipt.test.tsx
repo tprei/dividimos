@@ -33,8 +33,6 @@ const receipt: ScannedReceipt = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   mocks.createRoom.mockRejectedValue(new RequestError("network"));
   mocks.scanReceipt.mockResolvedValue(receipt);
   useDraftStore.getState().reset();

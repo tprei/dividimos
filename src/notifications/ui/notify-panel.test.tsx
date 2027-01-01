@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PushFailure } from "@/shared/kernel/push-failure";
@@ -22,8 +22,6 @@ function renderPanel(state: Partial<UsePushNotificationsReturn>) {
   render(<NotifyPanel open push={{ ...push, ...state }} onAllowed={vi.fn()} onDecline={vi.fn()} onClose={onClose} />);
   return { onClose, user: userEvent.setup() };
 }
-
-beforeEach(() => vi.clearAllMocks());
 
 describe("NotifyPanel", () => {
   it("waits for the phone's answer without closing", async () => {

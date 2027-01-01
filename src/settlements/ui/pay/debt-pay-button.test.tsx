@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DebtRow } from "@/groups/domain/debts";
 import { DebtPayButton } from "./debt-pay-button";
 
@@ -46,10 +46,6 @@ function debt(overrides: Partial<DebtRow> = {}): DebtRow {
 const caio = { counterpartyId: "caio", counterpartyName: "Caio Lima", counterpartyHandle: "caio" };
 
 describe("DebtPayButton", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it.each([
     ["nothing is open", []],
     ["only a guest owes", [debt({ counterpartyKind: "guest" })]],

@@ -64,7 +64,6 @@ describe("POST /api/receipt/ocr", () => {
   };
 
   beforeEach(() => {
-    vi.clearAllMocks();
     mockGetUser.mockResolvedValue(authenticatedUser);
     mockGetClaims.mockResolvedValue({ data: { claims: { sub: "user-123" } }, error: null });
     vi.stubEnv("GEMINI_API_KEY", "test-key");

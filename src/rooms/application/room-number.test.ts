@@ -28,7 +28,6 @@ function hostRoom(joinToken = JOIN_TOKEN) {
 
 beforeEach(async () => {
   vi.stubGlobal("window", { localStorage });
-  localStorage.clear();
   live.clear();
   await resetKeysTest();
   respondWith({

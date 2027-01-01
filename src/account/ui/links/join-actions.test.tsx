@@ -34,7 +34,6 @@ const PATH = `/join/${TOKEN}`;
 
 const LINK_KEY = "B".repeat(43);
 beforeEach(() => {
-  pushMock.mockClear();
   joinMock.mockReset();
   joinMock.mockResolvedValue({ groupId: "group-1", ledgerVersion: 2, eventId: 7 });
   vi.mocked(openInviteCapsule).mockReset();

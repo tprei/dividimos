@@ -193,7 +193,6 @@ function renderProfile() {
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  vi.clearAllMocks();
   pix.current = null;
   vi.mocked(recordSettlement).mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 1, settlementId: "s1" });
   startDirectMessage.mockResolvedValue({ groupId: "dm1", created: false });

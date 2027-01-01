@@ -128,7 +128,6 @@ async function sealedCopyFrom(creatorId: string) {
 }
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   startNewSession();
   useKeyStore.getState().reset();
   await wipeKeystore(ME);

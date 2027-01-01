@@ -207,7 +207,6 @@ async function askForNewLink(user: UserEvent) {
 describe("the room invite on a bad signal", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    localStorage.clear();
     localStorage.setItem("dividimos_room_guide_seen", "host");
     resetRoomRuntime();
     useAppStore.setState({

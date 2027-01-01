@@ -58,7 +58,6 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.supported.mockReturnValue(true);
   mocks.load.mockResolvedValue({ backups: [BACKUP], devices: [THIS_PHONE, OTHER_PHONE] });
   mocks.removeLocal.mockResolvedValue(undefined);

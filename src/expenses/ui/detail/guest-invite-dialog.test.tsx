@@ -138,10 +138,8 @@ function stubClipboard(writeText: () => Promise<void>) {
 }
 
 beforeEach(() => {
-  window.localStorage.clear();
   useAppStore.setState({ me: ME, groups: {} });
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
-  vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue(ISSUED);
   vi.mocked(revokeGuestClaimToken).mockResolvedValue(undefined);

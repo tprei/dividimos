@@ -29,7 +29,6 @@ const me: Me = {
 describe("ChargeHistoryList", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
-    vi.clearAllMocks();
   });
 
   it("calls loadCharges on mount", async () => {

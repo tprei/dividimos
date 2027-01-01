@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { DebtGraph } from "./debt-graph";
 import type { DebtEdge } from "@/ledger/domain/balances";
 
@@ -57,7 +57,6 @@ function nodeCoordinates(container: HTMLElement): string[] {
 afterEach(() => {
   globalThis.matchMedia = originalMatchMedia;
   vi.useRealTimers();
-  cleanup();
 });
 
 describe("DebtGraph", () => {

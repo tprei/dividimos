@@ -93,7 +93,6 @@ async function confirmCopy() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   mocks.recordSettlement.mockResolvedValue({ eventId: 1 });
   mocks.openPixCode.mockResolvedValue((cents: number) => `br-code-${cents}`);

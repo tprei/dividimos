@@ -58,7 +58,6 @@ async function openMenu(user: UserEvent) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   useAppStore.setState({ hydrated: true, me, bootstrapStatus: "ready" });
   startDirectMessage.mockResolvedValue({ groupId: "group-abc", created: true });

@@ -271,7 +271,6 @@ async function seeTheRemoval() {
 describe("a new link to the room already on screen", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    localStorage.clear();
     rememberRoomGuide("host");
     resetRoomRuntime();
     useAppStore.setState({ me: null });

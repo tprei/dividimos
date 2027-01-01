@@ -79,7 +79,6 @@ describe("POST /api/voice/transcribe", () => {
   const authenticatedUser = { data: { user: { id: "user-123" } } };
 
   beforeEach(() => {
-    vi.clearAllMocks();
     mockGetUser.mockResolvedValue(authenticatedUser);
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     // vi.clearAllMocks() clears call history but not a queued rejection

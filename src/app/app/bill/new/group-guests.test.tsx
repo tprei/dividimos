@@ -43,8 +43,6 @@ const UNREAD = "Não deu pra carregar os convidados";
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   mocks.search = new URLSearchParams("groupId=g1");
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
   useDraftStore.getState().reset();

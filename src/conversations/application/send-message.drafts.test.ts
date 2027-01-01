@@ -202,7 +202,6 @@ let account: UnlockedAccount;
 let firstKey: CryptoKey;
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   // Revoked drafts stay registered until their composer retires them.
   abandonChatDraft(GROUP, DRAFT);
   abandonChatDraft(GROUP, NEW_DRAFT);

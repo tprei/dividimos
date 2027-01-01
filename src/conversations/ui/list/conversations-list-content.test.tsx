@@ -213,7 +213,6 @@ describe("ConversationsListContent", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
-    vi.clearAllMocks();
   });
 
   it("watches accepted chats and skips a DM still awaiting the viewer's answer", () => {

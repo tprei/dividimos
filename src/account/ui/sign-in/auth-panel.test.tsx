@@ -44,7 +44,6 @@ import { AuthPanel } from "./auth-panel";
 
 describe("sign-in destination", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockGoogleSignIn.mockResolvedValue({
       status: "signed_in",
       provider: "google",
@@ -119,7 +118,6 @@ describe("sign-in destination", () => {
 
 describe("Sign in with Apple behavior", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockIsNativePlatform.mockReturnValue(true);
     mockIsAppleSignInAvailable.mockReturnValue(true);
     mockIsNativeGoogleSignInAvailable.mockReturnValue(true);
@@ -238,7 +236,6 @@ describe("Sign in with Apple behavior", () => {
 
 describe("callback failure alert", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     searchParams.delete("error");
     searchParams.delete("next");
     decodeHolder.payload = "";

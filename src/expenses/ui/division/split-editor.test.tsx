@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { haptics } from "@/shared/device/haptics";
 import { SplitEditor, type SplitPerson } from "./split-editor";
@@ -93,10 +93,6 @@ function tap(target: HTMLElement, percent: number) {
   fireEvent.change(target, { target: { value: String(percent) } });
   fireEvent.pointerUp(target);
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("SplitEditor percent sliders", () => {
   it("keeps the shares on exactly 100% and the centavos on the total while dragging", () => {

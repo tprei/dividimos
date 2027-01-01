@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useOpenGroupRoom } from "./use-open-group-room";
 
@@ -18,10 +18,6 @@ const enterRoomMock = vi.hoisted(() => vi.fn());
 vi.mock("@/rooms/application/enter-group-room", () => ({
   enterGroupRoom: enterRoomMock,
 }));
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("useOpenGroupRoom", () => {
   it("enters a non-host room with the room's own groupId then routes to it", async () => {

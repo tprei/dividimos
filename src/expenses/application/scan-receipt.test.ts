@@ -38,10 +38,6 @@ function createMockFile(name = "receipt.jpg", type = "image/jpeg"): File {
 }
 
 describe("scanReceipt", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("compresses the image, sends base64 to OCR API, and returns result", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify(mockOcrResult), {

@@ -36,7 +36,6 @@ function panel(link: ShareLinkState, onWhatsApp = vi.fn()) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   setNavigator("share", undefined);
 });
 

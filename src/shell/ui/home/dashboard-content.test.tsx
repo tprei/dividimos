@@ -314,7 +314,6 @@ const sharedBill = {
 
 describe("DashboardContent", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     pixProps.current = null;
     quickProps.current = null;
     passkeySupport.mockReturnValue(true);

@@ -31,7 +31,6 @@ function signIn(id: string): void {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.useFakeTimers();
   signIn("user-alice");
 });

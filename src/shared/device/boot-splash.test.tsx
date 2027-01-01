@@ -31,7 +31,6 @@ function themeColor(): string | null | undefined {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  nativePromise.mockClear();
   sessionStorage.clear();
   delete document.documentElement.dataset.splash;
   document.documentElement.classList.add("dark");

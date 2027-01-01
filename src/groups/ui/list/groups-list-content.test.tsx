@@ -162,7 +162,6 @@ function owedTrip(): GroupSnapshot {
 beforeEach(() => {
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
-  vi.clearAllMocks();
 });
 
 describe("GroupsListContent", () => {

@@ -45,8 +45,6 @@ function renderSaved(bill: SavedBill = BILL) {
 const sendButton = () => screen.getByRole("button", { name: "Mandar link pra Mari" });
 
 beforeEach(() => {
-  localStorage.clear();
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   useAppStore.setState({ me });
   useKeyStore.setState({ status: "ready", groupEpochs: { "group-1": 1 } });

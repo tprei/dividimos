@@ -35,7 +35,6 @@ vi.mock("@/expenses/ui/voice/use-voice-input", () => ({
 }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.restoreAllMocks();
   useAppStore.setState({ me: makeMe("user-a") });
   grantAiConsent("user-a");

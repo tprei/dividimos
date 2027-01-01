@@ -63,7 +63,6 @@ function seed(expenses: ExpenseSummary[], complete: boolean) {
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  vi.clearAllMocks();
 });
 
 describe("GroupExpensesSection", () => {

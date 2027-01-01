@@ -264,7 +264,6 @@ const activeSettlement: Settlement = {
 
 describe("ActivityContent", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.setState({
       hydrated: true,
       me,

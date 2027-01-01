@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { hasFinishedTour, hasSeenHoldHint } from "@/account/infrastructure/onboarding-tour-storage";
 import { OnboardingTour } from "./onboarding-tour";
 
@@ -21,8 +21,6 @@ function Screen({ controls = ["groups", "new-bill"], clear = true }: { controls?
     </>
   );
 }
-
-beforeEach(() => localStorage.clear());
 
 describe("OnboardingTour", () => {
   it("walks from Grupos to Nova and ends", async () => {

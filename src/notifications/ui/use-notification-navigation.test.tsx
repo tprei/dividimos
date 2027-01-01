@@ -38,7 +38,6 @@ function settle(): Promise<void> {
 
 describe("useNotificationNavigation", () => {
   beforeEach(() => {
-    mockPush.mockClear();
     serviceWorker = new FakeServiceWorkerContainer();
     Object.defineProperty(globalThis, "navigator", {
       value: { ...originalNavigator, serviceWorker },

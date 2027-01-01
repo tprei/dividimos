@@ -17,8 +17,6 @@ async function show(visibility: DocumentVisibilityState): Promise<void> {
 }
 
 beforeEach(() => {
-  request.mockClear();
-  release.mockClear();
   Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
 });
 

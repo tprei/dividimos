@@ -88,7 +88,6 @@ function summary(groupId: string): ExpenseSummary {
 }
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   vi.mocked(readGroup).mockResolvedValue();
   vi.mocked(loadExpense).mockResolvedValue();
   useAppStore.getState().reset();

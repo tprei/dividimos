@@ -31,7 +31,6 @@ function Host() {
 
 describe("SwipeTabs", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     render(<Host />);
   });
 

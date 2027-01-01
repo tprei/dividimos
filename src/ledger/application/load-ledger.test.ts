@@ -375,7 +375,6 @@ function stateJson(state: GroupLedgerState): Record<string, unknown> {
 
 describe("ledger read", () => {
   beforeEach(async () => {
-    vi.clearAllMocks();
     startNewSession();
     identities = new Map();
     directory = new Set();

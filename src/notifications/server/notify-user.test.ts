@@ -49,8 +49,6 @@ describe("notifyUser", () => {
   const mockIn = vi.fn();
 
   beforeEach(() => {
-    vi.clearAllMocks();
-
     // Chain: admin.from("push_subscriptions").delete().in(...)
     mockIn.mockResolvedValue({ error: null });
     mockDelete.mockReturnValue({ in: mockIn });

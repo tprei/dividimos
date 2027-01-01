@@ -1,4 +1,3 @@
-import React from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
@@ -138,10 +137,6 @@ describe("OnboardForm Pix skip", () => {
     expect(screen.getByRole("button", { name: "Pular por agora" })).toBeInTheDocument();
   });
 
-  beforeEach(() => {
-    submit.mockClear();
-  });
-
   it("offers the e-mail only as an explicit chip and never pre-fills the key", async () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);
@@ -198,10 +193,6 @@ describe("OnboardForm Pix skip", () => {
 });
 
 describe("OnboardForm phone Pix key", () => {
-  beforeEach(() => {
-    submit.mockClear();
-  });
-
   it("renders the Telefone Pix key option on the Pix step", async () => {
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);

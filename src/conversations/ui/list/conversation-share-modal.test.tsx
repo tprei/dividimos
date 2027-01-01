@@ -36,8 +36,6 @@ const ME: Me = {
 const open = vi.spyOn(window, "open").mockImplementation(() => null);
 
 beforeEach(() => {
-  open.mockClear();
-  vi.mocked(toast.success).mockClear();
   vi.mocked(isContactPickerSupported).mockReturnValue(false);
 });
 

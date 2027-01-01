@@ -48,7 +48,6 @@ function hold(button: HTMLElement) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  onHeld.mockClear();
   visited.length = 0;
   place.pathname = "/app";
   fingerLandsOn(null);

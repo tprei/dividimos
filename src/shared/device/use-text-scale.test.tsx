@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { cleanup, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useTextScale } from "./use-text-scale";
 
@@ -10,7 +10,6 @@ function measureAs(height: number) {
 const marked = () => document.documentElement.hasAttribute("data-large-text");
 
 afterEach(() => {
-  cleanup();
   vi.restoreAllMocks();
 });
 

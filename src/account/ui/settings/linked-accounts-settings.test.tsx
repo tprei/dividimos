@@ -29,7 +29,6 @@ vi.mock("@/shared/device/haptics", () => ({
 }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mockIsAppleSignInAvailable.mockReturnValue(true);
   mockFetchLinkedProviders.mockResolvedValue({ apple: false, google: true });
 });

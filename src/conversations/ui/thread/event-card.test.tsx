@@ -148,8 +148,6 @@ describe("EventCard bills", () => {
 
 describe("EventCard payments", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     useAppStore.getState().reset();
   });
 

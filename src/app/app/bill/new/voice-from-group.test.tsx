@@ -121,8 +121,6 @@ async function leaveWhileConversationOpens(user: UserEvent) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   vi.stubGlobal("SpeechRecognition", SpokenOnce);
   vi.stubGlobal(
     "fetch",

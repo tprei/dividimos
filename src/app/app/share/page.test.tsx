@@ -83,8 +83,6 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const sheet = () => within(screen.getByTestId("group-payment-sheet"));
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   window.history.replaceState(null, "", "/app/share");
   syncHistoryWithSearchParams();
   useAppStore.getState().reset();

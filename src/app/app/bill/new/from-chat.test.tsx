@@ -79,8 +79,6 @@ describe("a bill split from the group chat and one from the wizard", () => {
   const guest = (guestId: string, displayName: string) => ({ kind: "guest", guestId, displayName });
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     clearAttemptIds();
     splitAttempts.setState({ entries: {} });
     mocks.search = new URLSearchParams("groupId=g1");
@@ -151,8 +149,6 @@ describe("a bill split from the group chat and one from the wizard", () => {
 
 describe("a bill taken from a chat form to the wizard", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     clearAttemptIds();
     chargeAttempts.setState({ entries: {} });
     draftAttempts.setState({ entries: {} });

@@ -109,7 +109,6 @@ async function readyCapability({ key = linkKey, changedAtSeq = 6 }: { key?: Uint
 
 beforeEach(() => {
   rpcMock.mockReset();
-  vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 

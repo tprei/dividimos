@@ -64,7 +64,6 @@ function openChat() {
 
 describe("bills written with AI one after the other in a conversation", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     clearAttemptIds();
     draftAttempts.setState({ entries: {} });
     useAppStore.getState().reset();

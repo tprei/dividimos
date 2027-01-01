@@ -217,7 +217,6 @@ describe("GroupChatClient", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
-    vi.clearAllMocks();
     invitations.pendingGroupId = null;
     clearAttemptIds();
     Object.defineProperty(document, "visibilityState", {

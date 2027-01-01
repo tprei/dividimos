@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { runBackHandlers } from "@/shared/device/back-handler";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ProfileShareModal } from "./profile-share-modal";
 import type * as QrModule from "@/shared/ui/qr-shape";
 import { qrShape } from "@/shared/ui/qr-shape";
@@ -31,10 +31,6 @@ const defaultProps = {
 };
 
 describe("ProfileShareModal", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("renders nothing when closed", () => {
     const { container } = render(<ProfileShareModal {...defaultProps} open={false} />);
     expect(container.innerHTML).toBe("");

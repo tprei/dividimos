@@ -15,7 +15,6 @@ function leavingIsBlocked(): boolean {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.useFakeTimers();
   write.mockResolvedValue(undefined);
 });

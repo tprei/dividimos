@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useOnboardingTour } from "./use-onboarding-tour";
 
 type Chance = Parameters<typeof useOnboardingTour>[0];
@@ -11,10 +11,6 @@ function renderTour(chance: Partial<Chance> = {}) {
 }
 
 describe("useOnboardingTour", () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
   it("shows the tour to a new account and counts it as seen at once", () => {
     const { result } = renderTour();
 

@@ -207,7 +207,6 @@ function renderSheet(invitations: GroupSnapshot[] = [], approvals: DeviceApprova
 
 describe("NotificationsSheet", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
     useAppStore.getState().reset();
     useKeyStore.getState().reset();

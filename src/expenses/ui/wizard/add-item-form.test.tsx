@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AddItemForm } from "./add-item-form";
@@ -13,10 +13,6 @@ vi.mock("@/shared/device/haptics", () => ({
     selectionChanged: vi.fn(),
   },
 }));
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 function renderForm() {
   const onAdd = vi.fn();

@@ -314,8 +314,6 @@ async function expectTheFinishedRoom() {
 
 describe("Ver sala, for someone who took part in a room opened in their group", () => {
   beforeEach(async () => {
-    vi.clearAllMocks();
-    localStorage.clear();
     startNewSession();
     resetRoomRuntime();
     useAppStore.getState().reset();
