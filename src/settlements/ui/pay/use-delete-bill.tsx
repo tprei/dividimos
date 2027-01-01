@@ -41,6 +41,7 @@ export function useDeleteBill(): {
   const [deleting, setDeleting] = useState<BillDeletion | null>(null);
   const [deleteSlot] = useState(() => createWriteSlot<DeleteIntent>());
   const askedId = useRef<string | null>(null);
+  const sentKey = useRef<{ billId: string; key: string } | null>(null);
   const snapshot = useAppStore((state) => (bill ? state.groups[bill.groupId] : undefined));
   const groupRead = useAppStore((state) => (bill ? selectMoneyRead(state, bill.groupId) : "loading"));
   const { refreshing, refresh } = useRefreshGroups();
@@ -82,14 +83,26 @@ export function useDeleteBill(): {
   const nameOf = (personId: string) => names.get(personId) ?? personOf(snapshot, personId).name;
 
   const deleteBill = async () => {
+    if (!snapshot || !deletion) return;
     setDeleting(deletion);
     setError(null);
-    const refunds = deletion?.refunds ?? [];
-    const corrections =
-      refunds.length === 0 ? null : agreedCorrections(refunds, me.id, { expenseId: bill.id, shares: new Map() });
+    const corrections = agreedCorrections(
+      deletion.refunds,
+      me.id,
+      { expenseId: bill.id, shares: new Map() },
+      {
+        shown: deletion.debtsAfter,
+        on: (money) => billDeletion({ ...snapshot, ...money }, bill.id, me.id)?.debtsAfter ?? [],
+      },
+    );
+    // A bill that is already gone was deleted by a request whose answer was lost, so this tap asks about that one.
+    const gone = snapshot.expenseVersions !== undefined && snapshot.expenseVersions[bill.id] === undefined;
+    const key =
+      gone && sentKey.current?.billId === bill.id ? sentKey.current.key : `delete:${bill.id}:${corrections.shown}`;
+    sentKey.current = { billId: bill.id, key };
     try {
       await deleteSlot.run(
-        `delete:${bill.id}:${JSON.stringify(corrections)}`,
+        key,
         () => newDeleteIntent({ groupId: bill.groupId, expenseId: bill.id, corrections }),
         deleteExpense,
       );
@@ -103,9 +116,9 @@ export function useDeleteBill(): {
       let nobodyOwedNow = false;
       // The dialog follows the group, so it shows the new numbers by the time it asks again.
       if (code === "refund_changed" || code === "stale_version") await loadGroup(bill.groupId).catch(() => undefined);
-      if (code === "refund_changed" && corrections !== null) {
+      if (code === "refund_changed" && deletion.refunds.length > 0) {
         const now = billDeletion(useAppStore.getState().groups[bill.groupId], bill.id, me.id);
-        nobodyOwedNow = now?.refunds.length === 0;
+        nobodyOwedNow = now?.refunds.length === 0 && now.payments.every(({ state }) => state !== "counted");
       }
       setDeleting(null);
       if (askedId.current === bill.id && !nobodyOwedNow) {

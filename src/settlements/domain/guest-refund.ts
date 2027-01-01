@@ -3,6 +3,7 @@ import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import { balancesOf, expenseBalancesOf } from "@/ledger/domain/group-balances";
 import { guestsOf, paymentsOf } from "@/ledger/domain/ledger-views";
 import type { AgreedCorrections, PaymentChange, PaymentRecord } from "@/ledger/domain/settlement-record";
+import type { DebtAfter } from "@/settlements/domain/debts-after";
 
 /** How to put a guest's payments right: these are undone, and what stays of them is recorded again as one. */
 export interface GuestCorrection {
@@ -24,7 +25,13 @@ export interface GuestRefund {
   beyondReceivedCents: number;
 }
 
-type GuestMoney = Pick<GroupSnapshot, "guests" | "balances" | "expenseBalances" | "payments">;
+type LedgerMoney = Pick<GroupSnapshot, "guests" | "balances" | "expenseBalances" | "payments">;
+
+/** The debts a dialog showed, and how to work them out again on the money of another ledger. */
+export interface ShownDebts {
+  shown: readonly DebtAfter[];
+  on: (money: LedgerMoney) => readonly DebtAfter[];
+}
 
 /** A bill as it will be saved. A deleted one leaves nobody with a part in it. */
 export interface BillShares {
@@ -91,16 +98,21 @@ function correctionOf(received: readonly PaymentRecord[], refundCents: number): 
   return { paymentIds: undone.map(({ id }) => id), keptCents: Math.max(totalOf(undone) - refundCents, 0) };
 }
 
+function numbersRead(refunds: readonly GuestRefund[], debts: readonly DebtAfter[]): string {
+  return JSON.stringify([refunds, debts.map(({ from, to, amountCents }) => [from.id, to.id, amountCents])]);
+}
+
 /**
- * What the person agrees to by confirming these refunds. They are worked out again on the ledger the write goes to, and
- * another bill, payment or claim that changes any amount or person stops it.
+ * What the person agrees to by confirming these refunds and debts. They are worked out again on the ledger the write
+ * goes to, and another bill, payment or claim that changes any amount or person stops it.
  */
 export function agreedCorrections(
   refunds: readonly GuestRefund[],
   viewerId: string,
   bill: BillShares,
+  debts: ShownDebts,
 ): AgreedCorrections {
-  const shown = JSON.stringify(refunds);
+  const shown = numbersRead(refunds, debts.shown);
   return {
     changes: paymentChanges(refunds),
     handedBack: refunds.flatMap(({ guestId, beyondReceivedCents }) =>
@@ -108,20 +120,20 @@ export function agreedCorrections(
     ),
     shown,
     holdOn: (state) => {
-      const money: GuestMoney = {
+      const money: LedgerMoney = {
         guests: guestsOf(state),
         balances: balancesOf(state),
         expenseBalances: expenseBalancesOf(state),
         payments: paymentsOf(state),
       };
-      return JSON.stringify(guestRefunds(money, viewerId, bill)) === shown;
+      return numbersRead(guestRefunds(money, viewerId, bill), debts.on(money)) === shown;
     },
   };
 }
 
 /** Who gets money back when a bill changes. */
 export function guestRefunds(
-  { guests, balances, expenseBalances, payments = [] }: GuestMoney,
+  { guests, balances, expenseBalances, payments = [] }: LedgerMoney,
   viewerId: string,
   { expenseId, shares }: BillShares,
 ): GuestRefund[] {

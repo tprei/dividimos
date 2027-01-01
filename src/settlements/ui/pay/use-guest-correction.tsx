@@ -7,7 +7,7 @@ import { loadGroup } from "@/groups/application/load-group";
 import { shortNamesIn } from "@/groups/domain/event-names";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
-import { debtsToViewerAfter, type DebtAfter } from "@/settlements/domain/debts-after";
+import { debtsToViewerAfter, withBillGuests, type DebtAfter } from "@/settlements/domain/debts-after";
 import {
   agreedCorrections,
   guestRefunds,
@@ -63,17 +63,21 @@ function questionFor(readBill: ReadBill): Question | null {
   const changed = { expenseId: bill.expenseId, shares: guestSharesOf(bill.payload) };
   const refunds = guestRefunds(group, me.id, changed);
   if (refunds.length === 0) return null;
-  const names = shortNamesIn(group, me.id);
+  const names = shortNamesIn(withBillGuests(group, bill).group, me.id);
   // Somebody this edit brings to the group is only named by the draft so far.
   const { participants } = useDraftStore.getState();
   const nameOf = (personId: string) =>
     names.get(personId) ?? participants.find(({ id }) => id === personId)?.name ?? personOf(group, personId).name;
+  const debtsAfter = debtsToViewerAfter(group, me.id, bill, refunds);
   return {
     bill,
     readBill,
     lines: refundLinesOf(refunds, nameOf),
-    debtsAfter: debtsToViewerAfter(group, me.id, bill, refunds),
-    agreed: agreedCorrections(refunds, me.id, changed),
+    debtsAfter,
+    agreed: agreedCorrections(refunds, me.id, changed, {
+      shown: debtsAfter,
+      on: (money) => debtsToViewerAfter({ ...group, ...money }, me.id, bill, refunds),
+    }),
     viewerId: me.id,
     nameOf,
   };

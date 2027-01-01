@@ -122,7 +122,7 @@ describe("useDeleteBill", () => {
       session: currentSession(),
       groupId: "g1",
       targetId: "teste",
-      corrections: null,
+      corrections: expect.objectContaining({ changes: [], handedBack: [] }),
     });
     expect(dialog.getByRole("button", { name: "Excluindo…" })).toHaveAttribute("aria-busy", "true");
     expect(dialog.getByRole("button", { name: "Cancelar" })).toBeDisabled();
@@ -331,6 +331,22 @@ describe("useDeleteBill", () => {
       expect(repeated).toBe(first);
       expect(fresh).not.toBe(first);
       expect(fresh.corrections.changes).toEqual(first.corrections.changes);
+    });
+
+    it("asks about the first request when its answer was lost and the group no longer has the bill", async () => {
+      mocks.deleteExpense.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce(undefined);
+      publish([joaoPaid(me.id)], { ...withJoao, balances: [joaoRow(0)], expenseVersions: { teste: 1 } });
+      const { user, dialog } = await askToDelete();
+      await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+      expect(await dialog.findByRole("alert")).toBeInTheDocument();
+
+      publish([joaoPaid(me.id, 2000)], { guests: [joao], balances: [joaoRow(0)], expenseVersions: {} });
+      await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      const [[first], [repeated]] = mocks.deleteExpense.mock.calls;
+      expect(repeated).toBe(first);
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith("Conta excluída");
     });
 
     it("gives back what somebody else received in the same write, and says who will owe", async () => {

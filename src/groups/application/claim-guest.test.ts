@@ -362,6 +362,27 @@ describe("createGuestClaimToken", () => {
     }
   });
 
+  it("seals no part to pay for a guest whose only bill records money they got back", async () => {
+    const refundBill = "30000000-0000-8000-8000-000000000004";
+    const given = { ...version(1, "Convidada", 600), expenseId: refundBill };
+    vi.mocked(requireReadyLedger).mockResolvedValue(foldGroupLedger(GROUP, [facts[0], given]));
+    vi.mocked(loadContentVersions).mockResolvedValue([
+      { groupId: GROUP, expenseId: refundBill, versionNo: 1, content },
+    ]);
+    vi.mocked(inviteLinkKeyring).mockResolvedValue({ linkKey, sealed: new Uint8Array([7, 7]), epoch: 1 });
+    rpcMock.mockResolvedValueOnce({ token: TOKEN, expiresAt: "2026-12-04T00:00:00.000Z" });
+
+    const issued = await createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
+
+    await expect(
+      openGuestClaimPreview({
+        linkKey: (await credentialsFromGuestSecret(issued.linkKey)).key,
+        scope: { groupId: GROUP, guestId: GUEST, versionNo: 1 },
+        sealed: fromPgBytea(String(rpcMock.mock.calls[0][1].p_sealed_preview)),
+      }),
+    ).resolves.toMatchObject({ shareCents: 0 });
+  });
+
   it("renews a link with every active bill of the guest and what is left to pay, and the link stays the same", async () => {
     vi.mocked(inviteLinkKeyring).mockResolvedValue({ linkKey, sealed: new Uint8Array([7, 7]), epoch: 1 });
     rpcMock.mockImplementationOnce(async (_name: string, sent: { p_token: string }) => ({

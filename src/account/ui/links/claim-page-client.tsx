@@ -31,10 +31,13 @@ interface ClaimAction {
   code?: RequestErrorCode;
 }
 
-/** Names the guest's only bill, or the group once they are on several, because the link is for all of them. */
+/**
+ * Names the guest's only bill, or the group once they are on several, because the link is for all of them. A guest with
+ * no part in their only bill reads what they owe in the group.
+ */
 function inviteOf({ displayName, groupName, billCount, numbers }: ReadyPreview) {
   const name = <bdi>{displayName}</bdi>;
-  if (billCount > 1 || numbers === null) {
+  if (billCount > 1 || numbers === null || numbers.shareCents === 0) {
     return {
       title: groupName,
       from: <>Convite pra {name}</>,

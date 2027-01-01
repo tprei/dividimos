@@ -55,7 +55,7 @@ describe("who will owe the viewer once a bill is saved", () => {
     expect(debts).toEqual([["caio", "ana", 5000]]);
   });
 
-  it("leaves out guests, one who joins in this edit included", () => {
+  it("names the guests who will owe too, one who joins in this edit by the name in the draft", () => {
     const debts = owed(
       [balance("ana", 5000), guestRow("lu", -5000)],
       [balance("ana", 10_000), guestRow("joao", -5000), guestRow("lu", -5000)],
@@ -72,6 +72,26 @@ describe("who will owe the viewer once a bill is saved", () => {
       },
       3000,
     );
-    expect(debts).toEqual([["bia", "ana", 1000]]);
+    expect(debts).toEqual([
+      ["lu", "ana", 6000],
+      ["bia", "ana", 1000],
+      ["new-guest-4", "ana", 1000],
+    ]);
+  });
+
+  it("calls a guest this edit adds by their name", () => {
+    const group = snapshot("g1", { members, balances: [], expenseBalances: { boat: [] } });
+    const payload: Pick<ExpensePayload, "participants" | "shares" | "payers"> = {
+      participants: [
+        { kind: "user", userId: "ana" },
+        { kind: "guest", guestId: null, displayName: "Bento" },
+      ],
+      shares: [0, 1000],
+      payers: [{ participantIndex: 0, amountCents: 1000 }],
+    };
+
+    const debts = debtsToViewerAfter(group, "ana", { expenseId: "boat", payload }, []);
+
+    expect(debts.map(({ from }) => [from.name, from.isGuest])).toEqual([["Bento", true]]);
   });
 });

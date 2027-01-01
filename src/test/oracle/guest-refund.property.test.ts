@@ -199,7 +199,12 @@ describe("a guest who already paid more than a changed bill leaves them owing", 
             expect(beyondReceivedCents).toBe(Math.max(refundCents - receivedCents, 0));
           }
 
-          const { handedBack } = agreedCorrections(refunds, viewerId, { expenseId, shares });
+          const { handedBack } = agreedCorrections(
+            refunds,
+            viewerId,
+            { expenseId, shares },
+            { shown: [], on: () => [] },
+          );
           const corrected = correct(state, viewerId, refunds, handedBack);
           expect(refusalToWrite(corrected, change(corrected))).toBeNull();
           const after = applyFact(corrected, change(corrected));

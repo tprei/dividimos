@@ -70,29 +70,43 @@ export interface SavedBillParts {
   payload: Pick<ExpensePayload, "participants" | "shares" | "payers">;
 }
 
-/** The members who will owe the viewer more than they do now, once the bill is saved with its refunds. */
+/**
+ * The group with the guests this edit adds, who can be named before the bill is saved, and the id of everybody on the
+ * bill in its order.
+ */
+export function withBillGuests(
+  snapshot: GroupSnapshot,
+  { expenseId, payload }: SavedBillParts,
+): { group: GroupSnapshot; ids: string[] } {
+  const added: GroupSnapshot["guests"] = [];
+  const ids = payload.participants.map((participant, index) => {
+    if (participant.kind === "user") return participant.userId;
+    if (participant.guestId !== null) return participant.guestId;
+    const id = `new-guest-${index}`;
+    added.push({ id, displayName: participant.displayName, expenseId, billCount: 1 });
+    return id;
+  });
+  return { group: { ...snapshot, guests: [...snapshot.guests, ...added] }, ids };
+}
+
+/** Everybody who will owe the viewer more than they do now, once the bill is saved with its refunds. */
 export function debtsToViewerAfter(
   snapshot: GroupSnapshot,
   viewerId: string,
-  { expenseId, payload }: SavedBillParts,
+  bill: SavedBillParts,
   refunds: readonly GuestRefund[],
 ): DebtAfter[] {
+  const { expenseId, payload } = bill;
+  const { group, ids } = withBillGuests(snapshot, bill);
   const before = netsOf(snapshot);
   const after: Nets = new Map(before);
   for (const { participantId, netCents } of snapshot.expenseBalances?.[expenseId] ?? []) {
     bumpNet(after, participantId, -netCents);
   }
-  const guestIds = new Set(refunds.map(({ guestId }) => guestId));
-  const ids = payload.participants.map((participant, index) => {
-    if (participant.kind === "user") return participant.userId;
-    const guestId = participant.guestId ?? `new-guest-${index}`;
-    guestIds.add(guestId);
-    return guestId;
-  });
   ids.forEach((id, index) => bumpNet(after, id, -payload.shares[index]));
   for (const { participantIndex, amountCents } of payload.payers) bumpNet(after, ids[participantIndex], amountCents);
   moveRefunds(after, refunds, viewerId);
-  return comparedDebts(snapshot, before, after, viewerId)
-    .filter(({ fromId, moreForViewer }) => moreForViewer && !guestIds.has(fromId) && !guestOf(snapshot, fromId))
-    .map((transfer) => debtOf(snapshot, transfer));
+  return comparedDebts(group, before, after, viewerId)
+    .filter(({ moreForViewer }) => moreForViewer)
+    .map((transfer) => debtOf(group, transfer));
 }

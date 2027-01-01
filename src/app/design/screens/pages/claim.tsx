@@ -7,6 +7,7 @@ import {
   floripaClaim,
   LINK_KEY,
   oldFloripaClaim,
+  refundedClaim,
   settledClaim,
   visitLink,
 } from "../sample/invites";
@@ -48,6 +49,7 @@ export const screens: Screens = {
   }),
   settled: claimScreen({ prepare: returnFromSignIn, answers: { resolve_ledger_guest_claim: settledClaim } }),
   changed: claimScreen({ prepare: returnFromSignIn, answers: { resolve_ledger_guest_claim: oldFloripaClaim } }),
+  refunded: claimScreen({ prepare: returnFromSignIn, answers: { resolve_ledger_guest_claim: refundedClaim } }),
   taken: claimScreen({
     signedOut: true,
     prepare: () => visitLink(`/claim#${fragment}`),

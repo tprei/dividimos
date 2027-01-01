@@ -17,7 +17,7 @@ export interface GuestCorrectionDialogProps {
   /** Short name of anyone but the viewer. */
   nameOf: (personId: string) => string;
   lines: readonly RefundLine[];
-  /** Members who will owe the viewer once the bill is saved. */
+  /** Who will owe the viewer once the bill is saved. */
   debtsAfter: readonly DebtAfter[];
   /** The refunds take more payments than one write corrects. */
   tooMany: boolean;
