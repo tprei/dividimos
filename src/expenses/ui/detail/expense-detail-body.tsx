@@ -51,10 +51,7 @@ export function ExpenseDetailBody({
       <ExpenseItems
         items={current.payload.items}
         itemAssignments={current.payload.itemAssignments}
-        participantName={people.participantName}
-        participantId={people.participantId}
-        participantAvatarUrl={people.participantAvatarUrl}
-        participantIsGuest={people.participantIsGuest}
+        personAt={people.personAt}
         serviceFeeBasisPoints={current.serviceFeeBasisPoints}
         fixedFeeCents={current.fixedFeeCents}
         discountCents={current.discountCents}
@@ -74,14 +71,7 @@ export function ExpenseDetailBody({
     <>
       {(isDeleted || payers.length > 1) && (
         <div className="px-4">
-          <ExpensePayers
-            payers={payers}
-            participantName={people.participantName}
-            participantId={people.participantId}
-            participantAvatarUrl={people.participantAvatarUrl}
-            participantIsGuest={people.participantIsGuest}
-            historical={isDeleted}
-          />
+          <ExpensePayers payers={payers} personAt={people.personAt} historical={isDeleted} />
         </div>
       )}
 

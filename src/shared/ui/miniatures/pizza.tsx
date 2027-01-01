@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./pizza.module.css";
 
 const PIZZA =
@@ -12,23 +12,15 @@ const OLHOS =
 
 export function Pizza() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.pizza}>
-        <Image src={PIZZA} alt="" width={329} height={232} decoding="sync" />
-      </span>
-      <span className={styles.queijo}>
-        <Image src={QUEIJO} alt="" width={113} height={120} decoding="sync" />
-      </span>
-      <span className={styles.fatia}>
-        <Image src={FATIA} alt="" width={205} height={138} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={103} height={34} decoding="sync" />
-        </span>
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.pizza} src={PIZZA} width={329} height={232} />
+      <Layer className={styles.queijo} src={QUEIJO} width={113} height={120} />
+      <Layer className={styles.fatia} src={FATIA} width={205} height={138}>
+        <Layer className={styles.olhos} src={OLHOS} width={103} height={34} />
+      </Layer>
       <b className={styles.star1} />
       <b className={styles.star2} />
       <b className={styles.dot1} />
-    </span>
+    </Piece>
   );
 }

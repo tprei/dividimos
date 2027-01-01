@@ -53,19 +53,13 @@ export function PeoplePickerResults({ picker }: { picker: PeoplePickerState }) {
               <PersonRow key={profile.id} profile={profile} selected={selected.has(profile.id)} onAdd={addPerson} />
             ))}
 
-            {isMyHandle && (
-              <p role="status" className="flex min-h-12 items-center px-3 text-sm text-muted-foreground">
-                Esse é você
-              </p>
-            )}
-
             {lookup.status === "loading" && (
               <div role="status" aria-label={`Buscando @${lookup.handle}`} className="px-1">
                 <ContactRowSkeleton />
               </div>
             )}
 
-            {lookup.status === "found" && lookup.profile.id === me.id && (
+            {(isMyHandle || (lookup.status === "found" && lookup.profile.id === me.id)) && (
               <p role="status" className="flex min-h-12 items-center px-3 text-sm text-muted-foreground">
                 Esse é você
               </p>

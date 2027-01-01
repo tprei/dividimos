@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 
-export function useTypeStepVoice() {
+export function useVoiceStep() {
   const [showVoiceInput, setShowVoiceInput] = useState(false);
   const [voiceResult, setVoiceResult] = useState<SpokenExpense | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);

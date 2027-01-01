@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./papo.module.css";
 
 const RESPOSTA =
@@ -14,24 +14,14 @@ const PONTINHO =
 
 export function Papo() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.resposta}>
-        <Image src={RESPOSTA} alt="" width={167} height={157} decoding="sync" />
-      </span>
-      <span className={styles.balao}>
-        <Image src={BALAO} alt="" width={274} height={245} decoding="sync" />
-        <span className={styles.ponto}>
-          <Image src={PONTO} alt="" width={44} height={45} decoding="sync" />
-        </span>
-        <span className={styles.traco}>
-          <Image src={TRACO} alt="" width={41} height={114} decoding="sync" />
-        </span>
-        <span className={styles.pontinho}>
-          <Image src={PONTINHO} alt="" width={44} height={45} decoding="sync" />
-        </span>
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.resposta} src={RESPOSTA} width={167} height={157} />
+      <Layer className={styles.balao} src={BALAO} width={274} height={245}>
+        <Layer className={styles.ponto} src={PONTO} width={44} height={45} />
+        <Layer className={styles.traco} src={TRACO} width={41} height={114} />
+        <Layer className={styles.pontinho} src={PONTINHO} width={44} height={45} />
+      </Layer>
       <b className={styles.glint1} />
-    </span>
+    </Piece>
   );
 }

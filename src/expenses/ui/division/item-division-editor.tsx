@@ -87,20 +87,10 @@ export function ItemDivisionEditor({
     <SplitEditor
       label={`Quem consumiu ${itemName}`}
       people={people}
-      mode={draft.mode}
-      onModeChange={split.setMode}
-      included={draft.included}
-      onToggle={split.toggle}
-      basisPointsById={draft.percent.shares}
-      centsById={centsById}
-      onShareChange={split.setShare}
-      completable={split.completable}
-      onComplete={split.complete}
-      onSplitEvenly={split.canSplitEvenly ? split.splitEvenly : null}
+      split={split}
       onIncludeAll={draft.included.length < people.length ? split.includeAll : null}
       emptyText="Escolha quem consumiu."
       shareVerb="consumiu"
-      remainderCents={split.remainderCents}
       fadesOut
     />
   );

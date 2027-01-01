@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./notinha.module.css";
 
 const PAPEL =
@@ -12,20 +12,12 @@ const MOEDA =
 
 export function Notinha() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.papel}>
-        <Image src={PAPEL} alt="" width={231} height={348} decoding="sync" />
-        <span className={styles.olho}>
-          <Image src={OLHO} alt="" width={37} height={38} decoding="sync" />
-        </span>
-        <span className={styles.pisca}>
-          <Image src={PISCA} alt="" width={37} height={38} decoding="sync" />
-        </span>
-      </span>
-      <span className={styles.moeda}>
-        <Image src={MOEDA} alt="" width={133} height={134} decoding="sync" />
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.papel} src={PAPEL} width={231} height={348}>
+        <Layer className={styles.olho} src={OLHO} width={37} height={38} />
+        <Layer className={styles.pisca} src={PISCA} width={37} height={38} />
+      </Layer>
+      <Layer className={styles.moeda} src={MOEDA} width={133} height={134} />
       <b className={styles.dash1} data-impact="" />
       <b className={styles.dash2} />
       <b className={styles.dash3} />
@@ -33,6 +25,6 @@ export function Notinha() {
       <b className={styles.dot1} />
       <b className={styles.dot2} />
       <b className={styles.glint1} />
-    </span>
+    </Piece>
   );
 }

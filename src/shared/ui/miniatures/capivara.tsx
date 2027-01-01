@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./capivara.module.css";
 
 const CORPO =
@@ -14,23 +14,13 @@ const LARANJA =
 
 export function Capivara() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={287} height={217} decoding="sync" />
-      </span>
-      <span className={styles.orelha}>
-        <Image src={ORELHA} alt="" width={39} height={40} decoding="sync" />
-      </span>
-      <span className={styles.cabeca}>
-        <Image src={CABECA} alt="" width={163} height={187} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={125} height={39} decoding="sync" />
-        </span>
-      </span>
-      <span className={styles.laranja}>
-        <Image src={LARANJA} alt="" width={83} height={98} decoding="sync" />
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.corpo} src={CORPO} width={287} height={217} />
+      <Layer className={styles.orelha} src={ORELHA} width={39} height={40} />
+      <Layer className={styles.cabeca} src={CABECA} width={163} height={187}>
+        <Layer className={styles.olhos} src={OLHOS} width={125} height={39} />
+      </Layer>
+      <Layer className={styles.laranja} src={LARANJA} width={83} height={98} />
+    </Piece>
   );
 }

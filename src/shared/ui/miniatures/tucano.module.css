@@ -1,28 +1,4 @@
-.piece {
-  position: absolute;
-  inset: 0;
-  display: block;
-}
-
-.piece img {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.ground,
-.outraasa,
-.corpo,
-.asa,
-.cabeca,
-.olhos {
-  position: absolute;
-  display: block;
-}
-
 .ground {
-  background: radial-gradient(closest-side, var(--ground-shadow), transparent);
   left: 14%;
   width: 72%;
   bottom: 3%;
@@ -65,10 +41,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-celebrate=off]) .piece {
-    animation: arrive 240ms ease-out;
-  }
-
   :root:not([data-celebrate=off]) .outraasa {
     animation: outraasa 3.6s ease-in-out 3;
   }
@@ -285,15 +257,5 @@
 
   to {
     transform: none;
-  }
-}
-
-@keyframes arrive {
-  0% {
-    opacity: 0;
-  }
-
-  100% {
-    opacity: 1;
   }
 }

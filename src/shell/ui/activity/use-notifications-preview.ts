@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
 import { selectMissedEventId, selectVisibleActivityEvents } from "@/shell/application/activity-rows";
 import { loadActivity } from "@/shell/application/load-activity";
 import { IDLE_READ } from "@/shared/kernel/read-state";
+import { useRetry } from "@/shared/ui/use-retry";
 import { useAppStore } from "@/store/app-store";
 import { ACTIVITY_READ_KEY } from "@/store/read-keys";
 
@@ -68,15 +69,7 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
     });
   }, [open, missedEventId]);
 
-  const [retrying, setRetrying] = useState(false);
-  const retry = useCallback(() => {
-    setRetrying(true);
-    void loadActivity()
-      .catch(() => {
-        // Same as above: the error lives in the store.
-      })
-      .finally(() => setRetrying(false));
-  }, []);
+  const { retrying, retry } = useRetry(() => loadActivity().catch(() => {}));
 
   // Descartar todas covers everything loaded, not just the ≤5 preview rows:
   // capping the discard would strand the rest and require a second tap.
@@ -97,7 +90,7 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
 
   return {
     read,
-    retry,
+    retry: () => retry(null),
     retrying,
     readIds,
     viewedAt,

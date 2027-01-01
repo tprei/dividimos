@@ -6,22 +6,10 @@ import "./loading-states.test.mjs";
 //   node --test eslint-rules/style-rules.test.mjs
 
 import { strict as assert } from "node:assert";
-import { Linter, RuleTester } from "eslint";
-import tsParser from "@typescript-eslint/parser";
 import { test } from "node:test";
 import { dividimos } from "./dividimos.mjs";
-import { scanCandidates, visitStyleSinks } from "./style-candidates.mjs";
-
-const ruleTester = new RuleTester({
-  languageOptions: {
-    parser: tsParser,
-    parserOptions: {
-      ecmaVersion: "latest",
-      sourceType: "module",
-      ecmaFeatures: { jsx: true },
-    },
-  },
-});
+import { scanCandidates } from "./style-candidates.mjs";
+import { rawSinkGroups, ruleTester, sinkGroups } from "./test-support.mjs";
 
 test("no-arbitrary-timing flags property escapes and bracket utilities", () => {
   ruleTester.run("no-arbitrary-timing", dividimos.rules["no-arbitrary-timing"], {
@@ -264,29 +252,8 @@ test("clsx objects contribute their keys, never their values", () => {
 });
 
 test("template candidates carry exact file offsets", () => {
-  const seen = [];
-  const probe = {
-    meta: { type: "problem", schema: [] },
-    create(context) {
-      return visitStyleSinks(context, (candidates) => {
-        for (const candidate of candidates) seen.push([candidate.raw, candidate.start, candidate.end]);
-      });
-    },
-  };
-  const linter = new Linter();
   const code = 'export const A = () => <div className={`flex delay-[90ms]`} />;';
-  linter.verify(code, {
-    plugins: { probe: { rules: { probe } } },
-    languageOptions: {
-      parser: tsParser,
-      parserOptions: {
-        ecmaVersion: "latest",
-        sourceType: "module",
-        ecmaFeatures: { jsx: true },
-      },
-    },
-    rules: { "probe/probe": "error" },
-  });
+  const seen = sinkGroups(code).flat().map(({ raw, start, end }) => [raw, start, end]);
   const index = code.indexOf("delay-[90ms]");
   assert.deepEqual(seen.find(([raw]) => raw === "delay-[90ms]"), [
     "delay-[90ms]",
@@ -909,36 +876,12 @@ test("layer-direction keeps rules free of the network, the store and the screens
 });
 
 test("a conditional argument yields the base alone and the base plus the branch", () => {
-  const groups = [];
-  const probe = {
-    meta: { type: "problem", schema: [] },
-    create(context) {
-      return visitStyleSinks(context, (candidates) => {
-        groups.push(candidates.map((candidate) => candidate.raw));
-      });
-    },
-  };
-  const linter = new Linter();
-  linter.verify(
-    `
-      import { cn } from "@/shared/ui/cn";
-      export const A = ({ compact }: { compact: boolean }) => (
-        <div className={cn("duration-200", compact && "delay-100")} />
-      );
-    `,
-    {
-      plugins: { probe: { rules: { probe } } },
-      languageOptions: {
-        parser: tsParser,
-        parserOptions: {
-          ecmaVersion: "latest",
-          sourceType: "module",
-          ecmaFeatures: { jsx: true },
-        },
-      },
-      rules: { "probe/probe": "error" },
-    },
-  );
+  const groups = rawSinkGroups(`
+    import { cn } from "@/shared/ui/cn";
+    export const A = ({ compact }: { compact: boolean }) => (
+      <div className={cn("duration-200", compact && "delay-100")} />
+    );
+  `);
   assert.deepEqual(groups.sort(), [
     ["duration-200"],
     ["duration-200", "delay-100"],

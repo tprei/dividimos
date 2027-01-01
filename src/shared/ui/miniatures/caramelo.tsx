@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./caramelo.module.css";
 
 const RABO =
@@ -14,24 +14,14 @@ const OLHOS =
 
 export function Caramelo() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.rabo}>
-        <Image src={RABO} alt="" width={135} height={152} decoding="sync" />
-      </span>
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={174} height={169} decoding="sync" />
-      </span>
-      <span className={styles.cabeca}>
-        <Image src={CABECA} alt="" width={171} height={227} decoding="sync" />
-        <span className={styles.orelhas}>
-          <Image src={ORELHAS} alt="" width={209} height={88} decoding="sync" />
-        </span>
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={108} height={36} decoding="sync" />
-        </span>
-      </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.rabo} src={RABO} width={135} height={152} />
+      <Layer className={styles.corpo} src={CORPO} width={174} height={169} />
+      <Layer className={styles.cabeca} src={CABECA} width={171} height={227}>
+        <Layer className={styles.orelhas} src={ORELHAS} width={209} height={88} />
+        <Layer className={styles.olhos} src={OLHOS} width={108} height={36} />
+      </Layer>
       <b className={styles.glint1} />
-    </span>
+    </Piece>
   );
 }

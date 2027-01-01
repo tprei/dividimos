@@ -6,7 +6,7 @@ import { useState } from "react";
 import { beginGroupPayment } from "@/conversations/ui/thread/use-group-payment";
 import type { Me } from "@/people/domain/person";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
-import type { GroupPaymentPerson } from "@/settlements/ui/pay/group-register-payment-sheet";
+import type { PaymentPerson } from "@/settlements/domain/settlement-people";
 import { PIX_SIDE_COPY } from "@/settlements/ui/pix-side/pix-side-copy";
 import tones from "@/settlements/ui/pix-side/pix-side.module.css";
 import { haptics } from "@/shared/device/haptics";
@@ -21,7 +21,7 @@ import { usePixPeople } from "./use-pix-people";
 
 interface Checked {
   groupId: string;
-  person: GroupPaymentPerson & { handle: string };
+  person: PaymentPerson & { handle: string };
   guest: boolean;
 }
 

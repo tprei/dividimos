@@ -95,6 +95,10 @@ const ALLOWED_RESET_DECLARATIONS = new Set([
 const GLOBALS_STYLESHEET = "src/app/globals.css";
 const TRANSITION_OR_ANIMATION_PROPERTY = /^(?:transition|animation)(?:-|$)/;
 
+function declDiagnostic(ruleId, file, node, message) {
+  return { ruleId, file, line: node.source.start.line, column: node.source.start.column, message };
+}
+
 function inlineEffectDiagnostics(root, file) {
   if (file !== GLOBALS_STYLESHEET) return [];
   const diagnostics = [];
@@ -102,24 +106,12 @@ function inlineEffectDiagnostics(root, file) {
     const prop = decl.prop.toLowerCase();
     if (prop.startsWith("--")) return;
     if (TRANSITION_OR_ANIMATION_PROPERTY.test(prop) && decl.value.includes("cubic-bezier(")) {
-      diagnostics.push({
-        ruleId: "no-inline-effect",
-        file,
-        line: decl.source.start.line,
-        column: decl.source.start.column,
-        message:
-          "A literal cubic-bezier() curve in a transition or animation declaration bypasses the shared easing tokens. Define a --ease-* custom property in :root and reference it with var().",
-      });
+      diagnostics.push(declDiagnostic("no-inline-effect", file, decl,
+        "A literal cubic-bezier() curve in a transition or animation declaration bypasses the shared easing tokens. Define a --ease-* custom property in :root and reference it with var()."));
     }
     if (prop === "box-shadow" && /\d/.test(decl.value)) {
-      diagnostics.push({
-        ruleId: "no-inline-effect",
-        file,
-        line: decl.source.start.line,
-        column: decl.source.start.column,
-        message:
-          "Literal geometry in a box-shadow declaration bypasses the shared shadow tokens. Define a --shadow-* custom property in :root and reference it with var().",
-      });
+      diagnostics.push(declDiagnostic("no-inline-effect", file, decl,
+        "Literal geometry in a box-shadow declaration bypasses the shared shadow tokens. Define a --shadow-* custom property in :root and reference it with var()."));
     }
   });
   return diagnostics;
@@ -226,13 +218,8 @@ function rawColorDiagnostics(root, file) {
     const source = inModule
       ? "this module's scene palette (a rule that declares only custom properties)"
       : `the palette owners in ${GLOBALS_STYLESHEET} (:root, .dark, and @theme inline blocks)`;
-    diagnostics.push({
-      ruleId: "no-raw-css-color",
-      file,
-      line: decl.source.start.line,
-      column: decl.source.start.column,
-      message: `Raw CSS color ${rawColors.join(", ")} in "${decl.prop}": lift the literal into ${source} as a descriptive custom property and reference it with var().`,
-    });
+    diagnostics.push(declDiagnostic("no-raw-css-color", file, decl,
+      `Raw CSS color ${rawColors.join(", ")} in "${decl.prop}": lift the literal into ${source} as a descriptive custom property and reference it with var().`));
   });
   return diagnostics;
 }
@@ -281,14 +268,8 @@ export function checkStylesheet(source, file) {
   const diagnostics = [];
   root.walkDecls((decl) => {
     if (decl.important && !isReducedMotionReset(decl)) {
-      diagnostics.push({
-        ruleId: "no-css-important",
-        file,
-        line: decl.source.start.line,
-        column: decl.source.start.column,
-        message:
-          "!important wins by force instead of by cascade. Fix specificity or source order; the only allowed use is the prefers-reduced-motion reset in src/app/globals.css.",
-      });
+      diagnostics.push(declDiagnostic("no-css-important", file, decl,
+        "!important wins by force instead of by cascade. Fix specificity or source order; the only allowed use is the prefers-reduced-motion reset in src/app/globals.css."));
     }
   });
   diagnostics.push(...inlineEffectDiagnostics(root, file));
@@ -296,13 +277,8 @@ export function checkStylesheet(source, file) {
   root.walkAtRules("apply", (atRule) => {
     for (const candidate of scanCandidates(atRule.params)) {
       if (!DEFAULT_PALETTE_UTILITY.test(candidate.utility)) continue;
-      diagnostics.push({
-        ruleId: "no-default-palette",
-        file,
-        line: atRule.source.start.line,
-        column: atRule.source.start.column,
-        message: `Stock palette color ${candidate.raw} in @apply: name the role in src/app/globals.css (--color-<role>) and use the named utility instead.`,
-      });
+      diagnostics.push(declDiagnostic("no-default-palette", file, atRule,
+        `Stock palette color ${candidate.raw} in @apply: name the role in src/app/globals.css (--color-<role>) and use the named utility instead.`));
     }
   });
   root.walkRules((rule) => {
@@ -321,14 +297,8 @@ export function checkStylesheet(source, file) {
         properties.get("right") === "0");
     if (!covering) return;
     if (properties.get("pointer-events") === "none") return;
-    diagnostics.push({
-      ruleId: "no-manual-overlay",
-      file,
-      line: rule.source.start.line,
-      column: rule.source.start.column,
-      message:
-        "A fixed, viewport-covering rule outside the ui primitives is a hand-built overlay. Move the surface into src/shared/ui/dialog.tsx; pointer-events: none marks artwork layers that may stay.",
-    });
+    diagnostics.push(declDiagnostic("no-manual-overlay", file, rule,
+      "A fixed, viewport-covering rule outside the ui primitives is a hand-built overlay. Move the surface into src/shared/ui/dialog.tsx; pointer-events: none marks artwork layers that may stay."));
   });
   return diagnostics;
 }

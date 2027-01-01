@@ -13,7 +13,7 @@ import { GuestsUnread } from "@/expenses/ui/wizard/guests-unread";
 import { PayerLine } from "@/expenses/ui/wizard/payer-line";
 import { SavePendingNotice } from "@/expenses/ui/wizard/save-pending-notice";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
-import { itemsAnswer, WhatEditor } from "@/expenses/ui/wizard/what-editor";
+import { WhatEditor } from "@/expenses/ui/wizard/what-editor";
 import { Button } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
 import { SectionCard } from "@/shared/ui/section-card";
@@ -182,7 +182,7 @@ function WhatLine({
         aside={typeSwitch}
         items={
           itemized
-            ? itemsAnswer(store, itemInputs, { serviceFeeCents, fixedFees, discountCents, grandTotal: totalCents })
+            ? { store, inputs: itemInputs, serviceFeeCents, fixedFees, discountCents, grandTotal: totalCents }
             : null
         }
       />

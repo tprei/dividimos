@@ -2,6 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { useRef, type FormEvent, type ReactNode } from "react";
+import { amountProblem, type ReviewRow } from "@/expenses/domain/receipt-review";
 import { QuantityPrice } from "@/expenses/ui/quantity-price";
 import { QuantityStepper } from "@/expenses/ui/quantity-stepper";
 import { Button } from "@/shared/ui/button";
@@ -9,11 +10,8 @@ import { Input } from "@/shared/ui/input";
 
 export interface ReceiptItemEditorProps {
   id: string;
-  name: string;
+  row: ReviewRow;
   itemLabel: string;
-  amountText: string;
-  quantity: number;
-  unitPriceCents: number | null;
   nameErrorId: string | undefined;
   amountErrorId: string | undefined;
   problems: ReactNode;
@@ -26,11 +24,8 @@ export interface ReceiptItemEditorProps {
 
 export function ReceiptItemEditor({
   id,
-  name,
+  row,
   itemLabel,
-  amountText,
-  quantity,
-  unitPriceCents,
   nameErrorId,
   amountErrorId,
   problems,
@@ -40,9 +35,11 @@ export function ReceiptItemEditor({
   onRemove,
   onClose,
 }: ReceiptItemEditorProps) {
+  const { amountText, item } = row;
+  const { description: name, quantity } = item;
   const amountRef = useRef<HTMLInputElement>(null);
-  const price = quantity !== 1000 && unitPriceCents !== null && (
-    <QuantityPrice quantity={quantity} unitPriceCents={unitPriceCents} className="text-sm" />
+  const price = quantity !== 1000 && amountProblem(row) === null && (
+    <QuantityPrice quantity={quantity} unitPriceCents={item.unitPriceCents} className="text-sm" />
   );
 
   function finish(event: FormEvent) {
