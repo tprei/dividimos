@@ -5,6 +5,7 @@ import { planRoomFinalize, projectRoomBill, type HostRoomView } from "@/rooms/do
 import { buildAssignmentDivision } from "@/rooms/domain/room-division";
 import { explainParticipantTotal, projectRoomMoney } from "@/rooms/domain/room-preview";
 import { fixtureClaim, fixtureItem, fixturePerson, fixtureRoom } from "@/test/room-domain-fixtures";
+import { person } from "@/test/store-fixtures";
 
 const slot = (n: number) => `9f1c3a2e-0000-4000-8000-00000000000${n}`;
 const userOf = (n: number) => `7e100000-0000-4000-8000-00000000000${n}`;
@@ -110,13 +111,9 @@ describe("a room with a discount", () => {
 
   it("stays on the finished room when the bill is edited later", () => {
     const { money, content } = planOf(delivery({ takers: [0, 1, 2, 3] }));
-    const profiles = DISHES.map((_, index) => ({
-      id: userOf(index),
-      handle: `pessoa${index}`,
-      name: `Pessoa ${index}`,
-      avatarUrl: null,
-      isBot: false,
-    }));
+    const profiles = DISHES.map((_, index) =>
+      person({ id: userOf(index), handle: `pessoa${index}`, name: `Pessoa ${index}` }),
+    );
     const edited = projectRoomBill({
       money,
       content: { ...content, title: "Almoço de sexta" },

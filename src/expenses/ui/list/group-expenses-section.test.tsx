@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { GroupExpensesSection } from "./group-expenses-section";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { router } from "@/test/next-navigation";
+import { summary } from "@/test/store-fixtures";
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMoreExpenses: vi.fn(),
@@ -17,23 +18,15 @@ vi.mock("react-hot-toast");
 const groupId = "g1";
 
 function expense(id: string, title: string, overrides: Partial<ExpenseSummary> = {}): ExpenseSummary {
-  return {
-    id,
-    groupId,
-    creatorId: "user-1",
-    status: "active",
+  return summary(id, groupId, {
     occurredOn: "2026-09-01",
     createdAt: "2026-09-01T12:00:00Z",
-    versionNo: 1,
     title,
-    merchantName: null,
-    expenseType: "single_amount",
     totalCents: 12000,
     myShareCents: 4000,
-    myPaidCents: 0,
     participantCount: 3,
     ...overrides,
-  };
+  });
 }
 
 function seed(expenses: ExpenseSummary[], complete: boolean) {

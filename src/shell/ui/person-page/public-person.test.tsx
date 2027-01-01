@@ -9,6 +9,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import { PublicPerson } from "./public-person";
+import { signedInUser } from "@/test/store-fixtures";
 
 const startDirectMessage = vi.hoisted(() => vi.fn());
 vi.mock("@/groups/application/start-direct-message", async (importOriginal) => ({
@@ -34,16 +35,7 @@ const profile: UserProfileWithKey = {
   key: null,
 };
 
-const me: Me = {
-  id: "user-1",
-  handle: "ana",
-  name: "Ana Costa",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@test.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", handle: "ana", name: "Ana Costa", email: "ana@test.com" });
 
 function renderPerson(): UserEvent {
   render(<PublicPerson profile={profile} />);

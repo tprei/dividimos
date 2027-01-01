@@ -21,6 +21,7 @@ import {
   shareKeyedLinkToWhatsApp,
   type KeyedWhatsAppOutcome,
 } from "@/shared/device/share";
+import { signedInUser } from "@/test/store-fixtures";
 
 vi.mock("@/shared/ui/qr-shape", { spy: true });
 
@@ -79,16 +80,13 @@ const savedLink = {
   sealedAt: { groupId, epoch: 1 },
 };
 const SAVED_URL = `http://localhost:3000/join/${savedLink.token}#${savedLink.linkKey}`;
-const ME: Me = {
+const ME: Me = signedInUser({
   id: "user-me",
   handle: "me_user",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
   email: "me@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 async function linkReady() {
   await waitFor(() => expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled());

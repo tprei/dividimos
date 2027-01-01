@@ -8,6 +8,7 @@ import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useInvitationActions } from "./use-invitation-actions";
+import { signedInUser, snapshot } from "@/test/store-fixtures";
 
 const { mockAccept, mockDecline, mockPreviewNet } = vi.hoisted(() => ({
   mockAccept: vi.fn(),
@@ -23,32 +24,12 @@ vi.mock("@/groups/application/answer-invitation", () => ({
 
 vi.mock("react-hot-toast");
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1" });
 
 function invitedSnapshot(groupId: string, kind: "group" | "dm" = "group"): GroupSnapshot {
   const inviter = makeGroupMember("user-2", "Bruno");
-  return {
-    group: {
-      id: groupId,
-      kind,
-      name: kind === "dm" ? "" : "Viagem",
-      creatorId: "user-2",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return snapshot(groupId, {
+    group: { kind, name: kind === "dm" ? "" : "Viagem", creatorId: "user-2" },
     members: [
       inviter,
       {
@@ -58,21 +39,7 @@ function invitedSnapshot(groupId: string, kind: "group" | "dm" = "group"): Group
         acceptedAt: null,
       },
     ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function renderDecline(onDeclined = vi.fn()) {

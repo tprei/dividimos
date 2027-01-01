@@ -32,6 +32,7 @@ import {
 } from "@/ledger/application/load-ledger";
 import { loadSettlement } from "@/settlements/application/load-payment";
 import { startNewSession } from "@/shared/backend/session";
+import { moneyV1, voidFact } from "@/test/fact-fixtures";
 
 beforeEach(resetLedgerRefreshTest);
 
@@ -178,9 +179,7 @@ describe("open ledger details", () => {
   });
 
   it("re-reads an open expense when its guest is claimed without a new version", async () => {
-    const money: MoneyV1 = {
-      v: 1,
-      expenseType: "single_amount",
+    const money: MoneyV1 = moneyV1({
       totalCents: 1000,
       participants: [
         { kind: "user", userId: ME_ID },
@@ -188,8 +187,7 @@ describe("open ledger details", () => {
       ],
       shares: [500, 500],
       payers: [{ participantIndex: 0, amountCents: 1000 }],
-      assignmentRoomId: null,
-    };
+    });
     const guestExpense: DecryptedExpenseVersion = {
       ...initial,
       expenseId: GUEST_EXPENSE,
@@ -389,16 +387,13 @@ describe("open ledger details", () => {
   it("publishes a void and evicts an absent payment from open settlement details", async () => {
     const payment = paymentFact();
     const absent = { ...payment, seq: 5, settlementId: "absent", operationId: "other-operation" };
-    const voided: DecryptedFact = {
-      kind: "settlement_void",
+    const voided: DecryptedFact = voidFact({
       seq: 6,
       groupId: GROUP,
       settlementId: payment.settlementId,
       authorId: ME_ID,
-      authorGeneration: 1,
-      signatureValid: true,
       createdAt: AT,
-    };
+    });
     vi.mocked(loadLedger).mockResolvedValue(
       ledgerOf(GROUP, null, [payment, { ...absent, money: { v: 1, amountCents: 100, allowOverpay: false } }]),
     );
@@ -544,16 +539,13 @@ describe("settlement details", () => {
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact()]));
     await loadSettlement("payment", GROUP);
     expect(useAppStore.getState().settlementDetails.payment?.status).toBe("confirmed");
-    const voided: DecryptedFact = {
-      kind: "settlement_void",
+    const voided: DecryptedFact = voidFact({
       seq: 5,
       groupId: GROUP,
       settlementId: "payment",
       authorId: ME_ID,
-      authorGeneration: 1,
-      signatureValid: true,
       createdAt: AT,
-    };
+    });
     vi.mocked(loadLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact(), voided]));
 
     await readGroup(GROUP);

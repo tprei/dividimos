@@ -12,6 +12,7 @@ import { router } from "@/test/next-navigation";
 import { HistoryContent } from "./history-content";
 import { panHandlersOf } from "@/test/pan-handlers";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { signedInUser, acceptedMembers, snapshot as sharedSnapshot, summary } from "@/test/store-fixtures";
 
 const mutations = vi.hoisted(() => ({ deleteExpense: vi.fn() }));
 vi.mock("@/expenses/application/save-expense", () => mutations);
@@ -21,74 +22,30 @@ vi.mock("@/expenses/application/load-expenses", () => ({
   refreshMyExpenses: vi.fn().mockResolvedValue(undefined),
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", name: "Alice Souza" });
 
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 
 function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  const base: GroupSnapshot = {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Viagem",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-      { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
+  const base: GroupSnapshot = sharedSnapshot("g1", {
+    group: { name: "Viagem" },
+    members: acceptedMembers("g1", me, carol),
     payments: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
 }
 
 function expense(overrides: Partial<ExpenseSummary> = {}): ExpenseSummary {
-  return {
-    id: "e1",
-    groupId: "g1",
+  return summary("e1", "g1", {
     creatorId: me.id,
-    status: "active",
     occurredOn: "2026-08-20",
     createdAt: "2026-08-20T12:00:00Z",
-    versionNo: 1,
     title: "Conta",
-    merchantName: null,
-    expenseType: "single_amount",
     totalCents: 9000,
     myShareCents: 4500,
-    myPaidCents: 0,
     participantCount: 2,
     ...overrides,
-  };
+  });
 }
 
 const groupSnapshot = snapshot();

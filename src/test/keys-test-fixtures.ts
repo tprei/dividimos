@@ -50,6 +50,23 @@ function wireProofRow(proof: EpochProof) {
   return { ...fields, commitment: toPgBytea(commitment), signature: toPgBytea(signature) };
 }
 
+function keyringState({
+  groupIds = [],
+  currentEpoch = 1,
+  rotationRequiredAt = null,
+  ...rows
+}: {
+  groupIds?: string[];
+  currentEpoch?: number;
+  rotationRequiredAt?: string | null;
+  wraps?: unknown[];
+  pending?: unknown[];
+  epochs?: unknown[];
+} = {}) {
+  const groups = groupIds.map((groupId) => ({ groupId, currentEpoch, rotationRequiredAt }));
+  return { groups, wraps: [], pending: [], epochs: [], ...rows };
+}
+
 export {
   ME,
   OTHER,
@@ -63,4 +80,5 @@ export {
   keyRow,
   signedProofRow,
   wireProofRow,
+  keyringState,
 };

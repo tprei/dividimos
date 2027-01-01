@@ -10,6 +10,7 @@ import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import { newVoidIntent } from "@/ledger/application/write-intent";
 import { startNewSession } from "@/shared/backend/session";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { settlement } from "@/test/settlement-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -31,7 +32,7 @@ const GUEST = "50000000-0000-4000-8000-000000000001";
 const notified: unknown[] = [];
 
 function detail(): Settlement {
-  return {
+  return settlement({
     id: PAYMENT,
     operationId: PAYMENT,
     groupId: GROUP,
@@ -39,13 +40,8 @@ function detail(): Settlement {
     fromId: PEER,
     toUserId: ME,
     amountCents: 1500,
-    status: "confirmed",
-    createdBy: PEER,
     createdAt: "2026-11-26T10:00:00.000Z",
-    confirmedAt: "2026-11-26T10:00:00.000Z",
-    voidedAt: null,
-    voidedBy: null,
-  };
+  });
 }
 
 beforeEach(async () => {

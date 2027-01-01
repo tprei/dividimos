@@ -18,21 +18,18 @@ import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-err
 import { useAppStore } from "@/store/app-store";
 import { makeKeys, ME, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { DashboardContent } from "./dashboard-content";
+import { signedInUser } from "@/test/store-fixtures";
 
 const PATIENCE = { timeout: 15_000 };
 const RECORD_FAILED = "Não deu para registrar a cobrança.";
 const BOLO: ChargeV1 = { v: 1, amountCents: 13_152, description: "Bolo de rolo" };
 
-const zuleide: Me = {
+const zuleide: Me = signedInUser({
   id: ME,
   handle: "zuleide.bezerra",
   name: "Zuleide Bezerra",
-  avatarUrl: null,
-  isBot: false,
   email: "zuleide@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+});
 
 type ChargeArgs = { p_charge_id: string; p_account_generation: number; p_ct: string };
 

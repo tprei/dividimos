@@ -7,6 +7,7 @@ import type { OnboardingSubmit } from "@/account/domain/onboarding";
 import { findPersonByHandle } from "@/groups/application/find-person";
 import { startNewSession } from "@/shared/backend/session";
 import { router } from "@/test/next-navigation";
+import { signedInUser } from "@/test/store-fixtures";
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
@@ -39,16 +40,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const me: Me = {
+const me: Me = signedInUser({
   id: "user-a",
   handle: "ana_costa",
   name: "Ana Costa",
-  avatarUrl: null,
-  isBot: false,
   email: "ana@example.com",
   onboarded: false,
-  notificationPreferences: {},
-};
+});
 
 const submit = vi.fn<OnboardingSubmit>().mockResolvedValue(undefined);
 

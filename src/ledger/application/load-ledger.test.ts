@@ -42,6 +42,7 @@ import {
 } from "./load-ledger";
 import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import { startNewSession } from "@/shared/backend/session";
+import { moneyV1, contentV1, expenseMetadata } from "@/test/fact-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -161,8 +162,7 @@ function membershipWire(change: "invited" | "accepted" | "departed", seq: number
 }
 
 function moneyFor(shares: number[], payerIndex: number): MoneyV1 {
-  return {
-    v: 1,
+  return moneyV1({
     expenseType: "itemized",
     totalCents: 1000,
     participants: [
@@ -171,18 +171,12 @@ function moneyFor(shares: number[], payerIndex: number): MoneyV1 {
     ],
     shares,
     payers: [{ participantIndex: payerIndex, amountCents: 1000 }],
-    assignmentRoomId: null,
-  };
+  });
 }
 
 function contentFor(title: string): ContentV1 {
-  return {
-    v: 1,
-    title,
+  return contentV1(title, {
     merchantName: "Restaurante Bom",
-    occurredOn: "2026-11-01",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
     items: [
       {
         description: "Prato feito",
@@ -192,9 +186,8 @@ function contentFor(title: string): ContentV1 {
         icon: null,
       },
     ],
-    itemAssignments: null,
     splitMethod: "equal",
-  };
+  });
 }
 
 async function sealExpense(input: {
@@ -206,21 +199,15 @@ async function sealExpense(input: {
   money: MoneyV1;
   content: ContentV1;
 }): Promise<SealedExpenseVersion> {
-  const metadata: ExpenseVersionMetadata = {
-    kind: "expense_version",
+  const metadata: ExpenseVersionMetadata = expenseMetadata({
     seq: input.seq,
     groupId: GROUP,
     expenseId: input.expenseId,
     versionNo: input.versionNo,
     authorId: input.authorId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: [ME, OTHER],
-    guestIds: [],
     createdAt: CREATED_AT,
-  };
+  });
   return sealExpenseVersion({
     metadata,
     money: input.money,
@@ -697,21 +684,15 @@ describe("ledger read", () => {
     let prevHash: Uint8Array = new Uint8Array(32);
     for (let versionNo = 1; versionNo <= 3; versionNo++) {
       const version = await sealExpenseVersion({
-        metadata: {
-          kind: "expense_version",
+        metadata: expenseMetadata({
           seq: 4 + versionNo,
           groupId: GROUP,
           expenseId: EXPENSE_A,
           versionNo,
           authorId: ME,
-          authorGeneration: 1,
-          epoch: 1,
-          schemaVersion: 1,
-          lifecycle: "active",
           participantUserIds: [ME, OTHER],
-          guestIds: [],
           createdAt: CREATED_AT,
-        },
+        }),
         money: moneyFor([400, 600], 0),
         content: contentFor(titles[versionNo - 1]),
         epochKey: epochKeyValue,

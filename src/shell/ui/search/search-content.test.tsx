@@ -12,17 +12,9 @@ vi.mock("@/groups/application/find-person", () => ({
 }));
 
 import { findPersonByHandle } from "@/groups/application/find-person";
+import { signedInUser, person, membership, snapshot, summary } from "@/test/store-fixtures";
 
-const me: Me = {
-  id: "user-me",
-  handle: "eu",
-  name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
-  email: "me@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", handle: "eu", name: "Eu Mesmo", email: "me@example.com" });
 
 function seedGroups(groups: GroupSnapshot[]): void {
   useAppStore.getState().applyLedgerBootstrap({
@@ -37,48 +29,13 @@ function makeGroup(
   name: string,
   members: Array<{ id: string; name: string; handle: string }>,
 ): GroupSnapshot {
-  return {
-    group: {
-      id,
-      name,
-      kind: "group",
-      creatorId: "user-me",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: members.map((m) => ({
-      groupId: id,
-      userId: m.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: "2026-01-01T00:00:00Z",
-      user: {
-        id: m.id,
-        name: m.name,
-        handle: m.handle,
-        avatarUrl: null,
-        isBot: false,
-      },
-    })),
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
+  return snapshot(id, {
+    group: { name, creatorId: "user-me" },
+    members: members.map((m) =>
+      membership(id, person({ id: m.id, name: m.name, handle: m.handle }), { acceptedAt: "2026-01-01T00:00:00Z" }),
+    ),
     lastActivityAt: "2026-01-01T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function makeExpense(
@@ -88,22 +45,7 @@ function makeExpense(
   merchantName: string | null,
   totalCents: number,
 ): ExpenseSummary {
-  return {
-    id,
-    groupId,
-    creatorId: "user-me",
-    versionNo: 1,
-    status: "active",
-    occurredOn: "2026-01-01",
-    title,
-    merchantName,
-    expenseType: "single_amount",
-    totalCents,
-    myPaidCents: 0,
-    myShareCents: 0,
-    participantCount: 2,
-    createdAt: "2026-01-01T00:00:00Z",
-  };
+  return summary(id, groupId, { creatorId: "user-me", title, merchantName, totalCents, participantCount: 2 });
 }
 
 describe("SearchContent", () => {

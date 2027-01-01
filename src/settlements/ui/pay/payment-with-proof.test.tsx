@@ -6,7 +6,7 @@ import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
 import type * as ReceiveModule from "@/settlements/application/receive-from-guest";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
 import { useAppStore } from "@/store/app-store";
-import { snapshot } from "@/test/store-fixtures";
+import { snapshot, guestBalance, balance } from "@/test/store-fixtures";
 import { GuestSettlementSheet } from "./guest-settlement-sheet";
 import { GroupRegisterPaymentSheet, type GroupPaymentCounterparty } from "./group-register-payment-sheet";
 
@@ -108,10 +108,7 @@ describe("registering a payment from a comprovante", () => {
       groups: {
         "group-1": snapshot("group-1", {
           guests: [{ id: "guest-1", displayName: "Ana", expenseId: "e1", billCount: 1 }],
-          balances: [
-            { kind: "guest", participantId: "guest-1", netCents: -3_000 },
-            { kind: "user", participantId: ME.id, netCents: 3_000 },
-          ],
+          balances: [guestBalance("guest-1", -3_000), balance(ME.id, 3_000)],
         }),
       },
     });

@@ -15,6 +15,8 @@ import type { ChatMessage } from "@/groups/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
+import { signedInUser, acceptedMembers, snapshot as sharedSnapshot, balance, membership } from "@/test/store-fixtures";
+import { loadedConversation, chatMessage, groupEvent } from "@/test/conversation-fixtures";
 
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "message-ack" }),
@@ -58,16 +60,7 @@ vi.mock("@/groups/ui/list/use-invitation-actions", () => ({
   }),
 }));
 
-const me: Me = {
-  id: "user-me",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", name: "Alice Souza" });
 
 const carol = {
   id: "user-carol",
@@ -82,53 +75,12 @@ const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function makeSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
-    group: {
-      id: "group-1",
-      kind: "group",
-      name: "Churrasco",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      {
-        groupId: "group-1",
-        userId: me.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: me,
-      },
-      {
-        groupId: "group-1",
-        userId: carol.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: carol,
-      },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
+  return sharedSnapshot("group-1", {
+    group: { name: "Churrasco", creatorId: me.id },
+    members: acceptedMembers("group-1", me, carol),
     lastActivityAt: "2026-01-01T00:00:00Z",
-    expenseCount: 0,
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
     ...overrides,
-  };
+  });
 }
 
 function seed(
@@ -144,16 +96,11 @@ function seed(
     groupOrder: [snapshot.group.id],
     ledgerRead: { [snapshot.group.id]: READY },
     conversations: {
-      [snapshot.group.id]: {
+      [snapshot.group.id]: loadedConversation({
         messages,
         events,
-        messageCursor: null,
-        messagesComplete: true,
-        eventCursor: null,
-        eventsComplete: true,
-        readWatermark: null,
         reconcile: { status: "ready", readableThroughMessageId },
-      },
+      }),
     },
   });
 }
@@ -236,16 +183,13 @@ describe("GroupChatClient", () => {
   });
 
   it("renders the group timeline and identity", () => {
-    const message: ChatMessage = {
+    const message: ChatMessage = chatMessage({
       id: "message-1",
       clientId: "client-1",
       groupId: "group-1",
-      senderId: carol.id,
       content: "Levo o carvão",
-      erased: false,
-      createdAt: "2026-01-01T10:00:00Z",
       sender: carol,
-    };
+    });
     seed(makeSnapshot(), [message]);
 
     render(<GroupChatClient groupId="group-1" />);
@@ -258,10 +202,7 @@ describe("GroupChatClient", () => {
   it("shows the viewer's debt with Pagar beside it, and everything money behind the plus", () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
 
@@ -282,10 +223,7 @@ describe("GroupChatClient", () => {
   it("offers Cobrar when the group owes the viewer, and nothing when nobody owes", () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 2500 },
-          { kind: "user", participantId: carol.id, netCents: -2500 },
-        ],
+        balances: [balance(me.id, 2500), balance(carol.id, -2500)],
       }),
     );
     const page = render(<GroupChatClient groupId="group-1" />);
@@ -303,10 +241,7 @@ describe("GroupChatClient", () => {
   ] as const)("retries a payment with the right operation id after %s", async (code, newOperation) => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError(code)).mockResolvedValueOnce({});
@@ -327,10 +262,7 @@ describe("GroupChatClient", () => {
   it("keeps a payment's operation id when the amount changes after a network error", async () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
@@ -353,10 +285,7 @@ describe("GroupChatClient", () => {
   it("reuses the operation id of an unanswered payment after the page remounts", async () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
@@ -382,10 +311,7 @@ describe("GroupChatClient", () => {
   it("starts a payment over with a new operation id once the ledger shows the first one landed", async () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
@@ -423,10 +349,7 @@ describe("GroupChatClient", () => {
     async (_id, _ledger, landedShown, newOperation) => {
       seed(
         makeSnapshot({
-          balances: [
-            { kind: "user", participantId: me.id, netCents: -2500 },
-            { kind: "user", participantId: carol.id, netCents: 2500 },
-          ],
+          balances: [balance(me.id, -2500), balance(carol.id, 2500)],
         }),
       );
       mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
@@ -461,25 +384,19 @@ describe("GroupChatClient", () => {
   );
 
   it("hides balances, payment and financial events while the group is locked", () => {
-    const dinner: GroupEvent = {
+    const dinner: GroupEvent = groupEvent({
       id: 1,
       groupId: "group-1",
       actorId: me.id,
-      kind: "expense_created",
       expenseId: "e-1",
-      settlementId: null,
-      subjectUserId: null,
       payload: { totalCents: 5000, title: "Jantar" },
       createdAt: "2026-01-01T11:00:00Z",
       actor: me,
       expenseTitle: "Jantar",
-    };
+    });
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
       [],
       null,
@@ -506,10 +423,7 @@ describe("GroupChatClient", () => {
   it("holds the balance strip and payment until the group's money is ready", () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     useAppStore.setState({ ledgerRead: {} });
@@ -535,10 +449,7 @@ describe("GroupChatClient", () => {
   it("retries the group read from the strip when its money failed to open", () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     useAppStore.setState({ ledgerRead: { "group-1": FAILED } });
@@ -553,10 +464,7 @@ describe("GroupChatClient", () => {
   it("keeps a payment being typed, amount and all, while the balances fail to open", async () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     mutations.recordSettlement.mockImplementationOnce(async () => {
@@ -585,10 +493,7 @@ describe("GroupChatClient", () => {
   it("keeps the Pix dialog and the half chosen in it while the balances fail to open", async () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     render(<GroupChatClient groupId="group-1" />);
@@ -607,10 +512,7 @@ describe("GroupChatClient", () => {
   it("shows a locked group read in the strip without a balance or payment", () => {
     seed(
       makeSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -2500 },
-          { kind: "user", participantId: carol.id, netCents: 2500 },
-        ],
+        balances: [balance(me.id, -2500), balance(carol.id, 2500)],
       }),
     );
     useAppStore.setState({ ledgerRead: { "group-1": LOCKED } });
@@ -651,16 +553,13 @@ describe("GroupChatClient", () => {
   });
 
   it("acknowledges the newest incoming message when an unread group opens", async () => {
-    const older: ChatMessage = {
+    const older: ChatMessage = chatMessage({
       id: "message-1",
       clientId: "client-1",
       groupId: "group-1",
-      senderId: carol.id,
       content: "Primeira",
-      erased: false,
-      createdAt: "2026-01-01T10:00:00Z",
       sender: carol,
-    };
+    });
     const newest: ChatMessage = {
       ...older,
       id: "message-2",
@@ -691,16 +590,13 @@ describe("GroupChatClient", () => {
   });
 
   it("acknowledges a boundary once across a refresh that leaves it unchanged", async () => {
-    const older: ChatMessage = {
+    const older: ChatMessage = chatMessage({
       id: "message-1",
       clientId: "client-1",
       groupId: "group-1",
-      senderId: carol.id,
       content: "Primeira",
-      erased: false,
-      createdAt: "2026-01-01T10:00:00Z",
       sender: carol,
-    };
+    });
     const newest: ChatMessage = {
       ...older,
       id: "message-2",
@@ -725,16 +621,7 @@ describe("GroupChatClient", () => {
     invitations.pendingGroupId = "group-1";
     seed(
       makeSnapshot({
-        members: [
-          {
-            groupId: "group-1",
-            userId: me.id,
-            status: "invited",
-            invitedBy: null,
-            acceptedAt: null,
-            user: me,
-          },
-        ],
+        members: [membership("group-1", me, { status: "invited" })],
       }),
     );
 
@@ -746,16 +633,7 @@ describe("GroupChatClient", () => {
 
   it("shows the invitation in place of the chat until it is answered", () => {
     const snapshot = makeSnapshot({
-      members: [
-        {
-          groupId: "group-1",
-          userId: me.id,
-          status: "invited",
-          invitedBy: null,
-          acceptedAt: null,
-          user: me,
-        },
-      ],
+      members: [membership("group-1", me, { status: "invited" })],
     });
     seed(snapshot);
 

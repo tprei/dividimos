@@ -10,7 +10,17 @@ import { accountBundleBytes } from "@/keys/infrastructure/labels";
 import { rpc, rpcVoid } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { G1, G2, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED } from "@/test/keys-test-fixtures";
+import {
+  G1,
+  G2,
+  keyRow,
+  makeKeys,
+  ME,
+  OTHER,
+  signedProofRow,
+  VENDOR_SEED,
+  keyringState,
+} from "@/test/keys-test-fixtures";
 import { loadGroupKeys } from "./load-group-keys";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "./share-group-key";
 
@@ -19,7 +29,7 @@ describe("keys", () => {
 
   it("re-syncs keyrings once and refuses an invite when the group epoch is not visible", async () => {
     await useLocalAccount();
-    respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }) });
+    respondWith({ get_my_keyring_state: () => keyringState() });
     await loadGroupKeys();
     vi.mocked(rpc).mockClear();
 
@@ -42,12 +52,7 @@ describe("keys", () => {
     ];
     respondWith({
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
-      get_my_keyring_state: () => ({
-        groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
-        wraps: [],
-        pending: [],
-        epochs: proofs,
-      }),
+      get_my_keyring_state: () => keyringState({ groupIds: [G1], currentEpoch: 2, epochs: proofs }),
     });
     await loadGroupKeys();
 
@@ -84,12 +89,7 @@ describe("keys", () => {
     ];
     respondWith({
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
-      get_my_keyring_state: () => ({
-        groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
-        wraps: [],
-        pending: [],
-        epochs: proofs,
-      }),
+      get_my_keyring_state: () => keyringState({ groupIds: [G1], currentEpoch: 2, epochs: proofs }),
       get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: proofs }),
     });
     await loadGroupKeys();
@@ -201,12 +201,7 @@ describe("keys", () => {
   it("syncs before refusing a link with no visible epoch and distinguishes a locked keyring", async () => {
     await useLocalAccount();
     respondWith({
-      get_my_keyring_state: () => ({
-        groups: [{ groupId: G2, currentEpoch: 1, rotationRequiredAt: null }],
-        wraps: [],
-        pending: [],
-        epochs: [],
-      }),
+      get_my_keyring_state: () => keyringState({ groupIds: [G2] }),
     });
 
     await expect(inviteLinkKeyring(G1)).rejects.toMatchObject({ code: "keyring_required" });

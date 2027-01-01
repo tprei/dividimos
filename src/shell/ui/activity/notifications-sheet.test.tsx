@@ -14,6 +14,8 @@ import type { Me, Person } from "@/people/domain/person";
 import { acceptInvitation, declineInvitation } from "@/groups/application/answer-invitation";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { signedInUser, person, membership, snapshot as sharedSnapshot } from "@/test/store-fixtures";
+import { groupEvent } from "@/test/conversation-fixtures";
 
 vi.mock("@/shell/application/load-activity", () => ({
   loadActivity: vi.fn(),
@@ -25,24 +27,9 @@ vi.mock("@/groups/application/answer-invitation", () => ({
   readInvitationNetForConsent: vi.fn(() => Promise.resolve(0)),
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", name: "Alice Souza" });
 
-const carol: Person = {
-  id: "user-2",
-  handle: "carol",
-  name: "Carol Souza",
-  avatarUrl: null,
-  isBot: false,
-};
+const carol: Person = person({ id: "user-2", handle: "carol", name: "Carol Souza" });
 
 let account: UnlockedAccount;
 
@@ -56,78 +43,28 @@ function memberOf(
   status: "invited" | "accepted",
   invitedBy: string | null,
 ): GroupSnapshot["members"][number] {
-  return {
-    groupId,
-    userId: user.id,
+  return membership(groupId, user, {
     status,
     invitedBy,
     acceptedAt: status === "accepted" ? "2026-01-01T00:00:00Z" : null,
-    user,
-  };
+  });
 }
 
 function snapshot(id = "g1"): GroupSnapshot {
-  return {
-    group: {
-      id,
-      kind: "group",
-      name: "Churrasco do mês",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+  return sharedSnapshot(id, {
+    group: { name: "Churrasco do mês" },
     lastEventId: 9,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-09-18T12:00:00.000Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 function dmInvitation(): GroupSnapshot {
-  return {
-    group: {
-      id: "dm-1",
-      kind: "dm",
-      name: "",
-      creatorId: "user-2",
-      dmUserA: "user-1",
-      dmUserB: "user-2",
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
+  return sharedSnapshot("dm-1", {
+    group: { kind: "dm", name: "", creatorId: "user-2", dmUserA: "user-1", dmUserB: "user-2" },
     dmCounterparty: carol,
     members: [memberOf("dm-1", me, "invited", "user-2"), memberOf("dm-1", carol, "accepted", null)],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-09-18T12:00:00.000Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 function groupInvitation(): GroupSnapshot {
@@ -139,19 +76,7 @@ function groupInvitation(): GroupSnapshot {
 }
 
 function event(id: number, createdAt: string, expenseTitle: string): GroupEvent {
-  return {
-    id,
-    groupId: "g1",
-    actorId: null,
-    kind: "expense_created",
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
-    createdAt,
-    actor: null,
-    expenseTitle,
-  };
+  return groupEvent({ id, groupId: "g1", createdAt, expenseTitle });
 }
 
 function rowFor(text: string): HTMLElement {

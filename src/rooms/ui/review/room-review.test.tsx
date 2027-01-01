@@ -7,6 +7,7 @@ import { RoomBreakdown } from "@/rooms/ui/finished/room-breakdown";
 import { splitPaymentEqually, type RoomPayerDraft } from "@/rooms/domain/room-payers";
 import { snapshot } from "@/test/store-fixtures";
 import { RoomReview, type RoomDestination } from "./room-review";
+import { fixtureItem, fixturePerson, fixtureRoom, roomBill } from "@/test/room-domain-fixtures";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -20,7 +21,7 @@ function hostView(): Extract<RoomView, { role: "host" }> {
     role: "host",
     groupTarget: { kind: "new", name: "Almoço" },
     participantRefs: [{ participantId: "host", ref: { kind: "user", userId: "user-host" } }],
-    room: {
+    room: fixtureRoom({
       id: ROOM_ID,
       revision: 4,
       status: "closed",
@@ -28,55 +29,29 @@ function hostView(): Extract<RoomView, { role: "host" }> {
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 1_000,
       fixedFeeCents: 2,
-      discountCents: 0,
       totalCents: 11_002,
       selfParticipantId: "host",
       items: [
-        {
-          id: "meal",
-          ordinal: 0,
+        fixtureItem("meal", 0, {
           revision: 2,
           description: "Prato feito",
-          quantityMilliunits: 1_000,
           unitPriceCents: 10_000,
           totalPriceCents: 10_000,
           splitMode: "per_unit",
-        },
+        }),
       ],
       participants: [
-        {
-          id: "host",
-          ordinal: 0,
-          displayName: "Ana",
-          avatarUrl: null,
-          isGuest: false,
-          removed: false,
-          erased: false,
-          done: false,
-        },
-        {
-          id: "guest",
-          ordinal: 1,
-          displayName: "Bia",
-          avatarUrl: null,
-          isGuest: true,
-          removed: false,
-          erased: false,
-          done: false,
-        },
+        fixturePerson("host", 0, { displayName: "Ana" }),
+        fixturePerson("guest", 1, { displayName: "Bia", isGuest: true }),
       ],
       claims: [{ itemId: "meal", participantId: "host", ticks: 120_000 }],
-      topic: null,
-    },
+    }),
   };
 }
 
 function currentBill(overrides: Partial<AssignmentBillBreakdown> = {}): AssignmentBillBreakdown {
-  return {
-    status: "active",
-    versionNo: 1,
+  return roomBill({
     title: "Almoço",
-    occurredOn: "2026-09-19",
     items: [
       {
         description: "Prato feito",
@@ -98,9 +73,8 @@ function currentBill(overrides: Partial<AssignmentBillBreakdown> = {}): Assignme
     totalCents: 11_002,
     serviceFeeBasisPoints: 1_000,
     fixedFeeCents: 2,
-    discountCents: 0,
     ...overrides,
-  };
+  });
 }
 
 function twoPayerView(): Extract<RoomView, { role: "host" }> {
@@ -110,19 +84,7 @@ function twoPayerView(): Extract<RoomView, { role: "host" }> {
     participantRefs: [...base.participantRefs, { participantId: "caio", ref: { kind: "user", userId: "user-caio" } }],
     room: {
       ...base.room,
-      participants: [
-        ...base.room.participants,
-        {
-          id: "caio",
-          ordinal: 2,
-          displayName: "Caio",
-          avatarUrl: null,
-          isGuest: false,
-          removed: false,
-          erased: false,
-          done: false,
-        },
-      ],
+      participants: [...base.room.participants, fixturePerson("caio", 2, { displayName: "Caio" })],
     },
   };
 }
@@ -141,19 +103,7 @@ function threePayerView(): Extract<RoomView, { role: "host" }> {
     participantRefs: [...base.participantRefs, { participantId: "duda", ref: { kind: "user", userId: "user-duda" } }],
     room: {
       ...base.room,
-      participants: [
-        ...base.room.participants,
-        {
-          id: "duda",
-          ordinal: 3,
-          displayName: "Duda",
-          avatarUrl: null,
-          isGuest: false,
-          removed: false,
-          erased: false,
-          done: false,
-        },
-      ],
+      participants: [...base.room.participants, fixturePerson("duda", 3, { displayName: "Duda" })],
     },
   };
 }
@@ -332,26 +282,8 @@ describe("RoomReview", () => {
             fixedFeeCents: 1,
             totalCents: 11_001,
             participants: [
-              {
-                id: "guest",
-                ordinal: 0,
-                displayName: "Bia",
-                avatarUrl: null,
-                isGuest: true,
-                removed: false,
-                erased: false,
-                done: false,
-              },
-              {
-                id: "host",
-                ordinal: 1,
-                displayName: "Ana",
-                avatarUrl: null,
-                isGuest: false,
-                removed: false,
-                erased: false,
-                done: false,
-              },
+              fixturePerson("guest", 0, { displayName: "Bia", isGuest: true }),
+              fixturePerson("host", 1, { displayName: "Ana" }),
             ],
             claims: [
               { itemId: "meal", participantId: "guest", ticks: 60_000 },

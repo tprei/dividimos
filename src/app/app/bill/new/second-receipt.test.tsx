@@ -10,6 +10,7 @@ import { useAppStore } from "@/store/app-store";
 import { me } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
+import { scannedReceipt } from "@/test/receipt-fixtures";
 
 const mocks = vi.hoisted(() => ({ createRoom: vi.fn(), scanReceipt: vi.fn() }));
 vi.mock("@/rooms/application/open-room", () => ({ createRoom: mocks.createRoom }));
@@ -18,13 +19,11 @@ vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   scanReceipt: mocks.scanReceipt,
 }));
 
-const receipt: ScannedReceipt = {
+const receipt: ScannedReceipt = scannedReceipt({
   merchant: "Bar do Tião",
   items: [{ description: "Chopp", quantity: 2, unitPriceCents: 1_290, totalCents: 2_580 }],
-  printedSubtotalCents: 0,
-  adjustments: [],
   totalCents: 2_580,
-};
+});
 
 beforeEach(() => {
   mocks.createRoom.mockRejectedValue(new RequestError("network"));

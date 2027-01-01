@@ -11,6 +11,7 @@ import type {
   HomeRoomCardItem,
 } from "@/rooms/domain/room";
 import { HomeOpenRoomsCard } from "./home-open-rooms-card";
+import { openRoom as sharedOpenRoom, roomSummary } from "@/test/room-domain-fixtures";
 
 vi.mock("framer-motion", async (importOriginal) => ({
   ...(await importOriginal<typeof FramerMotion>()),
@@ -20,12 +21,9 @@ vi.mock("framer-motion", async (importOriginal) => ({
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 
 function openRoom(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
-  return {
+  return sharedOpenRoom({
     id,
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12000,
@@ -33,11 +31,9 @@ function openRoom(id: string, overrides: Partial<OpenedRoomSummary & { joined: b
     createdAt: "2026-09-20T12:00:00Z",
     itemCount: 4,
     ownedItemCount: 1,
-    claimers: [],
-    expenseId: null,
     joined: false,
     ...overrides,
-  };
+  });
 }
 
 function openItem(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): HomeRoomCardItem {
@@ -45,12 +41,9 @@ function openItem(id: string, overrides: Partial<OpenedRoomSummary & { joined: b
 }
 
 function hostedRoom(id: string, overrides: Partial<OpenedRoomSummary> = {}): RoomSummary {
-  return {
+  return roomSummary({
     id,
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12345,
@@ -59,9 +52,8 @@ function hostedRoom(id: string, overrides: Partial<OpenedRoomSummary> = {}): Roo
     itemCount: 4,
     ownedItemCount: 2,
     claimers: [{ participantId: "p1", userId: "user-1", name: "Ana Souza", avatarUrl: null }],
-    expenseId: null,
     ...overrides,
-  };
+  });
 }
 
 function lockedHostedRoom(id: string, status: RoomStatus): LockedRoomSummary {

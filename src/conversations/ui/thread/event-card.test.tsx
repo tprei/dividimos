@@ -14,6 +14,8 @@ import type { Settlement } from "@/ledger/domain/settlement-record";
 import { useAppStore } from "@/store/app-store";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
 import { EventCard, type EventCardProps } from "./event-card";
+import { groupEvent } from "@/test/conversation-fixtures";
+import { settlement as sharedSettlement } from "@/test/settlement-fixtures";
 
 const mutations = vi.hoisted(() => ({
   voidSettlement: vi.fn().mockResolvedValue({ eventId: 2 }),
@@ -34,20 +36,16 @@ const people: Record<string, GroupPerson> = {
 };
 
 function makeEvent(overrides: Partial<GroupEvent> = {}): GroupEvent {
-  return {
+  return groupEvent({
     id: 1,
     groupId: "g1",
     actorId: "bia",
     kind: "settlement_recorded",
-    expenseId: null,
     settlementId: "set-1",
-    subjectUserId: null,
     payload: { amountCents: 5000, toUserId: meId, fromKind: "user", fromId: "bia" },
     createdAt: "2026-01-01T10:00:00Z",
-    actor: null,
-    expenseTitle: null,
     ...overrides,
-  };
+  });
 }
 
 function makeBill(overrides: Partial<BillMoney> = {}): BillMoney {
@@ -80,7 +78,7 @@ function renderCard(event: GroupEvent, props: Partial<EventCardProps> = {}) {
 }
 
 function seedPayment(overrides: Partial<Settlement> = {}) {
-  const settlement: Settlement = {
+  const settlement: Settlement = sharedSettlement({
     id: "set-1",
     operationId: "op-1",
     groupId: "g1",
@@ -88,14 +86,10 @@ function seedPayment(overrides: Partial<Settlement> = {}) {
     fromId: "bia",
     toUserId: meId,
     amountCents: 5000,
-    status: "confirmed",
     createdBy: "bia",
-    createdAt: "2026-01-01T10:00:00Z",
     confirmedAt: null,
-    voidedAt: null,
-    voidedBy: null,
     ...overrides,
-  };
+  });
   useAppStore.setState({ settlementDetails: { "set-1": settlement } });
 }
 

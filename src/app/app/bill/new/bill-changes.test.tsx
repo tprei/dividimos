@@ -9,7 +9,14 @@ import { inviteMember } from "@/groups/application/invite-member";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { DivisionMethod, ExpenseType, ExpenseVersion, ParticipantRef } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
-import { makeExpenseDetail, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
+import {
+  makeExpenseDetail,
+  makeGuestParticipant,
+  makeUserParticipant,
+  expensePayload,
+  readHealth,
+  expenseHeader,
+} from "@/test/fixtures";
 import { router } from "@/test/next-navigation";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
@@ -93,16 +100,14 @@ function recorded(input: {
       expenseType: "single_amount",
       totalCents: input.totalCents,
       serviceFeeBasisPoints: 0,
-      payload: {
-        items: [],
-        itemAssignments: null,
+      payload: expensePayload({
         participants: people.map((person) => ({ kind: "user", userId: person.id })),
         shares: input.shares,
         payers: input.paid.flatMap((amountCents, participantIndex) =>
           amountCents > 0 ? [{ participantIndex, amountCents }] : [],
         ),
         splitMethod: input.method,
-      },
+      }),
     },
     participants: people.map((person, index) =>
       makeUserParticipant(index, input.shares[index], input.paid[index], { ...person, avatarUrl: null }),
@@ -111,13 +116,7 @@ function recorded(input: {
   useAppStore.setState({
     expenseDetails: { [id]: detail },
     expenseHealth: {
-      [id]: {
-        invalidLatest: false,
-        unsupported: false,
-        contentInconsistent: false,
-        chainValid: true,
-        lastRecordedVersionNo: versionNo,
-      },
+      [id]: readHealth({ lastRecordedVersionNo: versionNo }),
     },
   });
   window.history.replaceState(null, "", `?edit=${id}`);
@@ -436,13 +435,13 @@ describe("a guest whose part was claimed", () => {
       participants,
       {
         expenseType: "itemized",
-        payload: {
+        payload: expensePayload({
           items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 9000, totalPriceCents: 9000 }],
           itemAssignments: [0, 1, 2].map((participantIndex) => ({ itemIndex: 0, participantIndex, amountCents: 3000 })),
           participants,
           shares: [3000, 3000, 3000],
           payers: [{ participantIndex: 0, amountCents: 9000 }],
-        },
+        }),
       },
       [3000, 3000, 3000],
     );
@@ -450,14 +449,12 @@ describe("a guest whose part was claimed", () => {
 
   const byParts = (splitMethod: DivisionMethod, shares: number[]): Partial<ExpenseVersion> => ({
     expenseType: "single_amount",
-    payload: {
-      items: [],
-      itemAssignments: null,
+    payload: expensePayload({
       participants: byAccount,
       shares,
       payers: [{ participantIndex: 0, amountCents: 9000 }],
       splitMethod,
-    },
+    }),
   });
 
   const inBill = () =>
@@ -628,7 +625,7 @@ describe("money that must not move", () => {
         totalCents: 7000,
         serviceFeeBasisPoints: 0,
         fixedFeeCents: 3000,
-        payload: {
+        payload: expensePayload({
           items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 4000, totalPriceCents: 4000 }],
           itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 4000 }],
           participants: [
@@ -637,7 +634,7 @@ describe("money that must not move", () => {
           ],
           shares: [5500, 1500],
           payers: [{ participantIndex: 0, amountCents: 7000 }],
-        },
+        }),
       },
       participants: [
         makeUserParticipant(0, 5500, 7000, { ...alice.user, avatarUrl: null }),
@@ -799,7 +796,7 @@ describe("an edit opened over what the phone keeps", () => {
         totalCents: 6000,
         serviceFeeBasisPoints: 1000,
         fixedFeeCents: 500,
-        payload: {
+        payload: expensePayload({
           items: [
             { description: "Picanha", quantityMilliunits: 1000, unitPriceCents: 4000, totalPriceCents: 4000 },
             { description: "Refri", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000 },
@@ -814,7 +811,7 @@ describe("an edit opened over what the phone keeps", () => {
           ],
           shares: [4650, 1350],
           payers: [{ participantIndex: 0, amountCents: 6000 }],
-        },
+        }),
       },
       participants: [
         makeUserParticipant(0, 4650, 6000, { ...alice.user, avatarUrl: null }),
@@ -954,18 +951,8 @@ describe("a saved draft or a bill that cannot open yet", () => {
     useDraftStore.getState().setPendingCreate({
       clientId: useDraftStore.getState().draftKey,
       sent: {
-        header: {
-          occurredOn: "2026-09-01",
-          title: "Uber",
-          merchantName: null,
-          expenseType: "single_amount",
-          totalCents: 3000,
-          serviceFeeBasisPoints: 0,
-          fixedFeeCents: 0,
-          discountCents: 0,
-          receiptAccessKey: null,
-        },
-        payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null, splitMethod: "equal" },
+        header: expenseHeader({ occurredOn: "2026-09-01", title: "Uber", totalCents: 3000, receiptAccessKey: null }),
+        payload: expensePayload({ splitMethod: "equal" }),
         target: { kind: "existing", groupId: "g1" },
       },
     });

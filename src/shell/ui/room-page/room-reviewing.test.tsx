@@ -10,6 +10,7 @@ import { me, member, namedMember, snapshot } from "@/test/store-fixtures";
 import { RoomReviewing } from "./room-reviewing";
 import type { RoomEntry } from "./use-room-entry";
 import { useRoomReview } from "./use-room-review";
+import { fixturePerson, fixtureItem, fixtureRoom } from "@/test/room-domain-fixtures";
 
 const mocks = vi.hoisted(() => ({ finalizeRoom: vi.fn(), loadRoomGroup: vi.fn(async () => undefined) }));
 vi.mock("@/rooms/application/load-room-group", () => ({ loadRoomGroup: mocks.loadRoomGroup }));
@@ -31,53 +32,30 @@ const groupGuest = (id: string, displayName: string): GroupGuest => ({
 const joao = groupGuest("guest-joao", "João");
 const bia = groupGuest("guest-bia", "Bia");
 
-const person = (id: string, ordinal: number, displayName: string) => ({
-  id,
-  ordinal,
-  displayName,
-  avatarUrl: null,
-  isGuest: id !== "host",
-  removed: false,
-  erased: false,
-  done: true,
-});
+const person = (id: string, ordinal: number, displayName: string) =>
+  fixturePerson(id, ordinal, { displayName, isGuest: id !== "host", done: true });
 
 /** João and Léo came in without an account. The bill goes to a group that may already have a João. */
 const view: Extract<RoomView, { role: "host" }> = {
   role: "host",
   groupTarget: { kind: "existing", groupId: "g1" },
   participantRefs: [{ participantId: "host", ref: { kind: "user", userId: me.id } }],
-  room: {
+  room: fixtureRoom({
     id: "room-1",
     revision: 4,
     status: "closed",
     title: "Boteco",
     occurredOn: "2026-12-29",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
     totalCents: 9_000,
     selfParticipantId: "host",
-    topic: null,
-    items: [
-      {
-        id: "pizza",
-        ordinal: 0,
-        revision: 1,
-        description: "Pizza",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 9_000,
-        totalPriceCents: 9_000,
-        splitMode: "shared",
-      },
-    ],
+    items: [fixtureItem("pizza", 0, { description: "Pizza", unitPriceCents: 9_000, totalPriceCents: 9_000 })],
     participants: [person("host", 0, "Marina"), person("seat-joao", 1, "joao"), person("seat-leo", 2, "Léo")],
     claims: ["host", "seat-joao", "seat-leo"].map((participantId) => ({
       itemId: "pizza",
       participantId,
       ticks: 40_000,
     })),
-  },
+  }),
 };
 
 function ReviewScreen({ fixingPicks = false }: { fixingPicks?: boolean }) {

@@ -31,6 +31,7 @@ vi.mock("@/shared/device/app-settings", () => ({
 vi.mock("@/shared/device/haptics");
 
 import { ReceiptScanner, type ReceiptScannerProps } from "./receipt-scanner";
+import { signedInUser } from "@/test/store-fixtures";
 
 function Scanner(props: Partial<ReceiptScannerProps>) {
   return (
@@ -138,16 +139,7 @@ afterEach(() => {
 });
 
 function makeMe(id: string): Me {
-  return {
-    id,
-    email: `${id}@example.com`,
-    handle: id,
-    name: id,
-    avatarUrl: null,
-    isBot: false,
-    onboarded: true,
-    notificationPreferences: {},
-  };
+  return signedInUser({ id, handle: id, name: id });
 }
 
 describe("ReceiptScanner", () => {

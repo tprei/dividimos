@@ -1,19 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseChatExpenseMessage } from "./capture-text";
 import type { TypedExpense } from "../domain/parsed-expense";
+import { typedExpense } from "@/test/receipt-fixtures";
 
-const result: TypedExpense = {
+const result: TypedExpense = typedExpense({
   title: "Pizza",
   amountCents: 6000,
-  expenseType: "single_amount",
-  splitType: "equal",
-  allocations: [],
-  items: [],
-  confidence: "high",
   participants: [{ spokenName: "Maria", matchedHandle: "maria", confidence: "high" }],
   payerHandle: null,
-  merchantName: null,
-};
+});
 
 describe("parseChatExpenseMessage", () => {
   afterEach(() => {

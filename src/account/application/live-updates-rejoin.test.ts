@@ -11,6 +11,7 @@ import { RealtimeServer } from "@/test/realtime-server";
 import { startLiveUpdates } from "./live-updates";
 import { catchUpStartUp } from "./start-up";
 import type * as StartUpModule from "./start-up";
+import { signedInUser } from "@/test/store-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({ getSupabase: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/groups/application/load-group", async (importOriginal) => ({
@@ -28,16 +29,12 @@ vi.mock("./start-up", async (importOriginal) => ({
 
 const GROUP = "00000000-0000-4000-8000-000000000001";
 const GROUP_TOPIC = `realtime:group:${GROUP}`;
-const me: Me = {
+const me: Me = signedInUser({
   id: "00000000-0000-4000-8000-000000000002",
   handle: "taina",
   name: "Tainá Lacerda",
-  avatarUrl: null,
-  isBot: false,
-  email: "taina@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, messages: true },
-};
+});
 const USER_TOPIC = `realtime:user:${me.id}`;
 
 let server = new RealtimeServer();

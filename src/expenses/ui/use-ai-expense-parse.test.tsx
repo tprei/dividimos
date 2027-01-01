@@ -2,19 +2,9 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useAiExpenseParse } from "./use-ai-expense-parse";
 import type { TypedExpense } from "../domain/parsed-expense";
+import { typedExpense } from "@/test/receipt-fixtures";
 
-const mockResult: TypedExpense = {
-  title: "Uber",
-  amountCents: 2500,
-  expenseType: "single_amount",
-  splitType: "equal",
-  allocations: [],
-  items: [],
-  participants: [],
-  payerHandle: "SELF",
-  merchantName: null,
-  confidence: "high",
-};
+const mockResult: TypedExpense = typedExpense({ title: "Uber", amountCents: 2500 });
 
 describe("useAiExpenseParse", () => {
   beforeEach(() => {

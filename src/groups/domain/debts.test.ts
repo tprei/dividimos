@@ -12,17 +12,9 @@ import {
   selectOutstandingCents,
   type DebtRow,
 } from "./debts";
+import { signedInUser, snapshot as sharedSnapshot, acceptedMembers, membership, debtRow } from "@/test/store-fixtures";
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: "https://example.com/alice.png",
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", avatarUrl: "https://example.com/alice.png" });
 
 function profile(id: string, name: string, avatarUrl: string | null): Person {
   return { id, handle: name.toLowerCase(), name, avatarUrl, isBot: false };
@@ -36,35 +28,7 @@ function snapshot(
   groupId: string,
   overrides: Partial<Omit<GroupSnapshot, "group">> & { group?: Partial<GroupSnapshot["group"]> } = {},
 ): GroupSnapshot {
-  const base: GroupSnapshot = {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: `Group ${groupId}`,
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  const base: GroupSnapshot = sharedSnapshot(groupId, { group: { name: `Group ${groupId}` } });
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
 }
 
@@ -79,10 +43,7 @@ beforeEach(() => {
 describe("debtRowsForGroup", () => {
   it("builds rows for me from minimized transfers, resolving users and guests", () => {
     const group = snapshot("g1", {
-      members: [
-        { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-        { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-      ],
+      members: acceptedMembers("g1", me, carol),
       balances: [balance("user", me.id, -8000), balance("user", carol.id, 5000), balance("guest", "guest-1", 3000)],
       guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
     });
@@ -121,10 +82,7 @@ describe("debtRowsForGroup", () => {
 
   it("marks rows owed when the counterparty pays me", () => {
     const group = snapshot("g2", {
-      members: [
-        { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-        { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-      ],
+      members: acceptedMembers("g2", me, dave),
       balances: [balance("user", me.id, 2000), balance("user", dave.id, -2000)],
     });
 
@@ -148,9 +106,9 @@ describe("debtRowsForGroup", () => {
   it("skips invited counterparties while keeping accepted ones", () => {
     const group = snapshot("g4", {
       members: [
-        { groupId: "g4", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-        { groupId: "g4", userId: carol.id, status: "invited", invitedBy: me.id, acceptedAt: null, user: carol },
-        { groupId: "g4", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
+        membership("g4", me),
+        membership("g4", carol, { status: "invited", invitedBy: me.id }),
+        membership("g4", dave),
       ],
       balances: [balance("user", me.id, -6000), balance("user", carol.id, 3000), balance("user", dave.id, 3000)],
     });
@@ -175,10 +133,7 @@ describe("debtRowsForGroup", () => {
   it("names a DM row after the counterparty", () => {
     const group = snapshot("dm-1", {
       group: { kind: "dm", name: "", dmUserA: me.id, dmUserB: carol.id },
-      members: [
-        { groupId: "dm-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-        { groupId: "dm-1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-      ],
+      members: acceptedMembers("dm-1", me, carol),
       balances: [balance("user", me.id, -1000), balance("user", carol.id, 1000)],
     });
 
@@ -191,10 +146,7 @@ describe("debtRowsForGroup", () => {
 
   it("returns no rows for transfers that do not involve me", () => {
     const group = snapshot("g3", {
-      members: [
-        { groupId: "g3", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-        { groupId: "g3", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-      ],
+      members: acceptedMembers("g3", carol, dave),
       balances: [balance("user", carol.id, -700), balance("user", dave.id, 700)],
     });
 
@@ -203,7 +155,7 @@ describe("debtRowsForGroup", () => {
 
   it("resolves a former member counterparty and marks it departed", () => {
     const group = snapshot("g5", {
-      members: [{ groupId: "g5", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me }],
+      members: [membership("g5", me)],
       balances: [balance("user", me.id, -4143), balance("user", carol.id, 4143)],
       formerMembers: [carol],
     });
@@ -227,7 +179,7 @@ describe("debtRowsForGroup", () => {
 
   it("keeps a former guest's nonzero balance and marks it as frozen", () => {
     const group = snapshot("g6", {
-      members: [{ groupId: "g6", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me }],
+      members: [membership("g6", me)],
       balances: [balance("user", me.id, -4143), balance("guest", "guest-ana", 4143)],
       formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga" }],
     });
@@ -254,17 +206,11 @@ describe("debtRowsForGroup", () => {
 describe("selectDebtRows", () => {
   it("collects rows across groupOrder and returns the cached array while groups are unchanged", () => {
     const g1 = snapshot("g1", {
-      members: [
-        { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-        { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-      ],
+      members: acceptedMembers("g1", me, carol),
       balances: [balance("user", me.id, -500), balance("user", carol.id, 500)],
     });
     const g2 = snapshot("g2", {
-      members: [
-        { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-        { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-      ],
+      members: acceptedMembers("g2", me, dave),
       balances: [balance("user", me.id, 300), balance("user", dave.id, -300)],
     });
     useAppStore.setState({ me, groups: { g1, g2 }, groupOrder: ["g1", "g2"], ledgerRead: { g1: READY, g2: READY } });
@@ -280,10 +226,7 @@ describe("selectDebtRows", () => {
     useAppStore.setState({
       groups: {
         g1: snapshot("g1", {
-          members: [
-            { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-            { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-          ],
+          members: acceptedMembers("g1", me, carol),
           balances: [balance("user", me.id, -100), balance("user", carol.id, 100)],
         }),
       },
@@ -297,10 +240,7 @@ describe("selectDebtRows", () => {
   it("keeps only groups whose money is ready and rebuilds when a read finishes", () => {
     const owedByCarol = (groupId: string, cents: number) =>
       snapshot(groupId, {
-        members: [
-          { groupId, userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-          { groupId, userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-        ],
+        members: acceptedMembers(groupId, me, carol),
         balances: [balance("user", me.id, cents), balance("user", carol.id, -cents)],
       });
     useAppStore.setState({
@@ -325,20 +265,18 @@ describe("selectDebtRows", () => {
 describe("personDebtRows", () => {
   it("nets owed minus owes across groups and keeps only the person's user rows", () => {
     const rows: DebtRow[] = [
-      {
+      debtRow({
         groupId: "g1",
         groupName: "Group g1",
-        isDm: false,
         counterpartyKind: "user",
         counterpartyId: carol.id,
         counterpartyName: carol.name,
         counterpartyHandle: carol.handle,
         counterpartyAvatarUrl: carol.avatarUrl,
-        counterpartyDeparted: false,
         amountCents: 5000,
         direction: "owed",
-      },
-      {
+      }),
+      debtRow({
         groupId: "dm-1",
         groupName: carol.name,
         isDm: true,
@@ -347,36 +285,29 @@ describe("personDebtRows", () => {
         counterpartyName: carol.name,
         counterpartyHandle: carol.handle,
         counterpartyAvatarUrl: carol.avatarUrl,
-        counterpartyDeparted: false,
         amountCents: 2000,
         direction: "owes",
-      },
-      {
+      }),
+      debtRow({
         groupId: "g1",
         groupName: "Group g1",
-        isDm: false,
         counterpartyKind: "guest",
         counterpartyId: "guest-1",
         counterpartyName: "Bruno Convidado",
         counterpartyHandle: null,
-        counterpartyAvatarUrl: null,
-        counterpartyDeparted: false,
         amountCents: 9000,
         direction: "owed",
-      },
-      {
+      }),
+      debtRow({
         groupId: "g2",
         groupName: "Group g2",
-        isDm: false,
         counterpartyKind: "user",
         counterpartyId: dave.id,
         counterpartyName: dave.name,
         counterpartyHandle: dave.handle,
-        counterpartyAvatarUrl: null,
-        counterpartyDeparted: false,
         amountCents: 7000,
         direction: "owed",
-      },
+      }),
     ];
 
     const result = personDebtRows(rows, carol.id);
@@ -479,15 +410,12 @@ describe("selectOutstandingCents", () => {
 describe("frozenDebts", () => {
   it("keeps only the balances with people who left", () => {
     const departed = snapshot("g1", {
-      members: [{ groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me }],
+      members: [membership("g1", me)],
       balances: [balance("user", me.id, -8000), balance("user", carol.id, 5000), balance("user", dave.id, 3000)],
       formerMembers: [carol, dave],
     });
     const active = snapshot("g1", {
-      members: [
-        { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-        { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-      ],
+      members: acceptedMembers("g1", me, carol),
       balances: [balance("user", me.id, -1000), balance("user", carol.id, 1000)],
       formerMembers: [],
     });

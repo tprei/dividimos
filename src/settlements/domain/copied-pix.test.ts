@@ -8,7 +8,8 @@ import {
   type CopiedPix,
 } from "./copied-pix";
 import type { DebtRow } from "@/groups/domain/debts";
-import { balance, member, READY, snapshot } from "@/test/store-fixtures";
+import { balance, member, READY, snapshot, debtRow } from "@/test/store-fixtures";
+import { settlement } from "@/test/settlement-fixtures";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 
@@ -17,20 +18,17 @@ function copy(counterpartyId: string, hoursAgo = 1): CopiedPix {
 }
 
 function debt(counterpartyId: string, over: Partial<DebtRow> = {}): DebtRow {
-  return {
+  return debtRow({
     groupId: "g1",
     groupName: "Paraty",
-    isDm: false,
     counterpartyKind: "user",
     counterpartyId,
     counterpartyName: "Caio Lima",
     counterpartyHandle: "caio",
-    counterpartyAvatarUrl: null,
-    counterpartyDeparted: false,
     amountCents: 1000,
     direction: "owes",
     ...over,
-  };
+  });
 }
 
 describe("debtAwaitingPix", () => {
@@ -46,21 +44,16 @@ describe("debtAwaitingPix", () => {
   });
 
   it("forgets a copy once a payment to that person was recorded after it, whoever recorded it", () => {
-    const paid = {
+    const paid = settlement({
       id: "s1",
-      operationId: "s1",
       groupId: "g1",
       fromKind: "user" as const,
       fromId: "me",
       toUserId: "caio",
       amountCents: 400,
-      status: "confirmed" as const,
       createdBy: "caio",
       createdAt: new Date(NOW).toISOString(),
-      confirmedAt: new Date(NOW).toISOString(),
-      voidedAt: null,
-      voidedBy: null,
-    };
+    });
     const groups = { g1: snapshot("g1", { settlements: [paid] }) };
     expect(debtAwaitingPix([debt("caio")], [copy("caio")], "me", groups, {})).toBeNull();
     const before = { ...paid, createdAt: new Date(NOW - 2 * 3_600_000).toISOString() };

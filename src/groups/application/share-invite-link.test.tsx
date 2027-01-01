@@ -13,6 +13,7 @@ import type { Me } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { signedInUser } from "@/test/store-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({ rpc: vi.fn(), getSupabase: vi.fn() }));
 vi.mock("@/keys/application/unlock-account", () => ({ unlockedAccount: vi.fn() }));
@@ -32,16 +33,13 @@ vi.mock("@/groups/application/group-profile", () => ({
 }));
 
 const HOUR = 60 * 60 * 1000;
-const ME: Me = {
+const ME: Me = signedInUser({
   id: "user-me",
   handle: "me_user",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
   email: "me@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 /** A server with one live link per group, as the database keeps it. */
 let liveToken: unknown;

@@ -4,6 +4,7 @@ import { foldGroupLedger, type GroupLedgerState } from "./fold";
 import { balancesOf, expenseShareOf, pairwiseEdgesOf } from "./group-balances";
 import { checkNewExpenseVersion } from "./new-fact-rules";
 import type { DecryptedExpenseVersion, DecryptedFact, DecryptedSettlement, MoneyV1 } from "./facts";
+import { moneyV1, expenseFact, settlementFact, voidFact } from "@/test/fact-fixtures";
 
 const GROUP = "20000000-0000-0000-0000-000000000001";
 const OTHER_GROUP = "20000000-0000-0000-0000-000000000002";
@@ -33,17 +34,14 @@ function claim(guestId: string, userId: string): DecryptedFact {
 }
 
 function money(parts: Part[], shares: number[], payers: [number, number][]): MoneyV1 {
-  return {
-    v: 1,
-    expenseType: "single_amount",
+  return moneyV1({
     totalCents: shares.reduce((sum, share) => sum + share, 0),
     participants: parts.map((part) =>
       "u" in part ? { kind: "user", userId: part.u } : { kind: "guest", guestId: part.g, displayName: "Convidado" },
     ),
     shares,
     payers: payers.map(([participantIndex, amountCents]) => ({ participantIndex, amountCents })),
-    assignmentRoomId: null,
-  };
+  });
 }
 
 function version(
@@ -54,25 +52,18 @@ function version(
   extra: Partial<DecryptedExpenseVersion> = {},
 ): DecryptedExpenseVersion {
   seq += 1;
-  return {
-    kind: "expense_version",
+  return expenseFact({
     seq,
     groupId: GROUP,
     expenseId,
     versionNo,
     authorId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: value.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
     guestIds: value.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
     money: value,
-    moneyJson: encodeMoneyV1(value),
-    signatureValid: true,
     createdAt: "2026-11-02T10:00:00Z",
     ...extra,
-  };
+  });
 }
 
 function settle(input: {
@@ -86,38 +77,24 @@ function settle(input: {
   signatureValid?: boolean;
 }): DecryptedSettlement {
   seq += 1;
-  return {
-    kind: "settlement",
+  return settlementFact({
     seq,
     groupId: GROUP,
     settlementId: input.id,
-    operationId: input.id,
     fromKind: input.fromKind ?? "user",
     fromId: input.from,
     toUserId: input.to,
     authorId: input.author,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
     allowOverpay: input.allowOverpay ?? false,
-    money: { v: 1, amountCents: input.amountCents, allowOverpay: input.allowOverpay ?? false },
+    amountCents: input.amountCents,
     signatureValid: input.signatureValid ?? true,
     createdAt: "2026-11-02T10:00:00Z",
-  };
+  });
 }
 
 function voidOf(id: string, authorId: string): DecryptedFact {
   seq += 1;
-  return {
-    kind: "settlement_void",
-    seq,
-    groupId: GROUP,
-    settlementId: id,
-    authorId,
-    authorGeneration: 1,
-    signatureValid: true,
-    createdAt: "2026-11-02T10:00:00Z",
-  };
+  return voidFact({ seq, groupId: GROUP, settlementId: id, authorId, createdAt: "2026-11-02T10:00:00Z" });
 }
 
 const aPaysForAAndB = (): MoneyV1 => money([{ u: A }, { u: B }], [500, 500], [[0, 1000]]);

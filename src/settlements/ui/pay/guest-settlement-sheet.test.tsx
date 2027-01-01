@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { GuestSettlementSheet } from "./guest-settlement-sheet";
+import { guestBalance, balance, snapshot } from "@/test/store-fixtures";
 
 vi.mock("@/settlements/application/save-payment", () => ({
   recordSettlement: vi.fn(),
@@ -20,44 +21,20 @@ const ACK: SettlementMutationAck = {
 
 function groupWithGuest(guestId: string, edgeCents: number, former = false, owedToBrunoCents = 0): GroupSnapshot {
   const guest = { id: guestId, displayName: "Ana Guest", expenseId: "e1", billCount: 1 };
-  return {
-    group: {
-      id: "group-1",
-      kind: "group",
-      name: "Churrasco",
-      creatorId: "user-alice",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [],
+  return snapshot("group-1", {
+    group: { name: "Churrasco", creatorId: "user-alice" },
     balances:
       edgeCents === 0
         ? []
         : [
-            { kind: "guest", participantId: guestId, netCents: -edgeCents - owedToBrunoCents },
-            { kind: "user", participantId: "user-alice", netCents: edgeCents },
-            ...(owedToBrunoCents === 0
-              ? []
-              : [{ kind: "user" as const, participantId: "user-bruno", netCents: owedToBrunoCents }]),
+            guestBalance(guestId, -edgeCents - owedToBrunoCents),
+            balance("user-alice", edgeCents),
+            ...(owedToBrunoCents === 0 ? [] : [balance("user-bruno", owedToBrunoCents)]),
           ],
     guests: former ? [] : [guest],
-    settlements: [],
-    recentExpenses: [],
     expenseCount: 1,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
     formerGuests: former ? [guest] : [],
-    formerMembers: [],
-  };
+  });
 }
 
 // Held receipts live at module scope, so each test uses its own guest.

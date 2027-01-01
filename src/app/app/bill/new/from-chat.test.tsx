@@ -14,6 +14,7 @@ import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
+import { typedExpense } from "@/test/receipt-fixtures";
 
 const mocks = vi.hoisted(() => ({ createExpense: vi.fn() }));
 
@@ -30,21 +31,16 @@ const davi = namedMember("user-davi", "accepted", "Davi Prado");
 const group = snapshot("g1", { members: [alice, iracema, davi] });
 const others = [iracema.user];
 
-const pousada: TypedExpense = {
+const pousada: TypedExpense = typedExpense({
   title: "Pousada",
   amountCents: 23558,
-  expenseType: "single_amount",
   splitType: "custom",
   allocations: [
     { participantHandle: iracema.user.handle, shareAmountCents: 4535 },
     { participantHandle: "SELF", shareAmountCents: 19023 },
   ],
-  items: [],
-  participants: [],
   payerHandle: iracema.user.handle,
-  merchantName: null,
-  confidence: "high",
-};
+});
 
 function Conversation() {
   const quick = useQuickExpenses({ me, groupId: "g1", others });

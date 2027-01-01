@@ -3,6 +3,7 @@ import type { GroupEvent } from "@/conversations/domain/message";
 import { me, member, readyReads, snapshot } from "@/test/store-fixtures";
 import { useAppStore } from "../../store/app-store";
 import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
+import { groupEvent } from "@/test/conversation-fixtures";
 
 beforeEach(() => {
   useAppStore.getState().reset();
@@ -10,19 +11,7 @@ beforeEach(() => {
 
 describe("selectVisibleActivityEvents", () => {
   function event(id: number, groupId: string): GroupEvent {
-    return {
-      id,
-      groupId,
-      actorId: null,
-      kind: "expense_created",
-      expenseId: null,
-      settlementId: null,
-      subjectUserId: null,
-      payload: {},
-      createdAt: "2026-01-02T00:00:00Z",
-      actor: null,
-      expenseTitle: null,
-    };
+    return groupEvent({ id, groupId, createdAt: "2026-01-02T00:00:00Z" });
   }
 
   it("drops events whose group is archived and keeps the rest in order", () => {

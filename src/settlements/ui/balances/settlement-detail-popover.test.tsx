@@ -7,6 +7,8 @@ import { settlementReadKey } from "@/store/read-keys";
 import { type ResourceReadState } from "@/shared/kernel/read-state";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Settlement } from "@/ledger/domain/settlement-record";
+import { settlement as sharedSettlement } from "@/test/settlement-fixtures";
+import { membership, snapshot } from "@/test/store-fixtures";
 
 vi.mock("@/settlements/application/load-payment", () => ({
   loadSettlement: vi.fn().mockResolvedValue(undefined),
@@ -17,7 +19,7 @@ const payerId = "user-bob";
 const recipientId = "user-alice";
 
 function settlement(overrides: Partial<Settlement> = {}): Settlement {
-  return {
+  return sharedSettlement({
     id: "set-1",
     operationId: "op-1",
     groupId: "g1",
@@ -25,14 +27,11 @@ function settlement(overrides: Partial<Settlement> = {}): Settlement {
     fromId: payerId,
     toUserId: recipientId,
     amountCents: 3000,
-    status: "confirmed",
     createdBy: payerId,
     createdAt: "2026-09-06T12:00:00.000Z",
     confirmedAt: "2026-09-06T12:00:00.000Z",
-    voidedAt: null,
-    voidedBy: null,
     ...overrides,
-  };
+  });
 }
 
 function groupSnapshot(): GroupSnapshot {
@@ -41,42 +40,14 @@ function groupSnapshot(): GroupSnapshot {
     [recipientId, "alice", "Alice Souza"],
     [viewerId, "carol", "Carol Dias"],
   ] as const;
-  return {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Viagem",
-      creatorId: payerId,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 7,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: users.map(([id, handle, name]) => ({
-      groupId: "g1",
-      userId: id,
-      status: "accepted" as const,
-      invitedBy: null,
-      acceptedAt: "2026-01-02T00:00:00.000Z",
-      user: { id, handle, name, avatarUrl: null, isBot: false },
-    })),
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+  return snapshot("g1", {
+    group: { name: "Viagem", creatorId: payerId, ledgerVersion: 7 },
+    members: users.map(([id, handle, name]) =>
+      membership("g1", { id, handle, name, avatarUrl: null, isBot: false }, { acceptedAt: "2026-01-02T00:00:00.000Z" }),
+    ),
     lastEventId: 7,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00.000Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerMembers: [],
-    formerGuests: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function seedStore(options: { settlement?: Settlement | null; read?: ResourceReadState } = {}) {

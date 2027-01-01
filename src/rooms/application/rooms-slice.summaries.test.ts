@@ -4,52 +4,21 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { selectRoomAccess, selectRoomSummary } from "./rooms-selectors";
+import { signedInUser, snapshot } from "@/test/store-fixtures";
+import { roomSummary } from "@/test/room-domain-fixtures";
 
-const me: Me = {
-  id: "user-me",
-  handle: "eu",
-  name: "Eu",
-  avatarUrl: null,
-  isBot: false,
-  email: "eu@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", handle: "eu", name: "Eu" });
 
 function group(id: string): GroupSnapshot {
-  return {
-    group: {
-      id,
-      kind: "group",
-      name: "Viagem",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-09-01T00:00:00.000Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [],
-    balances: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+  return snapshot(id, {
+    group: { name: "Viagem", creatorId: me.id, createdAt: "2026-09-01T00:00:00.000Z" },
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-09-01T00:00:00.000Z",
-    pairwiseEdges: [],
-  };
+  });
 }
 
 function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
-  return {
+  return roomSummary({
     id: "room-1",
     groupId: "g1",
     status: "open",
@@ -61,11 +30,8 @@ function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary 
     createdAt: "2026-09-25T20:00:00.000Z",
     itemCount: 3,
     ownedItemCount: 0,
-    claimers: [],
-    expenseId: null,
-    locked: false,
     ...overrides,
-  };
+  });
 }
 
 function listed(overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {

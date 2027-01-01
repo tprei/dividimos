@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { shareKeyedLinkToWhatsApp } from "@/shared/device/share";
 import { RoomShare } from "./room-share";
+import { fixturePerson } from "@/test/room-domain-fixtures";
 
 vi.mock("@/shared/device/share", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -39,18 +40,7 @@ describe("RoomShare", () => {
           burstStartedAt: Date.parse("2026-09-21T14:32:00Z"),
           participantIds: ["person-1"],
         }}
-        participants={[
-          {
-            id: "person-1",
-            ordinal: 0,
-            displayName: "Bia",
-            avatarUrl: null,
-            isGuest: true,
-            erased: false,
-            removed: false,
-            done: false,
-          },
-        ]}
+        participants={[fixturePerson("person-1", 0, { displayName: "Bia", isGuest: true })]}
         items={[]}
         connected
       />,

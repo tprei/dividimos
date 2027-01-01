@@ -46,6 +46,10 @@ import {
 } from "@/test/keys-test-fixtures";
 import { router } from "@/test/next-navigation";
 import { GroupChatClient } from "./group-chat-client";
+import { membership } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
+import { wholeConversation } from "@/test/conversation-fixtures";
+import { expenseMetadata, moneyV1, contentV1, membershipFact } from "@/test/fact-fixtures";
 
 const AT = "2026-12-27T20:00:00.000000Z";
 const SOON = { timeout: 10_000 };
@@ -70,35 +74,13 @@ let server: {
 };
 
 function metadata(): SealedGroupLedgerMetadata {
-  return {
-    group: {
-      id: GROUP,
-      kind: "group",
-      creatorId: OTHER,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: server.facts.length,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [jandira, osvaldo].map((user) => ({
-      groupId: GROUP,
-      userId: user.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user,
-    })),
+  return sealedMetadata({
+    group: { id: GROUP, creatorId: OTHER, ledgerVersion: server.facts.length, createdAt: AT },
+    members: [jandira, osvaldo].map((user) => membership(GROUP, user, { acceptedAt: AT })),
     lastEventId: server.events.length,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile: null,
-  };
+  });
 }
 
 async function keyring() {
@@ -252,15 +234,7 @@ async function read(name: string, args: Args): Promise<unknown> {
       return server.contents.filter(({ expenseId }) => asked.has(expenseId));
     }
     case "get_ledger_conversation":
-      return {
-        messages: [],
-        messageCursor: null,
-        messagesComplete: true,
-        events: server.events,
-        eventCursor: null,
-        eventsComplete: true,
-        readWatermark: null,
-      };
+      return wholeConversation({ events: server.events });
     default:
       return null;
   }
@@ -297,26 +271,17 @@ async function osvaldoPays(
   shares: [jandira: number, osvaldo: number],
 ): Promise<void> {
   const expenseId = crypto.randomUUID();
-  const fact: ExpenseVersionMetadata = {
-    kind: "expense_version",
+  const fact: ExpenseVersionMetadata = expenseMetadata({
     seq: server.facts.length + 1,
     groupId: GROUP,
     expenseId,
-    versionNo: 1,
     authorId: OTHER,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: [ME, OTHER],
-    guestIds: [],
     createdAt: AT,
-  };
+  });
   const sealed = await sealExpenseVersion({
     metadata: fact,
-    money: {
-      v: 1,
-      expenseType: "single_amount",
+    money: moneyV1({
       totalCents,
       participants: [
         { kind: "user", userId: ME },
@@ -324,19 +289,8 @@ async function osvaldoPays(
       ],
       shares,
       payers: [{ participantIndex: 1, amountCents: totalCents }],
-      assignmentRoomId: null,
-    },
-    content: {
-      v: 1,
-      title,
-      merchantName: null,
-      occurredOn: "2026-12-27",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      items: [],
-      itemAssignments: null,
-      splitMethod: "equal",
-    },
+    }),
+    content: contentV1(title, { occurredOn: "2026-12-27", splitMethod: "equal" }),
     epochKey: await importAeadKey(GROUP_KEY),
     signingKey: await importSigningKey(keys.osvaldo.identity.privatePkcs8),
     prevHash: new Uint8Array(32),
@@ -409,14 +363,9 @@ beforeEach(async () => {
   await Promise.all([wipeKeystore(ME), wipeLedgerCache()]);
   keys = { jandira: await makeKeys(), osvaldo: await makeKeys() };
   server = {
-    facts: [ME, OTHER].map((userId, index) => ({
-      kind: "membership",
-      seq: index + 1,
-      groupId: GROUP,
-      userId,
-      change: "accepted",
-      createdAt: AT,
-    })),
+    facts: [ME, OTHER].map((userId, index) =>
+      membershipFact({ seq: index + 1, groupId: GROUP, userId, createdAt: AT }),
+    ),
     contents: [],
     events: [],
     neverAnswers: null,

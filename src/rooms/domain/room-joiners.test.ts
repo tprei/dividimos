@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RoomParticipant } from "@/rooms/domain/room";
 import { joinedByRecording } from "@/rooms/domain/room-joiners";
+import { fixturePerson } from "@/test/room-domain-fixtures";
 
 function person(
   id: string,
@@ -8,17 +9,7 @@ function person(
   displayName: string,
   overrides: Partial<RoomParticipant> = {},
 ): RoomParticipant {
-  return {
-    id,
-    ordinal,
-    displayName,
-    avatarUrl: null,
-    isGuest: false,
-    erased: false,
-    removed: false,
-    done: false,
-    ...overrides,
-  };
+  return fixturePerson(id, ordinal, { displayName, ...overrides });
 }
 
 const room = {

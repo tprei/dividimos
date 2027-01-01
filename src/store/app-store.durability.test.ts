@@ -24,6 +24,11 @@ import { useAppStore } from "./app-store";
 import { EMPTY_GROUP_MONEY, groupSnapshotOf, type OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { currentSession } from "@/shared/backend/session";
+import { signedInUser, membership as sharedMembership, openedMetadata } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
+import { moneyV1, contentV1, expenseMetadata, membershipFact, settlementFact } from "@/test/fact-fixtures";
+import { expenseHeader, expensePayload } from "@/test/fixtures";
+import { loadedConversation } from "@/test/conversation-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -54,71 +59,24 @@ const PENDING = "55555555-5555-4555-8555-555555555555";
 const PAYMENT = "66666666-6666-4666-8666-666666666666";
 const CONFIRMED_PAYMENT = "77777777-7777-4777-8777-777777777777";
 const AT = "2026-11-02T12:00:00.000Z";
-const me: Me = {
-  id: ME,
-  name: "Ana",
-  handle: "ana",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: ME, name: "Ana", handle: "ana" });
 const peer = { id: PEER, name: "Bia", handle: "bia", avatarUrl: null, isBot: false };
-const meta: OpenedGroupMetadata = {
-  group: {
-    id: GROUP,
-    name: "Viagem",
-    kind: "group",
-    creatorId: ME,
-    dmUserA: null,
-    dmUserB: null,
-    ledgerVersion: 3,
-    createdAt: AT,
-  },
-  dmCounterparty: null,
-  dmState: "normal",
-  members: [me, peer].map((user) => ({
-    groupId: GROUP,
-    userId: user.id,
-    status: "accepted",
-    invitedBy: null,
-    acceptedAt: AT,
-    user,
-  })),
+const meta: OpenedGroupMetadata = openedMetadata(GROUP, {
+  group: { name: "Viagem", creatorId: ME, ledgerVersion: 3, createdAt: AT },
+  members: [me, peer].map((user) => sharedMembership(GROUP, user, { acceptedAt: AT })),
   lastEventId: 3,
-  unreadCount: 0,
   lastMessage: null,
   lastActivityAt: AT,
-  archivedAt: null,
-  financialHistorySharedAt: null,
-  formerMembers: [],
   overview: { avatar: { kind: "emoji", emoji: "🍕" } },
-};
-const sealedMeta: SealedGroupLedgerMetadata = {
-  group: { id: GROUP, kind: "group", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 3, createdAt: AT },
-  dmCounterparty: null,
-  dmState: "normal",
-  members: [me, peer].map((user) => ({
-    groupId: GROUP,
-    userId: user.id,
-    status: "accepted",
-    invitedBy: null,
-    acceptedAt: AT,
-    user,
-  })),
+});
+const sealedMeta: SealedGroupLedgerMetadata = sealedMetadata({
+  group: { id: GROUP, creatorId: ME, ledgerVersion: 3, createdAt: AT },
+  members: [me, peer].map((user) => sharedMembership(GROUP, user, { acceptedAt: AT })),
   lastEventId: 3,
-  unreadCount: 0,
   lastMessage: null,
   lastActivityAt: AT,
-  archivedAt: null,
-  financialHistorySharedAt: null,
-  formerMembers: [],
-  profile: { epoch: 1, revision: 1, ct: "\\x0102" },
-};
-const money: MoneyV1 = {
-  v: 1,
-  expenseType: "single_amount",
+});
+const money: MoneyV1 = moneyV1({
   totalCents: 1000,
   participants: [
     { kind: "user", userId: ME },
@@ -126,19 +84,8 @@ const money: MoneyV1 = {
   ],
   shares: [500, 500],
   payers: [{ participantIndex: 1, amountCents: 1000 }],
-  assignmentRoomId: null,
-};
-const content: ContentV1 = {
-  v: 1,
-  title: "Almoço",
-  merchantName: null,
-  occurredOn: "2026-11-02",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  items: [],
-  itemAssignments: null,
-  splitMethod: "equal",
-};
+});
+const content: ContentV1 = contentV1("Almoço", { occurredOn: "2026-11-02", splitMethod: "equal" });
 
 async function seedConfirmedLedger(): Promise<CachedGroupLedger> {
   const [identity, encryption, key] = await Promise.all([
@@ -159,54 +106,34 @@ async function seedConfirmedLedger(): Promise<CachedGroupLedger> {
     vendorDataKey: await importAeadKey(new Uint8Array(32).fill(3)),
   });
   const envelope = await sealExpenseVersion({
-    metadata: {
-      kind: "expense_version",
+    metadata: expenseMetadata({
       seq: 3,
       groupId: GROUP,
       expenseId: CONFIRMED,
-      versionNo: 1,
-      lifecycle: "active",
       authorId: ME,
-      authorGeneration: 1,
-      epoch: 1,
-      schemaVersion: 1,
       participantUserIds: [ME, PEER],
-      guestIds: [],
       createdAt: AT,
-    },
+    }),
     money,
     content,
     signingKey,
     epochKey: key,
     prevHash: new Uint8Array(32),
   });
-  const membership: DecryptedMembership[] = [ME, PEER].map((userId, index) => ({
-    kind: "membership",
-    seq: index + 1,
-    groupId: GROUP,
-    userId,
-    change: "accepted",
-    createdAt: AT,
-  }));
+  const membership: DecryptedMembership[] = [ME, PEER].map((userId, index) =>
+    membershipFact({ seq: index + 1, groupId: GROUP, userId, createdAt: AT }),
+  );
   const verified = await openExpenseMoney(envelope, key, identity.publicRaw);
-  const confirmedPayment: DecryptedFact = {
-    kind: "settlement",
+  const confirmedPayment: DecryptedFact = settlementFact({
     seq: 4,
     groupId: GROUP,
     settlementId: CONFIRMED_PAYMENT,
-    operationId: CONFIRMED_PAYMENT,
     fromKind: "user",
     fromId: ME,
     toUserId: PEER,
-    authorId: ME,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    allowOverpay: false,
-    money: { v: 1, amountCents: 125, allowOverpay: false },
-    signatureValid: true,
+    amountCents: 125,
     createdAt: AT,
-  };
+  });
   const state = foldGroupLedger(GROUP, [...membership, verified, confirmedPayment]);
   const confirmed = { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: state.lastSeq, state, blockedAtSeq: null };
   await writeCachedLedger(confirmed, [...membership, { kind: "expense_version", envelope }]);
@@ -233,51 +160,35 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   await readGroup(GROUP);
   expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([CONFIRMED]);
 
-  stageLedgerFact(GROUP, {
-    kind: "settlement",
-    seq: 5,
-    groupId: GROUP,
-    settlementId: PAYMENT,
-    operationId: PAYMENT,
-    fromKind: "user",
-    fromId: ME,
-    toUserId: PEER,
-    authorId: ME,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    allowOverpay: false,
-    money: { v: 1, amountCents: 125, allowOverpay: false },
-    signatureValid: true,
-    createdAt: AT,
-  });
+  stageLedgerFact(
+    GROUP,
+    settlementFact({
+      seq: 5,
+      groupId: GROUP,
+      settlementId: PAYMENT,
+      fromKind: "user",
+      fromId: ME,
+      toUserId: PEER,
+      amountCents: 125,
+      createdAt: AT,
+    }),
+  );
   const append = appendNewExpense({
     groupId: GROUP,
     expenseId: PENDING,
     clientId: PENDING,
     assignmentRoomId: null,
     receiptAccessKey: null,
-    header: {
-      title: "Café",
-      occurredOn: content.occurredOn,
-      merchantName: null,
-      expenseType: "single_amount",
-      totalCents: 1000,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
-    payload: {
-      items: [],
+    header: expenseHeader({ title: "Café", occurredOn: content.occurredOn, totalCents: 1000 }),
+    payload: expensePayload({
       participants: [
         { kind: "user", userId: ME },
         { kind: "user", userId: PEER },
       ],
       shares: money.shares,
       payers: money.payers,
-      itemAssignments: null,
       splitMethod: "equal",
-    },
+    }),
   });
   await Promise.race([entered.promise, append]);
   await showPendingFacts(GROUP, currentSession());
@@ -372,16 +283,11 @@ it("discards a v11 cache with its chat text and leaves none of it on disk", asyn
         activity: { readIds: [3], dismissedIds: [] },
         activityViewedAt: { [ME]: AT },
         conversations: {
-          [GROUP]: {
+          [GROUP]: loadedConversation({
             messages: [cachedRow],
-            messageCursor: null,
-            messagesComplete: true,
-            events: [],
-            eventCursor: null,
             eventsComplete: false,
-            readWatermark: null,
             reconcile: { status: "idle", readableThroughMessageId: CONFIRMED },
-          },
+          }),
         },
         lastBootstrappedAccountId: ME,
       },

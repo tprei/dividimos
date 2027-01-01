@@ -3,7 +3,6 @@ import "@/account/application/connect-contexts";
 import * as z from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import { WireString } from "@/shared/kernel/wire";
@@ -28,6 +27,9 @@ import {
 import { invalidateReadAttempts } from "@/store/read-status";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
+import { signedInUser, person, membership, openedMetadata } from "@/test/store-fixtures";
+import { sealedMetadata as sharedSealedMetadata } from "@/test/wire-fixtures";
+import { moneyV1, expenseFact, contentV1, settlementFact } from "@/test/fact-fixtures";
 
 const browserSession = vi.hoisted((): { userId: string | null } => ({ userId: null }));
 vi.mock("@/shared/backend/rpc", () => ({
@@ -88,55 +90,25 @@ export const GUEST_EXPENSE = "30000000-0000-4000-8000-000000000003";
 export const GUEST = "40000000-0000-4000-8000-000000000001";
 export const GROUP = groupId(1);
 
-export const me: Me = {
-  id: ME_ID,
-  handle: "ana",
-  name: "Ana",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+export const me: Me = signedInUser({ id: ME_ID, handle: "ana", name: "Ana" });
 
 function member(userId: string, status: MemberStatus, id: string): GroupMember {
-  return {
-    groupId: id,
-    userId,
+  return membership(id, person({ id: userId, handle: userId.slice(-4), name: userId.slice(-4) }), {
     status,
-    invitedBy: null,
     acceptedAt: status === "accepted" ? AT : null,
-    user: { id: userId, handle: userId.slice(-4), name: userId.slice(-4), avatarUrl: null, isBot: false },
-  };
+  });
 }
 
 export function metadata(
   id: string,
   input: { status?: MemberStatus; lastActivityAt?: string } = {},
 ): OpenedGroupMetadata {
-  return {
-    group: {
-      id,
-      kind: "group",
-      name: "Viagem",
-      creatorId: PEER,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 5,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return openedMetadata(id, {
+    group: { name: "Viagem", creatorId: PEER, ledgerVersion: 5, createdAt: AT },
     members: [member(ME_ID, input.status ?? "accepted", id), member(PEER, "accepted", id)],
     lastEventId: 3,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: input.lastActivityAt ?? AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
-    overview: { avatar: { kind: "initials" } },
-  };
+  });
 }
 
 /** The sealed shape `get_group_ledger_metadata` returns: name and avatar live inside `profile`. */
@@ -144,20 +116,12 @@ export function sealedMetadata(
   id: string,
   input: { status?: MemberStatus; lastActivityAt?: string } = {},
 ): SealedGroupLedgerMetadata {
-  return {
-    group: { id, kind: "group", creatorId: PEER, dmUserA: null, dmUserB: null, ledgerVersion: 5, createdAt: AT },
-    dmCounterparty: null,
-    dmState: "normal",
+  return sharedSealedMetadata({
+    group: { id, creatorId: PEER, ledgerVersion: 5, createdAt: AT },
     members: [member(ME_ID, input.status ?? "accepted", id), member(PEER, "accepted", id)],
     lastEventId: 3,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: input.lastActivityAt ?? AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
-    profile: { epoch: 1, revision: 1, ct: "\\x0102" },
-  };
+  });
 }
 
 export function expenseVersion(input: {
@@ -169,9 +133,7 @@ export function expenseVersion(input: {
   createdAt?: string;
 }): DecryptedExpenseVersion {
   const half = input.totalCents / 2;
-  const money: MoneyV1 = {
-    v: 1,
-    expenseType: "single_amount",
+  const money: MoneyV1 = moneyV1({
     totalCents: input.totalCents,
     participants: [
       { kind: "user", userId: ME_ID },
@@ -179,26 +141,18 @@ export function expenseVersion(input: {
     ],
     shares: [half, half],
     payers: [{ participantIndex: 0, amountCents: input.totalCents }],
-    assignmentRoomId: null,
-  };
-  return {
-    kind: "expense_version",
+  });
+  return expenseFact({
     seq: input.seq,
     groupId: input.groupId,
     expenseId: input.expenseId,
     versionNo: input.versionNo,
     authorId: ME_ID,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: [ME_ID, PEER].sort(),
     guestIds: [],
     money,
-    moneyJson: encodeMoneyV1(money),
-    signatureValid: true,
     createdAt: input.createdAt ?? AT,
-  };
+  });
 }
 
 export function ledgerOf(
@@ -217,22 +171,11 @@ export function ledgerOf(
 }
 
 export function content(title: string): ContentV1 {
-  return {
-    v: 1,
-    title,
-    merchantName: null,
-    occurredOn: "2026-11-01",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    items: [],
-    itemAssignments: null,
-    splitMethod: "equal",
-  };
+  return contentV1(title);
 }
 
 export function paymentFact(): Extract<DecryptedFact, { kind: "settlement" }> {
-  return {
-    kind: "settlement",
+  return settlementFact({
     seq: 4,
     groupId: GROUP,
     settlementId: "payment",
@@ -241,14 +184,9 @@ export function paymentFact(): Extract<DecryptedFact, { kind: "settlement" }> {
     fromId: PEER,
     toUserId: ME_ID,
     authorId: ME_ID,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    allowOverpay: false,
-    money: { v: 1, amountCents: 300, allowOverpay: false },
-    signatureValid: true,
+    amountCents: 300,
     createdAt: AT,
-  };
+  });
 }
 
 export async function ledgerRpc(name: unknown, args: unknown): Promise<unknown> {

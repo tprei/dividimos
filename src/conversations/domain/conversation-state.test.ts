@@ -2,33 +2,29 @@ import { expect, it } from "vitest";
 import type { Conversation } from "@/conversations/domain/message";
 import type { ChatMessage } from "@/groups/domain/message";
 import { conversationState, mergeConversation } from "@/conversations/domain/conversation-state";
+import { chatMessage, wholeConversation } from "@/test/conversation-fixtures";
 
 const bob = { id: "bob", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
 
 function message(index: number): ChatMessage {
-  return {
+  return chatMessage({
     id: `m${index}`,
     clientId: `c${index}`,
     groupId: "trip",
-    senderId: bob.id,
     content: `message ${index}`,
-    erased: false,
     createdAt: new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString(),
     sender: bob,
-  };
+  });
 }
 
 function page(overrides: Partial<Conversation>): Conversation {
-  return {
+  return wholeConversation({
     messages: [],
     messageCursor: null,
     messagesComplete: false,
-    events: [],
-    eventCursor: null,
     eventsComplete: false,
-    readWatermark: null,
     ...overrides,
-  };
+  });
 }
 
 it("keeps the read boundary behind a gap when a head page misses the watermark", () => {

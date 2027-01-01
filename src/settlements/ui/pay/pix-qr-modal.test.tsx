@@ -14,6 +14,7 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
 import { ledgerWithPayment } from "@/test/landed-ledger";
+import { signedInUser, snapshot } from "@/test/store-fixtures";
 
 vi.mock("@/shared/ui/qr-shape", { spy: true });
 
@@ -36,16 +37,7 @@ vi.mock("@/shared/ui/celebration", () => ({
   preloadCelebration: () => undefined,
 }));
 
-const storeMe: Me = {
-  id: "user-me",
-  handle: "me",
-  name: "Me User",
-  avatarUrl: null,
-  isBot: false,
-  email: "me@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const storeMe: Me = signedInUser({ id: "user-me", handle: "me", name: "Me User" });
 
 /** Seeds the store group the fetch-variant modal reads its live amount from. */
 function seedLiveGroup(
@@ -56,39 +48,14 @@ function seedLiveGroup(
   useAppStore.setState({
     me: storeMe,
     groups: {
-      "group-456": {
-        group: {
-          id: "group-456",
-          kind: "group",
-          name: "Grupo Teste",
-          creatorId: storeMe.id,
-          dmUserA: null,
-          dmUserB: null,
-          ledgerVersion: 1,
-          createdAt: "2026-01-01T00:00:00Z",
-        },
-        dmState: "normal",
-        dmCounterparty: null,
-        members: [],
+      "group-456": snapshot("group-456", {
+        group: { name: "Grupo Teste", creatorId: storeMe.id },
         balances: [
           { kind: "user", participantId: storeMe.id, netCents: netMe },
           { kind: "user", participantId: "user-123", netCents: netCounterparty },
           ...extraBalances.map((row) => ({ kind: "user" as const, ...row })),
         ],
-        guests: [],
-        settlements: [],
-        recentExpenses: [],
-        expenseCount: 0,
-        lastEventId: 0,
-        unreadCount: 0,
-        lastMessage: null,
-        lastActivityAt: "2026-01-02T00:00:00Z",
-        pairwiseEdges: [],
-        archivedAt: null,
-        formerGuests: [],
-        formerMembers: [],
-        financialHistorySharedAt: null,
-      },
+      }),
     },
     groupOrder: ["group-456"],
     ledgerRead: { "group-456": { kind: "ready", lastSeq: 1 } },

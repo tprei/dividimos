@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "./facts";
 import { foldGroupLedger, type GroupLedgerState } from "./fold";
 import { balancesOf } from "./group-balances";
+import { moneyV1, expenseFact, settlementFact } from "@/test/fact-fixtures";
 
 /**
  * What the app recorded while each guest belonged to one bill. Every amount here is what that app showed, so this file
@@ -36,9 +36,7 @@ function claim(guestId: string, userId: string): DecryptedFact {
 function dinner(versionNo: number, parts: [Part, number][], extra: Partial<DecryptedExpenseVersion> = {}) {
   seq += 1;
   const totalCents = parts.reduce((sum, [, cents]) => sum + cents, 0);
-  const money: MoneyV1 = {
-    v: 1,
-    expenseType: "single_amount",
+  const money: MoneyV1 = moneyV1({
     totalCents,
     participants: parts.map(([part]) =>
       "user" in part
@@ -47,49 +45,35 @@ function dinner(versionNo: number, parts: [Part, number][], extra: Partial<Decry
     ),
     shares: parts.map(([, cents]) => cents),
     payers: [{ participantIndex: 0, amountCents: totalCents }],
-    assignmentRoomId: null,
-  };
-  return {
-    kind: "expense_version",
+  });
+  return expenseFact({
     seq,
     groupId: GROUP,
     expenseId: DINNER,
     versionNo,
     authorId: ANA,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: parts.flatMap(([part]) => ("user" in part ? [part.user] : [])).sort(),
     guestIds: parts.flatMap(([part]) => ("guest" in part ? [part.guest] : [])).sort(),
     money,
-    moneyJson: encodeMoneyV1(money),
-    signatureValid: true,
     createdAt: WRITTEN_AT,
     ...extra,
-  } satisfies DecryptedExpenseVersion;
+  }) satisfies DecryptedExpenseVersion;
 }
 
 function received(guestId: string, toUserId: string, amountCents: number, allowOverpay = false): DecryptedFact {
   seq += 1;
-  return {
-    kind: "settlement",
+  return settlementFact({
     seq,
     groupId: GROUP,
     settlementId: id("40000000", seq),
-    operationId: id("40000000", seq),
     fromKind: "guest",
     fromId: guestId,
     toUserId,
     authorId: toUserId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
     allowOverpay,
-    money: { v: 1, amountCents, allowOverpay },
-    signatureValid: true,
+    amountCents,
     createdAt: WRITTEN_AT,
-  };
+  });
 }
 
 function netsOf(state: GroupLedgerState): Record<string, number> {

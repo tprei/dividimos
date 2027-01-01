@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/app-store";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { DashboardContent } from "./dashboard-content";
 import "@/settlements/ui/pay/pix-qr-modal";
+import { settlement } from "@/test/settlement-fixtures";
 
 const mocks = vi.hoisted(() => ({
   recordSettlement: vi.fn(),
@@ -53,21 +54,18 @@ function publish(payments: PaymentRecord[] = []) {
         members: [member(me.id, "accepted"), namedMember("carol", "accepted", "Carol Souza")],
         balances: [balance(me.id, -open), balance("carol", open)],
         payments,
-        settlements: payments.map(({ id, fromId, toUserId, amountCents, createdAt }) => ({
-          id,
-          operationId: id,
-          groupId: "g1",
-          fromKind: "user" as const,
-          fromId,
-          toUserId,
-          amountCents,
-          status: "confirmed" as const,
-          createdBy: toUserId,
-          createdAt,
-          confirmedAt: createdAt,
-          voidedAt: null,
-          voidedBy: null,
-        })),
+        settlements: payments.map(({ id, fromId, toUserId, amountCents, createdAt }) =>
+          settlement({
+            id,
+            groupId: "g1",
+            fromKind: "user" as const,
+            fromId,
+            toUserId,
+            amountCents,
+            createdBy: toUserId,
+            createdAt,
+          }),
+        ),
       }),
     },
     groupOrder: ["g1"],

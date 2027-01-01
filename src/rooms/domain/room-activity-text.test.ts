@@ -1,50 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import { roomActivityText } from "@/rooms/domain/room-activity-text";
+import { fixturePerson, fixtureItem } from "@/test/room-domain-fixtures";
 
 const participants: RoomParticipant[] = [
-  {
-    id: "a",
-    ordinal: 0,
-    displayName: "Ana",
-    avatarUrl: null,
-    isGuest: false,
-    removed: false,
-    erased: false,
-    done: false,
-  },
-  {
-    id: "b",
-    ordinal: 1,
-    displayName: "Bia",
-    avatarUrl: null,
-    isGuest: true,
-    removed: false,
-    erased: false,
-    done: false,
-  },
-  {
-    id: "c",
-    ordinal: 2,
-    displayName: "Caio",
-    avatarUrl: null,
-    isGuest: true,
-    removed: false,
-    erased: false,
-    done: false,
-  },
+  fixturePerson("a", 0, { displayName: "Ana" }),
+  fixturePerson("b", 1, { displayName: "Bia", isGuest: true }),
+  fixturePerson("c", 2, { displayName: "Caio", isGuest: true }),
 ];
 const items: RoomItem[] = [
-  {
-    id: "item-1",
-    ordinal: 0,
+  fixtureItem("item-1", 0, {
     revision: 2,
     description: "Batata",
     quantityMilliunits: 3_000,
     unitPriceCents: 100,
     totalPriceCents: 300,
     splitMode: "per_unit",
-  },
+  }),
 ];
 const stamp = { revision: 2, observedAt: 1 };
 

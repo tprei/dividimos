@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { ConversationArchiveButton } from "./conversation-archive-button";
+import { person, membership, balance, snapshot } from "@/test/store-fixtures";
 
 vi.mock("@/groups/application/archive-group", () => ({ archiveGroup: vi.fn(), unarchiveGroup: vi.fn() }));
 vi.mock("react-hot-toast");
@@ -13,50 +14,14 @@ const ME = "user-1";
 const onDone = vi.fn();
 
 function conversation(overrides: { netCents?: number; archivedAt?: string } = {}): GroupSnapshot {
-  const accepted = (userId: string) => ({
-    groupId: "dm1",
-    userId,
-    status: "accepted" as const,
-    invitedBy: null,
-    acceptedAt: "2026-01-02T00:00:00Z",
-    user: { id: userId, handle: userId, name: userId, avatarUrl: null, isBot: false },
-  });
+  const accepted = (userId: string) => membership("dm1", person({ id: userId, handle: userId, name: userId }));
   const netCents = overrides.netCents ?? 0;
-  return {
-    group: {
-      id: "dm1",
-      kind: "dm",
-      name: "",
-      creatorId: ME,
-      dmUserA: ME,
-      dmUserB: "user-2",
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return snapshot("dm1", {
+    group: { kind: "dm", name: "", creatorId: ME, dmUserA: ME, dmUserB: "user-2" },
     members: [accepted(ME), accepted("user-2")],
-    balances:
-      netCents === 0
-        ? []
-        : [
-            { kind: "user", participantId: ME, netCents },
-            { kind: "user", participantId: "user-2", netCents: -netCents },
-          ],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
+    balances: netCents === 0 ? [] : [balance(ME, netCents), balance("user-2", -netCents)],
     archivedAt: overrides.archivedAt ?? null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 describe("ConversationArchiveButton", () => {

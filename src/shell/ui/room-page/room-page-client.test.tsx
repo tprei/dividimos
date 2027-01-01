@@ -17,6 +17,7 @@ import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { RoomPageClient } from "./room-page-client";
 import { startNewSession } from "@/shared/backend/session";
 import { router } from "@/test/next-navigation";
+import { fixtureItem, fixturePerson, fixtureRoom, roomBill } from "@/test/room-domain-fixtures";
 
 const mocks = vi.hoisted(() => ({
   rehydrate: vi.fn(() => Promise.resolve()),
@@ -232,44 +233,25 @@ const INVITE = `armj1_${"A".repeat(43)}`;
 function roomView(role: RoomView["role"] = "participant", status: RoomView["room"]["status"] = "open"): RoomView {
   const base: RoomView = {
     role: "participant",
-    room: {
+    room: fixtureRoom({
       id: ROOM_ID,
       revision: 4,
       status,
       title: "Bar da esquina",
       occurredOn: "2026-09-19",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
       totalCents: 1_000,
       selfParticipantId: PARTICIPANT_ID,
       items: [
-        {
-          id: ITEM_ID,
-          ordinal: 0,
+        fixtureItem(ITEM_ID, 0, {
           revision: 2,
           description: "Prato",
-          quantityMilliunits: 1_000,
           unitPriceCents: 1_000,
           totalPriceCents: 1_000,
           splitMode: "per_unit",
-        },
+        }),
       ],
-      participants: [
-        {
-          id: PARTICIPANT_ID,
-          ordinal: 0,
-          displayName: "Bia",
-          avatarUrl: null,
-          isGuest: true,
-          erased: false,
-          removed: false,
-          done: false,
-        },
-      ],
-      claims: [],
-      topic: null,
-    },
+      participants: [fixturePerson(PARTICIPANT_ID, 0, { displayName: "Bia", isGuest: true })],
+    }),
   };
   if (role === "participant") return base;
   return {
@@ -287,19 +269,7 @@ function hostViewWithCanonicalPayer(): Extract<RoomView, { role: "host" }> {
     room: {
       ...base.room,
       selfParticipantId: USER_PARTICIPANT_ID,
-      participants: [
-        base.room.participants[0],
-        {
-          id: USER_PARTICIPANT_ID,
-          ordinal: 1,
-          displayName: "Ana",
-          avatarUrl: null,
-          isGuest: false,
-          erased: false,
-          removed: false,
-          done: false,
-        },
-      ],
+      participants: [base.room.participants[0], fixturePerson(USER_PARTICIPANT_ID, 1, { displayName: "Ana" })],
       claims: [
         {
           itemId: ITEM_ID,
@@ -317,11 +287,8 @@ function hostViewWithCanonicalPayer(): Extract<RoomView, { role: "host" }> {
   };
 }
 function completionBill(): AssignmentBillBreakdown {
-  return {
-    status: "active",
-    versionNo: 1,
+  return roomBill({
     title: "Bar da esquina",
-    occurredOn: "2026-09-19",
     items: [
       {
         description: "Prato",
@@ -343,10 +310,7 @@ function completionBill(): AssignmentBillBreakdown {
     shares: [1_000],
     payers: [{ participantIndex: 0, amountCents: 1_000 }],
     totalCents: 1_000,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-  };
+  });
 }
 function decryptedCompletion(action: RoomCompletionAction): RoomCompletion {
   return { roomId: ROOM_ID, bill: completionBill(), seats: [], selfParticipantIndex: 0, action };

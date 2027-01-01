@@ -2,97 +2,47 @@ import { describe, expect, it } from "vitest";
 import { conversationRow, matchesFilter, matchesQuery } from "./conversation-row";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
+import { person, membership, snapshot as sharedSnapshot, balance } from "@/test/store-fixtures";
+import { lastMessage } from "@/test/conversation-fixtures";
 
-const me: Person = {
-  id: "user-me",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-};
+const me: Person = person({ id: "user-me", handle: "alice", name: "Alice Souza", avatarUrl: null });
 
-const carol: Person = {
-  id: "user-carol",
-  handle: "carol",
-  name: "Carol Souza",
-  avatarUrl: null,
-  isBot: false,
-};
+const carol: Person = person({ id: "user-carol", handle: "carol", name: "Carol Souza", avatarUrl: null });
 
-const dan: Person = {
-  id: "user-dan",
-  handle: "dan",
-  name: "Dan Lima",
-  avatarUrl: null,
-  isBot: false,
-};
+const dan: Person = person({ id: "user-dan", handle: "dan", name: "Dan Lima", avatarUrl: null });
 
-const botUser: Person = {
-  id: "user-bot",
-  handle: "dividimos-bot",
-  name: "Dividimos Bot",
-  avatarUrl: null,
-  isBot: true,
-};
+const botUser: Person = person(
+  person({ id: "user-bot", handle: "dividimos-bot", name: "Dividimos Bot", avatarUrl: null, isBot: true }),
+);
 
 function member(groupId: string, user: Person) {
-  return {
-    groupId,
-    userId: user.id,
-    status: "accepted" as const,
-    invitedBy: null,
-    acceptedAt: null,
-    user,
-  };
+  return membership(groupId, user);
 }
 
 function makeSnapshot(kind: "dm" | "group", overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   const groupId = kind === "dm" ? "dm-1" : "group-1";
-  return {
+  return sharedSnapshot(groupId, {
     group: {
-      id: groupId,
       kind,
       name: kind === "dm" ? carol.name : "Churrasco",
       creatorId: me.id,
       dmUserA: kind === "dm" ? me.id : null,
       dmUserB: kind === "dm" ? carol.id : null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: kind === "dm" ? carol : null,
-    dmState: "normal",
     members:
       kind === "dm"
         ? [member(groupId, me), member(groupId, carol)]
         : [member(groupId, me), member(groupId, carol), member(groupId, dan)],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00Z",
-    expenseCount: 0,
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
     ...overrides,
-  };
+  });
 }
 
 describe("conversationRow", () => {
   it("keeps the group identity independent from the last speaker", () => {
     const snapshot = makeSnapshot("group", {
-      lastMessage: {
-        content: "Comprei o carvão",
-        erased: false,
-        senderId: carol.id,
-        createdAt: "2026-01-01T10:00:00Z",
-        sender: carol,
-      },
+      lastMessage: lastMessage(carol, "Comprei o carvão", "2026-01-01T10:00:00Z"),
     });
 
     const row = conversationRow(snapshot, me.id, true);
@@ -109,22 +59,10 @@ describe("conversationRow", () => {
 
   it("marks an own DM message without changing another sender's preview", () => {
     const ownSnapshot = makeSnapshot("dm", {
-      lastMessage: {
-        content: "Eu pago hoje",
-        erased: false,
-        senderId: me.id,
-        createdAt: "2026-01-01T10:00:00Z",
-        sender: me,
-      },
+      lastMessage: lastMessage(me, "Eu pago hoje", "2026-01-01T10:00:00Z"),
     });
     const otherSnapshot = makeSnapshot("dm", {
-      lastMessage: {
-        content: "Pode deixar",
-        erased: false,
-        senderId: carol.id,
-        createdAt: "2026-01-01T10:00:00Z",
-        sender: carol,
-      },
+      lastMessage: lastMessage(carol, "Pode deixar", "2026-01-01T10:00:00Z"),
     });
 
     expect(conversationRow(ownSnapshot, me.id, true)).toMatchObject({
@@ -141,10 +79,7 @@ describe("conversationRow", () => {
 
   it("derives the net balance from group balances", () => {
     const snapshot = makeSnapshot("dm", {
-      balances: [
-        { kind: "user", participantId: me.id, netCents: -1800 },
-        { kind: "user", participantId: carol.id, netCents: 1800 },
-      ],
+      balances: [balance(me.id, -1800), balance(carol.id, 1800)],
     });
 
     expect(conversationRow(snapshot, me.id, true)?.netCents).toBe(-1800);
@@ -152,10 +87,7 @@ describe("conversationRow", () => {
 
   it("leaves the net balance unknown while the group's money is not ready", () => {
     const snapshot = makeSnapshot("dm", {
-      balances: [
-        { kind: "user", participantId: me.id, netCents: -1800 },
-        { kind: "user", participantId: carol.id, netCents: 1800 },
-      ],
+      balances: [balance(me.id, -1800), balance(carol.id, 1800)],
     });
 
     expect(conversationRow(snapshot, me.id, false)?.netCents).toBeNull();
@@ -171,13 +103,7 @@ describe("conversationRow", () => {
     const invitedMember = { ...member("group-1", me), status: "invited" as const };
     const snapshot = makeSnapshot("group", {
       members: [invitedMember, member("group-1", carol), member("group-1", dan)],
-      lastMessage: {
-        content: "Bem-vindo",
-        erased: false,
-        senderId: carol.id,
-        createdAt: "2026-01-01T10:00:00Z",
-        sender: carol,
-      },
+      lastMessage: lastMessage(carol, "Bem-vindo", "2026-01-01T10:00:00Z"),
     });
 
     expect(conversationRow(snapshot, me.id, true)).toBeNull();
@@ -302,17 +228,7 @@ describe("conversationRow", () => {
 
   it("reports whether the viewer has accepted each kind of conversation", () => {
     const invited = makeSnapshot("dm", {
-      members: [
-        {
-          groupId: "dm-1",
-          userId: me.id,
-          status: "invited",
-          invitedBy: carol.id,
-          acceptedAt: null,
-          user: me,
-        },
-        member("dm-1", carol),
-      ],
+      members: [membership("dm-1", me, { status: "invited", invitedBy: carol.id }), member("dm-1", carol)],
     });
 
     expect(conversationRow(makeSnapshot("dm"), me.id, true)).toMatchObject({
@@ -328,10 +244,7 @@ describe("conversationRow", () => {
 describe("conversation filters", () => {
   const row = conversationRow(
     makeSnapshot("dm", {
-      balances: [
-        { kind: "user", participantId: me.id, netCents: -1000 },
-        { kind: "user", participantId: carol.id, netCents: 1000 },
-      ],
+      balances: [balance(me.id, -1000), balance(carol.id, 1000)],
     }),
     me.id,
     true,

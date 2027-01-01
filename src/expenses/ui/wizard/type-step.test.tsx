@@ -33,6 +33,8 @@ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type * as ScanReceiptModule from "@/expenses/application/scan-receipt";
 import { RequestError } from "@/shared/kernel/request-error";
+import { signedInUser } from "@/test/store-fixtures";
+import { scannedReceipt, spokenExpense } from "@/test/receipt-fixtures";
 
 const stopTracks = vi.fn();
 function stubCamera(): Mock<() => Promise<MediaStream>> {
@@ -51,16 +53,7 @@ function stubCamera(): Mock<() => Promise<MediaStream>> {
 }
 
 function makeMe(id: string): Me {
-  return {
-    id,
-    email: `${id}@example.com`,
-    handle: id,
-    name: id,
-    avatarUrl: null,
-    isBot: false,
-    onboarded: true,
-    notificationPreferences: {},
-  };
+  return signedInUser({ id, handle: id, name: id });
 }
 
 const onScanningChange = vi.fn();
@@ -177,13 +170,11 @@ describe("TypeStep scan consent gate", () => {
 });
 
 describe("TypeStep reading a receipt", () => {
-  const receipt: ScannedReceipt = {
+  const receipt: ScannedReceipt = scannedReceipt({
     merchant: "Bar do Zé",
     items: [{ description: "Picanha", quantity: 1000, unitPriceCents: 4500, totalCents: 4500 }],
-    printedSubtotalCents: 0,
-    adjustments: [],
     totalCents: 4500,
-  };
+  });
 
   async function processPhoto(overrides: Partial<TypeStepProps> = {}) {
     grantAiConsent("user-a");
@@ -237,14 +228,7 @@ describe("TypeStep reading a receipt", () => {
 
 describe("TypeStep voice expense", () => {
   const bruno: Person = { id: "user-bruno", handle: "bruno", name: "Bruno Lopes", avatarUrl: null, isBot: false };
-  const parsedExpense: SpokenExpense = {
-    title: "Jantar",
-    amountCents: 4000,
-    expenseType: "single_amount",
-    items: [],
-    participants: [],
-    merchantName: null,
-  };
+  const parsedExpense: SpokenExpense = spokenExpense({ title: "Jantar", amountCents: 4000 });
 
   beforeEach(() => {
     voiceInputMock.isListening = false;

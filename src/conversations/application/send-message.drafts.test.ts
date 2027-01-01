@@ -12,6 +12,8 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { abandonChatDraft, isChatDraftRevoked, sendMessage } from "./send-message";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { startNewSession } from "@/shared/backend/session";
+import { signedInUser, person, snapshot } from "@/test/store-fixtures";
+import { loadedConversation } from "@/test/conversation-fixtures";
 
 // The real sealed sender runs: only the transport and the key lookups are
 // mocked, so every assertion exercises the exact envelope that ships.
@@ -60,23 +62,8 @@ const DATE = "2026-01-02T00:00:00.000000Z";
 const SENT_AT = "2026-01-02T00:00:05.000000Z";
 const TEXT = "Olá! 🥁";
 
-const ME: Me = {
-  id: ME_ID,
-  name: "Alice",
-  handle: "alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
-const OTHER_PROFILE: Person = {
-  id: OTHER,
-  name: "Bia",
-  handle: "bia",
-  avatarUrl: null,
-  isBot: false,
-};
+const ME: Me = signedInUser({ id: ME_ID });
+const OTHER_PROFILE: Person = person({ id: OTHER, name: "Bia", handle: "bia" });
 const OLD_MESSAGE: ChatMessage = {
   id: OLD_ID,
   clientId: OLD_CLIENT,
@@ -113,53 +100,23 @@ const refuse = (message: string, status = 400) => ({ data: null, error: { messag
 type Reply = { data: unknown; error: { message: string } | null; status: number };
 
 function groupSnapshot(groupId: string, status: "accepted" | "invited" = "accepted"): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId: ME_ID,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: DATE,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return snapshot(groupId, {
+    group: { name: "Viagem", creatorId: ME_ID, createdAt: DATE },
     members: [
       { groupId, userId: ME_ID, status, invitedBy: null, acceptedAt: status === "accepted" ? DATE : null, user: ME },
       { groupId, userId: OTHER, status: "accepted", invitedBy: ME_ID, acceptedAt: DATE, user: OTHER_PROFILE },
     ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: DATE,
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 function seedConversation(): void {
   useAppStore.setState({
     conversations: {
-      [GROUP]: {
+      [GROUP]: loadedConversation({
         messages: [OLD_MESSAGE],
-        events: [],
-        messageCursor: null,
-        messagesComplete: true,
-        eventCursor: null,
-        eventsComplete: true,
-        readWatermark: null,
         reconcile: { status: "ready", readableThroughMessageId: OLD_ID },
-      },
+      }),
     },
   });
 }

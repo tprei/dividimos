@@ -22,6 +22,8 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import { router, syncHistoryWithSearchParams } from "@/test/history-navigation";
+import { signedInUser, person, membership, balance, summary, snapshot as sharedSnapshot } from "@/test/store-fixtures";
+import { openRoom as sharedOpenRoom } from "@/test/room-domain-fixtures";
 
 vi.mock("next/navigation", () => import("@/test/history-navigation"));
 
@@ -97,16 +99,7 @@ vi.mock("@/groups/ui/invite/group-invite-modal", () => ({
   },
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", handle: "alice", name: "Alice" });
 
 const groupId = "g1";
 
@@ -116,80 +109,31 @@ const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 const STALE: LedgerReadStatus = { kind: "stale", lastSeq: 1 };
 
 function snapshot(): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId: "user-1",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return sharedSnapshot(groupId, {
+    group: { name: "Viagem", creatorId: "user-1" },
     members: [
-      {
-        groupId,
-        userId: "user-1",
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
-      },
-      {
-        groupId,
-        userId: "user-2",
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false },
-      },
-      {
-        groupId,
-        userId: "user-3",
+      membership(groupId, person({ id: "user-1", handle: "alice", name: "Alice" })),
+      membership(groupId, person({ id: "user-2", handle: "carol", name: "Carol Souza" })),
+      membership(groupId, person({ id: "user-3", handle: "dave", name: "Dave Lima" }), {
         status: "invited",
         invitedBy: "user-1",
-        acceptedAt: null,
-        user: { id: "user-3", handle: "dave", name: "Dave Lima", avatarUrl: null, isBot: false },
-      },
+      }),
     ],
-    balances: [
-      { kind: "user", participantId: "user-1", netCents: -5000 },
-      { kind: "user", participantId: "user-2", netCents: 5000 },
-    ],
+    balances: [balance("user-1", -5000), balance("user-2", 5000)],
     guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 }],
-    settlements: [],
     recentExpenses: [
-      {
-        id: "e1",
-        groupId,
+      summary("e1", groupId, {
         creatorId: "user-1",
-        status: "active",
         occurredOn: "2026-09-01",
         createdAt: "2026-09-01T12:00:00Z",
-        versionNo: 1,
         title: "Jantar",
-        merchantName: null,
-        expenseType: "single_amount",
         totalCents: 12000,
         myShareCents: 4000,
-        myPaidCents: 0,
         participantCount: 3,
-      },
+      }),
     ],
-    expenseCount: 0,
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function seedInvitation() {
@@ -217,24 +161,18 @@ function seedLoaded() {
 }
 
 function openRoom(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
-  return {
+  return sharedOpenRoom({
     id,
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12345,
-    host: { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false },
+    host: person({ id: "user-2", handle: "carol", name: "Carol Souza" }),
     createdAt: "2026-09-21T12:00:00Z",
     itemCount: 2,
-    ownedItemCount: 0,
-    claimers: [],
-    expenseId: null,
     joined: false,
     ...overrides,
-  };
+  });
 }
 
 beforeEach(() => {
@@ -647,7 +585,7 @@ describe("GroupDetailContent", () => {
       openAssignmentRoomsByGroupId: {
         [groupId]: [
           openRoom("room-2", {
-            host: { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
+            host: person({ id: "user-1", handle: "alice", name: "Alice" }),
           }),
         ],
       },
@@ -844,16 +782,7 @@ describe("GroupDetailContent", () => {
     // user-3 is invited by user-1 (Alice)
     useAppStore.setState({
       hydrated: true,
-      me: {
-        id: "user-3",
-        handle: "dave",
-        name: "Dave Lima",
-        avatarUrl: null,
-        isBot: false,
-        email: "dave@example.com",
-        onboarded: true,
-        notificationPreferences: {},
-      },
+      me: signedInUser({ id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" }),
       groups: { [groupId]: snap },
       groupOrder: [groupId],
     });
@@ -870,16 +799,7 @@ describe("GroupDetailContent", () => {
   it("accepting an invitation updates state and renders tabs in place", async () => {
     const user = userEvent.setup();
     const snap = snapshot();
-    const meDave = {
-      id: "user-3",
-      handle: "dave",
-      name: "Dave Lima",
-      avatarUrl: null,
-      isBot: false,
-      email: "dave@example.com",
-      onboarded: true,
-      notificationPreferences: {},
-    };
+    const meDave = signedInUser({ id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" });
 
     useAppStore.setState({
       hydrated: true,
@@ -924,16 +844,7 @@ describe("GroupDetailContent", () => {
     const snap = snapshot();
     useAppStore.setState({
       hydrated: true,
-      me: {
-        id: "user-3",
-        handle: "dave",
-        name: "Dave Lima",
-        avatarUrl: null,
-        isBot: false,
-        email: "dave@example.com",
-        onboarded: true,
-        notificationPreferences: {},
-      },
+      me: signedInUser({ id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" }),
       groups: { [groupId]: snap },
       groupOrder: [groupId],
     });

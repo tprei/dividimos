@@ -12,6 +12,8 @@ import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { RealtimeServer } from "@/test/realtime-server";
 import { RoomPageClient } from "./room-page-client";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
+import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "25783253-6925-4783-8536-925783253692";
 const HOST_ID = "25783253-6925-4783-8536-9257832536b1";
@@ -98,28 +100,10 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Barraca da Rosalva" },
-      header: {
-        title: "Barraca da Rosalva",
-        occurredOn: "2026-12-27",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: roomHeader("Barraca da Rosalva", { occurredOn: "2026-12-27" }),
       items: [
-        {
-          description: "Moqueca de arraia",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 25_783,
-          totalPriceCents: 25_783,
-          splitMode: "shared",
-        },
-        {
-          description: "Cachaça da casa",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 2_536,
-          totalPriceCents: 2_536,
-          splitMode: "shared",
-        },
+        roomLine("Moqueca de arraia", 25_783, { splitMode: "shared" }),
+        roomLine("Cachaça da casa", 2_536, { splitMode: "shared" }),
       ],
       participants: NAMES.map((displayName, index) => ({
         id: SEATS[index],
@@ -237,16 +221,7 @@ describe("a host whose read of the room was lost", () => {
       joinersReadsLost: 0,
     });
     useAppStore.setState({
-      me: {
-        id: HOST_ID,
-        handle: "rosalva",
-        name: "Rosalva Teles",
-        avatarUrl: null,
-        email: "rosalva@example.com",
-        isBot: false,
-        onboarded: true,
-        notificationPreferences: {},
-      },
+      me: signedInUser({ id: HOST_ID, handle: "rosalva", name: "Rosalva Teles" }),
     });
     writeCredentials(ROOM_ID, { roomKey: toBase64Url(ROOM_KEY) });
     await seedRoom();

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger, type GroupLedgerState } from "./fold";
 import {
   expenseDetailOf,
@@ -26,6 +25,7 @@ import type {
 } from "./facts";
 import type { ExpenseGroupSummary } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
+import { moneyV1, expenseFact, settlementFact, voidFact, contentV1 } from "@/test/fact-fixtures";
 
 const GROUP = "20000000-0000-0000-0000-000000000001";
 const id = (prefix: string, n: number): string => `${prefix}-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -60,8 +60,7 @@ function money(
   payers: [number, number][],
   type: MoneyV1["expenseType"] = "single_amount",
 ): MoneyV1 {
-  return {
-    v: 1,
+  return moneyV1({
     expenseType: type,
     totalCents: shares.reduce((sum, share) => sum + share, 0),
     participants: parts.map((part) =>
@@ -69,8 +68,7 @@ function money(
     ),
     shares,
     payers: payers.map(([participantIndex, amountCents]) => ({ participantIndex, amountCents })),
-    assignmentRoomId: null,
-  };
+  });
 }
 
 function version(
@@ -81,25 +79,16 @@ function version(
   extra: Partial<DecryptedExpenseVersion> = {},
 ): DecryptedExpenseVersion {
   seq += 1;
-  return {
-    kind: "expense_version",
+  return expenseFact({
     seq,
     groupId: GROUP,
     expenseId,
     versionNo,
     authorId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
-    participantUserIds: value.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
-    guestIds: value.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
     money: value,
-    moneyJson: encodeMoneyV1(value),
-    signatureValid: true,
     createdAt: "2026-11-02T10:00:00Z",
     ...extra,
-  };
+  });
 }
 
 function settle(input: {
@@ -111,53 +100,26 @@ function settle(input: {
   at: string;
 }): DecryptedSettlement {
   seq += 1;
-  return {
-    kind: "settlement",
+  return settlementFact({
     seq,
     groupId: GROUP,
     settlementId: input.id,
-    operationId: input.id,
     fromKind: "user",
     fromId: input.from,
     toUserId: input.to,
     authorId: input.author,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    allowOverpay: false,
-    money: { v: 1, amountCents: input.amountCents, allowOverpay: false },
-    signatureValid: true,
+    amountCents: input.amountCents,
     createdAt: input.at,
-  };
+  });
 }
 
 function voidOf(id: string, authorId: string, at: string): DecryptedFact {
   seq += 1;
-  return {
-    kind: "settlement_void",
-    seq,
-    groupId: GROUP,
-    settlementId: id,
-    authorId,
-    authorGeneration: 1,
-    signatureValid: true,
-    createdAt: at,
-  };
+  return voidFact({ seq, groupId: GROUP, settlementId: id, authorId, createdAt: at });
 }
 
 function content(overrides: Partial<ContentV1> = {}): ContentV1 {
-  return {
-    v: 1,
-    title: "Mercado",
-    merchantName: "Extra",
-    occurredOn: "2026-11-01",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    items: [],
-    itemAssignments: null,
-    splitMethod: "equal",
-    ...overrides,
-  };
+  return contentV1("Mercado", { merchantName: "Extra", occurredOn: "2026-11-01", splitMethod: "equal", ...overrides });
 }
 
 function profile(n: number): Person {

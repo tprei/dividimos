@@ -18,8 +18,9 @@ import { appendNewExpense } from "./append-expense";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./change-expense";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
 import { startNewSession } from "@/shared/backend/session";
-import { makeExpenseDetail } from "@/test/fixtures";
+import { makeExpenseDetail, expenseHeader, expensePayload } from "@/test/fixtures";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { summary as sharedSummary } from "@/test/store-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -44,45 +45,28 @@ const OTHER_GROUP = "20000000-0000-4000-8000-000000000002";
 const EXPENSE = "30000000-0000-4000-8000-000000000001";
 const ME = "00000000-0000-4000-8000-000000000001";
 
-const HEADER: ExpenseHeader = {
-  occurredOn: "2026-11-26",
-  title: "Almoço",
-  merchantName: null,
-  expenseType: "single_amount",
-  totalCents: 1000,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-  receiptAccessKey: "3".repeat(44),
-};
+const HEADER: ExpenseHeader = expenseHeader({ title: "Almoço", totalCents: 1000, receiptAccessKey: "3".repeat(44) });
 
-const PAYLOAD = {
-  items: [],
+const PAYLOAD = expensePayload({
   participants: [{ kind: "user" as const, userId: ME }],
   shares: [1000],
   payers: [{ participantIndex: 0, amountCents: 1000 }],
-  itemAssignments: null,
-};
+});
 
 const notified: unknown[] = [];
 
 function summary(groupId: string): ExpenseSummary {
-  return {
-    id: EXPENSE,
-    groupId,
+  return sharedSummary(EXPENSE, groupId, {
     creatorId: ME,
-    status: "active",
     occurredOn: "2026-11-26",
     createdAt: "2026-11-26T10:00:00.000Z",
     versionNo: 3,
     title: "Almoço",
-    merchantName: null,
-    expenseType: "single_amount",
     totalCents: 1000,
     myShareCents: 1000,
     myPaidCents: 1000,
     participantCount: 1,
-  };
+  });
 }
 
 beforeEach(async () => {

@@ -6,18 +6,10 @@ import { AiConsentDialog } from "@/expenses/ui/consent/ai-consent-dialog";
 import { __resetAiConsentForTests, grantAiConsent, hasAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
+import { signedInUser } from "@/test/store-fixtures";
 
 function makeMe(id: string): Me {
-  return {
-    id,
-    email: `${id}@example.com`,
-    handle: id,
-    name: id,
-    avatarUrl: null,
-    isBot: false,
-    onboarded: true,
-    notificationPreferences: {},
-  };
+  return signedInUser({ id, handle: id, name: id });
 }
 
 function GateHarness({ onAction, onDecline }: { onAction: () => void; onDecline?: () => void }) {

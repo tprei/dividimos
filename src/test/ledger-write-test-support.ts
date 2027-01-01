@@ -22,6 +22,7 @@ import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/appl
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { expenseHeader, expensePayload } from "@/test/fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -79,28 +80,17 @@ export const OPERATION = "77777777-7777-4777-8777-777777777777";
 export const GUEST = "88888888-8888-4888-8888-888888888888";
 export const CREATED_AT = "2026-11-02T12:00:00.000Z";
 
-export const HEADER: ExpenseHeader = {
-  occurredOn: "2026-01-15",
-  title: "Almoço",
-  merchantName: null,
-  expenseType: "single_amount",
-  totalCents: 1000,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+export const HEADER: ExpenseHeader = expenseHeader({ occurredOn: "2026-01-15", title: "Almoço", totalCents: 1000 });
 
-export const PAYLOAD: ExpensePayload = {
-  items: [],
+export const PAYLOAD: ExpensePayload = expensePayload({
   participants: [
     { kind: "user", userId: ME },
     { kind: "user", userId: OTHER },
   ],
   shares: [500, 500],
   payers: [{ participantIndex: 0, amountCents: 1000 }],
-  itemAssignments: null,
   splitMethod: null,
-};
+});
 
 export const SORTED_IDS = [ME, OTHER].sort();
 

@@ -7,7 +7,9 @@ import {
   makeGuestParticipant,
   makeUserParticipant,
   userAlice,
+  expensePayload,
 } from "@/test/fixtures";
+import { person as sharedPerson } from "@/test/store-fixtures";
 
 /**
  * Tests for the edit flow — verifying that wizard state can be restored
@@ -23,7 +25,7 @@ describe("Edit Expense Flow", () => {
     const detail = makeExpenseDetail({
       current: makeExpenseVersion({
         merchantName: "Cantina",
-        payload: {
+        payload: expensePayload({
           items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 }],
           participants: [
             { kind: "user", userId: "user-alice" },
@@ -35,17 +37,11 @@ describe("Edit Expense Flow", () => {
             { itemIndex: 0, participantIndex: 0, amountCents: 5000 },
             { itemIndex: 0, participantIndex: 1, amountCents: 5000 },
           ],
-        },
+        }),
       }),
       participants: [
         makeUserParticipant(0, 5500, 11000),
-        makeUserParticipant(1, 5500, 0, {
-          id: "user-bob",
-          handle: "bob",
-          name: "Bob Santos",
-          avatarUrl: null,
-          isBot: false,
-        }),
+        makeUserParticipant(1, 5500, 0, sharedPerson({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
       ],
     });
 
@@ -65,7 +61,7 @@ describe("Edit Expense Flow", () => {
   it("restores guests from an expense detail (regression: guests were previously always discarded)", () => {
     const detail = makeExpenseDetail({
       current: makeExpenseVersion({
-        payload: {
+        payload: expensePayload({
           items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 10000, totalPriceCents: 10000 }],
           participants: [
             { kind: "user", userId: "user-alice" },
@@ -77,7 +73,7 @@ describe("Edit Expense Flow", () => {
             { itemIndex: 0, participantIndex: 0, amountCents: 5000 },
             { itemIndex: 0, participantIndex: 1, amountCents: 5000 },
           ],
-        },
+        }),
       }),
       participants: [
         makeUserParticipant(0, 5500, 11000),
@@ -102,26 +98,18 @@ describe("Edit Expense Flow", () => {
         expenseType: "single_amount",
         totalCents: 200000,
         serviceFeeBasisPoints: 0,
-        payload: {
-          items: [],
+        payload: expensePayload({
           participants: [
             { kind: "user", userId: "user-alice" },
             { kind: "user", userId: "user-bob" },
           ],
           shares: [100000, 100000],
           payers: [{ participantIndex: 0, amountCents: 200000 }],
-          itemAssignments: null,
-        },
+        }),
       }),
       participants: [
         makeUserParticipant(0, 100000, 200000),
-        makeUserParticipant(1, 100000, 0, {
-          id: "user-bob",
-          handle: "bob",
-          name: "Bob Santos",
-          avatarUrl: null,
-          isBot: false,
-        }),
+        makeUserParticipant(1, 100000, 0, sharedPerson({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
       ],
     });
 
@@ -141,14 +129,10 @@ describe("Edit Expense Flow", () => {
 
   describe("of a bill with a discount", () => {
     const dishes = [4500, 4500, 3999, 4999];
-    const people = ["Alice", "Bob", "Carla", "Davi"].map((name, index) => ({
-      id: `user-${index}`,
-      handle: name.toLowerCase(),
-      name,
-      avatarUrl: null,
-      isBot: false,
-    }));
-    const payload = {
+    const people = ["Alice", "Bob", "Carla", "Davi"].map((name, index) =>
+      sharedPerson({ id: `user-${index}`, handle: name.toLowerCase(), name }),
+    );
+    const payload = expensePayload({
       items: dishes.map((cents, index) => ({
         description: `Prato ${index}`,
         quantityMilliunits: 1000,
@@ -160,7 +144,7 @@ describe("Edit Expense Flow", () => {
       payers: [{ participantIndex: 0, amountCents: 15697 }],
       itemAssignments: dishes.map((amountCents, index) => ({ itemIndex: index, participantIndex: index, amountCents })),
       splitMethod: null,
-    };
+    });
 
     beforeEach(() =>
       useDraftStore.getState().hydrateFromDetail(
@@ -225,26 +209,18 @@ describe("Edit Expense Flow", () => {
   it("preserves existing participants when modifying expense metadata", () => {
     const detail = makeExpenseDetail({
       current: makeExpenseVersion({
-        payload: {
-          items: [],
+        payload: expensePayload({
           participants: [
             { kind: "user", userId: "user-alice" },
             { kind: "user", userId: "user-bob" },
           ],
           shares: [5500, 5500],
           payers: [{ participantIndex: 0, amountCents: 11000 }],
-          itemAssignments: null,
-        },
+        }),
       }),
       participants: [
         makeUserParticipant(0, 5500, 11000),
-        makeUserParticipant(1, 5500, 0, {
-          id: "user-bob",
-          handle: "bob",
-          name: "Bob Santos",
-          avatarUrl: null,
-          isBot: false,
-        }),
+        makeUserParticipant(1, 5500, 0, sharedPerson({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
       ],
     });
     useDraftStore.getState().hydrateFromDetail(detail, []);
@@ -274,13 +250,11 @@ describe("Edit Expense Flow", () => {
         expenseType: "single_amount",
         totalCents: 9000,
         serviceFeeBasisPoints: 0,
-        payload: {
-          items: [],
+        payload: expensePayload({
           participants: [{ kind: "user", userId: "user-alice" }],
           shares: [9000],
           payers: [{ participantIndex: 0, amountCents: 9000 }],
-          itemAssignments: null,
-        },
+        }),
       }),
       participants: [makeUserParticipant(0, 9000, 9000)],
     });

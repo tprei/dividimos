@@ -8,6 +8,7 @@ import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { stubWebAnimations } from "@/test/web-animations";
 import { RoomPageClient } from "./room-page-client";
+import { fixtureItem, fixturePerson, fixtureRoom } from "@/test/room-domain-fixtures";
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
@@ -47,17 +48,14 @@ const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 stubWebAnimations();
 
 function item(id: string, description: string, ordinal: number, patch: Partial<RoomItem> = {}): RoomItem {
-  return {
-    id,
-    ordinal,
+  return fixtureItem(id, ordinal, {
     revision: 2,
     description,
-    quantityMilliunits: 1_000,
     unitPriceCents: 1_000,
     totalPriceCents: 1_000,
     splitMode: "shared",
     ...patch,
-  };
+  });
 }
 
 const PLATE = item("plate", "Prato", 0);
@@ -72,32 +70,19 @@ function room(
   options: { role?: RoomView["role"]; self?: string; items?: RoomItem[]; claims?: RoomClaim[] } = {},
 ): RoomView {
   const { role = "host", self = "ana", items = [PLATE], claims = [] } = options;
-  const person = (id: string, ordinal: number, displayName: string) => ({
-    id,
-    ordinal,
-    displayName,
-    avatarUrl: null,
-    isGuest: true,
-    removed: false,
-    erased: false,
-    done: false,
-  });
-  const snapshot = {
+  const person = (id: string, ordinal: number, displayName: string) =>
+    fixturePerson(id, ordinal, { displayName, isGuest: true });
+  const snapshot = fixtureRoom({
     id: ROOM_ID,
     revision: 4,
-    status: "open" as const,
     title: "Bar da esquina",
     occurredOn: "2026-09-19",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
     totalCents: items.reduce((sum, entry) => sum + entry.totalPriceCents, 0),
     selfParticipantId: self,
     items,
     participants: [person("ana", 0, "Ana"), person("bia", 1, "Bia")],
     claims,
-    topic: null,
-  };
+  });
   return role === "participant"
     ? { role, room: snapshot }
     : { role, room: snapshot, groupTarget: { kind: "new", name: "Bar" }, participantRefs: [] };

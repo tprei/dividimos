@@ -7,6 +7,7 @@ import type { GroupAvatar } from "@/groups/domain/group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { GroupAvatarEditor } from "./group-avatar-editor";
+import { snapshot } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({ changeGroupPhoto: vi.fn(), renameGroup: vi.fn() }));
 
@@ -19,36 +20,11 @@ const groupId = "group-1";
 function seedGroup(name: string, avatar: GroupAvatar = { kind: "initials" }) {
   useAppStore.setState({
     groups: {
-      [groupId]: {
-        group: {
-          id: groupId,
-          kind: "group",
-          name,
-          creatorId: "alice",
-          dmUserA: null,
-          dmUserB: null,
-          ledgerVersion: 1,
-          createdAt: "2026-01-01T00:00:00Z",
-        },
-        dmState: "normal",
-        dmCounterparty: null,
-        members: [],
-        balances: [],
-        guests: [],
-        settlements: [],
-        recentExpenses: [],
-        lastEventId: 0,
-        unreadCount: 0,
-        lastMessage: null,
+      [groupId]: snapshot(groupId, {
+        group: { name, creatorId: "alice" },
         lastActivityAt: null,
-        expenseCount: 0,
-        pairwiseEdges: [],
-        archivedAt: null,
-        formerGuests: [],
-        formerMembers: [],
-        financialHistorySharedAt: null,
         overview: { avatar, spending: null },
-      },
+      }),
     },
   });
 }

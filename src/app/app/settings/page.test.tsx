@@ -101,18 +101,10 @@ import SettingsPage from "./page";
 import { readConfirmationPreferences } from "@/expenses/infrastructure/confirmation-preferences";
 import { startNewSession } from "@/shared/backend/session";
 import { router } from "@/test/next-navigation";
+import { signedInUser } from "@/test/store-fixtures";
 
 function makeMe(id: string, prefs?: NotificationPreferences): Me {
-  return {
-    id,
-    email: `${id}@example.com`,
-    handle: id,
-    name: id,
-    avatarUrl: null,
-    isBot: false,
-    onboarded: true,
-    notificationPreferences: prefs ?? {},
-  };
+  return signedInUser({ id, handle: id, name: id, notificationPreferences: prefs ?? {} });
 }
 
 function makeServerMerge() {

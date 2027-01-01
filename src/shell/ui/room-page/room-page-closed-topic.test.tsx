@@ -9,6 +9,8 @@ import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { RealtimeServer } from "@/test/realtime-server";
 import { RoomPageClient } from "./room-page-client";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
+import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "21461628-5214-4616-8285-214616285214";
 const HOST_ID = "21461628-5214-4616-8285-2146162852b1";
@@ -54,28 +56,10 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Quintal da Odete" },
-      header: {
-        title: "Quintal da Odete",
-        occurredOn: "2026-12-26",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: roomHeader("Quintal da Odete", { occurredOn: "2026-12-26" }),
       items: [
-        {
-          description: "Caldo de sururu",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 2_146,
-          totalPriceCents: 2_146,
-          splitMode: "shared",
-        },
-        {
-          description: "Torresmo",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 1_628,
-          totalPriceCents: 1_628,
-          splitMode: "shared",
-        },
+        roomLine("Caldo de sururu", 2_146, { splitMode: "shared" }),
+        roomLine("Torresmo", 1_628, { splitMode: "shared" }),
       ],
       participants: [
         { id: HOST_SEAT, displayName: "Jurema Falcão", userId: HOST_ID },
@@ -159,16 +143,7 @@ describe("a room whose live topic the server closed when the session token expir
     realtime.joins = [];
     Object.assign(server, { revision: 21, picked: [] });
     useAppStore.setState({
-      me: {
-        id: HOST_ID,
-        handle: "jurema",
-        name: "Jurema Falcão",
-        avatarUrl: null,
-        email: "jurema@example.com",
-        isBot: false,
-        onboarded: true,
-        notificationPreferences: {},
-      },
+      me: signedInUser({ id: HOST_ID, handle: "jurema", name: "Jurema Falcão" }),
     });
     writeCredentials(ROOM_ID, { roomKey: toBase64Url(ROOM_KEY) });
     await seedRoom();

@@ -16,6 +16,7 @@ import { G1, keyRow, makeKeys, ME, OTHER, signedProofRow, VENDOR_SEED } from "@/
 import { RealtimeServer } from "@/test/realtime-server";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { RoomPayment } from "./room-payment";
+import { makeExpenseDetail } from "@/test/fixtures";
 
 const TOPIC = `realtime:group:${G1}`;
 const PAY = { name: /^Pagar R\$\s42,00 pra Caio$/ };
@@ -72,39 +73,20 @@ function person(participantIndex: number, id: string, name: string, paidCents: n
   return { participantIndex, kind: "user", paidCents, shareCents: 4200, user, guest: null };
 }
 
-const detail: ExpenseDetail = {
-  expense: {
-    id: "exp-1",
-    groupId: G1,
-    creatorId: "caio",
-    status: "active",
-    currentVersionNo: 1,
-    lastRecordedVersionNo: 1,
-    occurredOn: "2026-09-19",
-    createdAt: "2026-09-19T12:00:00Z",
-    deletedAt: null,
-    deletedBy: null,
-  },
+const detail: ExpenseDetail = makeExpenseDetail({
+  expense: { id: "exp-1", groupId: G1, creatorId: "caio", createdAt: "2026-09-19T12:00:00Z" },
   current: {
-    expenseId: "exp-1",
-    versionNo: 1,
-    authorId: "caio",
     createdAt: "2026-09-19T12:00:00Z",
-    payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
-    changeSummary: null,
     occurredOn: "2026-09-19",
     title: "Bar da esquina",
-    merchantName: null,
     expenseType: "single_amount",
     totalCents: 8400,
     serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
   },
   versions: [],
   participants: [person(0, me.id, me.name, 0), person(1, "caio", "Caio Lima", 8400)],
-  group: { id: G1, name: "Viagem", kind: "group" },
-};
+  group: { name: "Viagem" },
+});
 
 async function sealedCopyFrom(creatorId: string) {
   const mine = await makeKeys();

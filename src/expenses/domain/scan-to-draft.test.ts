@@ -5,22 +5,11 @@ import type { ScannedReceipt } from "./receipt";
 import type { Person } from "@/people/domain/person";
 import { buildScanDraftCandidate } from "./scan-to-draft";
 import { replaceDraftWithScan } from "@/expenses/application/replace-draft-with-scan";
+import { person } from "@/test/store-fixtures";
 
-const userAlice: Person = {
-  id: "user-alice",
-  handle: "alice",
-  name: "Alice Silva",
-  avatarUrl: null,
-  isBot: false,
-};
+const userAlice: Person = person({ id: "user-alice", handle: "alice", name: "Alice Silva" });
 
-const userBob: Person = {
-  id: "user-bob",
-  handle: "bob",
-  name: "Bob Santos",
-  avatarUrl: null,
-  isBot: false,
-};
+const userBob: Person = person({ id: "user-bob", handle: "bob", name: "Bob Santos" });
 
 const sampleOcrResult: ScannedReceipt = {
   merchant: "Bar do Zé",

@@ -15,6 +15,7 @@ import { generateSelfPixCode, openPixCode, publishGroupPix, loadMyPix, loadMyPix
 import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentSession, startNewSession } from "@/shared/backend/session";
+import { signedInUser, person, membership, balance, snapshot as sharedSnapshot } from "@/test/store-fixtures";
 
 const {
   rpcMock,
@@ -57,16 +58,7 @@ const GROUP_ID = "33333333-3333-4333-8333-333333333333";
 const RANDOM_KEY = "0f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0";
 const PIX: PixVaultV1 = { v: 1, type: "random", key: RANDOM_KEY };
 
-const ME: Me = {
-  id: ME_ID,
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const ME: Me = signedInUser({ id: ME_ID, handle: "alice", name: "Alice" });
 
 interface Fixture {
   account: UnlockedAccount;
@@ -105,14 +97,10 @@ function fixture(): Promise<Fixture> {
 }
 
 function member(userId: string, name: string, status: GroupMember["status"] = "accepted"): GroupMember {
-  return {
-    groupId: GROUP_ID,
-    userId,
+  return membership(GROUP_ID, person({ id: userId, handle: `${name.toLowerCase()}-handle`, name }), {
     status,
-    invitedBy: null,
     acceptedAt: status === "accepted" ? "2026-01-02T00:00:00Z" : null,
-    user: { id: userId, handle: `${name.toLowerCase()}-handle`, name, avatarUrl: null, isBot: false },
-  };
+  });
 }
 
 function seedGroup(
@@ -122,39 +110,14 @@ function seedGroup(
     members?: GroupMember[];
   } = {},
 ): void {
-  const balances = overrides.balances ?? [
-    { kind: "user", participantId: ME_ID, netCents: -800 },
-    { kind: "user", participantId: PAYEE_ID, netCents: 800 },
-  ];
-  const snapshot: GroupSnapshot = {
-    group: {
-      id: GROUP_ID,
-      kind: "group",
-      name: "Viagem",
-      creatorId: ME_ID,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 4,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  const balances = overrides.balances ?? [balance(ME_ID, -800), balance(PAYEE_ID, 800)];
+  const snapshot: GroupSnapshot = sharedSnapshot(GROUP_ID, {
+    group: { name: "Viagem", creatorId: ME_ID, ledgerVersion: 4 },
     members: overrides.members ?? [member(ME_ID, "Alice"), member(PAYEE_ID, "Bruno")],
     balances,
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
     expenseCount: 1,
     lastEventId: 3,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
   useAppStore.setState({
     me: ME,
     groups: { [GROUP_ID]: snapshot },
@@ -317,10 +280,7 @@ describe("openPixCode", () => {
     seedGroup();
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } }, () =>
       seedGroup({
-        balances: [
-          { kind: "user", participantId: ME_ID, netCents: -300 },
-          { kind: "user", participantId: PAYEE_ID, netCents: 300 },
-        ],
+        balances: [balance(ME_ID, -300), balance(PAYEE_ID, 300)],
       }),
     );
 
@@ -410,12 +370,7 @@ describe("openPixCode", () => {
     const BIA_ID = "55555555-5555-4555-8555-555555555555";
     // After half of a bill: the simplified debts send Dani to Caio and leave nothing from Marina to him.
     seedGroup({
-      balances: [
-        { kind: "user", participantId: ME_ID, netCents: -4900 },
-        { kind: "user", participantId: DANI_ID, netCents: -6000 },
-        { kind: "user", participantId: PAYEE_ID, netCents: 5900 },
-        { kind: "user", participantId: BIA_ID, netCents: 5000 },
-      ],
+      balances: [balance(ME_ID, -4900), balance(DANI_ID, -6000), balance(PAYEE_ID, 5900), balance(BIA_ID, 5000)],
     });
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
     const payee = { groupId: GROUP_ID, recipientUserId: PAYEE_ID };

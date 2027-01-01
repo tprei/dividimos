@@ -10,6 +10,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
+import { signedInUser, debtRow } from "@/test/store-fixtures";
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() }));
 vi.mock("@/groups/application/claim-guest", () => ({
   createGuestClaimToken: vi.fn(),
@@ -17,30 +18,18 @@ vi.mock("@/groups/application/claim-guest", () => ({
   revokeGuestClaimToken: vi.fn(),
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ name: "Alice Souza" });
 
-const row: DebtRow = {
+const row: DebtRow = debtRow({
   groupId: "g1",
   groupName: "Churras",
-  isDm: false,
   counterpartyKind: "guest",
   counterpartyId: "guest-1",
   counterpartyName: "Lucas",
   counterpartyHandle: null,
-  counterpartyAvatarUrl: null,
-  counterpartyDeparted: false,
   amountCents: 302,
   direction: "owed",
-};
+});
 
 function detail(claimLinkGeneration: number) {
   return {

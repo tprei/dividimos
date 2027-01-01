@@ -13,6 +13,7 @@ import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
+import { spokenExpense } from "@/test/receipt-fixtures";
 
 const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), startDirectMessage: vi.fn() }));
 vi.mock("@/expenses/application/load-expenses", () => ({
@@ -38,14 +39,7 @@ const ivo = namedMember("user-3", "accepted", "Ivo Sampaio");
 const volleyball = [alice, nair, ivo];
 
 const WAITING_BILL = "Salve a conta pendente antes de criar outra.";
-const SPOKEN: SpokenExpense = {
-  title: "Rede nova",
-  amountCents: 13_950,
-  expenseType: "single_amount",
-  items: [],
-  participants: [],
-  merchantName: null,
-};
+const SPOKEN: SpokenExpense = spokenExpense({ title: "Rede nova", amountCents: 13_950 });
 
 class SpokenOnce {
   onstart: (() => void) | null = null;

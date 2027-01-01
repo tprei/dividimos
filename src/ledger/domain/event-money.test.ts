@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { billMoneyOf, paymentOutcomesOf } from "./event-money";
 import type { DecryptedFact, MoneyV1 } from "./facts";
 import { foldGroupLedger } from "./fold";
+import { membershipFact, moneyV1, expenseFact, settlementFact, voidFact } from "@/test/fact-fixtures";
 
 const GROUP = "20000000-0000-0000-0000-000000000001";
 const ANA = "00000000-0000-0000-0000-000000000001";
@@ -21,30 +21,20 @@ beforeEach(() => {
 });
 
 function joined(...userIds: string[]): DecryptedFact[] {
-  return userIds.map((userId) => ({
-    kind: "membership",
-    seq: ++seq,
-    groupId: GROUP,
-    userId,
-    change: "accepted",
-    createdAt: AT,
-  }));
+  return userIds.map((userId) => membershipFact({ seq: ++seq, groupId: GROUP, userId, createdAt: AT }));
 }
 
 function bill(payerId: string, shares: Record<string, number>): MoneyV1 {
   const ids = Object.keys(shares);
   const totalCents = Object.values(shares).reduce((sum, cents) => sum + cents, 0);
-  return {
-    v: 1,
-    expenseType: "single_amount",
+  return moneyV1({
     totalCents,
     participants: ids.map((id) =>
       id === GIL ? { kind: "guest", guestId: id, displayName: "Gil" } : { kind: "user", userId: id },
     ),
     shares: Object.values(shares),
     payers: [{ participantIndex: ids.indexOf(payerId), amountCents: totalCents }],
-    assignmentRoomId: null,
-  };
+  });
 }
 
 function version(
@@ -53,58 +43,36 @@ function version(
   money: MoneyV1,
   extra: { lifecycle?: "active" | "deleted"; signatureValid?: boolean; authorId?: string } = {},
 ): DecryptedFact {
-  return {
-    kind: "expense_version",
+  return expenseFact({
     seq: ++seq,
     groupId: GROUP,
     expenseId,
     versionNo,
     authorId: extra.authorId ?? ANA,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
     lifecycle: extra.lifecycle ?? "active",
-    participantUserIds: money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
-    guestIds: money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
     money,
-    moneyJson: encodeMoneyV1(money),
     signatureValid: extra.signatureValid ?? true,
     createdAt: AT,
-  };
+  });
 }
 
 function paid(id: string, fromId: string, toUserId: string, amountCents: number, allowOverpay = false): DecryptedFact {
-  return {
-    kind: "settlement",
+  return settlementFact({
     seq: ++seq,
     groupId: GROUP,
     settlementId: id,
-    operationId: id,
     fromKind: fromId === GIL ? "guest" : "user",
     fromId,
     toUserId,
     authorId: toUserId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
     allowOverpay,
-    money: { v: 1, amountCents, allowOverpay },
-    signatureValid: true,
+    amountCents,
     createdAt: AT,
-  };
+  });
 }
 
 function undone(settlementId: string, authorId: string): DecryptedFact {
-  return {
-    kind: "settlement_void",
-    seq: ++seq,
-    groupId: GROUP,
-    settlementId,
-    authorId,
-    authorGeneration: 1,
-    signatureValid: true,
-    createdAt: AT,
-  };
+  return voidFact({ seq: ++seq, groupId: GROUP, settlementId, authorId, createdAt: AT });
 }
 
 describe("billMoneyOf", () => {

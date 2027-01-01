@@ -33,6 +33,9 @@ import {
 } from "@/test/keys-test-fixtures";
 import { RealtimeServer } from "@/test/realtime-server";
 import { DashboardContent } from "./dashboard-content";
+import { membership } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
+import { expenseMetadata, moneyV1, contentV1, membershipFact } from "@/test/fact-fixtures";
 
 const AT = "2026-12-27T20:00:00.000000Z";
 const NO_SIGNAL = { data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 };
@@ -70,35 +73,13 @@ let stop: () => void = () => {};
 
 function metadataOf(groupId: string): SealedGroupLedgerMetadata {
   const { facts } = server.groups[groupId];
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      creatorId: OTHER,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: facts.length,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [profile, genival].map((user) => ({
-      groupId,
-      userId: user.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user,
-    })),
+  return sealedMetadata({
+    group: { id: groupId, creatorId: OTHER, ledgerVersion: facts.length, createdAt: AT },
+    members: [profile, genival].map((user) => membership(groupId, user, { acceptedAt: AT })),
     lastEventId: facts.length,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile: null,
-  };
+  });
 }
 
 function pageAfter(groupId: string, afterSeq: number) {
@@ -215,26 +196,17 @@ async function bill(
 ): Promise<void> {
   const group = server.groups[groupId];
   const seq = group.facts.length + 1;
-  const fact: ExpenseVersionMetadata = {
-    kind: "expense_version",
+  const fact: ExpenseVersionMetadata = expenseMetadata({
     seq,
     groupId,
     expenseId: crypto.randomUUID(),
-    versionNo: 1,
     authorId: OTHER,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: [ME, OTHER],
-    guestIds: [],
     createdAt: new Date(Date.parse(AT) + seq * 60_000).toISOString().replace("Z", "000Z"),
-  };
+  });
   const sealed = await sealExpenseVersion({
     metadata: fact,
-    money: {
-      v: 1,
-      expenseType: "single_amount",
+    money: moneyV1({
       totalCents: input.totalCents,
       participants: [
         { kind: "user", userId: ME },
@@ -242,19 +214,8 @@ async function bill(
       ],
       shares: input.shares,
       payers: [{ participantIndex: input.paidBy === "teresinha" ? 0 : 1, amountCents: input.totalCents }],
-      assignmentRoomId: null,
-    },
-    content: {
-      v: 1,
-      title: input.title,
-      merchantName: null,
-      occurredOn: "2026-12-27",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      items: [],
-      itemAssignments: null,
-      splitMethod: "equal",
-    },
+    }),
+    content: contentV1(input.title, { occurredOn: "2026-12-27" }),
     epochKey: await importAeadKey(GROUP_KEYS[groupId]),
     signingKey: await importSigningKey(keys.genival.identity.privatePkcs8),
     prevHash: new Uint8Array(32),
@@ -314,14 +275,7 @@ beforeEach(async () => {
       [PELADA, QUADRA].map((groupId) => [
         groupId,
         {
-          facts: [ME, OTHER].map((userId, index) => ({
-            kind: "membership",
-            seq: index + 1,
-            groupId,
-            userId,
-            change: "accepted",
-            createdAt: AT,
-          })),
+          facts: [ME, OTHER].map((userId, index) => membershipFact({ seq: index + 1, groupId, userId, createdAt: AT })),
           contents: [],
         },
       ]),

@@ -6,6 +6,7 @@ import type * as KeepPixSharedModule from "@/settlements/application/keep-pix-sh
 import type { PixKeyType } from "@/settlements/domain/pix-key";
 import { useAppStore } from "@/store/app-store";
 import { PixKeyDialog } from "./pix-key-dialog";
+import { signedInUser } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => ({
@@ -13,16 +14,7 @@ vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => (
   saveVaultProfilePix: mocks.save,
 }));
 
-const me: Me = {
-  id: "u1",
-  name: "Ana Costa",
-  handle: "anacosta",
-  email: "ana@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "u1", name: "Ana Costa", handle: "anacosta", email: "ana@test.com" });
 
 const RANDOM = "3f2b8c14-9d7a-4e61-8b05-c7e2a1946d30";
 const CPF = { v: 1, type: "cpf", key: "52998224725" } as const;

@@ -16,17 +16,9 @@ vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => (
 }));
 
 import { PixKeyDialog } from "./pix-key-dialog";
+import { signedInUser } from "@/test/store-fixtures";
 
-const me: Me = {
-  id: "u1",
-  name: "Ana Costa",
-  handle: "anacosta",
-  email: "ana@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "u1", name: "Ana Costa", handle: "anacosta", email: "ana@test.com" });
 
 function setup() {
   const onOpenChange = vi.fn();

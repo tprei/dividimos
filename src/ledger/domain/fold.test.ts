@@ -6,6 +6,7 @@ import { applyFact, emptyGroupLedgerState, foldGroupLedger } from "./fold";
 import { groupSpendingOf, sharedSpendingBetween } from "./group-spending";
 import { balancesOf, expenseShareOf, pairwiseEdgesOf, userNetCents } from "./group-balances";
 import type { DecryptedFact, DecryptedExpenseVersion, DecryptedSettlement, MoneyV1 } from "./facts";
+import { moneyV1, expenseFact, voidFact } from "@/test/fact-fixtures";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
 const EXPENSE_ID = "30000000-0000-0000-0000-000000000001";
@@ -38,28 +39,17 @@ function userMoney(input: {
     shares.push(...guest.shares);
   }
   const totalCents = input.totalCents ?? shares.reduce((sum, cents) => sum + cents, 0);
-  return {
-    v: 1,
-    expenseType: "itemized",
-    totalCents,
-    participants,
-    shares,
-    payers: input.payers,
-    assignmentRoomId: null,
-  };
+  return moneyV1({ expenseType: "itemized", totalCents, participants, shares, payers: input.payers });
 }
 
 function versionFact(input: Partial<DecryptedExpenseVersion> & { money: MoneyV1 | null }): DecryptedExpenseVersion {
   const money = input.money;
-  return {
-    kind: "expense_version",
+  return expenseFact({
     seq: input.seq ?? 100,
     groupId: GROUP_ID,
     expenseId: input.expenseId ?? EXPENSE_ID,
     versionNo: input.versionNo ?? 1,
     authorId: input.authorId ?? money?.participants.find((p) => p.kind === "user")?.userId ?? ALICE,
-    authorGeneration: 1,
-    epoch: 1,
     schemaVersion: input.schemaVersion ?? 1,
     lifecycle: input.lifecycle ?? "active",
     participantUserIds:
@@ -71,7 +61,7 @@ function versionFact(input: Partial<DecryptedExpenseVersion> & { money: MoneyV1 
     moneyJson: input.moneyJson ?? (money === null ? null : encodeMoneyV1(money)),
     signatureValid: input.signatureValid ?? true,
     createdAt: CREATED_AT,
-  };
+  });
 }
 
 function settlementFact(input: Partial<DecryptedSettlement>): DecryptedSettlement {
@@ -257,16 +247,7 @@ describe("settlement folds", () => {
     const voided = foldGroupLedger(GROUP_ID, [
       ...guestDebtFacts(),
       settlementFact({ seq: 11, fromKind: "guest", fromId: GUEST, toUserId: ALICE, authorId: ALICE }),
-      {
-        kind: "settlement_void",
-        seq: 12,
-        groupId: GROUP_ID,
-        settlementId: SETTLEMENT_ID,
-        authorId: ALICE,
-        authorGeneration: 1,
-        signatureValid: true,
-        createdAt: CREATED_AT,
-      },
+      voidFact({ seq: 12, groupId: GROUP_ID, settlementId: SETTLEMENT_ID, authorId: ALICE, createdAt: CREATED_AT }),
     ]);
     expect(voided.voidVerdicts.get(12)).toEqual({ ok: true });
     expect(voided.settlements.get(SETTLEMENT_ID)).toMatchObject({
@@ -274,16 +255,17 @@ describe("settlement folds", () => {
       voidedAt: CREATED_AT,
       voidedBy: ALICE,
     });
-    const rejected = applyFact(settled, {
-      kind: "settlement_void",
-      seq: 12,
-      groupId: GROUP_ID,
-      settlementId: SETTLEMENT_ID,
-      authorId: ALICE,
-      authorGeneration: 1,
-      signatureValid: false,
-      createdAt: CREATED_AT,
-    });
+    const rejected = applyFact(
+      settled,
+      voidFact({
+        seq: 12,
+        groupId: GROUP_ID,
+        settlementId: SETTLEMENT_ID,
+        authorId: ALICE,
+        signatureValid: false,
+        createdAt: CREATED_AT,
+      }),
+    );
     expect(rejected.voidVerdicts.get(12)).toEqual({ ok: false, reason: "bad_signature" });
     expect(rejected.settlements.get(SETTLEMENT_ID)).toMatchObject({
       voidSeq: null,

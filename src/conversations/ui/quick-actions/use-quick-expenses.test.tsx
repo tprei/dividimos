@@ -10,6 +10,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { ledgerWithExpense } from "@/test/landed-ledger";
 import { me } from "@/test/store-fixtures";
 import { useQuickDraft, useQuickExpenses } from "./use-quick-expenses";
+import { typedExpense } from "@/test/receipt-fixtures";
 
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
@@ -101,18 +102,7 @@ describe("a bill whose first request can still arrive after its retry was refuse
 
   it("does not take the place of a message written after the ledger showed it", async () => {
     const groupId = "group-late-draft";
-    const ride = (amountCents: number): TypedExpense => ({
-      title: "Uber",
-      amountCents,
-      expenseType: "single_amount",
-      splitType: "equal",
-      allocations: [],
-      items: [],
-      participants: [],
-      payerHandle: "SELF",
-      merchantName: null,
-      confidence: "high",
-    });
+    const ride = (amountCents: number): TypedExpense => typedExpense({ title: "Uber", amountCents });
     const { result } = renderHook(() => useQuickDraft({ me, groupId, counterparty: taina }));
     const confirm = (draft: TypedExpense) => act(() => result.current.confirmDraft(draft));
     act(() => result.current.startDraft());

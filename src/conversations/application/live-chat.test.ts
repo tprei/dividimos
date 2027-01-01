@@ -11,67 +11,31 @@ import { useAppStore } from "@/store/app-store";
 import { catchUpChat, resetChatCatchUp } from "./catch-up-chat";
 import { subscribeChat } from "./live-chat";
 import { loadConversation } from "./load-conversation";
+import { signedInUser, snapshot } from "@/test/store-fixtures";
+import { ledgerEvent } from "@/test/conversation-fixtures";
 
 vi.mock("@/conversations/infrastructure/chat-rpc", () => ({ readSealedConversation: vi.fn() }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: vi.fn(async () => undefined) }));
 
-const ME: Me = {
-  id: "user-me",
-  handle: "me_user",
-  name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
-  email: "me@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const ME: Me = signedInUser({ id: "user-me", handle: "me_user", name: "Eu Mesmo", email: "me@example.com" });
 
-const GROUP: GroupSnapshot = {
-  group: {
-    id: "g1",
-    kind: "group",
-    name: "Rodízio de domingo",
-    creatorId: ME.id,
-    dmUserA: null,
-    dmUserB: null,
-    ledgerVersion: 1,
-    createdAt: "2026-01-01T00:00:00Z",
-  },
-  dmState: "normal",
-  dmCounterparty: null,
+const GROUP: GroupSnapshot = snapshot("g1", {
+  group: { name: "Rodízio de domingo", creatorId: ME.id },
   members: [{ groupId: "g1", userId: ME.id, status: "accepted", invitedBy: null, acceptedAt: null, user: ME }],
-  balances: [],
-  guests: [],
-  settlements: [],
-  recentExpenses: [],
-  expenseCount: 0,
-  lastEventId: 0,
-  unreadCount: 0,
-  lastMessage: null,
   lastActivityAt: "2026-01-01T00:00:00Z",
-  pairwiseEdges: [],
-  archivedAt: null,
-  formerGuests: [],
-  formerMembers: [],
-  financialHistorySharedAt: null,
-};
+});
 
 const OLDER_PAGE = { messageBefore: null, eventBefore: { createdAt: "2026-01-02T10:00:02.000000Z", id: "2" } };
 
 function event(id: number): LedgerEvent {
-  return {
+  return ledgerEvent({
     id,
     groupId: "g1",
     actorId: "user-other",
     kind: "settlement_recorded",
-    expenseId: null,
     settlementId: `s${id}`,
-    subjectUserId: null,
-    payload: {},
     createdAt: `2026-01-02T10:00:0${id}.000000Z`,
-    actor: null,
-    ledgerPosition: null,
-  };
+  });
 }
 
 function page(ids: number[]): SealedLedgerConversation {

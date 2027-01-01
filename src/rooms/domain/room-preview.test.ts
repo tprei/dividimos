@@ -18,20 +18,12 @@ import type {
   RoomView,
 } from "@/rooms/domain/room";
 import { propertyConfig } from "@/test/property";
+import { fixturePerson, hostRoomView, fixtureItem, fixtureRoom } from "@/test/room-domain-fixtures";
 
 type HostView = Extract<RoomView, { role: "host" }>;
 
 function makeParticipant(id: string, ordinal: number, removed = false): RoomParticipant {
-  return {
-    id,
-    ordinal,
-    displayName: `Participant ${ordinal}`,
-    avatarUrl: null,
-    isGuest: ordinal % 2 === 1,
-    removed,
-    erased: false,
-    done: false,
-  };
+  return fixturePerson(id, ordinal, { displayName: `Participant ${ordinal}`, isGuest: ordinal % 2 === 1, removed });
 }
 
 function canonicalRoom(
@@ -57,13 +49,11 @@ function canonicalPreview(room: RoomSnapshot) {
   const routes: RoomFinalizationParticipant[] = room.participants
     .filter(({ removed }) => !removed)
     .map(({ id, isGuest }) => ({ roomParticipantId: id, userId: isGuest ? null : `user-${id}` }));
-  const view: HostView = {
-    role: "host",
-    room,
+  const view: HostView = hostRoomView(room, {
     groupTarget: { kind: "new", name: "Canonical" },
     // previewRoomDivision replaces these refs with ones routed from `routes`.
     participantRefs: [],
-  };
+  });
   return previewRoomDivision(view, routes);
 }
 
@@ -144,16 +134,15 @@ describe("projectRoomMoney", () => {
               subtotal += totalPriceCents;
 
               const itemId = `item-${j}`;
-              items.push({
-                id: itemId,
-                ordinal: j,
-                revision: 1,
-                description: `Item ${j}`,
-                quantityMilliunits,
-                unitPriceCents,
-                totalPriceCents,
-                splitMode: "per_unit",
-              });
+              items.push(
+                fixtureItem(itemId, j, {
+                  description: `Item ${j}`,
+                  quantityMilliunits,
+                  unitPriceCents,
+                  totalPriceCents,
+                  splitMode: "per_unit",
+                }),
+              );
 
               const capacity = quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
 
@@ -215,9 +204,8 @@ describe("projectRoomMoney", () => {
             const grandTotal = subtotal + serviceFee.value + fixedFeeCents - discountCents;
             fc.pre(grandTotal >= 1 && grandTotal <= (MAX_EXPENSE_CENTS as number));
 
-            const room: RoomSnapshot = {
+            const room: RoomSnapshot = fixtureRoom({
               id: "room-prop-test",
-              revision: 1,
               status: "closed",
               title: "Property Test Room",
               occurredOn: "2026-09-23",
@@ -229,8 +217,7 @@ describe("projectRoomMoney", () => {
               items,
               participants,
               claims,
-              topic: null,
-            };
+            });
 
             const preview = canonicalPreview(room);
 
@@ -263,16 +250,8 @@ describe("projectRoomMoney", () => {
     const host = makeParticipant("host", 0);
     const guest = makeParticipant("guest", 1);
     const account = makeParticipant("account", 2);
-    const lineItem = (ordinal: number, id: string, unitPriceCents: number): RoomItem => ({
-      id,
-      ordinal,
-      revision: 1,
-      description: id,
-      quantityMilliunits: 1_000,
-      unitPriceCents,
-      totalPriceCents: unitPriceCents,
-      splitMode: "per_unit",
-    });
+    const lineItem = (ordinal: number, id: string, unitPriceCents: number): RoomItem =>
+      fixtureItem(id, ordinal, { unitPriceCents, totalPriceCents: unitPriceCents, splitMode: "per_unit" });
 
     it("gives fixed-fee cents to users before a guest", () => {
       expectCanonicalShares(
@@ -329,38 +308,28 @@ describe("projectRoomMoney", () => {
 
   describe("(b) partially claimed room", () => {
     it("satisfies claimedItemsCents + unclaimedItemsCents === itemsSubtotalCents and consistent byItem", () => {
-      const room: RoomSnapshot = {
+      const room: RoomSnapshot = fixtureRoom({
         id: "room-partial-test",
-        revision: 1,
-        status: "open",
         title: "Partially Claimed Room",
         occurredOn: "2026-09-23",
         serviceFeeBasisPoints: 1000,
         fixedFeeCents: 100,
-        discountCents: 0,
         totalCents: 1600,
         selfParticipantId: "p-alice",
         items: [
-          {
-            id: "item-2units",
-            ordinal: 0,
-            revision: 1,
+          fixtureItem("item-2units", 0, {
             description: "2-unit item",
             quantityMilliunits: 2000,
             unitPriceCents: 500,
             totalPriceCents: 1000,
             splitMode: "per_unit",
-          },
-          {
-            id: "item-single",
-            ordinal: 1,
-            revision: 1,
+          }),
+          fixtureItem("item-single", 1, {
             description: "1-unit item",
-            quantityMilliunits: 1000,
             unitPriceCents: 300,
             totalPriceCents: 300,
             splitMode: "per_unit",
-          },
+          }),
         ],
         participants: [makeParticipant("p-alice", 0), makeParticipant("p-bob", 1)],
         claims: [
@@ -369,8 +338,7 @@ describe("projectRoomMoney", () => {
           // Bob owns 1/3 of the 1-unit line (40,000 of 120,000 ticks)
           { itemId: "item-single", participantId: "p-bob", ticks: 40_000 },
         ],
-        topic: null,
-      };
+      });
 
       const result = projectRoomMoney(room);
       expect(result.ok).toBe(true);
@@ -408,28 +376,21 @@ describe("projectRoomMoney", () => {
 
   describe("(c) removed participants contribute nothing", () => {
     it("ignores removed participants claims, items, fees, and byParticipant entries", () => {
-      const roomWithRemoved: RoomSnapshot = {
+      const roomWithRemoved: RoomSnapshot = fixtureRoom({
         id: "room-removed-test",
-        revision: 1,
-        status: "open",
         title: "Removed Test",
         occurredOn: "2026-09-23",
         serviceFeeBasisPoints: 1000,
         fixedFeeCents: 200,
-        discountCents: 0,
         totalCents: 1320,
         selfParticipantId: "p-host",
         items: [
-          {
-            id: "item-1",
-            ordinal: 0,
-            revision: 1,
+          fixtureItem("item-1", 0, {
             description: "Item 1",
-            quantityMilliunits: 1000,
             unitPriceCents: 1000,
             totalPriceCents: 1000,
             splitMode: "per_unit",
-          },
+          }),
         ],
         participants: [
           makeParticipant("p-host", 0, false),
@@ -441,8 +402,7 @@ describe("projectRoomMoney", () => {
           // Removed participant has claims
           { itemId: "item-1", participantId: "p-removed", ticks: 60_000 },
         ],
-        topic: null,
-      };
+      });
 
       const result = projectRoomMoney(roomWithRemoved);
       expect(result.ok).toBe(true);
@@ -486,16 +446,9 @@ describe("leftover cents of a whole bill", () => {
     const participants = Array.from({ length: people }, (_, index) => makeParticipant(`p-${index}`, index));
     return canonicalRoom({
       participants,
-      items: prices.map((cents, line) => ({
-        id: `i-${line}`,
-        ordinal: line,
-        revision: 1,
-        description: `Item ${line}`,
-        quantityMilliunits: 1_000,
-        unitPriceCents: cents,
-        totalPriceCents: cents,
-        splitMode: "shared",
-      })),
+      items: prices.map((cents, line) =>
+        fixtureItem(`i-${line}`, line, { description: `Item ${line}`, unitPriceCents: cents, totalPriceCents: cents }),
+      ),
       claims: prices.flatMap((_, line) =>
         splitTicksEvenly(
           ROOM_TICKS_PER_UNIT,
@@ -544,16 +497,8 @@ describe("leftover cents of a whole bill", () => {
 });
 
 describe("explainParticipantTotal", () => {
-  const line = (ordinal: number, id: string, description: string, totalPriceCents: number): RoomItem => ({
-    id,
-    ordinal,
-    revision: 1,
-    description,
-    quantityMilliunits: 1000,
-    unitPriceCents: totalPriceCents,
-    totalPriceCents,
-    splitMode: "shared",
-  });
+  const line = (ordinal: number, id: string, description: string, totalPriceCents: number): RoomItem =>
+    fixtureItem(id, ordinal, { description, unitPriceCents: totalPriceCents, totalPriceCents });
   const items = [
     line(0, "picanha", "Picanha", 9000),
     line(1, "pizza", "Pizza", 6000),
@@ -624,36 +569,24 @@ describe("explainParticipantTotal", () => {
 });
 
 describe("roomLeftoverItems", () => {
-  const pizza: RoomItem = {
-    id: "item-pizza",
-    ordinal: 0,
-    revision: 1,
+  const pizza: RoomItem = fixtureItem("item-pizza", 0, {
     description: "Pizza",
-    quantityMilliunits: 1000,
     unitPriceCents: 10000,
     totalPriceCents: 10000,
-    splitMode: "shared",
-  };
-  const agua: RoomItem = {
-    id: "item-agua",
-    ordinal: 1,
-    revision: 1,
+  });
+  const agua: RoomItem = fixtureItem("item-agua", 1, {
     description: "Água",
-    quantityMilliunits: 1000,
     unitPriceCents: 3000,
     totalPriceCents: 3000,
     splitMode: "per_unit",
-  };
-  const cerveja: RoomItem = {
-    id: "item-cerveja",
-    ordinal: 2,
-    revision: 1,
+  });
+  const cerveja: RoomItem = fixtureItem("item-cerveja", 2, {
     description: "Cerveja",
     quantityMilliunits: 2000,
     unitPriceCents: 1200,
     totalPriceCents: 2400,
     splitMode: "per_unit",
-  };
+  });
 
   it("lists the ticks no active person holds, in ordinal order, and leaves out fully held items", () => {
     const room = canonicalRoom({

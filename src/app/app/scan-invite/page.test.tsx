@@ -50,6 +50,7 @@ vi.mock("@/groups/application/join-by-link", () => ({
 import ScanInvitePage from "./page";
 import { RequestError } from "@/shared/kernel/request-error";
 import { router } from "@/test/next-navigation";
+import { person as sharedPerson } from "@/test/store-fixtures";
 
 const PROD = "https://www.dividimos.ai";
 const TOKEN = "a".repeat(32);
@@ -251,13 +252,9 @@ describe("ScanInvitePage router", () => {
   });
 
   it("renders the profile action sheet and creates nothing until a tap", async () => {
-    mocks.findPersonByHandle.mockResolvedValueOnce({
-      id: "user-7",
-      handle: "fulano",
-      name: "Fulano Silva",
-      avatarUrl: null,
-      isBot: false,
-    });
+    mocks.findPersonByHandle.mockResolvedValueOnce(
+      sharedPerson({ id: "user-7", handle: "fulano", name: "Fulano Silva" }),
+    );
     mocks.startDirectMessage.mockResolvedValueOnce({ groupId: "g-99", created: true });
     render(<ScanInvitePage />);
 
@@ -279,13 +276,9 @@ describe("ScanInvitePage router", () => {
   });
 
   it("keeps the tapped profile action pending while its conversation opens", async () => {
-    mocks.findPersonByHandle.mockResolvedValueOnce({
-      id: "user-7",
-      handle: "fulano",
-      name: "Fulano Silva",
-      avatarUrl: null,
-      isBot: false,
-    });
+    mocks.findPersonByHandle.mockResolvedValueOnce(
+      sharedPerson({ id: "user-7", handle: "fulano", name: "Fulano Silva" }),
+    );
     mocks.startDirectMessage.mockReturnValueOnce(Promise.withResolvers<never>().promise);
     render(<ScanInvitePage />);
 
@@ -298,7 +291,7 @@ describe("ScanInvitePage router", () => {
   });
 
   it("keeps the next person's actions locked while the first conversation is still opening", async () => {
-    const person = { id: "user-7", handle: "fulano", name: "Fulano Silva", avatarUrl: null, isBot: false };
+    const person = sharedPerson({ id: "user-7", handle: "fulano", name: "Fulano Silva" });
     mocks.findPersonByHandle.mockResolvedValueOnce(person);
     mocks.findPersonByHandle.mockResolvedValueOnce({
       ...person,
@@ -334,13 +327,9 @@ describe("ScanInvitePage router", () => {
 
   it("remounts the camera expanded after dismissing a profile submitted by Enter", async () => {
     const user = userEvent.setup();
-    mocks.findPersonByHandle.mockResolvedValueOnce({
-      id: "user-8",
-      handle: "beltrano",
-      name: "Beltrano Souza",
-      avatarUrl: null,
-      isBot: false,
-    });
+    mocks.findPersonByHandle.mockResolvedValueOnce(
+      sharedPerson({ id: "user-8", handle: "beltrano", name: "Beltrano Souza" }),
+    );
     render(<ScanInvitePage />);
 
     const field = screen.getByLabelText("Link ou código");

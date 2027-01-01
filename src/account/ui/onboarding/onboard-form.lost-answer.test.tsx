@@ -15,6 +15,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { ME } from "@/test/keys-test-fixtures";
 import { router } from "@/test/next-navigation";
 import { OnboardVaultForm } from "./onboard-form-vault";
+import { signedInUser } from "@/test/store-fixtures";
 vi.mock("react-hot-toast");
 vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: () => () => {} }));
 vi.mock("@/account/application/delete-account", () => ({ deleteAccount: vi.fn() }));
@@ -23,16 +24,13 @@ vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: async (
 const INVITE = "/join/7Qk2mXw9RtLp4VbN8sYd1HfGc6JzUe3A?handoff=1";
 const SAVE_FAILED = "Não foi possível salvar sua conta. Tente novamente.";
 
-const me: Me = {
+const me: Me = signedInUser({
   id: ME,
   handle: "iracema_d",
   name: "Iracema Duarte",
-  avatarUrl: null,
-  isBot: false,
   email: "iracema@example.com",
   onboarded: false,
-  notificationPreferences: {},
-};
+});
 
 let stored: { name: string; handle: string; pixCt: string | null; onboarded: boolean };
 let answersToLose: string[];

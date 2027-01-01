@@ -8,6 +8,7 @@ import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { useGuestCorrection } from "./use-guest-correction";
+import { expenseHeader } from "@/test/fixtures";
 
 const mocks = vi.hoisted(() => ({ correct: vi.fn(), save: vi.fn(), read: vi.fn(), otherVersion: vi.fn() }));
 vi.mock("react-hot-toast");
@@ -49,16 +50,7 @@ function publish(payments: ReturnType<typeof paid>[]) {
   });
 }
 
-const boat: ExpenseHeader = {
-  occurredOn: "2026-12-19",
-  title: "Barco",
-  merchantName: null,
-  expenseType: "single_amount",
-  totalCents: 10_000,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+const boat: ExpenseHeader = expenseHeader({ occurredOn: "2026-12-19", title: "Barco", totalCents: 10_000 });
 
 /** What the draft divides at this moment. */
 const draft = { shares: {} as Record<string, number> };

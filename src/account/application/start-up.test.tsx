@@ -24,6 +24,9 @@ import { startNewSession } from "@/shared/backend/session";
 import { readGroup } from "@/groups/application/read-group";
 import { foldGroupLedger } from "@/ledger/domain/fold";
 import { loadLedger } from "@/ledger/application/load-ledger";
+import { signedInUser, membership, openedMetadata } from "@/test/store-fixtures";
+import { chatMessage } from "@/test/conversation-fixtures";
+import { openRoom as sharedOpenRoom } from "@/test/room-domain-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -75,20 +78,17 @@ beforeEach(() => {
 
 const rpcMock = vi.mocked(rpc);
 const bootstrapResponse: LedgerBootstrap = {
-  me: {
+  me: signedInUser({
     id: "user-1",
     handle: "user1",
     name: "User One",
     avatarUrl: null,
-    isBot: false,
-    email: "user1@example.com",
-    onboarded: true,
     notificationPreferences: {
       expenses: true,
       settlements: true,
       nudges: true,
     },
-  },
+  }),
   groups: [],
   serverTime: "2026-09-26T12:00:00.000Z",
 };
@@ -106,16 +106,7 @@ function groupMetadata(id: string): GroupLedgerMetadata {
     },
     dmCounterparty: null,
     dmState: "normal",
-    members: [
-      {
-        groupId: id,
-        userId: bootstrapResponse.me.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: "2026-01-01T00:00:00.000Z",
-        user: bootstrapResponse.me,
-      },
-    ],
+    members: [membership(id, bootstrapResponse.me, { acceptedAt: "2026-01-01T00:00:00.000Z" })],
     lastEventId: 1,
     unreadCount: 0,
     lastMessage: null,
@@ -128,38 +119,12 @@ function groupMetadata(id: string): GroupLedgerMetadata {
 }
 
 function openedGroupMetadata(id: string): OpenedGroupMetadata {
-  return {
-    group: {
-      id,
-      kind: "group",
-      name: "Viagem",
-      creatorId: bootstrapResponse.me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [
-      {
-        groupId: id,
-        userId: bootstrapResponse.me.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: "2026-01-01T00:00:00.000Z",
-        user: bootstrapResponse.me,
-      },
-    ],
+  return openedMetadata(id, {
+    group: { kind: "group", name: "Viagem", creatorId: bootstrapResponse.me.id, createdAt: "2026-01-01T00:00:00.000Z" },
+    members: [membership(id, bootstrapResponse.me, { acceptedAt: "2026-01-01T00:00:00.000Z" })],
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-02T00:00:00.000Z",
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
-    overview: { avatar: { kind: "initials" } },
-  };
+  });
 }
 
 function invitedGroupLedger(id: string): LedgerBootstrap {
@@ -172,22 +137,8 @@ function invitedGroupLedger(id: string): LedgerBootstrap {
         ...accepted,
         group: { ...accepted.group, creatorId: host.id, ledgerVersion: 0 },
         members: [
-          {
-            groupId: id,
-            userId: host.id,
-            status: "accepted",
-            invitedBy: null,
-            acceptedAt: "2026-01-01T00:00:00.000Z",
-            user: host,
-          },
-          {
-            groupId: id,
-            userId: bootstrapResponse.me.id,
-            status: "invited",
-            invitedBy: host.id,
-            acceptedAt: null,
-            user: bootstrapResponse.me,
-          },
+          membership(id, host, { acceptedAt: "2026-01-01T00:00:00.000Z" }),
+          membership(id, bootstrapResponse.me, { status: "invited", invitedBy: host.id, acceptedAt: null }),
         ],
         lastEventId: 0,
         lastActivityAt: null,
@@ -329,16 +280,12 @@ describe("startUp and the block list", () => {
     advanceBlockListEpoch();
     useAppStore.getState().applyUserBlocks([blocked]);
     overview.resolve({
-      me: {
+      me: signedInUser({
         id: "u-me",
         handle: "me",
         name: "Me",
-        avatarUrl: null,
-        isBot: false,
-        email: "me@example.com",
-        onboarded: true,
         notificationPreferences: { expenses: true, settlements: true, nudges: true },
-      },
+      }),
       groups: [],
       serverTime: "2026-09-27T10:00:00.000Z",
     });
@@ -365,16 +312,14 @@ describe("startUp and the block list", () => {
   it("reloads a loaded conversation that an unblock found during bootstrap cleared", async () => {
     useAppStore.getState().reset();
     const blocked = { id: "u-x", handle: "x", name: "X", avatarUrl: null, isBot: false };
-    const message: ChatMessage = {
+    const message: ChatMessage = chatMessage({
       id: "m-1",
       clientId: "c-1",
       groupId: "dm-x",
-      senderId: blocked.id,
       content: "Oi",
-      erased: false,
       createdAt: "2026-09-27T09:00:00.000Z",
       sender: blocked,
-    };
+    });
     useAppStore.setState({
       blockedUsers: [blocked],
       conversations: {
@@ -750,23 +695,14 @@ describe("startUp and the open rooms list", () => {
   });
 
   function openRoom(): OpenRoom {
-    return {
-      id: "room-1",
+    return sharedOpenRoom({
       groupId: "g1",
-      status: "open",
-      revision: 1,
-      locked: false,
-      title: "Almoço",
       occurredOn: "2026-09-26",
       totalCents: 100,
       host: { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false },
       createdAt: "2026-09-26T11:00:00.000Z",
       itemCount: 2,
-      ownedItemCount: 0,
-      claimers: [],
-      expenseId: null,
-      joined: false,
-    };
+    });
   }
 
   it("publishes bootstrap while the rooms read is still pending, then the rooms land", async () => {

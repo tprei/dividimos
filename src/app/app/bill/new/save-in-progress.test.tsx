@@ -7,7 +7,7 @@ import "@/expenses/ui/wizard/type-step";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { runBackHandlers } from "@/shared/device/back-handler";
 import { useAppStore } from "@/store/app-store";
-import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
+import { makeExpenseDetail, makeUserParticipant, expensePayload, readHealth } from "@/test/fixtures";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
@@ -90,14 +90,12 @@ function recordedFeijoada() {
       expenseType: "single_amount",
       totalCents: 18_532,
       serviceFeeBasisPoints: 0,
-      payload: {
-        items: [],
-        itemAssignments: null,
+      payload: expensePayload({
         participants: people.map((person) => ({ kind: "user", userId: person.id })),
         shares,
         payers: [{ participantIndex: 0, amountCents: 18_532 }],
         splitMethod: "equal",
-      },
+      }),
     },
     participants: people.map((person, index) =>
       makeUserParticipant(index, shares[index], paid[index], { ...person, avatarUrl: null }),
@@ -106,13 +104,7 @@ function recordedFeijoada() {
   useAppStore.setState({
     expenseDetails: { "exp-1": detail },
     expenseHealth: {
-      "exp-1": {
-        invalidLatest: false,
-        unsupported: false,
-        contentInconsistent: false,
-        chainValid: true,
-        lastRecordedVersionNo: 1,
-      },
+      "exp-1": readHealth({ lastRecordedVersionNo: 1 }),
     },
   });
   window.history.replaceState(null, "", "?edit=exp-1");

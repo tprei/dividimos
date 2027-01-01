@@ -33,6 +33,9 @@ import {
   signedProofRow,
 } from "@/test/keys-test-fixtures";
 import { HistoryContent } from "./history-content";
+import { signedInUser, person, membership } from "@/test/store-fixtures";
+import { membershipFact, expenseMetadata, moneyV1, contentV1 } from "@/test/fact-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
 
 const OTAVIO = OTHER;
 const JONAS = "77777777-7777-4777-8777-777777777777";
@@ -41,16 +44,7 @@ const TRILHA = G2;
 const AT = "2026-11-02T10:00:00.000Z";
 const NEW_GENERATION = 2;
 
-const livia: Me = {
-  id: ME,
-  handle: "livia",
-  name: "Lívia Prado",
-  avatarUrl: null,
-  isBot: false,
-  email: "livia@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const livia: Me = signedInUser({ id: ME, handle: "livia", name: "Lívia Prado" });
 
 type ServerGroup = {
   friendId: string;
@@ -77,14 +71,7 @@ async function groupWith(friendId: string, groupId: string, key: string): Promis
     friendKeys,
     key: utf8(key),
     contents: [],
-    facts: [ME, friendId].map((userId, index) => ({
-      kind: "membership",
-      seq: index + 1,
-      groupId,
-      userId,
-      change: "accepted",
-      createdAt: AT,
-    })),
+    facts: [ME, friendId].map((userId, index) => membershipFact({ seq: index + 1, groupId, userId, createdAt: AT })),
   };
 }
 
@@ -99,26 +86,17 @@ async function friendRecords(
   },
 ): Promise<void> {
   const group = server.groups[groupId];
-  const metadata: ExpenseVersionMetadata = {
-    kind: "expense_version",
+  const metadata: ExpenseVersionMetadata = expenseMetadata({
     seq: group.facts.length + 1,
     groupId,
     expenseId: `99999999-9999-4999-8999-${String(bill.id).padStart(12, "0")}`,
-    versionNo: 1,
     authorId: group.friendId,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: [ME, group.friendId],
-    guestIds: [],
     createdAt: new Date(Date.parse(AT) + bill.id * 60_000).toISOString(),
-  };
+  });
   const sealed = await sealExpenseVersion({
     metadata,
-    money: {
-      v: 1,
-      expenseType: "single_amount",
+    money: moneyV1({
       totalCents: bill.totalCents,
       participants: [
         { kind: "user", userId: ME },
@@ -126,19 +104,8 @@ async function friendRecords(
       ],
       shares: bill.shares,
       payers: [{ participantIndex: bill.liviaPays ? 0 : 1, amountCents: bill.totalCents }],
-      assignmentRoomId: null,
-    },
-    content: {
-      v: 1,
-      title: bill.title,
-      merchantName: null,
-      occurredOn: "2026-11-01",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      items: [],
-      itemAssignments: null,
-      splitMethod: "equal",
-    },
+    }),
+    content: contentV1(bill.title, { splitMethod: "equal" }),
     epochKey: await importAeadKey(group.key),
     signingKey: await importSigningKey(group.friendKeys.identity.privatePkcs8),
     prevHash: new Uint8Array(32),
@@ -169,42 +136,16 @@ async function friendOpensTheApp(groupId: string): Promise<void> {
 
 function metadataOf(groupId: string): SealedGroupLedgerMetadata {
   const { friendId, facts } = server.groups[groupId];
-  const friend = {
-    id: friendId,
-    handle: friendId.slice(0, 4),
-    name: friendId.slice(0, 4),
-    avatarUrl: null,
-    isBot: false,
-  };
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      creatorId: friendId,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: facts.length,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [livia, friend].map(({ id, handle, name, avatarUrl, isBot }) => ({
-      groupId,
-      userId: id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user: { id, handle, name, avatarUrl, isBot },
-    })),
+  const friend = person({ id: friendId, handle: friendId.slice(0, 4), name: friendId.slice(0, 4) });
+  return sealedMetadata({
+    group: { id: groupId, creatorId: friendId, ledgerVersion: facts.length, createdAt: AT },
+    members: [livia, friend].map(({ id, handle, name, avatarUrl, isBot }) =>
+      membership(groupId, person({ id, handle, name, avatarUrl, isBot }), { acceptedAt: AT }),
+    ),
     lastEventId: facts.length,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile: null,
-  };
+  });
 }
 
 async function proofsOf(groupIds: string[]) {

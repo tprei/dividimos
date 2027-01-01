@@ -9,76 +9,25 @@ import { ensureDraftOwnedBy, useWizardInit } from "./use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { loadExpense } from "@/expenses/application/load-expenses";
+import { signedInUser, person, membership, snapshot } from "@/test/store-fixtures";
+import { expensePayload, makeExpenseVersion, makeUserParticipant, makeExpenseDetail } from "@/test/fixtures";
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn(),
 }));
 
-const me: Me = {
-  id: "user-me",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", name: "Alice Souza" });
 
-const other = {
-  id: "user-other",
-  handle: "bob",
-  name: "Bob Silva",
-  avatarUrl: null,
-  isBot: false,
-};
+const other = person({ id: "user-other", name: "Bob Silva" });
 
 function groupSnapshot(): GroupSnapshot {
-  return {
-    group: {
-      id: "group-1",
-      kind: "group",
-      name: "Casa",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return snapshot("group-1", {
+    group: { name: "Casa", creatorId: me.id },
     members: [
-      {
-        groupId: "group-1",
-        userId: me.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: me,
-      },
-      {
-        groupId: "group-1",
-        userId: other.id,
-        status: "accepted",
-        invitedBy: me.id,
-        acceptedAt: "2026-01-01T00:00:00Z",
-        user: other,
-      },
+      membership("group-1", me),
+      membership("group-1", other, { invitedBy: me.id, acceptedAt: "2026-01-01T00:00:00Z" }),
     ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00Z",
-    expenseCount: 0,
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function readHealth(lastRecordedVersionNo: number): ExpenseReadHealth {
@@ -92,55 +41,38 @@ function readHealth(lastRecordedVersionNo: number): ExpenseReadHealth {
 }
 
 function editExpenseDetail(editId: string, lastRecordedVersionNo = 3): ExpenseDetail {
-  const currentVersion: ExpenseVersion = {
+  const currentVersion: ExpenseVersion = makeExpenseVersion({
     expenseId: editId,
     versionNo: 3,
     authorId: me.id,
     createdAt: "2026-09-01T00:00:00Z",
-    changeSummary: null,
     occurredOn: "2026-09-01",
     title: "Almoço de Trabalho",
-    merchantName: null,
     expenseType: "single_amount",
     totalCents: 6000,
     serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-    payload: {
-      items: [],
+    payload: expensePayload({
       itemAssignments: [],
       participants: [{ kind: "user", userId: me.id }],
       shares: [6000],
       payers: [{ participantIndex: 0, amountCents: 6000 }],
-    },
-  };
-  return {
+    }),
+  });
+  return makeExpenseDetail({
     expense: {
       id: editId,
       groupId: "group-1",
       creatorId: me.id,
-      status: "active",
       currentVersionNo: 3,
       lastRecordedVersionNo,
       occurredOn: "2026-09-01",
       createdAt: "2026-09-01T00:00:00Z",
-      deletedAt: null,
-      deletedBy: null,
     },
     current: currentVersion,
     versions: [currentVersion],
-    participants: [
-      {
-        participantIndex: 0,
-        kind: "user",
-        user: me,
-        guest: null,
-        shareCents: 6000,
-        paidCents: 6000,
-      },
-    ],
-    group: { id: "group-1", name: "Amigos", kind: "group" },
-  };
+    participants: [makeUserParticipant(0, 6000, 6000, me)],
+    group: { name: "Amigos" },
+  });
 }
 
 function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}) {
@@ -430,13 +362,7 @@ describe("useWizardInit chat actors", () => {
 describe("draft ownership", () => {
   it("resets the live draft when another account owns the persisted one", () => {
     const store = useDraftStore.getState();
-    store.setCurrentUser({
-      id: "user-a",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-    });
+    store.setCurrentUser(person({ id: "user-a", handle: "alice", name: "Alice" }));
     store.createExpense("Churrasco", "itemized");
     setDraftOwner("user-a");
 

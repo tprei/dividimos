@@ -2,17 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssignmentBillBreakdown } from "@/rooms/domain/room";
 import { RoomBreakdown } from "./room-breakdown";
+import { roomBill } from "@/test/room-domain-fixtures";
 
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
 
-const bill: AssignmentBillBreakdown = {
-  status: "active",
-  versionNo: 1,
+const bill: AssignmentBillBreakdown = roomBill({
   title: "Boteco da Esquina",
   occurredOn: "2026-12-20",
-  items: [],
-  itemAssignments: null,
   participants: [
     { participantIndex: 0, displayName: "Alice", avatarUrl: null, isGuest: false, erased: false },
     { participantIndex: 1, displayName: "Tainá Brandão", avatarUrl: null, isGuest: true, erased: false },
@@ -20,10 +17,7 @@ const bill: AssignmentBillBreakdown = {
   shares: [2500, 2500],
   payers: [{ participantIndex: 0, amountCents: 5000 }],
   totalCents: 5000,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+});
 
 describe("a finished room with a discount", () => {
   it("shows it as money taken off", () => {

@@ -3,6 +3,7 @@ import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import { groupSizeLabel, personIn, shortNamesIn } from "./event-names";
 import { EMPTY_GROUP_MONEY, groupSnapshotOf } from "./group-snapshot";
+import { openedMetadata } from "@/test/store-fixtures";
 
 function profile(id: string): Person {
   return { id, handle: id, name: `Nome ${id}`, avatarUrl: `https://example.com/${id}.png`, isBot: false };
@@ -74,29 +75,13 @@ describe("shortNamesIn", () => {
 
 describe("someone who settled up and left", () => {
   const snapshot = groupSnapshotOf({
-    meta: {
-      group: {
-        id: "g1",
-        kind: "group",
-        name: "Feijoada",
-        creatorId: "ana",
-        dmUserA: null,
-        dmUserB: null,
-        ledgerVersion: 5,
-        createdAt: "2026-11-02T10:00:00.000Z",
-      },
-      dmCounterparty: null,
-      dmState: "normal",
+    meta: openedMetadata("g1", {
+      group: { name: "Feijoada", creatorId: "ana", ledgerVersion: 5, createdAt: "2026-11-02T10:00:00.000Z" },
       members: [member("ana")],
       lastEventId: 4,
-      unreadCount: 0,
-      lastMessage: null,
       lastActivityAt: null,
-      archivedAt: null,
-      financialHistorySharedAt: null,
       formerMembers: [profile("tobias")],
-      overview: { avatar: { kind: "initials" } },
-    },
+    }),
     money: EMPTY_GROUP_MONEY,
     viewerId: "ana",
     moneyConfirmed: true,

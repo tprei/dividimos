@@ -6,33 +6,27 @@ import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import { namedMember, snapshot } from "@/test/store-fixtures";
 import { useOpenRoomFromDraft } from "./use-open-room-from-draft";
+import { fixtureRoom, hostRoomView, roomLine } from "@/test/room-domain-fixtures";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("@/rooms/application/open-room", () => ({
   createRoom: mocks.create,
 }));
 
-const roomView = {
-  role: "host",
-  groupTarget: { kind: "new", name: "Mercado" },
-  participantRefs: [],
-  room: {
+const roomView = hostRoomView(
+  fixtureRoom({
     id: "00000000-0000-4000-8000-000000000001",
-    revision: 1,
-    status: "open",
     title: "Mercado",
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 1_000,
     fixedFeeCents: 50,
-    discountCents: 0,
     totalCents: 2_250,
     selfParticipantId: "participant-host",
     items: [],
     participants: [],
-    claims: [],
-    topic: null,
-  },
-} satisfies RoomView;
+  }),
+  { groupTarget: { kind: "new", name: "Mercado" } },
+) satisfies RoomView;
 
 const receipt: ScannedReceipt = {
   merchant: " Mercado ",
@@ -188,13 +182,7 @@ describe("useRoomEntry", () => {
 
     await act(() => result.current.shareReceipt(twoLines, "2026-09-19"));
 
-    const unit = {
-      description: "Café",
-      quantityMilliunits: 1_000,
-      unitPriceCents: 1_000,
-      totalPriceCents: 1_000,
-      splitMode: "shared",
-    };
+    const unit = roomLine("Café", 1_000, { quantityMilliunits: 1_000, splitMode: "shared" });
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         items: [

@@ -3,32 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import { ExpenseParticipantList } from "./expense-participant-list";
 import type { Participant } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
+import { makeUserParticipant } from "@/test/fixtures";
 
-const carolProfile: Person = {
-  id: "user-2",
-  handle: "carol",
-  name: "Carol Souza",
-  avatarUrl: null,
-  isBot: false,
-};
+const carolProfile: Person = person({ handle: "carol", name: "Carol Souza" });
 
-const daveProfile: Person = {
-  id: "user-3",
-  handle: "dave",
-  name: "Dave Lima",
-  avatarUrl: null,
-  isBot: false,
-};
+const daveProfile: Person = person({ id: "user-3", handle: "dave", name: "Dave Lima" });
 
 function userParticipant(index: number, user: Person): Participant {
-  return {
-    participantIndex: index,
-    kind: "user",
-    shareCents: 5000,
-    paidCents: 0,
-    user,
-    guest: null,
-  };
+  return makeUserParticipant(index, 5000, 0, user);
 }
 
 describe("ExpenseParticipantList reconciliation", () => {

@@ -16,6 +16,7 @@ import {
   type CachedFact,
 } from "./ledger-cache";
 import { type CachedGroupLedger } from "../domain/fold";
+import { membershipFact as sharedMembershipFact, contentV1 } from "@/test/fact-fixtures";
 
 const GROUP = "10000000-0000-0000-0000-000000000001";
 const EXPENSE_A = "10000000-0000-0000-0000-000000000002";
@@ -71,7 +72,7 @@ function settlementEnvelope(seq: number, seed: number): StoredSettlementEnvelope
 }
 
 function membershipFact(change: "invited" | "accepted" | "departed", seq: number): CachedFact {
-  return { kind: "membership", seq, groupId: GROUP, userId: USER, change, createdAt: CREATED_AT };
+  return sharedMembershipFact({ seq, groupId: GROUP, userId: USER, change, createdAt: CREATED_AT });
 }
 
 function entry(state: CachedGroupLedger["state"], lastSeq: number, blockedAtSeq: number | null): CachedGroupLedger {
@@ -79,17 +80,7 @@ function entry(state: CachedGroupLedger["state"], lastSeq: number, blockedAtSeq:
 }
 
 function content(label: string): ContentV1 {
-  return {
-    v: 1,
-    title: label,
-    merchantName: null,
-    occurredOn: "2026-11-01",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    items: [],
-    itemAssignments: null,
-    splitMethod: null,
-  };
+  return contentV1(label, { splitMethod: null });
 }
 
 describe("ledger cache", () => {
@@ -98,14 +89,10 @@ describe("ledger cache", () => {
   });
 
   it("round-trips a cached group ledger with its folded state", async () => {
-    const state = applyFact(emptyGroupLedgerState(GROUP), {
-      kind: "membership",
-      seq: 1,
-      groupId: GROUP,
-      userId: USER,
-      change: "accepted",
-      createdAt: CREATED_AT,
-    });
+    const state = applyFact(
+      emptyGroupLedgerState(GROUP),
+      sharedMembershipFact({ seq: 1, groupId: GROUP, userId: USER, createdAt: CREATED_AT }),
+    );
     const saved = entry(state, 1, null);
     await writeCachedLedger(saved, [membershipFact("accepted", 1)]);
     const loaded = await readCachedLedger(GROUP);
@@ -136,7 +123,7 @@ describe("ledger cache", () => {
     await writeCachedLedger(entry(emptyGroupLedgerState(GROUP), 8, null), [
       { kind: "expense_version", envelope: late },
       { kind: "expense_version", envelope: early },
-      { kind: "membership", seq: 1, groupId: GROUP, userId: USER, change: "invited", createdAt: CREATED_AT },
+      sharedMembershipFact({ seq: 1, groupId: GROUP, userId: USER, change: "invited", createdAt: CREATED_AT }),
       { kind: "expense_version", envelope: newest },
       { kind: "settlement", envelope: settlement },
     ]);

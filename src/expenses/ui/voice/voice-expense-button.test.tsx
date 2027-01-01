@@ -6,6 +6,8 @@ import type { SpokenExpense, MemberContext } from "@/expenses/domain/parsed-expe
 import { __resetAiConsentForTests, grantAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
+import { signedInUser } from "@/test/store-fixtures";
+import { spokenExpense } from "@/test/receipt-fixtures";
 
 const mockVoiceInput = {
   isListening: false,
@@ -43,16 +45,7 @@ afterEach(() => {
 });
 
 function makeMe(id: string): Me {
-  return {
-    id,
-    email: `${id}@example.com`,
-    handle: id,
-    name: id,
-    avatarUrl: null,
-    isBot: false,
-    onboarded: true,
-    notificationPreferences: {},
-  };
+  return signedInUser({ id, handle: id, name: id });
 }
 
 describe("VoiceExpenseButton", () => {
@@ -112,14 +105,7 @@ describe("VoiceExpenseButton", () => {
     });
 
     it("keeps the live preview while parsing and swaps in the review after the parse lands", async () => {
-      const parsed: SpokenExpense = {
-        title: "Uber",
-        amountCents: 2500,
-        expenseType: "single_amount",
-        items: [],
-        participants: [],
-        merchantName: null,
-      };
+      const parsed: SpokenExpense = spokenExpense({ title: "Uber", amountCents: 2500 });
       const { promise: parsePending, resolve: resolveFetch } = Promise.withResolvers<Response>();
       vi.spyOn(globalThis, "fetch").mockReturnValue(parsePending);
 
@@ -153,14 +139,7 @@ describe("VoiceExpenseButton", () => {
   });
 
   describe("record lifecycle", () => {
-    const parsed: SpokenExpense = {
-      title: "Uber",
-      amountCents: 2500,
-      expenseType: "single_amount",
-      items: [],
-      participants: [],
-      merchantName: null,
-    };
+    const parsed: SpokenExpense = spokenExpense({ title: "Uber", amountCents: 2500 });
 
     it("signals onRecordStart instead of onError when the mic is tapped", () => {
       const onRecordStart = vi.fn();
@@ -209,14 +188,11 @@ describe("VoiceExpenseButton", () => {
   });
 
   describe("parseTranscript (listening → stopped transition)", () => {
-    const mockResult: SpokenExpense = {
+    const mockResult: SpokenExpense = spokenExpense({
       title: "Uber",
       amountCents: 2500,
-      expenseType: "single_amount",
-      items: [],
       participants: [{ spokenName: "João", matchedHandle: "joao", confidence: "high" }],
-      merchantName: null,
-    };
+    });
 
     function renderAndTransition(
       props: {

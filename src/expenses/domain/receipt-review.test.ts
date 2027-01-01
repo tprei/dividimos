@@ -9,6 +9,7 @@ import {
   reviewTotals,
   type ReviewAdjustment,
 } from "./receipt-review";
+import { scannedReceipt } from "@/test/receipt-fixtures";
 
 const voucher: ReceiptAdjustment = {
   label: "Voucher/promo code",
@@ -24,7 +25,7 @@ const serviceInReais: ReceiptAdjustment = {
 };
 
 function receipt(itemsCents: readonly number[], rest: Partial<ScannedReceipt>): ScannedReceipt {
-  return {
+  return scannedReceipt({
     merchant: "Keeta",
     items: itemsCents.map((cents, index) => ({
       description: `Prato ${index}`,
@@ -32,11 +33,9 @@ function receipt(itemsCents: readonly number[], rest: Partial<ScannedReceipt>): 
       unitPriceCents: cents,
       totalCents: cents,
     })),
-    printedSubtotalCents: 0,
-    adjustments: [],
     totalCents: 0,
     ...rest,
-  };
+  });
 }
 
 const totalsOf = (scanned: ScannedReceipt, adjustments: readonly ReviewAdjustment[], serviceFee = "0") =>

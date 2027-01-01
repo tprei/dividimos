@@ -4,6 +4,8 @@ import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-reco
 
 import { buildFactPayloads, checkContentAgainstMoney } from "./build-facts";
 import type { ContentV1, ContentV2, MoneyV1 } from "@/ledger/domain/facts";
+import { expenseHeader } from "@/test/fixtures";
+import { moneyV1, contentV1 } from "@/test/fact-fixtures";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const gid = (n: number): string => `10000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -11,17 +13,13 @@ const gid = (n: number): string => `10000000-0000-0000-0000-${String(n).padStart
 const ALICE = uid(1);
 
 function header(overrides: Partial<ExpenseHeader> = {}): ExpenseHeader {
-  return {
+  return expenseHeader({
     occurredOn: "2026-11-01",
     title: "Churrasco",
-    merchantName: null,
     expenseType: "itemized",
     totalCents: 100,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
     ...overrides,
-  };
+  });
 }
 
 function itemizedPayload(): ExpensePayload {
@@ -186,53 +184,39 @@ describe("checkContentAgainstMoney", () => {
   ];
 
   it("confirms content whose lines, fees, and assignments rebuild the shares", () => {
-    const money: MoneyV1 = {
-      v: 1,
+    const money: MoneyV1 = moneyV1({
       expenseType: "itemized",
       totalCents: 10_500,
       participants,
       shares: [6_300, 4_200],
       payers: [{ participantIndex: 0, amountCents: 10_500 }],
-      assignmentRoomId: null,
-    };
-    const content: ContentV1 = {
-      v: 1,
-      title: "t",
-      merchantName: null,
+    });
+    const content: ContentV1 = contentV1("t", {
       occurredOn: "2026-11-01",
       serviceFeeBasisPoints: 500,
-      fixedFeeCents: 0,
       items: [{ description: "x", quantityMilliunits: 2000, unitPriceCents: 5000, totalPriceCents: 10000, icon: null }],
       itemAssignments: [
         { itemIndex: 0, participantIndex: 0, amountCents: 6000 },
         { itemIndex: 0, participantIndex: 1, amountCents: 4000 },
       ],
       splitMethod: "percentage",
-    };
+    });
     expect(checkContentAgainstMoney(content, money)).toBe(true);
   });
 
   it("flags a total that does not reconcile and shares that diverge", () => {
-    const money: MoneyV1 = {
-      v: 1,
+    const money: MoneyV1 = moneyV1({
       expenseType: "itemized",
       totalCents: 999,
       participants,
       shares: [55, 50],
       payers: [{ participantIndex: 0, amountCents: 999 }],
-      assignmentRoomId: null,
-    };
-    const content: ContentV1 = {
-      v: 1,
-      title: "t",
-      merchantName: null,
+    });
+    const content: ContentV1 = contentV1("t", {
       occurredOn: "2026-11-01",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
       items: [{ description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100, icon: null }],
-      itemAssignments: null,
       splitMethod: null,
-    };
+    });
     expect(checkContentAgainstMoney(content, money)).toBe(false);
 
     const divergent: ContentV1 = {
@@ -277,7 +261,7 @@ describe("checkContentAgainstMoney", () => {
 
   function moneyOf(shares: number[]): MoneyV1 {
     const totalCents = shares.reduce((sum, cents) => sum + cents, 0);
-    return {
+    return moneyV1({
       v: 1,
       expenseType: "itemized",
       totalCents,
@@ -285,7 +269,7 @@ describe("checkContentAgainstMoney", () => {
       shares,
       payers: [{ participantIndex: 0, amountCents: totalCents }],
       assignmentRoomId: null,
-    };
+    });
   }
 
   const delivery = discountedBill({
@@ -344,21 +328,15 @@ describe("checkContentAgainstMoney", () => {
     { split: "all on the person without an item", shares: [999, 3147, 1285], matches: false },
     { split: "with one cent out of place", shares: [1, 3646, 1784], matches: false },
   ])("a fixed fee $split: $matches", ({ shares, matches }) => {
-    const money: MoneyV1 = {
-      v: 1,
+    const money: MoneyV1 = moneyV1({
       expenseType: "itemized",
       totalCents: 5431,
       participants: [...participants, { kind: "guest", guestId: gid(4), displayName: "Quim" }],
       shares,
       payers: [{ participantIndex: 0, amountCents: 5431 }],
-      assignmentRoomId: null,
-    };
-    const content: ContentV1 = {
-      v: 1,
-      title: "Mercado",
-      merchantName: null,
+    });
+    const content: ContentV1 = contentV1("Mercado", {
       occurredOn: "2026-11-01",
-      serviceFeeBasisPoints: 0,
       fixedFeeCents: 999,
       items: [
         { description: "Arroz", quantityMilliunits: 1000, unitPriceCents: 3147, totalPriceCents: 3147, icon: null },
@@ -369,57 +347,38 @@ describe("checkContentAgainstMoney", () => {
         { itemIndex: 1, participantIndex: 2, amountCents: 1285 },
       ],
       splitMethod: null,
-    };
+    });
     expect(checkContentAgainstMoney(content, money)).toBe(matches);
   });
 
   it("follows a one-cent fixed fee to whoever has the item or to the first person", () => {
-    const money: MoneyV1 = {
-      v: 1,
+    const money: MoneyV1 = moneyV1({
       expenseType: "itemized",
       totalCents: 101,
       participants,
       shares: [0, 101],
       payers: [{ participantIndex: 0, amountCents: 101 }],
-      assignmentRoomId: null,
-    };
-    const content: ContentV1 = {
-      v: 1,
-      title: "t",
-      merchantName: null,
+    });
+    const content: ContentV1 = contentV1("t", {
       occurredOn: "2026-11-01",
-      serviceFeeBasisPoints: 0,
       fixedFeeCents: 1,
       items: [{ description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100, icon: null }],
       itemAssignments: [{ itemIndex: 0, participantIndex: 1, amountCents: 100 }],
       splitMethod: null,
-    };
+    });
     expect(checkContentAgainstMoney(content, money)).toBe(true);
     expect(checkContentAgainstMoney(content, { ...money, shares: [1, 100] })).toBe(true);
     expect(checkContentAgainstMoney(content, { ...money, shares: [2, 99] })).toBe(false);
   });
 
   it("requires single_amount content to be empty, fee-free, and unassigned", () => {
-    const money: MoneyV1 = {
-      v: 1,
-      expenseType: "single_amount",
+    const money: MoneyV1 = moneyV1({
       totalCents: 100,
       participants,
       shares: [50, 50],
       payers: [{ participantIndex: 0, amountCents: 100 }],
-      assignmentRoomId: null,
-    };
-    const empty: ContentV1 = {
-      v: 1,
-      title: "t",
-      merchantName: null,
-      occurredOn: "2026-11-01",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      items: [],
-      itemAssignments: null,
-      splitMethod: "equal",
-    };
+    });
+    const empty: ContentV1 = contentV1("t", { occurredOn: "2026-11-01", splitMethod: "equal" });
     expect(checkContentAgainstMoney(empty, money)).toBe(true);
     expect(checkContentAgainstMoney({ ...empty, fixedFeeCents: 10 }, money)).toBe(false);
     expect(

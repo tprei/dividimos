@@ -4,20 +4,12 @@ import { startNewSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { updateProfile } from "./update-profile";
+import { signedInUser } from "@/test/store-fixtures";
 
 const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn() }));
 vi.mock("@/shared/backend/rpc", () => ({ rpc: rpcMock }));
 
-const me: Me = {
-  id: "u1",
-  name: "Ana Souza",
-  handle: "ana",
-  email: "ana@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "u1", name: "Ana Souza", handle: "ana", email: "ana@test.com" });
 
 beforeEach(() => {
   vi.resetAllMocks();

@@ -37,6 +37,10 @@ import {
   VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
 import { GroupChatClient } from "./group-chat-client";
+import { signedInUser, membership } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
+import { expenseMetadata, moneyV1, contentV1, membershipFact } from "@/test/fact-fixtures";
+import { ledgerEvent } from "@/test/conversation-fixtures";
 
 const AT = "2026-12-27T20:00:00.000000Z";
 const NO_SIGNAL = { data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 };
@@ -44,16 +48,7 @@ const SOON = { timeout: 10_000 };
 const GROUP_KEY = utf8("rodizio-key-rodizio-key-16966279");
 const PAGE_SIZE = 50;
 
-const zilda: Me = {
-  id: ME,
-  handle: "zilda",
-  name: "Zilda Prado",
-  avatarUrl: null,
-  isBot: false,
-  email: "zilda@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const zilda: Me = signedInUser({ id: ME, handle: "zilda", name: "Zilda Prado" });
 const raimundo: Person = { id: OTHER, handle: "raimundo", name: "Raimundo Teles", avatarUrl: null, isBot: false };
 
 type Args = {
@@ -95,35 +90,13 @@ function newestPage<Row extends { id: string | number; createdAt: string }>(
 function metadata(): SealedGroupLedgerMetadata {
   const { id, handle, name, avatarUrl, isBot } = zilda;
   const viewer: Person = { id, handle, name, avatarUrl, isBot };
-  return {
-    group: {
-      id: GROUP,
-      kind: "group",
-      creatorId: OTHER,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: server.facts.length,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [viewer, raimundo].map((user) => ({
-      groupId: GROUP,
-      userId: user.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user,
-    })),
+  return sealedMetadata({
+    group: { id: GROUP, creatorId: OTHER, ledgerVersion: server.facts.length, createdAt: AT },
+    members: [viewer, raimundo].map((user) => membership(GROUP, user, { acceptedAt: AT })),
     lastEventId: server.events.length,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile: null,
-  };
+  });
 }
 
 async function keyring() {
@@ -233,26 +206,17 @@ async function raimundoWrites(text: string): Promise<void> {
 
 async function storeBill(title: string, totalCents: number, shares: [zilda: number, raimundo: number]): Promise<void> {
   const position = server.facts.length + 1;
-  const fact: ExpenseVersionMetadata = {
-    kind: "expense_version",
+  const fact: ExpenseVersionMetadata = expenseMetadata({
     seq: position,
     groupId: GROUP,
     expenseId: crypto.randomUUID(),
-    versionNo: 1,
     authorId: OTHER,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: [ME, OTHER],
-    guestIds: [],
     createdAt: minuteAfterStart(position),
-  };
+  });
   const sealed = await sealExpenseVersion({
     metadata: fact,
-    money: {
-      v: 1,
-      expenseType: "single_amount",
+    money: moneyV1({
       totalCents,
       participants: [
         { kind: "user", userId: ME },
@@ -260,19 +224,8 @@ async function storeBill(title: string, totalCents: number, shares: [zilda: numb
       ],
       shares,
       payers: [{ participantIndex: 1, amountCents: totalCents }],
-      assignmentRoomId: null,
-    },
-    content: {
-      v: 1,
-      title,
-      merchantName: null,
-      occurredOn: "2026-12-27",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      items: [],
-      itemAssignments: null,
-      splitMethod: "equal",
-    },
+    }),
+    content: contentV1(title, { occurredOn: "2026-12-27" }),
     epochKey: await importAeadKey(GROUP_KEY),
     signingKey: await importSigningKey(keys.raimundo.identity.privatePkcs8),
     prevHash: new Uint8Array(32),
@@ -286,19 +239,17 @@ async function storeBill(title: string, totalCents: number, shares: [zilda: numb
     signature: toPgBytea(sealed.signature),
   });
   server.contents.push({ expenseId, versionNo, epoch, createdAt, contentCt: toPgBytea(sealed.contentCt) });
-  server.events.push({
-    id: server.events.length + 1,
-    groupId: GROUP,
-    actorId: OTHER,
-    kind: "expense_created",
-    expenseId,
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
-    createdAt,
-    actor: raimundo,
-    ledgerPosition: { seq: position, versionNo: 1 },
-  });
+  server.events.push(
+    ledgerEvent({
+      id: server.events.length + 1,
+      groupId: GROUP,
+      actorId: OTHER,
+      expenseId,
+      createdAt,
+      actor: raimundo,
+      ledgerPosition: { seq: position, versionNo: 1 },
+    }),
+  );
 }
 
 async function raimundoPays(
@@ -338,14 +289,9 @@ beforeEach(async () => {
   await Promise.all([wipeKeystore(ME), wipeLedgerCache()]);
   keys = { zilda: await makeKeys(), raimundo: await makeKeys() };
   server = {
-    facts: [ME, OTHER].map((userId, index) => ({
-      kind: "membership",
-      seq: index + 1,
-      groupId: GROUP,
-      userId,
-      change: "accepted",
-      createdAt: AT,
-    })),
+    facts: [ME, OTHER].map((userId, index) =>
+      membershipFact({ seq: index + 1, groupId: GROUP, userId, createdAt: AT }),
+    ),
     contents: [],
     messages: [],
     events: [],

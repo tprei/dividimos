@@ -18,22 +18,16 @@ import { invalidateReadAttempts } from "@/store/read-status";
 import { type Generated, keyRow, ME, OTHER } from "@/test/keys-test-fixtures";
 import { router } from "@/test/next-navigation";
 import { GroupsListContent } from "./groups-list-content";
+import { signedInUser, membership } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
+import { membershipFact } from "@/test/fact-fixtures";
 vi.mock("react-hot-toast");
 
 const AT = "2026-12-27T19:20:00.000Z";
 const SOON = { timeout: 10_000 };
 const NO_ANSWER = "Não deu para falar com o servidor. Tente de novo.";
 
-const zuleide: Me = {
-  id: ME,
-  handle: "zuleide",
-  name: "Zuleide Prado",
-  avatarUrl: null,
-  isBot: false,
-  email: "zuleide@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const zuleide: Me = signedInUser({ id: ME, handle: "zuleide", name: "Zuleide Prado" });
 const benedito: Person = { id: OTHER, handle: "bene", name: "Benedito Faria", avatarUrl: null, isBot: false };
 
 type StoredGroup = {
@@ -63,27 +57,14 @@ function metadata(groupId: string): SealedGroupLedgerMetadata {
   const group = server.get(groupId);
   if (group === undefined) throw new RequestError("not_a_member");
   const { id, handle, name, avatarUrl, isBot } = zuleide;
-  return {
-    group: { id: groupId, kind: "group", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 1, createdAt: AT },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [{ id, handle, name, avatarUrl, isBot }, ...group.others].map((user) => ({
-      groupId,
-      userId: user.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user,
-    })),
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
+  return sealedMetadata({
+    group: { id: groupId, creatorId: ME, createdAt: AT },
+    members: [{ id, handle, name, avatarUrl, isBot }, ...group.others].map((user) =>
+      membership(groupId, user, { acceptedAt: AT }),
+    ),
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile: group.profile,
-  };
+  });
 }
 
 function storeGroup(args: CreateArgs): unknown {
@@ -141,14 +122,9 @@ function answer(name: string, args: Args): unknown {
       return metadata(args.p_group_id);
     case "get_ledger_since": {
       const others = server.get(args.p_group_id)?.others ?? [];
-      const facts = [ME, ...others.map(({ id }) => id)].map((userId, index) => ({
-        kind: "membership",
-        seq: index + 1,
-        groupId: args.p_group_id,
-        userId,
-        change: "accepted",
-        createdAt: AT,
-      }));
+      const facts = [ME, ...others.map(({ id }) => id)].map((userId, index) =>
+        membershipFact({ seq: index + 1, groupId: args.p_group_id, userId, createdAt: AT }),
+      );
       return { facts: facts.slice(args.p_after_seq), ledgerVersion: facts.length, hasMore: false };
     }
     case "get_my_keyring_state":

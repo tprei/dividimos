@@ -9,6 +9,7 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
+import { signedInUser } from "@/test/store-fixtures";
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() }));
 vi.mock("@/groups/application/claim-guest", () => ({
   createGuestClaimToken: vi.fn(),
@@ -16,16 +17,7 @@ vi.mock("@/groups/application/claim-guest", () => ({
   revokeGuestClaimToken: vi.fn(),
 }));
 
-const me: Me = {
-  id: "user-me",
-  handle: "me_user",
-  name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
-  email: "me@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", handle: "me_user", name: "Eu Mesmo", email: "me@example.com" });
 
 const snapshot = {
   group: { id: "g1", kind: "group", name: "Viagem", creatorId: me.id },

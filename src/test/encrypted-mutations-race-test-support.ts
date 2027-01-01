@@ -30,6 +30,10 @@ import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
 import { startNewSession } from "@/shared/backend/session";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { expensePayload, expenseHeader } from "@/test/fixtures";
+import { membership } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
+import { moneyV1, contentV1, expenseMetadata } from "@/test/fact-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -113,29 +117,18 @@ function accountOf(userId: string): UnlockedAccount {
 
 function payloadFor(totalCents: number): ExpensePayload {
   const half = Math.floor(totalCents / 2);
-  return {
-    items: [],
+  return expensePayload({
     participants: [
       { kind: "user", userId: ME_ID },
       { kind: "user", userId: OTHER_ID },
     ],
     shares: [totalCents - half, half],
     payers: [{ participantIndex: 0, amountCents: totalCents }],
-    itemAssignments: null,
-  };
+  });
 }
 
 function headerFor(totalCents: number): ExpenseHeader {
-  return {
-    occurredOn: "2026-11-26",
-    title: `Conta ${totalCents}`,
-    merchantName: null,
-    expenseType: "single_amount",
-    totalCents,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-  };
+  return expenseHeader({ occurredOn: "2026-11-26", title: `Conta ${totalCents}`, totalCents });
 }
 
 function peerProfileOf(server: Server, viewerId: string): Person {
@@ -148,35 +141,13 @@ function peerProfileOf(server: Server, viewerId: string): Person {
 
 function metadataOf(server: Server, viewerId: string = ME_ID): SealedGroupLedgerMetadata {
   const profiles = [viewerId === SECOND_ID ? SECOND_PROFILE : ME_PROFILE, peerProfileOf(server, viewerId)];
-  return {
-    group: {
-      id: server.groupId,
-      kind: "group",
-      creatorId: profiles[0].id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: server.lastSeq,
-      createdAt: AT,
-    },
-    profile: { epoch: 1, revision: 1, ct: "\\x0102" },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: profiles.map((user) => ({
-      groupId: server.groupId,
-      userId: user.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user,
-    })),
+  return sealedMetadata({
+    group: { id: server.groupId, creatorId: profiles[0].id, ledgerVersion: server.lastSeq, createdAt: AT },
+    members: profiles.map((user) => membership(server.groupId, user, { acceptedAt: AT })),
     lastEventId: server.eventSeq,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: AT,
-    archivedAt: null,
     financialHistorySharedAt: AT,
-    formerMembers: [],
-  };
+  });
 }
 
 function sha256Hex(pgBytea: string): string {
@@ -219,9 +190,7 @@ async function sealPeerExpense(input: {
   const peerId = input.peerId ?? (authorId === ME_ID ? OTHER_ID : ME_ID);
   const author = accountOf(authorId);
   const half = Math.floor(totalCents / 2);
-  const money: MoneyV1 = {
-    v: 1,
-    expenseType: "single_amount",
+  const money: MoneyV1 = moneyV1({
     totalCents,
     participants: [
       { kind: "user", userId: authorId },
@@ -229,35 +198,17 @@ async function sealPeerExpense(input: {
     ],
     shares: [totalCents - half, half],
     payers: [{ participantIndex: 0, amountCents: totalCents }],
-    assignmentRoomId: null,
-  };
-  const content: ContentV1 = {
-    v: 1,
-    title: `Conta ${totalCents}`,
-    merchantName: null,
-    occurredOn: "2026-11-26",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    items: [],
-    itemAssignments: null,
-    splitMethod: null,
-  };
+  });
+  const content: ContentV1 = contentV1(`Conta ${totalCents}`, { occurredOn: "2026-11-26", splitMethod: null });
   const sealed = await sealExpenseVersion({
-    metadata: {
-      kind: "expense_version",
+    metadata: expenseMetadata({
       seq: 0,
       groupId: server.groupId,
       expenseId,
-      versionNo: 1,
       authorId,
-      authorGeneration: 1,
-      epoch: 1,
-      schemaVersion: 1,
-      lifecycle: "active",
       participantUserIds: [authorId, peerId].sort(),
-      guestIds: [],
       createdAt: AT,
-    },
+    }),
     money,
     content,
     epochKey: epochSecret,

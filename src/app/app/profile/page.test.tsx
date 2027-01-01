@@ -62,39 +62,13 @@ vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => (
 }));
 
 import ProfilePage from "./page";
+import { signedInUser } from "@/test/store-fixtures";
 
-const userA: Me = {
-  id: "u1",
-  name: "Ana Costa",
-  handle: "anacosta",
-  email: "ana@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const userA: Me = signedInUser({ id: "u1", name: "Ana Costa", handle: "anacosta", email: "ana@test.com" });
 
-const userB: Me = {
-  id: "u2",
-  name: "Bruno Lima",
-  handle: "brunolima",
-  email: "bruno@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const userB: Me = signedInUser({ id: "u2", name: "Bruno Lima", handle: "brunolima", email: "bruno@test.com" });
 
-const userWithoutPix: Me = {
-  id: "u3",
-  name: "Carla Dias",
-  handle: "carladias",
-  email: "carla@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const userWithoutPix: Me = signedInUser({ id: "u3", name: "Carla Dias", handle: "carladias", email: "carla@test.com" });
 
 beforeEach(() => {
   vi.resetAllMocks();

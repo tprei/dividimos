@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeExpenseDetail } from "@/test/fixtures";
+import { makeExpenseDetail, readHealth } from "@/test/fixtures";
 import { balance, dmSnapshot, me, member, readyReads, snapshot, summary } from "@/test/store-fixtures";
 import { useAppStore } from "../../store/app-store";
 import {
@@ -260,13 +260,7 @@ describe("selectRecordedExpenseDetail", () => {
   const detail = makeExpenseDetail({ expense: { lastRecordedVersionNo: 5 } });
 
   function healthAt(lastRecordedVersionNo: number) {
-    return {
-      invalidLatest: false,
-      unsupported: false,
-      contentInconsistent: false,
-      chainValid: true,
-      lastRecordedVersionNo,
-    };
+    return readHealth({ lastRecordedVersionNo });
   }
 
   it("returns the detail when health records the same version", () => {

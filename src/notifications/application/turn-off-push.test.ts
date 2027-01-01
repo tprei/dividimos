@@ -8,23 +8,20 @@ import {
   retryPendingPushDetaches,
 } from "./turn-off-push";
 import { __resetServiceWorkerForTests } from "@/notifications/infrastructure/service-worker";
+import { signedInUser } from "@/test/store-fixtures";
 
 function setAccount(id: string): void {
   useAppStore.setState({
-    me: {
+    me: signedInUser({
       id,
       handle: id,
       name: "Alguém",
-      avatarUrl: null,
-      isBot: false,
-      email: `${id}@example.com`,
-      onboarded: true,
       notificationPreferences: {
         expenses: true,
         settlements: true,
         nudges: true,
       },
-    },
+    }),
   });
 }
 const originalNavigator = globalThis.navigator;

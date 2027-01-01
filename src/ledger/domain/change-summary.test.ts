@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildChangeSummary } from "./change-summary";
 import type { MoneyV1, ParticipantV1 } from "./facts";
+import { moneyV1 } from "@/test/fact-fixtures";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const gid = (n: number): string => `10000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -15,15 +16,13 @@ function money(input: {
   payers: { participantIndex: number; amountCents: number }[];
   totalCents?: number;
 }): MoneyV1 {
-  return {
-    v: 1,
+  return moneyV1({
     expenseType: "itemized",
     totalCents: input.totalCents ?? input.shares.reduce((sum, cents) => sum + cents, 0),
     participants: input.participants,
     shares: input.shares,
     payers: input.payers,
-    assignmentRoomId: null,
-  };
+  });
 }
 
 const twoUsers = () =>

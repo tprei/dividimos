@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import type { DebtRow } from "@/groups/domain/debts";
 import { DebtPayButton } from "./debt-pay-button";
+import { debtRow } from "@/test/store-fixtures";
 
 const mutations = vi.hoisted(() => ({
   recordSettlement: vi.fn().mockResolvedValue({ eventId: 1 }),
@@ -27,20 +28,17 @@ vi.mock("@/settlements/ui/pay/pix-qr-modal", () => ({
 }));
 
 function debt(overrides: Partial<DebtRow> = {}): DebtRow {
-  return {
+  return debtRow({
     groupId: "g-1",
     groupName: "Viagem",
-    isDm: false,
     counterpartyKind: "user",
     counterpartyId: "bia",
     counterpartyName: "Bia Ramos",
     counterpartyHandle: "bia",
-    counterpartyAvatarUrl: null,
-    counterpartyDeparted: false,
     amountCents: 5000,
     direction: "owes",
     ...overrides,
-  };
+  });
 }
 
 const caio = { counterpartyId: "caio", counterpartyName: "Caio Lima", counterpartyHandle: "caio" };

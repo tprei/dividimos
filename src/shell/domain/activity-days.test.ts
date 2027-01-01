@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GroupEvent } from "@/conversations/domain/message";
 import { activityDays } from "./activity-days";
+import { groupEvent } from "@/test/conversation-fixtures";
 
 process.env.TZ = "UTC";
 
@@ -10,19 +11,7 @@ function event(
   createdAt: string,
   kind: GroupEvent["kind"] = "expense_created",
 ): GroupEvent {
-  return {
-    id,
-    groupId,
-    actorId: "ana",
-    kind,
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: "ana",
-    payload: {},
-    createdAt,
-    actor: null,
-    expenseTitle: null,
-  };
+  return groupEvent({ id, groupId, actorId: "ana", kind, subjectUserId: "ana", createdAt });
 }
 
 describe("activityDays", () => {

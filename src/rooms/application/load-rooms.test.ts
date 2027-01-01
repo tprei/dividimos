@@ -17,6 +17,9 @@ import type * as VendorCharges from "@/settlements/application/open-charges";
 import { loadReceivedTodayCents, openChargePage, vendorAccount } from "@/settlements/application/open-charges";
 import { RequestError } from "@/shared/kernel/request-error";
 import { startNewSession } from "@/shared/backend/session";
+import { signedInUser, snapshot as sharedSnapshot, membership } from "@/test/store-fixtures";
+import { openRoom as sharedOpenRoom, roomSummary } from "@/test/room-domain-fixtures";
+import { charge } from "@/test/settlement-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -37,82 +40,37 @@ vi.mock("@/settlements/application/open-charges", async (importOriginal) => ({
   loadReceivedTodayCents: vi.fn(),
 }));
 
-const ME: Me = {
+const ME: Me = signedInUser({
   id: "user-me",
   handle: "me_user",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
   email: "me@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 function snapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId: ME.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+  return sharedSnapshot(groupId, {
+    group: { name: "Viagem", creatorId: ME.id, ledgerVersion, createdAt: "2026-01-01T00:00:00.000Z" },
     lastEventId: ledgerVersion,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00.000Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 function openRoom(): OpenRoom {
-  return {
+  return sharedOpenRoom({
     id: "00000000-0000-4000-8000-000000000009",
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
-    title: "Almoço",
-    occurredOn: "2026-09-19",
     totalCents: 111,
     host: { id: "user-me", handle: "me_user", name: "Eu Mesmo", avatarUrl: null, isBot: false },
     createdAt: "2026-09-19T12:00:00.000Z",
     itemCount: 2,
-    ownedItemCount: 0,
-    claimers: [],
-    expenseId: null,
-    joined: false,
-  };
+  });
 }
 
 function memberSnapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
   return {
     ...snapshot(groupId, ledgerVersion),
-    members: [
-      {
-        groupId,
-        userId: ME.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: "2026-01-01T00:00:00.000Z",
-        user: ME,
-      },
-    ],
+    members: [membership(groupId, ME, { acceptedAt: "2026-01-01T00:00:00.000Z" })],
   };
 }
 
@@ -157,16 +115,7 @@ describe("loadGroup", () => {
     const dm = { ...member, group: { ...member.group, kind: "dm" as const } };
     const invited = {
       ...dm,
-      members: [
-        {
-          groupId: "g1",
-          userId: ME.id,
-          status: "invited" as const,
-          invitedBy: null,
-          acceptedAt: null,
-          user: ME,
-        },
-      ],
+      members: [membership("g1", ME, { status: "invited" as const })],
     };
     useAppStore.setState({ me: ME, groups: { g1: invited } });
 
@@ -240,16 +189,7 @@ describe("loadOpenRooms", () => {
     const dm = { ...member, group: { ...member.group, kind: "dm" as const } };
     const invited = {
       ...dm,
-      members: [
-        {
-          groupId: "g1",
-          userId: ME.id,
-          status: "invited" as const,
-          invitedBy: null,
-          acceptedAt: null,
-          user: ME,
-        },
-      ],
+      members: [membership("g1", ME, { status: "invited" as const })],
     };
 
     useAppStore.setState({ me: ME, groups: { g1: dm } });
@@ -301,12 +241,10 @@ describe("loadOpenRooms", () => {
 
 describe("loadHostedRooms", () => {
   function hosted(ownedItemCount: number): RoomSummary {
-    return {
+    return roomSummary({
       id: "00000000-0000-4000-8000-000000000009",
       groupId: null,
-      status: "open",
       revision: ownedItemCount + 1,
-      locked: false,
       title: "Bar do Zé",
       occurredOn: "2026-09-27",
       totalCents: 111,
@@ -314,9 +252,7 @@ describe("loadHostedRooms", () => {
       createdAt: "2026-09-27T12:00:00.000Z",
       itemCount: 2,
       ownedItemCount,
-      claimers: [],
-      expenseId: null,
-    };
+    });
   }
 
   beforeEach(() => {
@@ -459,16 +395,14 @@ describe("loadMyOpenRooms", () => {
 
 describe("loadCharges", () => {
   const ACCOUNT = {} as UnlockedAccount;
-  const CHARGE: Charge = {
-    id: "vc-1",
+  const CHARGE: Charge = charge({
     userId: ME.id,
-    locked: false,
     amountCents: 2500,
     description: "Ingresso",
     status: "received",
     createdAt: "2026-09-01T12:00:00.000Z",
     confirmedAt: "2026-09-01T12:05:00.000Z",
-  };
+  });
   const PAGE: ChargePage = {
     charges: [CHARGE],
     nextCursor: null,

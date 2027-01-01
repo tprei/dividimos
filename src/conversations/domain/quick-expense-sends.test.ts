@@ -3,17 +3,9 @@ import { buildResult } from "@/conversations/domain/quick-charge-rules";
 import type { DmBuild, QuickSplitForm } from "@/conversations/domain/quick-expense";
 import type { Me, Person } from "@/people/domain/person";
 import { buildChargeSend, buildSplitSend } from "./quick-expense-sends";
+import { signedInUser } from "@/test/store-fixtures";
 
-const me: Me = {
-  id: "ana",
-  handle: "ana",
-  name: "Ana Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "ana", handle: "ana", name: "Ana Souza" });
 const bia: Person = { id: "bia", handle: "bia", name: "Bia Ramos", avatarUrl: null, isBot: false };
 
 function form(overrides: Partial<QuickSplitForm> = {}): QuickSplitForm {

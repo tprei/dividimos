@@ -8,6 +8,7 @@ import type { Me } from "@/people/domain/person";
 import { PushFailure } from "@/shared/kernel/push-failure";
 import { useAppStore } from "@/store/app-store";
 import { PromptRow } from "./prompt-row";
+import { signedInUser } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("@/notifications/ui/use-push-notifications", () => ({
@@ -37,16 +38,7 @@ const ANDROID =
 
 function signIn(id: string) {
   useAppStore.setState({
-    me: {
-      id,
-      name: "Ana",
-      handle: "ana",
-      email: "ana@test.com",
-      avatarUrl: null,
-      isBot: false,
-      onboarded: true,
-      notificationPreferences: {},
-    } satisfies Me,
+    me: signedInUser({ id, name: "Ana", handle: "ana", email: "ana@test.com" }) satisfies Me,
   });
 }
 

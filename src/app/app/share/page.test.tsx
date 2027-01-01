@@ -9,7 +9,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { router, syncHistoryWithSearchParams } from "@/test/history-navigation";
 import { pngFile, shareImage } from "@/test/shared-image";
-import { balance, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { balance, me, namedMember, readyReads, snapshot, guestBalance } from "@/test/store-fixtures";
 import SharePage from "./page";
 
 const recordSettlement = vi.hoisted(() => vi.fn());
@@ -33,11 +33,7 @@ const bar = group("bar", "Bar de quinta", {
 const trip = group("trip", "Viagem", {
   members: [mine, namedMember("nina", "accepted", "Nina Teles"), namedMember("bia", "accepted", "Bia Ferraz")],
   guests: [{ id: "leo", displayName: "Leo", expenseId: "e1", billCount: 1 }],
-  balances: [
-    balance(me.id, 11_000),
-    balance("nina", -8_000),
-    { kind: "guest", participantId: "leo", netCents: -3_000 },
-  ],
+  balances: [balance(me.id, 11_000), balance("nina", -8_000), guestBalance("leo", -3_000)],
 });
 
 function openWith(

@@ -27,6 +27,7 @@ import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from 
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { GroupExpensesSection } from "./group-expenses-section";
+import { moneyV1 } from "@/test/fact-fixtures";
 
 const BILLS = 24;
 const billId = (n: number): string => `31000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -49,9 +50,7 @@ function dudaRecords(input: {
 }): DecryptedExpenseVersion {
   const { n, seq, versionNo, totalCents } = input;
   const half = totalCents / 2;
-  const money: MoneyV1 = {
-    v: 1,
-    expenseType: "single_amount",
+  const money: MoneyV1 = moneyV1({
     totalCents,
     participants: [
       { kind: "user", userId: PEER },
@@ -59,8 +58,7 @@ function dudaRecords(input: {
     ],
     shares: [half, half],
     payers: [{ participantIndex: 0, amountCents: totalCents }],
-    assignmentRoomId: null,
-  };
+  });
   return {
     ...expenseVersion({
       groupId: GROUP,
@@ -77,9 +75,7 @@ function dudaRecords(input: {
 }
 
 function boatWithGuest(seq: number): DecryptedExpenseVersion {
-  const money: MoneyV1 = {
-    v: 1,
-    expenseType: "single_amount",
+  const money: MoneyV1 = moneyV1({
     totalCents: 9_000,
     participants: [
       { kind: "user", userId: PEER },
@@ -87,8 +83,7 @@ function boatWithGuest(seq: number): DecryptedExpenseVersion {
     ],
     shares: [4_500, 4_500],
     payers: [{ participantIndex: 0, amountCents: 9_000 }],
-    assignmentRoomId: null,
-  };
+  });
   return {
     ...dudaRecords({ n: 4, seq, versionNo: 1, totalCents: 9_000 }),
     participantUserIds: [PEER],

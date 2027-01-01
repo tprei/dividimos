@@ -5,6 +5,7 @@ import { GroupProfileView } from "./group-profile-view";
 import { useAppStore } from "@/store/app-store";
 import type { GroupAvatar, GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
+import { signedInUser, acceptedMembers, snapshot as sharedSnapshot } from "@/test/store-fixtures";
 
 const mockReadGroupPhoto = vi.hoisted(() => vi.fn());
 
@@ -32,16 +33,7 @@ vi.mock("@/groups/application/invite-member", () => ({
   inviteMember: vi.fn(),
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1" });
 
 const groupId = "g1";
 const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
@@ -51,51 +43,14 @@ const createObjectURL = vi.fn(() => `blob:http://localhost/group-photo-${++objec
 const revokeObjectURL = vi.fn();
 
 function snapshot(avatar: GroupAvatar): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId: "user-1",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      {
-        groupId,
-        userId: "user-1",
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
-      },
-      {
-        groupId,
-        userId: "user-2",
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false },
-      },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+  return sharedSnapshot(groupId, {
+    group: { name: "Viagem", creatorId: "user-1" },
+    members: acceptedMembers(
+      groupId,
+      { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
+      { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false },
+    ),
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
     overview: {
       avatar,
       spending: {
@@ -112,7 +67,7 @@ function snapshot(avatar: GroupAvatar): GroupSnapshot {
         ],
       },
     },
-  };
+  });
 }
 
 function renderProfile(avatar: GroupAvatar = { kind: "initials" }, shownGroupId = groupId) {

@@ -1,15 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseVoiceExpenseCommand, transcribeVoiceAudio } from "./capture-voice";
 import type { SpokenExpense } from "../domain/parsed-expense";
+import { spokenExpense } from "@/test/receipt-fixtures";
 
-const result: SpokenExpense = {
+const result: SpokenExpense = spokenExpense({
   title: "Uber",
   amountCents: 2500,
-  expenseType: "single_amount",
-  items: [],
   participants: [{ spokenName: "João", matchedHandle: "joao", confidence: "high" }],
-  merchantName: null,
-};
+});
 
 describe("parseVoiceExpenseCommand", () => {
   afterEach(() => {

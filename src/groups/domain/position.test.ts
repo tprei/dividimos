@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import { groupNetCents } from "./position";
+import { snapshot as sharedSnapshot } from "@/test/store-fixtures";
 
 const me: Person = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const bob: Person = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
@@ -11,36 +12,13 @@ function member(user: Person, status: "accepted" | "invited") {
 }
 
 function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Viagem",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return sharedSnapshot("g1", {
+    group: { name: "Viagem" },
     members: [member(me, "accepted"), member(bob, "accepted")],
     balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: null,
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
     ...overrides,
-  };
+  });
 }
 
 describe("groupNetCents", () => {

@@ -6,6 +6,8 @@ import { CHARGES_READ_KEY } from "@/store/read-keys";
 import type { Me } from "@/people/domain/person";
 import type { Charge } from "@/settlements/domain/charge";
 import { loadCharges } from "@/settlements/application/load-charges";
+import { signedInUser } from "@/test/store-fixtures";
+import { charge as sharedCharge } from "@/test/settlement-fixtures";
 
 vi.mock("@/settlements/application/load-charges", () => ({
   loadCharges: vi.fn(async () => {}),
@@ -15,16 +17,7 @@ vi.mock("@/settlements/application/charge-someone", () => ({
   retryPendingChargeCancellations: vi.fn(async () => {}),
 }));
 
-const me: Me = {
-  id: "u-1",
-  handle: "ana",
-  name: "Ana Costa",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "u-1", handle: "ana", name: "Ana Costa" });
 
 describe("ChargeHistoryList", () => {
   beforeEach(() => {
@@ -39,26 +32,22 @@ describe("ChargeHistoryList", () => {
   });
 
   it("renders charges from store with amount and status", () => {
-    const charge1: Charge = {
+    const charge1: Charge = sharedCharge({
       id: "vc-1",
       userId: "u-1",
-      locked: false,
       amountCents: 2500,
       description: "Almoço",
       status: "received",
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
-    };
-    const charge2: Charge = {
+    });
+    const charge2: Charge = sharedCharge({
       id: "vc-2",
       userId: "u-1",
-      locked: false,
       amountCents: 1500,
       description: "Café",
-      status: "pending",
       createdAt: new Date().toISOString(),
-      confirmedAt: null,
-    };
+    });
 
     useAppStore.getState().applyChargePage(
       {
@@ -106,16 +95,15 @@ describe("ChargeHistoryList", () => {
   });
 
   it("counts received rows when no server page has landed, locked ones included", () => {
-    const received: Charge = {
+    const received: Charge = sharedCharge({
       id: "vc-6",
       userId: "u-1",
-      locked: false,
       amountCents: 700,
       description: "Lanche",
       status: "received",
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
-    };
+    });
     const lockedReceived: Charge = {
       id: "vc-7",
       userId: "u-1",
@@ -124,16 +112,13 @@ describe("ChargeHistoryList", () => {
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
     };
-    const pending: Charge = {
+    const pending: Charge = sharedCharge({
       id: "vc-8",
       userId: "u-1",
-      locked: false,
       amountCents: 500,
       description: "Água",
-      status: "pending",
       createdAt: new Date().toISOString(),
-      confirmedAt: null,
-    };
+    });
     for (const charge of [received, lockedReceived, pending]) {
       useAppStore.getState().upsertVendorCharge(charge);
     }
@@ -162,16 +147,15 @@ describe("ChargeHistoryList", () => {
   });
 
   it("reports the server's counts rather than the loaded page", () => {
-    const charge: Charge = {
+    const charge: Charge = sharedCharge({
       id: "vc-3",
       userId: "u-1",
-      locked: false,
       amountCents: 5000,
       description: "Jantar",
       status: "received",
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
-    };
+    });
 
     useAppStore.getState().applyChargePage(
       {
@@ -192,16 +176,14 @@ describe("ChargeHistoryList", () => {
   });
 
   it("shows Carregando… on Carregar mais while the next page loads", async () => {
-    const charge: Charge = {
+    const charge: Charge = sharedCharge({
       id: "vc-1",
       userId: "u-1",
-      locked: false,
       amountCents: 5000,
       description: "Jantar",
       status: "received",
-      createdAt: "2026-01-01T10:00:00Z",
       confirmedAt: "2026-01-01T10:00:00Z",
-    };
+    });
     useAppStore.getState().applyChargePage(
       {
         charges: [charge],
@@ -230,16 +212,7 @@ describe("ChargeHistoryList", () => {
   });
 
   it("moves the header counts as charges are recorded and confirmed here, without a reload", async () => {
-    const pending: Charge = {
-      id: "vc-5",
-      userId: "u-1",
-      locked: false,
-      amountCents: 900,
-      description: "Café",
-      status: "pending",
-      createdAt: "2026-01-01T10:00:00Z",
-      confirmedAt: null,
-    };
+    const pending: Charge = sharedCharge({ id: "vc-5", userId: "u-1", amountCents: 900, description: "Café" });
     useAppStore
       .getState()
       .applyChargePage({ charges: [pending], nextCursor: null, complete: true, total: 1, receivedCount: 0 }, true);
@@ -261,16 +234,15 @@ describe("ChargeHistoryList", () => {
   });
 
   it.each(["ready", "error"] as const)("shows an unavailable total, not zero, after a %s read", (status) => {
-    const charge: Charge = {
+    const charge: Charge = sharedCharge({
       id: "vc-4",
       userId: "u-1",
-      locked: false,
       amountCents: 1000,
       description: "Doce",
       status: "received",
       createdAt: new Date().toISOString(),
       confirmedAt: new Date().toISOString(),
-    };
+    });
 
     useAppStore.getState().applyChargePage(
       {
