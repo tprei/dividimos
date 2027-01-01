@@ -110,13 +110,16 @@ export function respondWith(handlers: Record<string, () => unknown>): void {
   });
 }
 
+const expenseAck = () => ({
+  expenseId: EXPENSE,
+  versionNo: lastCallArgs().p_version_no,
+  ledgerVersion: 7,
+  eventId: 41,
+});
+
 export const ACKS = {
-  append_expense_version: () => ({
-    expenseId: EXPENSE,
-    versionNo: lastCallArgs().p_version_no,
-    ledgerVersion: 7,
-    eventId: 41,
-  }),
+  append_expense_version: expenseAck,
+  append_corrected_expense_version: expenseAck,
   append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: 42 }),
   append_settlement_void: () => ({ ledgerVersion: 9, eventId: 43 }),
 };
@@ -205,10 +208,12 @@ export function newExpense(): { groupId: string; expenseId: string; clientId: st
   return { groupId: GROUP, expenseId: EXPENSE, clientId: CLIENT };
 }
 
+/** The arguments of the last call. A write tied to one exact ledger carries the bill's version inside them. */
 export function lastCallArgs(): Record<string, unknown> {
   const calls = vi.mocked(rpc).mock.calls;
   expect(calls.length).toBeGreaterThan(0);
-  return calls[calls.length - 1][1] as Record<string, unknown>;
+  const args = calls[calls.length - 1][1] as Record<string, unknown>;
+  return (args.p_version as Record<string, unknown> | undefined) ?? args;
 }
 
 export function callArgs(index: number): Record<string, unknown> {

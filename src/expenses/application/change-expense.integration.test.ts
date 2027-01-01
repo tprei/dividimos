@@ -1,18 +1,27 @@
 import "fake-indexeddb/auto";
-import { describe, expect, it, vi } from "vitest";
-import { editExpense } from "@/expenses/application/save-expense";
-import { newEditIntent } from "@/ledger/application/write-intent";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { deleteExpense, editExpense } from "@/expenses/application/save-expense";
+import { newDeleteIntent, newEditIntent } from "@/ledger/application/write-intent";
+import { billDeletion } from "@/settlements/domain/bill-deletion";
 import { debtsToViewerAfter } from "@/settlements/domain/debts-after";
 import { agreedCorrections, guestRefunds } from "@/settlements/domain/guest-refund";
+import { recordSettlement } from "@/settlements/application/save-payment";
 import { useAppStore } from "@/store/app-store";
 import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
+import type { E2eeActor } from "@/test/e2ee-actor";
 import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { guestPays, openApp } from "@/test/hooked-browser-app";
+import { host } from "@/test/hooked-browser";
 
 vi.mock("@supabase/ssr", async () => {
   const { hookedBrowserClient } = await import("@/test/hooked-browser");
   return { createBrowserClient: hookedBrowserClient };
+});
+
+beforeEach(() => {
+  host.offline = false;
+  host.onWrite = null;
 });
 
 async function anaAndBia() {
@@ -22,7 +31,69 @@ async function anaAndBia() {
   return { ana, bia, groupId, anaActor, biaActor };
 }
 
+/** The delete question as Ana reads it now. */
+function askToDelete(groupId: string, expenseId: string, viewerId: string) {
+  const group = useAppStore.getState().groups[groupId];
+  const deletion = billDeletion(group, expenseId, viewerId);
+  const corrections = agreedCorrections(
+    deletion?.refunds ?? [],
+    viewerId,
+    { expenseId, shares: new Map() },
+    {
+      shown: deletion?.debtsAfter ?? [],
+      on: (money) => billDeletion({ ...group, ...money }, expenseId, viewerId)?.debtsAfter ?? [],
+    },
+  );
+  return newDeleteIntent({ groupId, expenseId, corrections });
+}
+
+const lifecycleOf = async (actor: E2eeActor, groupId: string, expenseId: string) =>
+  (await actor.sync(groupId)).expenses.get(expenseId)?.current?.lifecycle;
+
 describe.skipIf(!isIntegrationTestReady)("changing a bill while somebody records a payment", () => {
+  it.each(["before the delete is prepared", "while the delete is on its way"])(
+    "keeps a bill that was paid %s, so the payment can be undone first",
+    async (moment) => {
+      const { ana, bia, groupId, anaActor, biaActor } = await anaAndBia();
+      const bill = splitExpense(groupId, [ana.id, bia.id], [300, 700]);
+      await anaActor.createExpense(bill);
+      await openApp(anaActor, groupId);
+      const deletion = askToDelete(groupId, bill.expenseId, ana.id);
+      const pay = () =>
+        recordSettlement({
+          groupId,
+          operationId: crypto.randomUUID(),
+          from: { kind: "user", id: bia.id },
+          toUserId: ana.id,
+          amountCents: 700,
+          billId: bill.expenseId,
+        });
+      if (moment === "before the delete is prepared") await pay();
+      else
+        host.onWrite = async () => {
+          await pay();
+          return "arrives";
+        };
+
+      await expect(deleteExpense(deletion)).rejects.toMatchObject({ code: "refund_changed" });
+
+      expect(await lifecycleOf(biaActor, groupId, bill.expenseId)).toBe("active");
+    },
+  );
+
+  it("asks again instead of deleting once Ana would owe what Bia paid meanwhile", async () => {
+    const { ana, bia, groupId, anaActor, biaActor } = await anaAndBia();
+    const bill = splitExpense(groupId, [ana.id, bia.id], [300, 700]);
+    await anaActor.createExpense(bill);
+    await openApp(anaActor, groupId);
+    const deletion = askToDelete(groupId, bill.expenseId, ana.id);
+
+    await biaActor.recordSettlement(payment({ groupId, fromId: bia.id, toUserId: ana.id, amountCents: 700 }));
+
+    await expect(deleteExpense(deletion)).rejects.toMatchObject({ code: "refund_changed" });
+    expect(await lifecycleOf(biaActor, groupId, bill.expenseId)).toBe("active");
+  });
+
   it("asks again instead of saving once somebody would owe Ana what the dialog did not show", async () => {
     const { ana, bia, groupId, anaActor, biaActor } = await anaAndBia();
     const guestId = crypto.randomUUID();

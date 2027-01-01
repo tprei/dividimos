@@ -40,6 +40,7 @@ import {
 } from "@/ledger/application/append-fact";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { guestIdsOf } from "@/ledger/domain/fact-rules";
+import { paymentsOf } from "@/ledger/domain/ledger-views";
 import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
 import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 
@@ -215,6 +216,13 @@ function correctionsOf(
   state: GroupLedgerState,
 ): Promise<PreparedRefund> | null {
   if (intent.kind === "restore_expense") return null;
+  if (intent.kind === "delete_expense") {
+    // A deleted bill takes no payment with it, so each has to be undone first. The write goes on this exact ledger,
+    // and one that lands meanwhile has it prepared and checked again.
+    if (paymentsOf(state).some(({ expenseId }) => expenseId === intent.targetId))
+      throw new RequestError("refund_changed");
+    return prepareRefund(state, intent.corrections ?? NO_CORRECTIONS);
+  }
   if (intent.corrections !== null) return prepareRefund(state, intent.corrections);
   const before = state.expenses.get(intent.targetId)?.current?.money;
   return listsOpenGuest(state, [before, base.money]) ? prepareRefund(state, NO_CORRECTIONS) : null;
