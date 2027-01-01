@@ -9,8 +9,10 @@ import {
   voidArgs,
   type VoidResult,
 } from "@/test/rpc-ledger-settlement-test-support";
+import { raceOnGroupLock } from "@/test/db-race-barrier";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {
+  acceptInvitation,
   anonymousVisitor,
   authenticateAs,
   queryRows,
@@ -456,6 +458,46 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       await appendSettlement(brunoClient, groupId, { fromId: bruno.id, toUserId: alice.id });
 
       await expect(rpcErrorCode(brunoClient, "append_settlement", args)).resolves.toBe("stale_version");
+      expect(await paymentsIn(groupId)).toBe(1);
+    });
+
+    it("refuses once another payment was undone, and stores nothing", async () => {
+      const { groupId } = await billedGroup();
+      const paid = await appendSettlement(brunoClient, groupId, { fromId: bruno.id, toUserId: alice.id });
+      await rpcOk<VoidResult>(aliceClient, "append_settlement_void", voidArgs(paid.settlementId));
+
+      await expect(rpcErrorCode(brunoClient, "append_settlement", payingAt(groupId, paid.ledgerVersion))).resolves.toBe(
+        "stale_version",
+      );
+      expect(await paymentsIn(groupId)).toBe(1);
+    });
+
+    it("refuses once a member joined, and stores nothing", async () => {
+      const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno], invited: [carla] });
+      const bill = await appendVersion(aliceClient, groupId, { participants: sortedIds([alice.id, bruno.id]) });
+      await acceptInvitation(carla, groupId);
+
+      await expect(rpcErrorCode(brunoClient, "append_settlement", payingAt(groupId, bill.ledgerVersion))).resolves.toBe(
+        "stale_version",
+      );
+      expect(await paymentsIn(groupId)).toBe(0);
+    });
+
+    it("stores only one of two payments sent at once from the same ledger", async () => {
+      const { groupId, lastSeq } = await billedGroup();
+
+      const { result, contention } = await raceOnGroupLock(
+        process.env.SUPABASE_DB_URL ?? "",
+        { groupId, queryContains: ["append_settlement"], expectedLockWaiters: 2 },
+        () =>
+          Promise.all([
+            brunoClient.rpc("append_settlement", payingAt(groupId, lastSeq)),
+            brunoClient.rpc("append_settlement", payingAt(groupId, lastSeq)),
+          ]),
+      );
+
+      expect(contention.observed).toBe(true);
+      expect(result.map(({ error }) => error?.message ?? "stored").sort()).toEqual(["stale_version", "stored"]);
       expect(await paymentsIn(groupId)).toBe(1);
     });
 
