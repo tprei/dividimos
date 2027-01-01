@@ -26,7 +26,21 @@ describe("planEpisode", () => {
     expect(() => planEpisode({ seed: 1, memberCount: 1, steps: 4 })).toThrow(/at least two members/);
   });
 
-  it("closes every journey at zero and proposes only legal actions", () => {
+  it("tries a payment above the debt now and then, and mostly pays within it", () => {
+    const tried = Array.from({ length: 100 }, (_, index) =>
+      planEpisode({ seed: index + 1, memberCount: 4, steps: 12 }),
+    ).flatMap((plan) =>
+      plan.actions
+        .slice(0, plan.actions.length - plan.closingActions)
+        .flatMap((action) => (action.kind === "settle" ? [action.aboveDebt] : [])),
+    );
+    const above = tried.filter(Boolean).length;
+
+    expect(above).toBeGreaterThan(20);
+    expect(above * 3).toBeLessThan(tried.length);
+  });
+
+  it("closes every journey at zero and proposes only legal actions, besides payments the model refuses", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 2 ** 31 - 1 }),
@@ -97,17 +111,17 @@ describe("planEpisode", () => {
                 expect(action.actor === action.from || action.actor === action.to).toBe(true);
                 expect(action.amountCents).toBeGreaterThanOrEqual(1);
                 expect(action.amountCents).toBeLessThanOrEqual(99_999_999);
-                if (!action.allowOverpay) {
-                  expect(netOf(action.from)).toBeLessThan(0);
-                  expect(netOf(action.to)).toBeGreaterThan(0);
+                expect(netOf(action.from)).toBeLessThan(0);
+                expect(netOf(action.to)).toBeGreaterThan(0);
+                // Without the payer's consent, a payment stays within what the receiver is owed too.
+                expect(action.allowOverpay || action.amountCents <= netOf(action.to)).toBe(true);
+                if (action.aboveDebt) {
+                  expect(action.amountCents).toBeGreaterThan(-netOf(action.from));
+                  expect(factsAfter(plan, index + 1, ids)).toEqual(before);
+                } else {
                   expect(action.amountCents).toBeLessThanOrEqual(-netOf(action.from));
-                  expect(action.amountCents).toBeLessThanOrEqual(netOf(action.to));
+                  seenSettlements.set(action.key, { confirmed: true, from: action.from, to: action.to });
                 }
-                seenSettlements.set(action.key, {
-                  confirmed: true,
-                  from: action.from,
-                  to: action.to,
-                });
                 break;
               }
               case "void": {
