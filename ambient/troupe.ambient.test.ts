@@ -243,14 +243,14 @@ describe("bot troupe", () => {
     const recorded = expect.objectContaining({ kind: "settlement", settlementId, bill: null });
     const allGroups = await payer.client.rpc("get_ledger_portfolio_since", {
       p_known: [{ groupId: troupe.groupId, afterSeq, digest: null }],
-      p_fact_limit: 100, p_chat_version: 1, p_fact_version: 2,
+      p_fact_limit: 100, p_chat_version: 1, p_fact_version: 3,
     });
     expect(allGroups.error).toBeNull();
     const house = Portfolio.parse(allGroups.data).groups.find(({ groupId }) => groupId === troupe.groupId);
     expect(house?.ledger?.facts).toContainEqual(recorded);
 
     const oneGroup = await payer.client.rpc("get_ledger_since", {
-      p_group_id: troupe.groupId, p_after_seq: afterSeq, p_limit: 500, p_fact_version: 2,
+      p_group_id: troupe.groupId, p_after_seq: afterSeq, p_limit: 500, p_fact_version: 3,
     });
     expect(oneGroup.error).toBeNull();
     expect(LedgerPage.parse(oneGroup.data).facts).toContainEqual(recorded);

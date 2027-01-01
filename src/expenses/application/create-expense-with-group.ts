@@ -9,7 +9,7 @@ import { isUnknownOutcome, RequestError } from "@/shared/kernel/request-error";
 import { decodeGroupKeyringState } from "@/keys/infrastructure/keyring-wire";
 import { newGroupKeyring } from "@/keys/application/rotate-group-key";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
-import { decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
+import { FACT_VERSION, decodeLedgerSince } from "@/ledger/infrastructure/ledger-wire";
 import { RECEIPT_ACCESS_KEY } from "./append-expense";
 import { notify } from "@/notifications/application/announce-event";
 import { readSealedGroupMetadata } from "@/groups/infrastructure/group-rpc";
@@ -56,7 +56,7 @@ async function adoptDraftGroup(input: {
     readSealedGroupMetadata(draft.groupId),
     rpc(
       "get_ledger_since",
-      { p_group_id: draft.groupId, p_after_seq: 0, p_limit: 500, p_fact_version: 2 },
+      { p_group_id: draft.groupId, p_after_seq: 0, p_limit: 500, p_fact_version: FACT_VERSION },
       decodeLedgerSince,
     ),
     rpc("get_group_keyring_state", { p_group_id: draft.groupId }, decodeGroupKeyringState),

@@ -45,7 +45,7 @@ function portfolio(client: SupabaseClient<Database>, known: KnownGroup[], factLi
       p_known: known,
       p_fact_limit: factLimit,
       p_chat_version: 1,
-      p_fact_version: 2,
+      p_fact_version: 3,
     },
     decodeAllGroups,
   );
@@ -59,7 +59,7 @@ function ledgerSince(client: SupabaseClient<Database>, groupId: string, afterSeq
       p_group_id: groupId,
       p_after_seq: afterSeq,
       p_limit: limit,
-      p_fact_version: 2,
+      p_fact_version: 3,
     },
     decodeLedgerSince,
   );

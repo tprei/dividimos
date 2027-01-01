@@ -107,7 +107,7 @@ async function observeLedger(actor: E2eeActor, groupId: string): Promise<Referen
         p_group_id: groupId,
         p_after_seq: afterSeq,
         p_limit: PAGE_LIMIT,
-        p_fact_version: 2,
+        p_fact_version: 3,
       }),
       decodeLedgerSince,
     );
