@@ -721,6 +721,11 @@
       "authenticated": true,
       "note": "Authenticated RPC that corrects payments and appends the bill version that called for it in one transaction; under the group lock it checks membership and that no fact landed since the device checked, a version already there answers only after the same corrections, and correct_payments and the shared expense writers apply every guard."
     },
+    "public.append_refunded_expense_version(p_version jsonb, p_corrections jsonb, p_expected_last_seq bigint, p_refund_bill jsonb, p_room_id uuid, p_room_bill_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC that appends a bill version together with the payment corrections and the refund bill it calls for in one transaction; under the group lock it checks membership and that no fact landed since the device checked, a version already there answers only after the same refund bill and corrections, and correct_payments and the shared expense writers apply every guard."
+    },
     "public.assert_dm_open(p_group_id uuid)": {
       "anon": false,
       "authenticated": false,
