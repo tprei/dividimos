@@ -982,6 +982,9 @@ isOneToOne: false
 "append_ledger_expense_version":
 { Args: { "p_assignment_room_id"?: string,"p_author_generation": number,"p_client_id"?: string,"p_content_ct": string,"p_epoch": number,"p_expected_version_no"?: number,"p_expense_id": string,"p_group_id": string,"p_guest_ids": (string)[],"p_lifecycle": Database["public"]['Enums']["expense_status"],"p_money_ct": string,"p_participant_user_ids": (string)[],"p_prev_hash": string,"p_receipt_digest"?: string,"p_room_bill_ct"?: string,"p_schema_version": number,"p_signature": string,"p_version_hash": string,"p_version_no": number }; Returns: Json
                            },
+"append_refunded_expense_version":
+{ Args: { "p_corrections": Json,"p_expected_last_seq": number,"p_refund_bill": Json,"p_room_bill_ct"?: string,"p_room_id"?: string,"p_version": Json }; Returns: Json
+                           },
 "append_room_expense_version":
 { Args: { "p_room_bill_ct": string,"p_room_id": string,"p_version": Json }; Returns: Json
                            },

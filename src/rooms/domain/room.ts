@@ -107,6 +107,12 @@ export type RoomCompletionAction =
   | { kind: "sign_in" }
   | { kind: "unavailable" };
 
+/** The bills a claim of the room's guest would take, and the ledger fact that last changed one of them. */
+export interface GuestBills {
+  count: number;
+  changedAtSeq: number;
+}
+
 export interface RoomCompletion {
   roomId: string;
   bill: AssignmentBillBreakdown;
@@ -114,6 +120,7 @@ export interface RoomCompletion {
   seats: readonly RoomBillIndex[];
   selfParticipantIndex: number | null;
   action: RoomCompletionAction;
+  guestBills: GuestBills | null;
 }
 
 /**
@@ -127,6 +134,7 @@ export type RoomLedgerCompletion = {
   lifecycle: ExpenseStatus;
   billCt: string;
   action: RoomCompletionAction;
+  guestBills: GuestBills | null;
 };
 
 /** The room guest keyring travels only while sealed at the group's current epoch. */

@@ -31,6 +31,28 @@ describe("a finished room with a discount", () => {
   });
 });
 
+describe("the note over the finished room's button", () => {
+  it("stands above the button", () => {
+    render(
+      <RoomBreakdown
+        bill={bill}
+        selfParticipantIndex={1}
+        actionLabel="Vincular minha parte e ver conta"
+        actionNote="Sua parte está em 2 contas do grupo."
+        onAction={() => undefined}
+      />,
+    );
+    expect(screen.getByText("Sua parte está em 2 contas do grupo.").nextElementSibling).toHaveTextContent(
+      "Vincular minha parte e ver conta",
+    );
+  });
+
+  it("is not there when there is nothing to warn about", () => {
+    render(<RoomBreakdown bill={bill} selfParticipantIndex={1} actionLabel="Ver conta" onAction={() => undefined} />);
+    expect(screen.queryByText(/Sua parte está em/)).not.toBeInTheDocument();
+  });
+});
+
 describe("the receipt over a finished room", () => {
   beforeEach(() => playSound.mockClear());
 

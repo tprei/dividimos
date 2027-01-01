@@ -176,7 +176,13 @@ export interface E2eeActor {
   }): Promise<PreparedRoomFinalize>;
   prepareRoomVersion(input: RoomVersionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
   roomLedgerCompletion(input: { roomId: string; memberToken?: string }): Promise<RoomLedgerCompletion>;
-  redeemRoomLedgerGuest(input: { roomId: string; memberToken: string; roomKey: Uint8Array }): Promise<MutationAck>;
+  /** `shownAtSeq` forges the number of a phone that is offered nothing, so it reaches the refusals past that check. */
+  redeemRoomLedgerGuest(input: {
+    roomId: string;
+    memberToken: string;
+    roomKey: Uint8Array;
+    shownAtSeq?: number;
+  }): Promise<MutationAck>;
 }
 
 export async function openE2eeActor(
@@ -709,16 +715,25 @@ export async function openE2eeActor(
       return actorRpcValue(
         await client.rpc("get_assignment_room_ledger_completion", {
           p_room_id: roomId,
+          p_completion_version: 2,
           ...(memberToken === undefined ? {} : { p_member_token: memberToken }),
         }),
         decodeRoomLedgerCompletion,
       );
     },
-    async redeemRoomLedgerGuest({ roomId, memberToken, roomKey }) {
+    async redeemRoomLedgerGuest({ roomId, memberToken, roomKey, shownAtSeq }) {
+      // A refused read leaves 0, so the redeem answers with its own refusal.
+      const { data } = await client.rpc("get_assignment_room_ledger_completion", {
+        p_room_id: roomId,
+        p_completion_version: 2,
+        p_member_token: memberToken,
+      });
+      const shown = data === null ? null : actorRpcValue({ data, error: null }, decodeRoomLedgerCompletion);
       const { ack, keyring } = actorRpcValue(
         await client.rpc("redeem_assignment_room_ledger_guest", {
           p_room_id: roomId,
           p_member_token: memberToken,
+          p_shown_at_seq: shownAtSeq ?? shown?.guestBills?.changedAtSeq ?? 0,
         }),
         decodeRoomLedgerGuestRedeem,
       );
