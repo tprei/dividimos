@@ -982,6 +982,9 @@ isOneToOne: false
 "append_ledger_expense_version":
 { Args: { "p_assignment_room_id"?: string,"p_author_generation": number,"p_client_id"?: string,"p_content_ct": string,"p_epoch": number,"p_expected_version_no"?: number,"p_expense_id": string,"p_group_id": string,"p_guest_ids": (string)[],"p_lifecycle": Database["public"]['Enums']["expense_status"],"p_money_ct": string,"p_participant_user_ids": (string)[],"p_prev_hash": string,"p_receipt_digest"?: string,"p_room_bill_ct"?: string,"p_schema_version": number,"p_signature": string,"p_version_hash": string,"p_version_no": number }; Returns: Json
                            },
+"append_refunded_expense_version":
+{ Args: { "p_corrections": Json,"p_expected_last_seq": number,"p_refund_bill": Json,"p_room_bill_ct"?: string,"p_room_id"?: string,"p_version": Json }; Returns: Json
+                           },
 "append_room_expense_version":
 { Args: { "p_room_bill_ct": string,"p_room_id": string,"p_version": Json }; Returns: Json
                            },
@@ -989,6 +992,8 @@ isOneToOne: false
 { Args: { "p_allow_overpay": boolean,"p_author_generation": number,"p_epoch": number,"p_from_id": string,"p_from_kind": Database["public"]['Enums']["participant_kind"],"p_group_id": string,"p_money_ct": string,"p_operation_id": string,"p_schema_version": number,"p_settlement_id": string,"p_signature": string,"p_to_user_id": string }; Returns: Json
                            } |
 { Args: { "p_allow_overpay": boolean,"p_author_generation": number,"p_bill_ct": string,"p_bill_signature": string,"p_epoch": number,"p_from_id": string,"p_from_kind": Database["public"]['Enums']["participant_kind"],"p_group_id": string,"p_money_ct": string,"p_operation_id": string,"p_schema_version": number,"p_settlement_id": string,"p_signature": string,"p_to_user_id": string }; Returns: Json
+                           } |
+{ Args: { "p_allow_overpay": boolean,"p_author_generation": number,"p_bill_ct"?: string,"p_bill_signature"?: string,"p_epoch": number,"p_expected_last_seq": number,"p_from_id": string,"p_from_kind": Database["public"]['Enums']["participant_kind"],"p_group_id": string,"p_money_ct": string,"p_operation_id": string,"p_schema_version": number,"p_settlement_id": string,"p_signature": string,"p_to_user_id": string }; Returns: Json
                            },
 "append_settlement_void":
 { Args: { "p_author_generation": number,"p_settlement_id": string,"p_signature": string }; Returns: Json
@@ -1007,6 +1012,9 @@ isOneToOne: false
                            },
 "assert_keyring_wraps_complete":
 { Args: { "p_epoch": number,"p_group_id": string,"p_wraps": Json }; Returns: number
+                           },
+"assert_ledger_at":
+{ Args: { "p_expected_last_seq": number,"p_group_id": string }; Returns: undefined
                            },
 "assert_live_device_session":
 { Args: { "p_user_id": string }; Returns: undefined
