@@ -289,14 +289,14 @@ describe("ledger-write", () => {
     vi.mocked(showPendingFacts).mockClear();
     let shown: string | undefined;
     respondWith({
-      append_expense_version: () => {
+      append_corrected_expense_version: () => {
         shown = optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.lifecycle;
-        throw new RequestError("stale_version");
+        throw new RequestError("not_expense_party");
       },
     });
 
     await expect(appendExpenseDeletion(newDeleteIntent({ groupId: GROUP, expenseId: EXPENSE }))).rejects.toMatchObject({
-      code: "stale_version",
+      code: "not_expense_party",
     });
 
     expect(shown).toBe("deleted");

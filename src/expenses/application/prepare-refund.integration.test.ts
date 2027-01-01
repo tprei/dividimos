@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import "@/account/application/connect-contexts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { deleteExpense, editExpense } from "@/expenses/application/save-expense";
@@ -13,6 +14,7 @@ import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { browserSession } from "@/test/e2ee-browser";
 import type { E2eeActor } from "@/test/e2ee-actor";
+import { closedActorRoom, hostPays } from "@/test/e2ee-actor-room";
 import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { guestPays, openApp } from "@/test/hooked-browser-app";
@@ -88,6 +90,7 @@ async function everybodyEven() {
     ana,
     bia,
     groupId,
+    billId: bill.expenseId,
     guestId,
     anaActor,
     biaActor,
@@ -172,6 +175,13 @@ describe.skipIf(!isIntegrationTestReady)("giving a guest the whole refund in one
       host.onWrite = async () => "answer is lost";
 
       await expect(trip[change]()).rejects.toMatchObject({ code: "network" });
+      // The app reads the group again, which already has the change: the dialog's numbers are no longer these.
+      await vi.waitFor(() => {
+        const group = useAppStore.getState().groups[trip.groupId];
+        expect(group.expenseVersions?.[trip.billId]).toBe(change === "deleteTheBill" ? undefined : 2);
+        const changed = { expenseId: trip.billId, shares: new Map<string, number>() };
+        expect(guestRefunds(group, trip.ana.id, changed)).toEqual([]);
+      });
       await trip[change]();
 
       expect(refundRequests(sent)).toHaveLength(1);
@@ -181,6 +191,48 @@ describe.skipIf(!isIntegrationTestReady)("giving a guest the whole refund in one
       }
     },
   );
+
+  it("gives back with the deletion of a room's bill, which takes the room along", async () => {
+    const [ana, bia] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bia] });
+    const [anaActor, biaActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bia)]);
+    await openApp(anaActor, groupId);
+    // Ana hosts a R$ 60,00 pizza, split with João, and pays it.
+    const room = await closedActorRoom(anaActor, {
+      hostName: "Ana",
+      groupTarget: { kind: "existing", groupId },
+      accounts: [],
+      guests: ["João"],
+    });
+    const prepared = await anaActor.prepareRoomFinalize(hostPays(room, room.view, 6000));
+    await prepared.send();
+    const guestId = prepared.bindings.find(({ kind }) => kind === "guest")?.participantId ?? "";
+    await biaActor.createExpense(splitExpense(groupId, [bia.id, { guestId, displayName: "João" }], [0, 2000]));
+    await biaActor.recordSettlement(guestPays(groupId, guestId, bia.id, 5000));
+    await openApp(anaActor, groupId);
+    const changed = { expenseId: room.roomId, shares: new Map<string, number>() };
+    const refunds = guestRefunds(useAppStore.getState().groups[groupId], ana.id, changed);
+    const sent = vi.spyOn(getSupabase(), "rpc");
+
+    await deleteExpense(
+      newDeleteIntent({
+        groupId,
+        expenseId: room.roomId,
+        corrections: agreedCorrections(refunds, ana.id, changed, NO_DEBTS),
+      }),
+    );
+
+    expect(refundRequests(sent)).toEqual([expect.objectContaining({ p_room_id: room.roomId, p_corrections: [] })]);
+    const state = await biaActor.sync(groupId);
+    expect(state.expenses.get(room.roomId)?.current?.lifecycle).toBe("deleted");
+    expect([...state.expenses.keys()].filter(isRefundBill)).toHaveLength(1);
+    expect(new Map(balancesOf(state).map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+      new Map([
+        [ana.id, 3000],
+        [bia.id, -3000],
+      ]),
+    );
+  });
 
   it("does not wait for somebody who received from the guest and left the group", async () => {
     const trip = await everybodyEven();

@@ -297,7 +297,7 @@ describe("HistoryContent", () => {
       session: currentSession(),
       groupId: "dm1",
       targetId: "e-dm",
-      corrections: null,
+      corrections: expect.objectContaining({ changes: [], handedBack: [] }),
     });
 
     await waitFor(() => {

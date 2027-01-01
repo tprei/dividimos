@@ -132,7 +132,7 @@ export const PAGES: readonly PageScreens[] = [
       "delete-blocked": "It cannot be deleted because someone who paid left the group",
       "delete-owing": "Deleting it leaves someone owing a payment that did not record its bill",
       "delete-guest-paid": "Deleting a bill a guest already paid you for",
-      "delete-guest-paid-other": "Deleting a bill a guest paid to someone else",
+      "delete-guest-paid-other": "Deleting a bill whose payer got a guest's money and will then owe you",
       "delete-error": "Deleting it while the group balance could not be opened",
       deleted: "Deleted by someone in the group",
     },

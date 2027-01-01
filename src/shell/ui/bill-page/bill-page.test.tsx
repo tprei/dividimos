@@ -52,7 +52,7 @@ it("deletes the open bill from its menu", async () => {
     session: currentSession(),
     groupId: "g1",
     targetId: "e1",
-    corrections: null,
+    corrections: expect.objectContaining({ changes: [], handedBack: [] }),
   });
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 });

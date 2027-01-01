@@ -788,7 +788,7 @@ export const features: Feature[] = [
       vitest("src/app/app/bill/new/guest-paid-more.test.tsx", "gives a guest back what a lowered bill no longer asks, and saves it with their payment corrected"),
       vitest("src/settlements/ui/pay/use-guest-correction.test.tsx", "gives back what somebody else received in the same write, and says who will owe"),
       vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "corrects the payment and deletes in one write, and changes neither when it fails"),
-      vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "corrects only the viewer's part while somebody else has the rest, and keeps the bill"),
+      vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "gives back what somebody else received in the same write, and says who will owe"),
       vitest("src/test/oracle/guest-refund.property.test.ts", "is found exactly when the app would not send the change, which any viewer gets through with the whole refund"),
     ],
   },
