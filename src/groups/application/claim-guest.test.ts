@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { generateSymmetricKeyBytes } from "@/keys/infrastructure/encryption";
+import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { credentialsFromGuestSecret } from "@/keys/infrastructure/invite-secret";
-import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
+import { fromPgBytea, toBase64Url, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import {
+  claimPreviewAad,
   openGuestClaimPreview,
   sealGuestClaimPreview,
   type GuestClaimPreview,
@@ -153,11 +154,69 @@ describe("previewGuestClaim", () => {
       groupName: "Festa",
       billCount: 2,
       numbers: { expenseTitle: "Almoço", shareCents: 800, owedCents: 1_100 },
+      shownAtSeq: 6,
       groupId: GROUP,
       currentEpoch: 1,
       sealedKeyring: SEALED_KEYRING,
     });
     expect(rpcMock.mock.calls[0][1]).toEqual({ p_token: TOKEN, p_preview_version: 3 });
+  });
+
+  describe("a link sent before links were for every bill", () => {
+    const secret = "AAECAwQFBgcICQoLDA0ODw";
+    const words = '{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Festa"}';
+
+    async function answerOf(form: "long" | "short", after: { billCount?: number; changedAtSeq?: number }) {
+      const { token, key } =
+        form === "long" ? { token: TOKEN, key: linkKey } : await credentialsFromGuestSecret(secret);
+      const sealed = await aeadSeal(await importAeadKey(key), utf8(words), claimPreviewAad(SCOPE));
+      const answer: Record<string, unknown> = { ...(await readyCapability()), sealedPreview: toPgBytea(sealed) };
+      delete answer.billCount;
+      delete answer.changedAtSeq;
+      return { token, answer: { ...answer, ...after } };
+    }
+
+    it.each(["long", "short"] as const)("opens a %s one on a database from before", async (form) => {
+      const { token, answer } = await answerOf(form, {});
+      rpcMock.mockRejectedValueOnce(new RequestError("invalid_argument")).mockResolvedValueOnce(answer);
+
+      await expect(previewGuestClaim(form === "long" ? fragment : secret)).resolves.toMatchObject({
+        kind: "ready",
+        displayName: "Convidada",
+        groupName: "Festa",
+        billCount: 1,
+        numbers: { expenseTitle: "Almoço", shareCents: 800, owedCents: null },
+      });
+      expect(rpcMock.mock.calls.map(([, args]) => args)).toEqual([
+        { p_token: token, p_preview_version: 3 },
+        { p_token: token, p_preview_version: 2 },
+      ]);
+    });
+
+    it.each(["long", "short"] as const)("opens a %s one on a database with several bills", async (form) => {
+      const { answer } = await answerOf(form, { billCount: 1, changedAtSeq: 9 });
+      rpcMock.mockResolvedValueOnce(answer);
+      await expect(previewGuestClaim(form === "long" ? fragment : secret)).resolves.toMatchObject({
+        billCount: 1,
+        numbers: { expenseTitle: "Almoço", shareCents: 800, owedCents: null },
+      });
+
+      rpcMock.mockResolvedValueOnce({ ...answer, billCount: 2 });
+      await expect(previewGuestClaim(form === "long" ? fragment : secret)).resolves.toMatchObject({
+        billCount: 2,
+        numbers: null,
+      });
+    });
+
+    it("is claimed on a database from before", async () => {
+      const { answer } = await answerOf("long", {});
+      rpcMock
+        .mockRejectedValueOnce(new RequestError("invalid_argument"))
+        .mockResolvedValueOnce(answer)
+        .mockResolvedValueOnce(ACK);
+
+      await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null)).resolves.toEqual(ACK);
+    });
   });
 
   it("leaves out the sealed numbers once something of the guest's changed after them", async () => {
@@ -469,12 +528,12 @@ describe("a short link", () => {
     rpcMock.mockResolvedValueOnce(capability).mockResolvedValueOnce(capability).mockResolvedValueOnce(ACK);
 
     await expect(previewGuestClaim(secret)).resolves.toMatchObject({ kind: "ready", numbers: { shareCents: 800 } });
-    await expect(claimGuest({ token: null, linkKey: secret })).resolves.toEqual(ACK);
+    await expect(claimGuest({ token: null, linkKey: secret }, 6)).resolves.toEqual(ACK);
 
     expect(rpcMock.mock.calls.map(([name, args]) => [name, args])).toEqual([
       ["resolve_ledger_guest_claim", { p_token: token, p_preview_version: 3 }],
       ["resolve_ledger_guest_claim", { p_token: token, p_preview_version: 3 }],
-      ["redeem_ledger_guest_claim", { p_token: token }],
+      ["redeem_ledger_guest_claim", { p_token: token, p_shown_at_seq: 6 }],
     ]);
     expect(adoptInviteKeyring).toHaveBeenCalledWith(expect.objectContaining({ groupId: GROUP, linkKey: key }));
   });
@@ -484,7 +543,7 @@ describe("claimGuest", () => {
   it("adopts the claimed group's epochs, syncs and refreshes after redeeming", async () => {
     rpcMock.mockResolvedValueOnce(await readyCapability()).mockResolvedValueOnce(ACK);
 
-    const ack = await claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) });
+    const ack = await claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null);
 
     expect(ack).toEqual(ACK);
     expect(unlockedAccount).toHaveBeenCalled();
@@ -503,21 +562,21 @@ describe("claimGuest", () => {
   });
 
   it("refuses a fragment without a key before touching the claim", async () => {
-    await expect(claimGuest({ token: TOKEN, linkKey: null })).rejects.toMatchObject({ code: "invalid_token" });
+    await expect(claimGuest({ token: TOKEN, linkKey: null }, null)).rejects.toMatchObject({ code: "invalid_token" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("never redeems a claim whose fragment key cannot open the preview", async () => {
     rpcMock.mockResolvedValueOnce(await readyCapability({ key: generateSymmetricKeyBytes() }));
 
-    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).rejects.toBeInstanceOf(Error);
+    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null)).rejects.toBeInstanceOf(Error);
     expect(rpcMock.mock.calls.filter(([name]) => name === "redeem_ledger_guest_claim")).toHaveLength(0);
   });
 
   it("surfaces an already claimed guest instead of redeeming again", async () => {
     rpcMock.mockResolvedValueOnce({ status: "already_claimed" });
 
-    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).rejects.toMatchObject({
+    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null)).rejects.toMatchObject({
       code: "already_claimed",
     });
     expect(rpcMock.mock.calls.filter(([name]) => name === "redeem_ledger_guest_claim")).toHaveLength(0);
@@ -527,7 +586,7 @@ describe("claimGuest", () => {
     rpcMock.mockResolvedValueOnce(await readyCapability()).mockResolvedValueOnce(ACK);
     vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new RequestError("group_locked"));
 
-    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).rejects.toMatchObject({
+    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null)).rejects.toMatchObject({
       code: "group_locked",
     });
     expect(rpcMock.mock.calls.filter(([name]) => name === "redeem_ledger_guest_claim")).toHaveLength(1);
@@ -544,10 +603,10 @@ describe("claimGuest", () => {
       .mockResolvedValueOnce(ACK);
     vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new RequestError("group_locked"));
 
-    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).rejects.toMatchObject({
+    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null)).rejects.toMatchObject({
       code: "group_locked",
     });
-    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).resolves.toEqual(ACK);
+    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null)).resolves.toEqual(ACK);
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([
       "resolve_ledger_guest_claim",
       "redeem_ledger_guest_claim",
@@ -563,7 +622,7 @@ describe("claimGuest", () => {
       return ACK;
     });
 
-    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).resolves.toEqual(ACK);
+    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null)).resolves.toEqual(ACK);
     expect(adoptInviteKeyring).not.toHaveBeenCalled();
     expect(loadGroupKeys).not.toHaveBeenCalled();
     expect(readGroup).toHaveBeenCalledWith(GROUP);
@@ -574,7 +633,7 @@ describe("claimGuest", () => {
     unlockedAccount.mockImplementationOnce(() => gate);
     rpcMock.mockResolvedValueOnce(await readyCapability());
 
-    const claim = claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) });
+    const claim = claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) }, null);
     startNewSession();
     release();
 

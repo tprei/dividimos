@@ -19,6 +19,8 @@ const TAKEN: Partial<Record<RequestErrorCode, true>> = {
   guest_claimed: true,
 };
 
+const CHANGED = "As contas mudaram agora. Confira de novo.";
+
 type ReadyPreview = Extract<GuestClaimPreviewOutcome, { kind: "ready" }>;
 
 interface ClaimAction {
@@ -29,67 +31,54 @@ interface ClaimAction {
   code?: RequestErrorCode;
 }
 
-/** The guest's only bill, or the group once they are on several, because the link is for all of them. */
+/** Names the guest's only bill, or the group once they are on several, because the link is for all of them. */
 function inviteOf({ displayName, groupName, billCount, numbers }: ReadyPreview) {
   const name = <bdi>{displayName}</bdi>;
   if (billCount > 1 || numbers === null) {
     return {
       title: groupName,
-      from: (
-        <>
-          Te colocaram em {billCount > 1 ? `${billCount} contas` : "uma conta"} como {name}.
-        </>
-      ),
-      body: <OwedInGroup several={billCount > 1} owedCents={numbers?.owedCents ?? null} />,
+      from: <>Convite pra {name}</>,
+      body: <OwedInGroup billCount={billCount} owedCents={numbers?.owedCents ?? null} />,
     };
   }
   return {
     title: numbers.expenseTitle,
     from: (
       <>
-        Te colocaram nessa conta como {name}
+        Convite pra {name}
         {groupName && (
           <>
-            , no grupo <bdi>{groupName}</bdi>
+            , do grupo <bdi>{groupName}</bdi>
           </>
         )}
-        .
       </>
     ),
     body: (
-      <>
-        <dl className="text-center">
-          <dt className="text-sm text-muted-foreground">Sua parte</dt>
-          <dd>
-            <Money cents={numbers.shareCents} size="hero" className="max-[360px]:text-3xl" />
-          </dd>
-        </dl>
-        <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">
-          Ao confirmar, ela entra nos seus saldos.
-        </p>
-      </>
+      <dl className="text-center">
+        <dt className="text-sm text-muted-foreground">Sua parte</dt>
+        <dd>
+          <Money cents={numbers.shareCents} size="hero" className="max-[360px]:text-3xl" />
+        </dd>
+      </dl>
     ),
   };
 }
 
-/** `owedCents` is null while the link does not know it, so the page says where to find it instead. */
-function OwedInGroup({ several, owedCents }: { several: boolean; owedCents: number | null }) {
+/** `owedCents` is null while the link does not know it. */
+function OwedInGroup({ billCount, owedCents }: { billCount: number; owedCents: number | null }) {
+  const bills = billCount === 1 ? "1 conta" : `${billCount} contas`;
+  if (owedCents === null) return <p className="text-center text-base font-semibold">{bills}</p>;
   return (
-    <>
-      {owedCents === 0 && <p className="text-center text-base font-semibold">Tudo acertado</p>}
-      {owedCents !== null && owedCents > 0 && (
-        <dl className="text-center">
-          <dt className="text-sm text-muted-foreground">Falta acertar</dt>
-          <dd>
-            <Money cents={owedCents} size="hero" tone="negative" className="max-[360px]:text-3xl" />
-          </dd>
-        </dl>
-      )}
-      <p className="mt-1 text-center text-sm text-pretty text-muted-foreground">
-        Ao confirmar, {several ? "todas as contas passam" : "ela passa"} pro seu nome
-        {owedCents === null && ", e você vê quanto falta acertar"}.
-      </p>
-    </>
+    <dl className="text-center">
+      <dt className="text-sm text-muted-foreground">{owedCents === 0 ? bills : `Falta acertar em ${bills}`}</dt>
+      <dd className="text-base font-semibold">
+        {owedCents === 0 ? (
+          "Tudo acertado"
+        ) : (
+          <Money cents={owedCents} size="hero" tone="negative" className="max-[360px]:text-3xl" />
+        )}
+      </dd>
+    </dl>
   );
 }
 
@@ -136,7 +125,7 @@ export function ClaimPageClient() {
     setAction({ id: recipient.id, claiming: true });
     if (!(await verify(recipient)) || !matches(recipient)) return;
     try {
-      const ack = await claimGuest(credential);
+      const ack = await claimGuest(credential, preview.shownAtSeq);
       if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.success();
       router.replace(preview.billCount > 1 ? `/app/groups/${ack.groupId}` : `/app/bill/${ack.expenseId}`);
@@ -147,11 +136,10 @@ export function ClaimPageClient() {
       }
       if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.error();
-      setAction({
-        id: recipient.id,
-        error: requestErrorMessage(err),
-        code: err instanceof RequestError ? err.code : undefined,
-      });
+      const code = err instanceof RequestError ? err.code : undefined;
+      const changed = code === "stale_version";
+      if (changed) setAttempt((count) => count + 1);
+      setAction({ id: recipient.id, error: changed ? CHANGED : requestErrorMessage(err), code });
     }
   };
 
