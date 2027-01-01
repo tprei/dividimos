@@ -227,7 +227,7 @@ describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
     },
   );
 
-  it.each([3, null])("refuses fact version %s on both reads", async (version) => {
+  it.each([0, 4, null])("refuses fact version %s on both reads", async (version) => {
     const groupId = await newGroup();
 
     expect(
