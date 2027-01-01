@@ -28,7 +28,6 @@ export function useBillPeople(meId: string, participants: Person[], guests: Gues
     labels,
     splitPeople,
     others,
-    hasGuests: guests.length > 0,
     /** Just the two of us, so the bill goes to our conversation. */
     isPair: isDirectPair({
       otherUserIds: others.map((participant) => participant.id),

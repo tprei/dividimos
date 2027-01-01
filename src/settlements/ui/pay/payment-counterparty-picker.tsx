@@ -1,7 +1,10 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
+import { guestCannotPay } from "@/people/domain/guest-payer";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { TapNote, useTapNote } from "@/people/ui/person-tile";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { cn } from "@/shared/ui/cn";
 import { handleRadioNav } from "./group-radio-keyboard";
@@ -15,6 +18,8 @@ interface Person {
 interface PaymentCounterpartyPickerProps<P extends Person> {
   title?: string;
   people: readonly P[];
+  /** People without an account, who show faded because they cannot be picked. A tap says why under the row. */
+  guests?: readonly { id: string; name: string }[];
   selectedId: string | undefined;
   onPick: (person: P) => void;
   /** Whole names for screen readers, by person id. */
@@ -24,9 +29,26 @@ interface PaymentCounterpartyPickerProps<P extends Person> {
   disabled: boolean;
 }
 
+const PERSON_CLASS =
+  "flex w-17 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl px-1 py-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+
+function ShortName({ selected, children }: { selected: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "w-full truncate text-center text-xs",
+        selected ? "font-semibold text-foreground" : "text-muted-foreground",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 export function PaymentCounterpartyPicker<P extends Person>({
   title = "Com quem?",
   people,
+  guests = [],
   selectedId,
   onPick,
   names,
@@ -34,6 +56,11 @@ export function PaymentCounterpartyPicker<P extends Person>({
   disabled,
 }: PaymentCounterpartyPickerProps<P>) {
   const titleId = useId();
+  const { note, say } = useTapNote();
+  const pick = (person: P) => {
+    say(null);
+    onPick(person);
+  };
   const focusIndex = Math.max(
     people.findIndex((person) => person.id === selectedId),
     0,
@@ -59,14 +86,14 @@ export function PaymentCounterpartyPicker<P extends Person>({
               aria-label={names.get(person.id) ?? person.name}
               tabIndex={index === focusIndex ? 0 : -1}
               disabled={disabled}
-              onClick={() => onPick(person)}
+              onClick={() => pick(person)}
               onKeyDown={(event) =>
                 handleRadioNav(event, (nextIndex) => {
                   const next = people[nextIndex];
-                  if (next) onPick(next);
+                  if (next) pick(next);
                 })
               }
-              className="flex w-17 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl px-1 py-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className={PERSON_CLASS}
             >
               <span
                 className={cn(
@@ -84,18 +111,32 @@ export function PaymentCounterpartyPicker<P extends Person>({
                   </span>
                 )}
               </span>
-              <span
-                className={cn(
-                  "w-full truncate text-center text-xs",
-                  selected ? "font-semibold text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {shortNames.get(person.id) ?? person.name}
-              </span>
+              <ShortName selected={selected}>{shortNames.get(person.id) ?? person.name}</ShortName>
+            </button>
+          );
+        })}
+        {guests.map(({ id, name }) => {
+          const shortName = shortNames.get(id) ?? name;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={false}
+              aria-disabled="true"
+              aria-label={name}
+              tabIndex={-1}
+              disabled={disabled}
+              onClick={() => say(guestCannotPay(shortName))}
+              className={PERSON_CLASS}
+            >
+              <GuestAvatar id={id} name={name} size="md" className="opacity-40" />
+              <ShortName selected={false}>{shortName}</ShortName>
             </button>
           );
         })}
       </div>
+      {guests.length > 0 && <TapNote note={note} />}
     </section>
   );
 }

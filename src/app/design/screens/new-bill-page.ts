@@ -22,6 +22,7 @@ export const NEW_BILL_PAGE: SamplePage = {
     "room-with-whom": "Choosing the group before opening a room",
     "next-bill": "The next bill of a trip, with whoever was out last time still out",
     "next-bill-division": "Bringing people in or leaving them out of that bill",
+    "next-bill-payer": "Saying who paid that bill, with the guests faded",
     "next-bill-items": "The next bill item by item, with guests",
     "group-people": "The group's guests are suggested next to its members",
     "new-guest": "Creating a guest",

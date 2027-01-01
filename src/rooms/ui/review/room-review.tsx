@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { usePayerSplit, type PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
 import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { displayNames } from "@/people/domain/display-name";
@@ -21,6 +22,7 @@ import {
   activeParticipants,
   buildRoomFailureMessage,
   eligiblePayers,
+  type EligiblePayer,
   type RoomPayerDraft,
 } from "@/rooms/domain/room-payers";
 import type {
@@ -66,6 +68,35 @@ function faceIdInBill(guests: readonly RoomGuest[], id: string): string {
 
 function seatsInBill(guests: readonly RoomGuest[], roomParticipantIds: readonly string[]) {
   return roomParticipantIds.map((id, index) => ({ roomParticipantId: faceIdInBill(guests, id), index }));
+}
+
+/** Who can have paid, by their account, and then the guests of the room. */
+function seatedPeople(
+  eligible: readonly EligiblePayer[],
+  present: readonly RoomParticipant[],
+  hostUserId: string | undefined,
+  joiningIds: readonly string[],
+  guests: readonly RoomGuest[],
+): SplitPerson[] {
+  const nameOf = (participant: RoomParticipant) => nameInBill(guests, participant);
+  const seated = [
+    ...eligible.map(({ participant, userId }) => ({ participant, id: userId })),
+    ...present
+      .filter(({ isGuest }) => isGuest)
+      .map((participant) => ({ participant, id: faceIdInBill(guests, participant.id) })),
+  ];
+  const labels = displayNames(
+    seated.map(({ participant, id }) => ({ id, name: nameOf(participant) })),
+    { style: "short", viewerId: hostUserId },
+  );
+  return seated.map(({ participant, id }) => ({
+    id,
+    label: labels.get(id) ?? nameOf(participant),
+    name: nameOf(participant),
+    avatarUrl: participant.avatarUrl,
+    isGuest: participant.isGuest,
+    joining: joiningIds.includes(participant.id),
+  }));
 }
 
 // Routed kinds decide participant order and isGuest, matching what finalize signs.
@@ -156,18 +187,6 @@ function ReviewScreen({
   const eligible = useMemo(() => eligiblePayers(view), [view]);
   const payerIds = useMemo(() => eligible.map(({ userId }) => userId), [eligible]);
   const hostUserId = eligible.find(({ participant }) => participant.id === view.room.selfParticipantId)?.userId;
-  const labels = displayNames(
-    eligible.map(({ participant, userId }) => ({ id: userId, name: participant.displayName })),
-    { style: "short", viewerId: hostUserId },
-  );
-  const people = eligible.map(({ participant, userId }) => ({
-    id: userId,
-    label: labels.get(userId) ?? participant.displayName,
-    name: participant.displayName,
-    avatarUrl: participant.avatarUrl,
-    isGuest: false,
-    joining: joiningIds.includes(participant.id),
-  }));
   const payerSplit = usePayerSplit({
     participantIds: payerIds,
     totalCents: view.room.totalCents,
@@ -212,10 +231,9 @@ function ReviewScreen({
       />
       <div className="flex-1 space-y-6 px-4 py-3">
         <RoomPayerSection
-          {...payerSplitProps(payerSplit, people)}
+          {...payerSplitProps(payerSplit, seatedPeople(eligible, present, hostUserId, joiningIds, guests))}
           totalCents={view.room.totalCents}
           totalNote={totalNoteOf(view.room)}
-          hasGuests={present.some((participant) => participant.isGuest)}
         />
         {showsGuests && !loading && <RoomGuestMatches guests={guests} onPick={onPickGuest} />}
         {(loading || previewBill) && (

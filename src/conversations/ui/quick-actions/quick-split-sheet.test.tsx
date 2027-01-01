@@ -63,7 +63,9 @@ describe("QuickSplitSheet", () => {
     ];
     const { user, onConfirm } = renderSheet({ people: three, guests, includedIds: ["ana", "bia", "guest-lu"] });
     fillForm("Pizza", "90,00");
-    expect(screen.queryByRole("radio", { name: "Lu" })).not.toBeInTheDocument();
+    await user.click(payer("Lu"));
+    expect(screen.getByRole("status")).toHaveTextContent("Lu ainda não tem cadastro");
+    expect(payer("Lu")).not.toBeChecked();
     expect(screen.getByRole("button", { name: /Lu/, pressed: true })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Caio/, pressed: false })).toBeInTheDocument();
     expect(payer("Caio Lima")).toBeInTheDocument();
