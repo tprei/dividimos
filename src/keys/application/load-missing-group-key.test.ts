@@ -5,7 +5,7 @@ import { hpkeSeal } from "@/keys/infrastructure/key-wrapping";
 import { rpc } from "@/shared/backend/rpc";
 import { toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
-import { G1, type Generated, keyRow, ME, signedProofRow } from "@/test/keys-test-fixtures";
+import { G1, type Generated, keyRow, ME, signedProofRow, keyringState } from "@/test/keys-test-fixtures";
 import { currentEpochKey } from "./load-group-keys";
 import { loadMissingGroupKey } from "./load-missing-group-key";
 
@@ -30,12 +30,11 @@ async function serverHoldsTheKeyFor(mine: Generated, firstAnswer: FirstAnswer): 
       const current = answer;
       answer = "complete";
       if (current === "lost") throw new RequestError("network");
-      return {
-        groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
+      return keyringState({
+        groupIds: [G1],
         wraps: current === "complete" ? [{ groupId: G1, epoch: 1, sealed }] : [],
-        pending: [],
         epochs: [proof],
-      };
+      });
     },
     get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
   });

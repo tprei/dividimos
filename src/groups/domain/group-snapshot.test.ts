@@ -5,27 +5,15 @@ import {
   metadataOfSnapshot,
   type OpenedGroupMetadata,
 } from "@/groups/domain/group-snapshot";
+import { membership, openedMetadata } from "@/test/store-fixtures";
 
 it("round-trips snapshot metadata, including the avatar", () => {
   const at = "2026-11-02T10:00:00.000Z";
   const viewer = { id: "alice", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
   const former = { id: "bob", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
-  const meta: OpenedGroupMetadata = {
-    group: {
-      id: "trip",
-      name: "Viagem",
-      kind: "group",
-      creatorId: viewer.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 3,
-      createdAt: at,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [
-      { groupId: "trip", userId: viewer.id, status: "accepted", invitedBy: null, acceptedAt: at, user: viewer },
-    ],
+  const meta: OpenedGroupMetadata = openedMetadata("trip", {
+    group: { name: "Viagem", creatorId: viewer.id, ledgerVersion: 3, createdAt: at },
+    members: [membership("trip", viewer, { acceptedAt: at })],
     lastEventId: 16,
     unreadCount: 1,
     lastMessage: { senderId: viewer.id, sender: viewer, createdAt: at, erased: false, content: "Oi" },
@@ -34,7 +22,7 @@ it("round-trips snapshot metadata, including the avatar", () => {
     financialHistorySharedAt: at,
     formerMembers: [former],
     overview: { avatar: { kind: "photo", photoId: "pic-1" } },
-  };
+  });
   const money = {
     ...EMPTY_GROUP_MONEY,
     balances: [{ kind: "user" as const, participantId: former.id, netCents: -500 }],
@@ -54,31 +42,15 @@ const bob = { id: "bob", handle: "bob", name: "Bob", avatarUrl: null, isBot: fal
 function metaWith(formerMembers: OpenedGroupMetadata["formerMembers"]): OpenedGroupMetadata {
   const at = "2026-11-02T10:00:00.000Z";
   const viewer = { id: "alice", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
-  return {
-    group: {
-      id: "trip",
-      name: "Viagem",
-      kind: "group",
-      creatorId: viewer.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 3,
-      createdAt: at,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [
-      { groupId: "trip", userId: viewer.id, status: "accepted", invitedBy: null, acceptedAt: at, user: viewer },
-    ],
+  return openedMetadata("trip", {
+    group: { name: "Viagem", creatorId: viewer.id, ledgerVersion: 3, createdAt: at },
+    members: [membership("trip", viewer, { acceptedAt: at })],
     lastEventId: 16,
     unreadCount: 1,
-    lastMessage: null,
     lastActivityAt: at,
-    archivedAt: null,
-    financialHistorySharedAt: null,
     formerMembers,
     overview: { avatar: { kind: "initials" } },
-  };
+  });
 }
 
 it("lists every former member until a confirmed fold decides them", () => {

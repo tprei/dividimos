@@ -3,27 +3,24 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RoomOpenedCard } from "./room-opened-card";
 import type { RoomStatus, LockedRoomSummary, OpenedRoomSummary } from "@/rooms/domain/room";
+import { roomSummary } from "@/test/room-domain-fixtures";
 
 const viewerId = "me";
 
 function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
-  return {
+  return roomSummary({
     id: "room-1",
     groupId: "g1",
-    status: "open",
     revision: 3,
     title: "Bar do Zé",
-    occurredOn: "2026-09-19",
     totalCents: 18260,
     host: { id: "host-1", handle: "ana", name: "Ana Souza", avatarUrl: null, isBot: false },
     createdAt: "2026-09-21T14:32:00Z",
     itemCount: 3,
     ownedItemCount: 1,
     claimers: [{ participantId: "p1", userId: "host-1", name: "Ana Souza", avatarUrl: null }],
-    expenseId: null,
-    locked: false,
     ...overrides,
-  };
+  });
 }
 
 function renderCard(props: Partial<Parameters<typeof RoomOpenedCard>[0]> = {}) {

@@ -3,6 +3,7 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/
 import type { CreateRoomInput } from "../domain/room";
 import { openRoomHeader } from "./room-draft-format";
 import { keyedRoomArgs, sealCreateRoomDraft, type KeyedRoomTransport } from "./room-write-args";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 describe("sealCreateRoomDraft", () => {
   it.each([
@@ -14,22 +15,13 @@ describe("sealCreateRoomDraft", () => {
     const sealed = await sealCreateRoomDraft(
       {
         groupTarget: { kind: "new", name: "Almoço" },
-        header: {
-          title: "Entrega",
+        header: roomHeader("Entrega", {
           occurredOn: "2026-12-29",
           serviceFeeBasisPoints: 0,
           fixedFeeCents: 199,
           discountCents,
-        },
-        items: [
-          {
-            description: "Feijoada",
-            quantityMilliunits: 1_000,
-            unitPriceCents: 4_500,
-            totalPriceCents: 4_500,
-            splitMode: "shared",
-          },
-        ],
+        }),
+        items: [roomLine("Feijoada", 4_500, { splitMode: "shared" })],
         participants: [{ id: "1b3f9a02-77c4-4a5e-8a30-2f5b1c6d9e40", displayName: "Ana", userId: "user-host" }],
       },
       roomId,
@@ -50,21 +42,9 @@ describe("keyedRoomArgs", () => {
   it("sends each item's split mode with its ordinal, in ordinal order", () => {
     const input: CreateRoomInput = {
       groupTarget: { kind: "new", name: "Mercado" },
-      header: {
-        title: "Mercado",
-        occurredOn: "2026-12-20",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: roomHeader("Mercado", { occurredOn: "2026-12-20" }),
       items: [
-        {
-          description: "Pizza",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 6_000,
-          totalPriceCents: 6_000,
-          splitMode: "per_unit",
-        },
+        roomLine("Pizza", 6_000, { quantityMilliunits: 1_000, splitMode: "per_unit" }),
         {
           description: "Refrigerante",
           quantityMilliunits: 2_000,
@@ -72,13 +52,7 @@ describe("keyedRoomArgs", () => {
           totalPriceCents: 1_000,
           splitMode: "shared",
         },
-        {
-          description: "Sobremesa",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 3_000,
-          totalPriceCents: 3_000,
-          splitMode: "per_unit",
-        },
+        roomLine("Sobremesa", 3_000, { quantityMilliunits: 1_000, splitMode: "per_unit" }),
       ],
       participants: [{ id: "participant-host", displayName: "Ana", userId: "user-host" }],
     };

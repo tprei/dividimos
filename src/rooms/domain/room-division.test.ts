@@ -11,6 +11,7 @@ import { splitTicksEvenly } from "./claims";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import type { RoomParticipant, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayerPayload, ExpensePayload } from "@/ledger/domain/expense-record";
+import { fixturePerson, fixtureItem, fixtureRoom, hostRoomView } from "@/test/room-domain-fixtures";
 
 type HostView = Extract<RoomView, { role: "host" }>;
 
@@ -33,17 +34,7 @@ const USER_REFS: HostView["participantRefs"] = [
 ];
 
 function participant(id: string, ordinal: number, overrides: Partial<RoomParticipant> = {}): RoomParticipant {
-  return {
-    id,
-    ordinal,
-    displayName: `Pessoa ${ordinal}`,
-    avatarUrl: null,
-    isGuest: false,
-    removed: false,
-    erased: false,
-    done: false,
-    ...overrides,
-  };
+  return fixturePerson(id, ordinal, { displayName: `Pessoa ${ordinal}`, ...overrides });
 }
 
 /**
@@ -52,7 +43,7 @@ function participant(id: string, ordinal: number, overrides: Partial<RoomPartici
  * fixed 1/0/0, final 39/36/36 = 111 cents.
  */
 function parityRoom(): RoomSnapshot {
-  return {
+  return fixtureRoom({
     id: ROOM_ID,
     revision: 7,
     status: "closed",
@@ -60,20 +51,17 @@ function parityRoom(): RoomSnapshot {
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 1000,
     fixedFeeCents: 1,
-    discountCents: 0,
     totalCents: 111,
     selfParticipantId: HOST_ID,
     items: [
-      {
-        id: ITEM_ID,
-        ordinal: 0,
+      fixtureItem(ITEM_ID, 0, {
         revision: 3,
         description: "Porção",
         quantityMilliunits: 1000,
         unitPriceCents: 100,
         totalPriceCents: 100,
         splitMode: "per_unit",
-      },
+      }),
     ],
     participants: [
       participant(HOST_ID, 0, { displayName: "Ana" }),
@@ -86,16 +74,11 @@ function parityRoom(): RoomSnapshot {
       { itemId: ITEM_ID, participantId: CIRO_ID, ticks: 40_000 },
     ],
     topic: `assignment:${ROOM_ID}:${"A".repeat(43)}`,
-  };
+  });
 }
 
 function hostView(room: RoomSnapshot, participantRefs: HostView["participantRefs"] = []): HostView {
-  return {
-    role: "host",
-    room,
-    groupTarget: { kind: "new", name: "Role de sexta" },
-    participantRefs,
-  };
+  return hostRoomView(room, { groupTarget: { kind: "new", name: "Role de sexta" }, participantRefs });
 }
 
 function buildOk(view: HostView, payers: readonly ExpensePayerPayload[]): ExpensePayload {
@@ -348,16 +331,8 @@ describe("buildAssignmentExpense", () => {
   });
 
   it("records identical unit items as one bill line", () => {
-    const coke = (id: string, ordinal: number): RoomSnapshot["items"][number] => ({
-      id,
-      ordinal,
-      revision: 1,
-      description: "Diet Coke",
-      quantityMilliunits: 1_000,
-      unitPriceCents: 600,
-      totalPriceCents: 600,
-      splitMode: "shared",
-    });
+    const coke = (id: string, ordinal: number): RoomSnapshot["items"][number] =>
+      fixtureItem(id, ordinal, { description: "Diet Coke", unitPriceCents: 600, totalPriceCents: 600 });
     const payload = buildOk(
       hostView(
         {
@@ -394,26 +369,20 @@ describe("buildAssignmentExpense", () => {
       totalCents: 600,
       fixedFeeCents: 0,
       items: [
-        {
-          id: ITEM_X_ID,
-          ordinal: 1,
+        fixtureItem(ITEM_X_ID, 1, {
           revision: 2,
           description: "Porção",
-          quantityMilliunits: 1_000,
           unitPriceCents: 100,
           totalPriceCents: 100,
           splitMode: "per_unit",
-        },
-        {
-          id: ITEM_Y_ID,
-          ordinal: 0,
-          revision: 1,
+        }),
+        fixtureItem(ITEM_Y_ID, 0, {
           description: "Salada",
           quantityMilliunits: 500,
           unitPriceCents: 1_000,
           totalPriceCents: 500,
           splitMode: "per_unit",
-        },
+        }),
       ],
       participants: [
         participant(HOST_ID, 2, { displayName: "Ana" }),
@@ -485,16 +454,12 @@ describe("buildAssignmentExpense", () => {
     room.fixedFeeCents = 0;
     room.totalCents = 0;
     room.items = [
-      {
-        id: ITEM_ID,
-        ordinal: 0,
-        revision: 1,
+      fixtureItem(ITEM_ID, 0, {
         description: "Cortesia",
-        quantityMilliunits: 1_000,
         unitPriceCents: 0,
         totalPriceCents: 0,
         splitMode: "per_unit",
-      },
+      }),
     ];
     expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
   });
@@ -621,16 +586,15 @@ describe("buildAssignmentExpense", () => {
     empty.items = [];
     expect(buildAssignmentExpense(hostView(empty, USER_REFS), []).ok).toBe(false);
     const tooMany = parityRoom();
-    tooMany.items = Array.from({ length: 101 }, (_, i) => ({
-      id: `9f1c3a2e-0000-4000-8000-${String(i).padStart(12, "0")}`,
-      ordinal: i,
-      revision: 1,
-      description: `Item ${i}`,
-      quantityMilliunits: 1,
-      unitPriceCents: 1,
-      totalPriceCents: 1,
-      splitMode: "per_unit",
-    }));
+    tooMany.items = Array.from({ length: 101 }, (_, i) =>
+      fixtureItem(`9f1c3a2e-0000-4000-8000-${String(i).padStart(12, "0")}`, i, {
+        description: `Item ${i}`,
+        quantityMilliunits: 1,
+        unitPriceCents: 1,
+        totalPriceCents: 1,
+        splitMode: "per_unit",
+      }),
+    );
     expect(buildAssignmentExpense(hostView(tooMany, USER_REFS), []).ok).toBe(false);
   });
 

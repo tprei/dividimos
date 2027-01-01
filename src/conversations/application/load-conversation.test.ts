@@ -10,34 +10,22 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { conversationReadKey } from "@/store/read-keys";
 import { loadConversation, loadNewEvents } from "./load-conversation";
+import { signedInUser } from "@/test/store-fixtures";
+import { ledgerEvent } from "@/test/conversation-fixtures";
 
 vi.mock("@/conversations/infrastructure/chat-rpc", () => ({ readSealedConversation: vi.fn() }));
 
-const ME: Me = {
-  id: "user-me",
-  handle: "me_user",
-  name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
-  email: "me@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const ME: Me = signedInUser({ id: "user-me", handle: "me_user", name: "Eu Mesmo", email: "me@example.com" });
 
 function event(id: number, kind: LedgerEvent["kind"]): LedgerEvent {
-  return {
+  return ledgerEvent({
     id,
     groupId: "g1",
     actorId: "user-other",
     kind,
-    expenseId: null,
     settlementId: "s1",
-    subjectUserId: null,
-    payload: {},
     createdAt: `2026-01-02T10:00:0${id}.000000Z`,
-    actor: null,
-    ledgerPosition: null,
-  };
+  });
 }
 
 function page(events: LedgerEvent[]): SealedLedgerConversation {

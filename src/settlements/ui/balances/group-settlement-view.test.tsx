@@ -7,6 +7,13 @@ import { recordSettlement } from "@/settlements/application/save-payment";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
+import {
+  signedInUser,
+  membership,
+  balance as sharedBalance,
+  snapshot as sharedSnapshot,
+  guestBalance,
+} from "@/test/store-fixtures";
 
 const pixModalProps: Array<Record<string, unknown>> = [];
 
@@ -36,45 +43,18 @@ vi.mock("framer-motion", async (importOriginal) => ({
   useReducedMotion: () => true,
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "tiago",
-  name: "Tiago Silva",
-  avatarUrl: null,
-  isBot: false,
-  email: "tiago@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", handle: "tiago", name: "Tiago Silva" });
 
 const groupId = "g1";
 const NBSP = "\u00a0";
 
 function member(userId: string, handle: string, name: string, status: "accepted" | "invited" = "accepted") {
-  return {
-    groupId,
-    userId,
-    status,
-    invitedBy: null,
-    acceptedAt: null,
-    user: { id: userId, handle, name, avatarUrl: null, isBot: false },
-  };
+  return membership(groupId, { id: userId, handle, name, avatarUrl: null, isBot: false }, { status });
 }
 
 function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Churras do Ap 42",
-      creatorId: "user-1",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 7,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return sharedSnapshot(groupId, {
+    group: { name: "Churras do Ap 42", creatorId: "user-1", ledgerVersion: 7 },
     members: [
       member("user-1", "tiago", "Tiago Silva"),
       member("user-2", "bia", "Bia Costa"),
@@ -82,18 +62,12 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       member("user-4", "dan", "Dan Silva"),
     ],
     balances: [
-      { kind: "user", participantId: "user-1", netCents: -8000 },
-      { kind: "user", participantId: "user-2", netCents: 2100 },
-      { kind: "user", participantId: "user-3", netCents: 14900 },
-      { kind: "user", participantId: "user-4", netCents: -9000 },
+      sharedBalance("user-1", -8000),
+      sharedBalance("user-2", 2100),
+      sharedBalance("user-3", 14900),
+      sharedBalance("user-4", -9000),
     ],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
     lastEventId: 3,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
     expenseCount: 3,
     pairwiseEdges: [
       { fromKind: "user", fromId: "user-1", toId: "user-3", amountCents: 7000 },
@@ -101,22 +75,15 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       { fromKind: "user", fromId: "user-4", toId: "user-3", amountCents: 7900 },
       { fromKind: "user", fromId: "user-4", toId: "user-2", amountCents: 1100 },
     ],
-    archivedAt: null,
-    formerMembers: [],
-    formerGuests: [],
-    financialHistorySharedAt: null,
     ...overrides,
-  };
+  });
 }
 
 const guest = { id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 };
 
 function guestDebt(overrides: Partial<GroupSnapshot> = {}) {
   return snapshot({
-    balances: [
-      { kind: "guest", participantId: guest.id, netCents: -4000 },
-      { kind: "user", participantId: "user-3", netCents: 4000 },
-    ],
+    balances: [guestBalance(guest.id, -4000), sharedBalance("user-3", 4000)],
     guests: [guest],
     pairwiseEdges: [{ fromKind: "guest", fromId: guest.id, toId: "user-3", amountCents: 4000 }],
     ...overrides,
@@ -346,10 +313,7 @@ describe("GroupSettlementView", () => {
     const claimed = guestDebt({
       guests: [],
       formerGuests: [guest],
-      balances: [
-        { kind: "user", participantId: "user-4", netCents: -4000 },
-        { kind: "user", participantId: "user-3", netCents: 4000 },
-      ],
+      balances: [sharedBalance("user-4", -4000), sharedBalance("user-3", 4000)],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-4", toId: "user-3", amountCents: 4000 }],
     });
     act(() => seed(claimed, "user-3"));
@@ -370,10 +334,7 @@ describe("GroupSettlementView", () => {
   it("renders guest creditor rows as non-clickable 'Combinar fora do app'", () => {
     const guestSnapshot = snapshot({
       members: [member("user-3", "carlos", "Carlos Souza")],
-      balances: [
-        { kind: "user", participantId: "user-3", netCents: -4000 },
-        { kind: "guest", participantId: "guest-1", netCents: 4000 },
-      ],
+      balances: [sharedBalance("user-3", -4000), guestBalance("guest-1", 4000)],
       guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 }],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-3", toId: "guest-1", amountCents: 4000 }],
     });
@@ -408,10 +369,7 @@ describe("GroupSettlementView", () => {
   it("keeps a row inert while the counterparty has not accepted the invitation", () => {
     const pending = snapshot({
       members: [member("user-1", "tiago", "Tiago Silva"), member("user-2", "bia", "Bia Costa", "invited")],
-      balances: [
-        { kind: "user", participantId: "user-1", netCents: -3000 },
-        { kind: "user", participantId: "user-2", netCents: 3000 },
-      ],
+      balances: [sharedBalance("user-1", -3000), sharedBalance("user-2", 3000)],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 }],
     });
     seed(pending);
@@ -427,10 +385,7 @@ describe("GroupSettlementView", () => {
   it("keeps a collectable row inert while the debtor has not accepted", () => {
     const pending = snapshot({
       members: [member("user-1", "tiago", "Tiago Silva"), member("user-2", "bia", "Bia Costa", "invited")],
-      balances: [
-        { kind: "user", participantId: "user-1", netCents: 3000 },
-        { kind: "user", participantId: "user-2", netCents: -3000 },
-      ],
+      balances: [sharedBalance("user-1", 3000), sharedBalance("user-2", -3000)],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-2", toId: "user-1", amountCents: 3000 }],
     });
     seed(pending);
@@ -444,10 +399,7 @@ describe("GroupSettlementView", () => {
   it("offers both directions once the counterparty has accepted", () => {
     const accepted = snapshot({
       members: [member("user-1", "tiago", "Tiago Silva"), member("user-2", "bia", "Bia Costa")],
-      balances: [
-        { kind: "user", participantId: "user-1", netCents: -3000 },
-        { kind: "user", participantId: "user-2", netCents: 3000 },
-      ],
+      balances: [sharedBalance("user-1", -3000), sharedBalance("user-2", 3000)],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-2", amountCents: 3000 }],
     });
     seed(accepted);
@@ -464,10 +416,7 @@ describe("GroupSettlementView", () => {
     const jennie = { id: "user-9", handle: "jennie", name: "Jennie Kim", avatarUrl: null, isBot: false };
     const value = snapshot({
       members: [member("user-1", "tiago", "Tiago Silva"), member("user-2", "bia", "Bia Costa")],
-      balances: [
-        { kind: "user", participantId: "user-1", netCents: -4143 },
-        { kind: "user", participantId: "user-9", netCents: 4143 },
-      ],
+      balances: [sharedBalance("user-1", -4143), sharedBalance("user-9", 4143)],
       guests: [],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-1", toId: "user-9", amountCents: 4143 }],
       formerMembers: [jennie],
@@ -525,7 +474,7 @@ describe("GroupSettlementView", () => {
 
   it("shows only the settled state when every balance is zero", () => {
     const settled = snapshot({
-      balances: [{ kind: "user", participantId: "user-1", netCents: 0 }],
+      balances: [sharedBalance("user-1", 0)],
       pairwiseEdges: [],
     });
     seed(settled);

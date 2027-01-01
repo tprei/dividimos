@@ -7,6 +7,7 @@ import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { RequestError } from "@/shared/kernel/request-error";
 import { findPersonByHandle } from "@/groups/application/find-person";
 import { router } from "@/test/next-navigation";
+import { signedInUser } from "@/test/store-fixtures";
 
 vi.mock("@/account/application/finish-onboarding", () => ({
   completeOnboarding: vi.fn(),
@@ -31,16 +32,13 @@ beforeEach(() => {
   lookup.mockReset().mockResolvedValue(null);
 });
 
-const me: Me = {
+const me: Me = signedInUser({
   id: "user-a",
   handle: "ana_costa",
   name: "Ana Costa",
-  avatarUrl: null,
-  isBot: false,
   email: "ana@example.com",
   onboarded: false,
-  notificationPreferences: {},
-};
+});
 
 async function advanceToPixStep(user: UserEvent) {
   await screen.findByDisplayValue("ana_costa");

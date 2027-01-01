@@ -15,6 +15,7 @@ import { rpc } from "@/shared/backend/rpc";
 import { startUp } from "./start-up";
 import { beginRead, trackedRead } from "@/store/read-status";
 import { currentSession, startNewSession, type Session } from "@/shared/backend/session";
+import { signedInUser, person } from "@/test/store-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -100,16 +101,13 @@ let sessionUserId: string | null;
 const mockGetSession = vi.fn<() => Promise<{ data: { session: Parameters<AuthHandler>[1] }; error: null }>>();
 
 function me(id: string): Me {
-  return {
+  return signedInUser({
     id,
     handle: `user_${id}`,
     name: "Alguém",
-    avatarUrl: null,
-    isBot: false,
     email: `${id}@example.com`,
-    onboarded: true,
     notificationPreferences: { expenses: true, settlements: true, nudges: true },
-  };
+  });
 }
 
 function bootstrapFor(id: string): { me: Me; groups: never[]; serverTime: string } {
@@ -582,13 +580,7 @@ describe("bill draft account isolation", () => {
     );
     emit("SIGNED_IN", "user-a");
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
-    useDraftStore.getState().setCurrentUser({
-      id: "user-a",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-    });
+    useDraftStore.getState().setCurrentUser(person({ id: "user-a", handle: "alice", name: "Alice" }));
     useDraftStore.getState().createExpense("Churrasco", "itemized");
     useDraftStore.getState().addItem({
       description: "Carne",
@@ -616,13 +608,7 @@ describe("bill draft account isolation", () => {
     emit("SIGNED_IN", "user-a");
     useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
-    useDraftStore.getState().setCurrentUser({
-      id: "user-a",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-    });
+    useDraftStore.getState().setCurrentUser(person({ id: "user-a", handle: "alice", name: "Alice" }));
     useDraftStore.getState().createExpense("Churrasco", "itemized");
 
     emit("SIGNED_IN", "user-b");
@@ -708,13 +694,7 @@ describe("bill draft account isolation", () => {
     useDraftStore.getState().reset();
     window.localStorage.clear();
 
-    useDraftStore.getState().setCurrentUser({
-      id: "user-a",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-    });
+    useDraftStore.getState().setCurrentUser(person({ id: "user-a", handle: "alice", name: "Alice" }));
     useDraftStore.getState().createExpense("Churrasco", "itemized");
     setDraftOwner("user-a");
 
@@ -753,13 +733,7 @@ describe("bill draft account isolation", () => {
     const { setDraftOwner } = await import("@/expenses/application/draft-owner");
     useDraftStore.getState().reset();
     window.localStorage.clear();
-    useDraftStore.getState().setCurrentUser({
-      id: "user-a",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-    });
+    useDraftStore.getState().setCurrentUser(person({ id: "user-a", handle: "alice", name: "Alice" }));
     useDraftStore.getState().createExpense("Churrasco", "itemized");
     setDraftOwner("user-a");
     useAppStore.setState({ hydrated: false, me: null });

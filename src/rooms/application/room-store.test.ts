@@ -2,28 +2,24 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
 import { publishRoomChange } from "./load-room";
 import { useRoomStore } from "./room-store";
+import { fixtureRoom, fixtureItem, fixturePerson } from "@/test/room-domain-fixtures";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 
 function view(revision: number): RoomView {
   return {
     role: "participant",
-    room: {
+    room: fixtureRoom({
       id: ROOM_ID,
       revision,
-      status: "open",
       title: "Almoço",
       occurredOn: "2026-09-19",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
       totalCents: 100,
       selfParticipantId: "participant-1",
       items: [],
       participants: [],
-      claims: [],
       topic: `assignment:${ROOM_ID}:${"A".repeat(43)}`,
-    },
+    }),
   };
 }
 
@@ -119,29 +115,14 @@ describe("assignment room store", () => {
       room: {
         ...view(1).room,
         items: [
-          {
-            id: "item-1",
-            ordinal: 0,
-            revision: 1,
+          fixtureItem("item-1", 0, {
             description: "Batata",
-            quantityMilliunits: 1_000,
             unitPriceCents: 100,
             totalPriceCents: 100,
             splitMode: "per_unit",
-          },
+          }),
         ],
-        participants: [
-          {
-            id: "participant-1",
-            ordinal: 0,
-            displayName: "Ana",
-            avatarUrl: null,
-            isGuest: false,
-            erased: false,
-            removed: false,
-            done: false,
-          },
-        ],
+        participants: [fixturePerson("participant-1", 0, { displayName: "Ana" })],
         claims: [{ itemId: "item-1", participantId: "participant-1", ticks: 0 }],
       },
     } satisfies RoomView;
@@ -184,18 +165,7 @@ describe("assignment room store", () => {
       room: {
         ...initial.room,
         revision: 2,
-        participants: [
-          {
-            id: "participant-1",
-            ordinal: 0,
-            displayName: "Ana",
-            avatarUrl: null,
-            isGuest: false,
-            erased: false,
-            removed: false,
-            done: false,
-          },
-        ],
+        participants: [fixturePerson("participant-1", 0, { displayName: "Ana" })],
       },
     } satisfies RoomView;
     const secondJoin = {
@@ -205,16 +175,7 @@ describe("assignment room store", () => {
         revision: 3,
         participants: [
           ...firstJoin.room.participants,
-          {
-            id: "participant-2",
-            ordinal: 1,
-            displayName: "Bia",
-            avatarUrl: null,
-            isGuest: true,
-            erased: false,
-            removed: false,
-            done: false,
-          },
+          fixturePerson("participant-2", 1, { displayName: "Bia", isGuest: true }),
         ],
       },
     };
@@ -234,26 +195,8 @@ describe("assignment room store", () => {
       room: {
         ...view(1).room,
         participants: [
-          {
-            id: "participant-1",
-            ordinal: 0,
-            displayName: "Ana",
-            avatarUrl: null,
-            isGuest: false,
-            erased: false,
-            removed: false,
-            done: false,
-          },
-          {
-            id: "participant-2",
-            ordinal: 1,
-            displayName: "Bia",
-            avatarUrl: null,
-            isGuest: true,
-            erased: false,
-            removed: false,
-            done: false,
-          },
+          fixturePerson("participant-1", 0, { displayName: "Ana" }),
+          fixturePerson("participant-2", 1, { displayName: "Bia", isGuest: true }),
         ],
       },
     } satisfies RoomView;
@@ -265,16 +208,7 @@ describe("assignment room store", () => {
         participants: [
           initial.room.participants[0],
           { ...initial.room.participants[1], removed: true },
-          {
-            id: "participant-3",
-            ordinal: 2,
-            displayName: "Caio",
-            avatarUrl: null,
-            isGuest: true,
-            erased: false,
-            removed: false,
-            done: false,
-          },
+          fixturePerson("participant-3", 2, { displayName: "Caio", isGuest: true }),
         ],
       },
     };

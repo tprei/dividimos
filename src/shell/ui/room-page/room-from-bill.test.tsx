@@ -24,6 +24,7 @@ import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { keyRow, makeKeys, signedProofRow, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { router } from "@/test/next-navigation";
 import { RoomPageClient } from "./room-page-client";
+import { roomBill, roomHeader } from "@/test/room-domain-fixtures";
 
 const ROOM_ID = "63452093-8634-4520-9386-345209386345";
 const GROUP_ID = "63452093-8634-4520-9386-3452093863a1";
@@ -120,9 +121,7 @@ vi.mock("@supabase/ssr", () => ({
   }),
 }));
 
-const BILL: AssignmentBillBreakdown = {
-  status: "active",
-  versionNo: 1,
+const BILL: AssignmentBillBreakdown = roomBill({
   title: "Quiosque do Nenê",
   occurredOn: "2026-11-14",
   items: [
@@ -140,22 +139,13 @@ const BILL: AssignmentBillBreakdown = {
   shares: [2_093, 6_345],
   payers: [{ participantIndex: 0, amountCents: 8_438 }],
   totalCents: 8_438,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+});
 
 async function recordTheRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "existing", groupId: GROUP_ID },
-      header: {
-        title: BILL.title,
-        occurredOn: BILL.occurredOn,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: roomHeader(BILL.title, { occurredOn: BILL.occurredOn }),
       items: BILL.items.map((item) => ({ ...item, splitMode: "shared" as const })),
       participants: [
         { id: SEVERINO_SEAT, displayName: severino.name, userId: SEVERINO_ID },

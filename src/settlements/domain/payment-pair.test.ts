@@ -2,23 +2,20 @@ import { describe, expect, it } from "vitest";
 import type { DebtRow } from "@/groups/domain/debts";
 import type { Person } from "@/people/domain/person";
 import { paymentCounterpartiesOf } from "./payment-pair";
+import { debtRow } from "@/test/store-fixtures";
 
 const person = (id: string): Person => ({ id, handle: id, name: id, avatarUrl: null, isBot: false });
 
 function debt(counterpartyId: string, direction: DebtRow["direction"], amountCents: number): DebtRow {
-  return {
+  return debtRow({
     groupId: "g1",
     groupName: "Viagem",
-    isDm: false,
-    counterpartyKind: "user",
     counterpartyId,
     counterpartyName: counterpartyId,
     counterpartyHandle: counterpartyId,
-    counterpartyAvatarUrl: null,
-    counterpartyDeparted: false,
     amountCents,
     direction,
-  };
+  });
 }
 
 describe("paymentCounterpartiesOf", () => {

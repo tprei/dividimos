@@ -21,6 +21,7 @@ import { startNewSession, type Session } from "@/shared/backend/session";
 import { announceNavigationStart } from "@/shared/device/navigation-start";
 import { INSTALL_BOOT_SCRIPT } from "@/shared/device/install-boot-script";
 import { InstallMomentContext } from "@/shell/ui/home/use-install-hint";
+import { signedInUser, membership, snapshot } from "@/test/store-fixtures";
 
 const mockRouter = {
   push: vi.fn(),
@@ -181,16 +182,11 @@ vi.mock("@capacitor/push-notifications", () => ({
   },
 }));
 
-const mockMe: Me = {
+const mockMe: Me = signedInUser({
   id: "user-1",
-  handle: "alice",
   name: "Alice Test",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: false },
-};
+});
 
 beforeEach(() => {
   localStorage.setItem("dividimos_tour_completed_user-1", "true");
@@ -494,37 +490,11 @@ describe("AppShell header", () => {
     });
 
     it("leaves no room for the hint while an invitation waits for an answer", () => {
-      const group: GroupSnapshot = {
-        group: {
-          id: "g1",
-          kind: "group",
-          name: "Jantar",
-          creatorId: "user-2",
-          dmUserA: null,
-          dmUserB: null,
-          ledgerVersion: 1,
-          createdAt: "2026-01-01T00:00:00Z",
-        },
-        dmState: "normal",
-        dmCounterparty: null,
-        balances: [],
-        guests: [],
-        settlements: [],
-        recentExpenses: [],
-        members: [
-          { groupId: "g1", userId: mockMe.id, status: "invited", invitedBy: "user-2", acceptedAt: null, user: mockMe },
-        ],
-        expenseCount: 0,
-        lastEventId: 0,
-        unreadCount: 0,
-        lastMessage: null,
+      const group: GroupSnapshot = snapshot("g1", {
+        group: { name: "Jantar", creatorId: "user-2" },
+        members: [membership("g1", mockMe, { status: "invited", invitedBy: "user-2" })],
         lastActivityAt: "2026-01-01T00:00:00Z",
-        pairwiseEdges: [],
-        archivedAt: null,
-        financialHistorySharedAt: null,
-        formerGuests: [],
-        formerMembers: [],
-      };
+      });
       localStorage.setItem("dividimos_hold_hint_seen_user-1", "true");
       mockPathname.mockReturnValue("/app");
       const free = (
@@ -684,35 +654,12 @@ describe("AppShell pending navigation", () => {
   });
 });
 
-const groupAt = (lastActivityAt: string): GroupSnapshot => ({
-  group: {
-    id: "g1",
-    kind: "group",
-    name: "Amigos",
-    creatorId: mockMe.id,
-    dmUserA: null,
-    dmUserB: null,
-    ledgerVersion: 1,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-  dmState: "normal",
-  dmCounterparty: null,
-  members: [],
-  balances: [],
-  guests: [],
-  settlements: [],
-  recentExpenses: [],
-  lastEventId: 1,
-  unreadCount: 0,
-  lastMessage: null,
-  lastActivityAt,
-  expenseCount: 0,
-  pairwiseEdges: [],
-  archivedAt: null,
-  formerGuests: [],
-  formerMembers: [],
-  financialHistorySharedAt: null,
-});
+const groupAt = (lastActivityAt: string): GroupSnapshot =>
+  snapshot("g1", {
+    group: { name: "Amigos", creatorId: mockMe.id, createdAt: "2026-01-01T00:00:00.000Z" },
+    lastEventId: 1,
+    lastActivityAt,
+  });
 
 describe("AppShell navigation safety", () => {
   beforeEach(() => {
@@ -1101,16 +1048,7 @@ describe("AppShell activity bell", () => {
           ...archived,
           group: { ...archived.group, id: "g2" },
           archivedAt: "2026-02-01T12:00:00.000Z",
-          members: [
-            {
-              groupId: "g2",
-              userId: mockMe.id,
-              status: "accepted",
-              invitedBy: null,
-              acceptedAt: "2026-01-01T00:00:00.000Z",
-              user: mockMe,
-            },
-          ],
+          members: [membership("g2", mockMe, { acceptedAt: "2026-01-01T00:00:00.000Z" })],
         },
       },
       ledgerRead: { g2: { kind: "ready", lastSeq: 1 } },

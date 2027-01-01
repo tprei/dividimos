@@ -25,18 +25,14 @@ import type { Person } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { GroupDetailContent } from "./group-detail-content";
+import { person } from "@/test/store-fixtures";
+import { membershipFact } from "@/test/fact-fixtures";
 vi.mock("react-hot-toast");
 
 const GROUP_ID = uuid(2, 1);
 const PATIENCE = { timeout: 15_000 };
-const ROSANGELA: Person = {
-  id: OTHER_ID,
-  handle: "rosangela",
-  name: "Rosângela Prates",
-  avatarUrl: null,
-  isBot: false,
-};
-const CAIO: Person = { id: SECOND_ID, handle: "caio", name: "Caio Veloso", avatarUrl: null, isBot: false };
+const ROSANGELA: Person = person({ id: OTHER_ID, handle: "rosangela", name: "Rosângela Prates" });
+const CAIO: Person = person({ id: SECOND_ID, handle: "caio", name: "Caio Veloso" });
 const NETWORK_MESSAGE = "Não deu para falar com o servidor. Tente de novo.";
 
 type Delivery = "answered" | "answer_lost" | "never_sent" | "never_answered";
@@ -54,14 +50,9 @@ function departOnServer(server: Server): void {
   group.departed = true;
   server.lastSeq += 1;
   server.eventSeq += 1;
-  server.facts.push({
-    kind: "membership",
-    seq: server.lastSeq,
-    groupId: GROUP_ID,
-    userId: OTHER_ID,
-    change: "departed",
-    createdAt: AT,
-  });
+  server.facts.push(
+    membershipFact({ seq: server.lastSeq, groupId: GROUP_ID, userId: OTHER_ID, change: "departed", createdAt: AT }),
+  );
 }
 
 async function removeOnServer(server: Server): Promise<unknown> {

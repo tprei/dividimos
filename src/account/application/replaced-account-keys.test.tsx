@@ -26,6 +26,7 @@ import {
   OTHER,
   signedProofRow,
   VENDOR_SEED,
+  keyringState,
 } from "@/test/keys-test-fixtures";
 import { leaveReplacedAccountKeys } from "./replaced-account-keys";
 
@@ -100,18 +101,14 @@ beforeEach(async () => {
   const iracema = { id: ME, handle: "iracema", name: "Iracema Duarte", avatarUrl: null, isBot: false };
   respondWith({
     get_account_keys: () => server.directory,
-    get_my_keyring_state: () => ({
-      groups: [
-        {
-          groupId: CHACARA,
-          currentEpoch: server.currentEpoch,
-          rotationRequiredAt: server.rotationRequiredAt,
-        },
-      ],
-      wraps: server.wraps,
-      pending: [],
-      epochs: server.epochs,
-    }),
+    get_my_keyring_state: () =>
+      keyringState({
+        groupIds: [CHACARA],
+        currentEpoch: server.currentEpoch,
+        rotationRequiredAt: server.rotationRequiredAt,
+        wraps: server.wraps,
+        epochs: server.epochs,
+      }),
     get_group_keyring_state: () => ({
       currentEpoch: server.currentEpoch,
       rotationRequiredAt: server.rotationRequiredAt,

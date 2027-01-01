@@ -7,6 +7,8 @@ import {
   userAlice,
   userBob,
   userCarlos,
+  expensePayload,
+  makeExpenseDetail,
 } from "@/test/fixtures";
 import { useDraftStore } from "./draft-store";
 import { selectPreviewDebts } from "@/test/preview-debts";
@@ -17,7 +19,8 @@ import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import { buildExpensePayload } from "@/expenses/domain/draft-to-expense";
 import { guestLook } from "@/people/domain/guest-look";
 import { useAppStore } from "@/store/app-store";
-import { snapshot } from "@/test/store-fixtures";
+import { snapshot, person } from "@/test/store-fixtures";
+import { spokenExpense } from "@/test/receipt-fixtures";
 
 const DRAFT_STORAGE_KEY = `dividimos-draft:${getSupabaseStorageNamespace()}`;
 function setup() {
@@ -789,17 +792,9 @@ describe("reset", () => {
 describe("hydrateFromVoice", () => {
   it("creates a single_amount expense from voice result", () => {
     setup();
-    useDraftStore.getState().hydrateFromVoice(
-      {
-        title: "Uber",
-        amountCents: 2500,
-        expenseType: "single_amount",
-        items: [],
-        participants: [],
-        merchantName: null,
-      },
-      "group-1",
-    );
+    useDraftStore
+      .getState()
+      .hydrateFromVoice(spokenExpense({ title: "Uber", amountCents: 2500, expenseType: "single_amount" }), "group-1");
 
     const { expense, totalAmountInput, items, participants } = useDraftStore.getState();
     expect(expense?.title).toBe("Uber");
@@ -815,7 +810,7 @@ describe("hydrateFromVoice", () => {
   it("creates an itemized expense with items from voice result", () => {
     setup();
     useDraftStore.getState().hydrateFromVoice(
-      {
+      spokenExpense({
         title: "Bar do Zé",
         amountCents: 5500,
         expenseType: "itemized",
@@ -823,9 +818,8 @@ describe("hydrateFromVoice", () => {
           { description: "Cerveja", quantity: 2000, unitPriceCents: 1500, totalCents: 3000 },
           { description: "Pizza", quantity: 1000, unitPriceCents: 2500, totalCents: 2500 },
         ],
-        participants: [],
         merchantName: "Bar do Zé",
-      },
+      }),
       "group-1",
     );
 
@@ -852,14 +846,7 @@ describe("hydrateFromVoice", () => {
       totalPriceCents: 1000,
     });
 
-    useDraftStore.getState().hydrateFromVoice({
-      title: "New",
-      amountCents: 500,
-      expenseType: "single_amount",
-      items: [],
-      participants: [],
-      merchantName: null,
-    });
+    useDraftStore.getState().hydrateFromVoice(spokenExpense({ title: "New", amountCents: 500 }));
 
     const { expense, items } = useDraftStore.getState();
     expect(expense?.title).toBe("New");
@@ -870,42 +857,21 @@ describe("hydrateFromVoice", () => {
     useDraftStore.getState().reset();
     useDraftStore.setState({ currentUser: null });
 
-    useDraftStore.getState().hydrateFromVoice({
-      title: "Test",
-      amountCents: 1000,
-      expenseType: "single_amount",
-      items: [],
-      participants: [],
-      merchantName: null,
-    });
+    useDraftStore.getState().hydrateFromVoice(spokenExpense({ title: "Test", amountCents: 1000 }));
 
     expect(useDraftStore.getState().expense).toBeNull();
   });
 
   it("uses fallback title when voice result title is empty", () => {
     setup();
-    useDraftStore.getState().hydrateFromVoice({
-      title: "",
-      amountCents: 1000,
-      expenseType: "single_amount",
-      items: [],
-      participants: [],
-      merchantName: null,
-    });
+    useDraftStore.getState().hydrateFromVoice(spokenExpense({ title: "", amountCents: 1000 }));
 
     expect(useDraftStore.getState().expense?.title).toBe("Conta por voz");
   });
 
   it("defaults groupId to empty string when not provided", () => {
     setup();
-    useDraftStore.getState().hydrateFromVoice({
-      title: "Test",
-      amountCents: 1000,
-      expenseType: "single_amount",
-      items: [],
-      participants: [],
-      merchantName: null,
-    });
+    useDraftStore.getState().hydrateFromVoice(spokenExpense({ title: "Test", amountCents: 1000 }));
 
     expect(useDraftStore.getState().expense?.groupId).toBe("");
   });
@@ -1415,7 +1381,7 @@ describe("hydrateFromDetail", () => {
     setup();
     const current = makeVersion({
       merchantName: "Cantina do Zé",
-      payload: {
+      payload: expensePayload({
         items: [{ description: "Pizza", quantityMilliunits: 1000, unitPriceCents: 10000, totalPriceCents: 10000 }],
         participants: [
           { kind: "user", userId: "user-alice" },
@@ -1427,26 +1393,22 @@ describe("hydrateFromDetail", () => {
           { itemIndex: 0, participantIndex: 0, amountCents: 5000 },
           { itemIndex: 0, participantIndex: 1, amountCents: 5000 },
         ],
-      },
+      }),
     });
-    const detail: ExpenseDetail = {
+    const detail: ExpenseDetail = makeExpenseDetail({
       expense: {
         id: "exp-detail-1",
         groupId: "group-1",
         creatorId: "user-alice",
-        status: "active",
         currentVersionNo: 2,
         lastRecordedVersionNo: 2,
         occurredOn: "2026-08-30",
-        createdAt: "2026-08-30T10:00:00Z",
-        deletedAt: null,
-        deletedBy: null,
       },
       current,
       versions: [current],
       participants: [makeUserParticipant(0, 5500, 11000), makeGuestParticipant(1, 5500)],
-      group: { id: "group-1", name: "Amigos", kind: "group" },
-    };
+      group: { name: "Amigos" },
+    });
 
     useDraftStore.getState().hydrateFromDetail(detail, [makeMember("user-alice", "Alice Silva")]);
 
@@ -1488,8 +1450,7 @@ describe("hydrateFromDetail", () => {
       expenseType: "single_amount",
       totalCents: 10000,
       serviceFeeBasisPoints: 0,
-      payload: {
-        items: [],
+      payload: expensePayload({
         participants: [
           { kind: "user", userId: "user-alice" },
           { kind: "user", userId: "user-bob" },
@@ -1497,35 +1458,26 @@ describe("hydrateFromDetail", () => {
         shares: [4000, 6000],
         payers: [{ participantIndex: 0, amountCents: 10000 }],
         itemAssignments: null,
-      },
+      }),
     });
-    const detail: ExpenseDetail = {
+    const detail: ExpenseDetail = makeExpenseDetail({
       expense: {
         id: "exp-detail-2",
         groupId: "group-2",
         creatorId: "user-alice",
-        status: "active",
         currentVersionNo: 1,
         lastRecordedVersionNo: 1,
         occurredOn: "2026-09-02",
         createdAt: "2026-09-02T10:00:00Z",
-        deletedAt: null,
-        deletedBy: null,
       },
       current,
       versions: [current],
       participants: [
         makeUserParticipant(0, 4000, 10000),
-        makeUserParticipant(1, 6000, 0, {
-          id: "user-bob",
-          handle: "bob",
-          name: "Bob Santos",
-          avatarUrl: null,
-          isBot: false,
-        }),
+        makeUserParticipant(1, 6000, 0, person({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
       ],
-      group: { id: "group-2", name: "Casa", kind: "group" },
-    };
+      group: { name: "Casa" },
+    });
 
     useDraftStore.getState().hydrateFromDetail(detail, []);
 
@@ -1545,7 +1497,7 @@ describe("hydrateFromDetail", () => {
     const current = makeVersion({
       totalCents: 5000,
       serviceFeeBasisPoints: 0,
-      payload: {
+      payload: expensePayload({
         items: [{ description: "Petisco", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 }],
         participants: [
           { kind: "user", userId: "user-alice" },
@@ -1554,35 +1506,25 @@ describe("hydrateFromDetail", () => {
         shares: [2500, 2500],
         payers: [{ participantIndex: 0, amountCents: 5000 }],
         itemAssignments: null,
-      },
+      }),
     });
-    const detail: ExpenseDetail = {
+    const detail: ExpenseDetail = makeExpenseDetail({
       expense: {
         id: "exp-detail-3",
         groupId: "group-1",
         creatorId: "user-alice",
-        status: "active",
         currentVersionNo: 1,
         lastRecordedVersionNo: 1,
         occurredOn: "2026-08-30",
-        createdAt: "2026-08-30T10:00:00Z",
-        deletedAt: null,
-        deletedBy: null,
       },
       current,
       versions: [current],
       participants: [
         makeUserParticipant(0, 2500, 5000),
-        makeUserParticipant(1, 2500, 0, {
-          id: "user-bob",
-          handle: "bob",
-          name: "Bob Santos",
-          avatarUrl: null,
-          isBot: false,
-        }),
+        makeUserParticipant(1, 2500, 0, person({ id: "user-bob", handle: "bob", name: "Bob Santos" })),
       ],
-      group: { id: "group-1", name: "Amigos", kind: "group" },
-    };
+      group: { name: "Amigos" },
+    });
 
     useDraftStore.getState().hydrateFromDetail(detail, []);
 
@@ -1598,32 +1540,27 @@ describe("hydrateFromDetail", () => {
     setup();
     const current = makeVersion({
       totalCents: 1000,
-      payload: {
-        items: [],
+      payload: expensePayload({
         participants: [{ kind: "user", userId: "user-bob" }],
         shares: [1000],
         payers: [{ participantIndex: 0, amountCents: 1000 }],
         itemAssignments: null,
-      },
+      }),
     });
-    const detail: ExpenseDetail = {
+    const detail: ExpenseDetail = makeExpenseDetail({
       expense: {
         id: "exp-detail-4",
         groupId: "group-1",
         creatorId: "user-bob",
-        status: "active",
         currentVersionNo: 1,
         lastRecordedVersionNo: 1,
         occurredOn: "2026-08-30",
-        createdAt: "2026-08-30T10:00:00Z",
-        deletedAt: null,
-        deletedBy: null,
       },
       current,
       versions: [current],
       participants: [{ participantIndex: 0, kind: "user", shareCents: 1000, paidCents: 1000, user: null, guest: null }],
-      group: { id: "group-1", name: "Amigos", kind: "group" },
-    };
+      group: { name: "Amigos" },
+    });
 
     useDraftStore.getState().hydrateFromDetail(detail, [makeMember("user-bob", "Bob Santos")]);
 
@@ -1775,14 +1712,7 @@ describe("pending create", () => {
   });
 
   it("gives every bill that starts its own ids", () => {
-    const spoken = {
-      title: "Gelo",
-      amountCents: 4870,
-      expenseType: "single_amount" as const,
-      items: [],
-      participants: [],
-      merchantName: null,
-    };
+    const spoken = spokenExpense({ title: "Gelo", amountCents: 4870 });
     const ids = [
       () => setup().createExpense("Aluguel", "single_amount"),
       () => setup().createExpense("Mercado", "single_amount"),

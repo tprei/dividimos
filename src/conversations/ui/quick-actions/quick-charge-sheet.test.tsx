@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
 import type { Person } from "@/people/domain/person";
 import { QuickChargeSheet, type QuickChargeSheetProps } from "./quick-charge-sheet";
+import { typedExpense } from "@/test/receipt-fixtures";
 
 function createAnchor(): HTMLButtonElement {
   const trigger = document.createElement("button");
@@ -328,18 +329,7 @@ describe("QuickChargeSheet", () => {
     it("locks the charge and keeps confirm enabled while the outcome is unknown", () => {
       renderSheet({
         status: "unknown",
-        frozen: {
-          title: "Uber",
-          amountCents: 2500,
-          expenseType: "single_amount",
-          splitType: "equal",
-          allocations: [],
-          items: [],
-          participants: [],
-          payerHandle: "SELF",
-          merchantName: null,
-          confidence: "high",
-        },
+        frozen: typedExpense({ title: "Uber", amountCents: 2500, payerHandle: "SELF" }),
       });
 
       expect(screen.getByTestId("quick-charge-unknown")).toHaveTextContent("Não sabemos se foi salvo");

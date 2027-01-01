@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assignmentsByAccount, moneyByAccount } from "./by-account";
 import type { MoneyV1 } from "./facts";
+import { moneyV1 } from "@/test/fact-fixtures";
 
 const [ANA, BIA, CAIO] = ["ana", "bia", "caio"];
 const [ZE, LU] = ["guest-ze", "guest-lu"];
@@ -8,15 +9,8 @@ const [ZE, LU] = ["guest-ze", "guest-lu"];
 const user = (userId: string) => ({ kind: "user" as const, userId });
 const guest = (guestId: string) => ({ kind: "guest" as const, guestId, displayName: guestId });
 
-const bill = (participants: MoneyV1["participants"], shares: number[], payers: MoneyV1["payers"]): MoneyV1 => ({
-  v: 1,
-  expenseType: "single_amount",
-  totalCents: 1000,
-  participants,
-  shares,
-  payers,
-  assignmentRoomId: null,
-});
+const bill = (participants: MoneyV1["participants"], shares: number[], payers: MoneyV1["payers"]): MoneyV1 =>
+  moneyV1({ totalCents: 1000, participants, shares, payers });
 
 describe("a bill by account", () => {
   it("lists whoever claimed a guest in the guest's place, and leaves the others as recorded", () => {

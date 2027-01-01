@@ -29,6 +29,7 @@ import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
 import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import NewBillPage from "./page";
+import { expenseHeader, expensePayload } from "@/test/fixtures";
 vi.mock("react-hot-toast");
 
 const GROUP = uuid(2, 254);
@@ -79,24 +80,13 @@ async function boatPaidByJoao(totalCents = 10_000, guestNames = ["João"], paidC
 }
 
 const boat = (totalCents: number, participants: ParticipantRef[], shares: number[]) => ({
-  header: {
-    occurredOn: "2026-12-19",
-    title: "Barco",
-    merchantName: null,
-    expenseType: "single_amount" as const,
-    totalCents,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-  },
-  payload: {
-    items: [],
-    itemAssignments: null,
+  header: expenseHeader({ occurredOn: "2026-12-19", title: "Barco", totalCents }),
+  payload: expensePayload({
     participants,
     shares,
     payers: [{ participantIndex: 0, amountCents: totalCents }],
     splitMethod: "equal" as const,
-  },
+  }),
 });
 
 interface Lowered {

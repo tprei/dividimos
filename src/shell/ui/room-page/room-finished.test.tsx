@@ -4,9 +4,11 @@ import type { ExpenseDetail, Participant } from "@/ledger/domain/expense-record"
 import type { RoomCompletionAction, RoomView } from "@/rooms/domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { balance, me, member, namedMember, readyReads, snapshot, person as sharedPerson } from "@/test/store-fixtures";
 import { RoomFinished } from "./room-finished";
 import "./room-payment";
+import { fixtureRoom, roomBill } from "@/test/room-domain-fixtures";
+import { makeUserParticipant, makeExpenseDetail } from "@/test/fixtures";
 
 const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), loadGroup: vi.fn(), loadMissingGroupKey: vi.fn() }));
 vi.mock("@/keys/application/load-missing-group-key", () => ({ loadMissingGroupKey: mocks.loadMissingGroupKey }));
@@ -15,71 +17,40 @@ vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }
 
 const view: RoomView = {
   role: "participant",
-  room: {
+  room: fixtureRoom({
     id: "room-1",
     revision: 5,
     status: "finalized",
     title: "Bar da esquina",
     occurredOn: "2026-09-19",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
     totalCents: 8400,
     selfParticipantId: "p-1",
     items: [],
     participants: [],
-    claims: [],
-    topic: null,
-  },
+  }),
 };
 
 function person(participantIndex: number, id: string, name: string, paidCents: number): Participant {
-  return {
-    participantIndex,
-    kind: "user",
-    paidCents,
-    shareCents: 4200,
-    user: { id, handle: `${id}-handle`, name, avatarUrl: null, isBot: false },
-    guest: null,
-  };
+  return makeUserParticipant(participantIndex, 4200, paidCents, sharedPerson({ id, handle: `${id}-handle`, name }));
 }
 
 const caioPaid = [person(0, me.id, me.name, 0), person(1, "caio", "Caio Lima", 8400)];
 const iPaid = [person(0, me.id, me.name, 8400), person(1, "caio", "Caio Lima", 0)];
 
-const detail: ExpenseDetail = {
-  expense: {
-    id: "exp-1",
-    groupId: "g1",
-    creatorId: "caio",
-    status: "active",
-    currentVersionNo: 1,
-    lastRecordedVersionNo: 1,
-    occurredOn: "2026-09-19",
-    createdAt: "2026-09-19T12:00:00Z",
-    deletedAt: null,
-    deletedBy: null,
-  },
+const detail: ExpenseDetail = makeExpenseDetail({
+  expense: { id: "exp-1", groupId: "g1", creatorId: "caio", createdAt: "2026-09-19T12:00:00Z" },
   current: {
-    expenseId: "exp-1",
-    versionNo: 1,
-    authorId: "caio",
     createdAt: "2026-09-19T12:00:00Z",
-    payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
-    changeSummary: null,
     occurredOn: "2026-09-19",
     title: "Bar da esquina",
-    merchantName: null,
     expenseType: "single_amount",
     totalCents: 8400,
     serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
   },
   versions: [],
   participants: caioPaid,
-  group: { id: "g1", name: "Viagem", kind: "group" },
-};
+  group: { name: "Viagem" },
+});
 
 function show(action: RoomCompletionAction, payerIndex = 1, otherIsGuest = false) {
   return render(finishedRoom(action, payerIndex, otherIsGuest));
@@ -95,13 +66,10 @@ function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsG
           seats: [],
           selfParticipantIndex: 0,
           action,
-          bill: {
-            status: "active",
+          bill: roomBill({
             versionNo,
             title: "Bar da esquina",
             occurredOn: "2026-09-19",
-            items: [],
-            itemAssignments: null,
             participants: [
               {
                 participantIndex: 0,
@@ -115,10 +83,7 @@ function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsG
             shares: [4200, 4200],
             payers: [{ participantIndex: payerIndex, amountCents: 8400 }],
             totalCents: 8400,
-            serviceFeeBasisPoints: 0,
-            fixedFeeCents: 0,
-            discountCents: 0,
-          },
+          }),
         },
         error: null,
         pending: false,

@@ -49,6 +49,7 @@ import { acceptInvitation, declineInvitation } from "@/groups/application/answer
 import { inviteMember } from "@/groups/application/invite-member";
 import { createGroup } from "@/groups/application/create-group";
 import { currentSession, startNewSession } from "@/shared/backend/session";
+import { signedInUser, person, membership, balance, snapshot as sharedSnapshot } from "@/test/store-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -119,16 +120,13 @@ vi.mock("@/ledger/application/ready-ledger", async (importOriginal) => ({
   requireReadyLedger: vi.fn(async (groupId: string) => emptyGroupLedgerState(groupId)),
 }));
 
-const ME: Me = {
+const ME: Me = signedInUser({
   id: "user-me",
   handle: "me_user",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
   email: "me@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 const PROOF = {
   epoch: 1,
@@ -139,13 +137,7 @@ const PROOF = {
 };
 const PROOF_ARGS = { p_commitment: "\\x0102", p_signature: "\\x0304", p_creator_generation: 1 };
 
-const USER_2: Person = {
-  id: "user-2",
-  handle: "amigo",
-  name: "Amigo",
-  avatarUrl: null,
-  isBot: false,
-};
+const USER_2: Person = person({ id: "user-2", handle: "amigo", name: "Amigo" });
 
 const VENDOR_USER_ID = "5d8c2f7e-1a3b-4c6d-8e9f-0a1b2c3d4e5f";
 const CHARGE_ID = "3f9a6c2e-5b7d-4e1f-8a2c-9d0e1f2a3b4c";
@@ -189,55 +181,18 @@ async function sealedVendorWire(
 }
 
 function makeGroupSnapshot(groupId = "group-1"): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId: ME.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return sharedSnapshot(groupId, {
+    group: { name: "Viagem", creatorId: ME.id, createdAt: "2026-01-01T00:00:00.000Z" },
     members: [
-      {
-        groupId,
-        userId: ME.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: "2026-01-01T00:00:00.000Z",
-        user: ME,
-      },
-      {
-        groupId,
-        userId: USER_2.id,
-        status: "accepted",
-        invitedBy: ME.id,
-        acceptedAt: "2026-01-01T00:00:00.000Z",
-        user: USER_2,
-      },
+      membership(groupId, ME, { status: "accepted", acceptedAt: "2026-01-01T00:00:00.000Z" }),
+      membership(groupId, USER_2, { status: "accepted", invitedBy: ME.id, acceptedAt: "2026-01-01T00:00:00.000Z" }),
     ],
-    balances: [
-      { kind: "user", participantId: ME.id, netCents: 0 },
-      { kind: "user", participantId: USER_2.id, netCents: 0 },
-    ],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+    balances: [balance(ME.id, 0), balance(USER_2.id, 0)],
     lastEventId: 10,
     unreadCount: 3,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00.000Z",
-    pairwiseEdges: [],
     archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 function ledgerWithNets(nets: Record<string, number>): GroupLedgerState {
@@ -765,14 +720,10 @@ describe("mutations", () => {
           g1: {
             ...makeGroupSnapshot("g1"),
             members: [
-              {
-                groupId: "g1",
-                userId: ME.id,
+              membership("g1", person({ id: ME.id, handle: ME.handle, name: ME.name }), {
                 status: "invited" as const,
                 invitedBy: USER_2.id,
-                acceptedAt: null,
-                user: { id: ME.id, handle: ME.handle, name: ME.name, avatarUrl: null, isBot: false },
-              },
+              }),
             ],
           },
         },

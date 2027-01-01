@@ -7,6 +7,7 @@ import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { GroupAvatarEditor } from "./group-avatar-editor";
+import { snapshot } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -55,36 +56,11 @@ async function storedName(): Promise<string> {
 function showGroup(name: string) {
   useAppStore.setState({
     groups: {
-      [groupId]: {
-        group: {
-          id: groupId,
-          kind: "group",
-          name,
-          creatorId: "alice",
-          dmUserA: null,
-          dmUserB: null,
-          ledgerVersion: 1,
-          createdAt: "2026-01-01T00:00:00Z",
-        },
-        dmState: "normal",
-        dmCounterparty: null,
-        members: [],
-        balances: [],
-        guests: [],
-        settlements: [],
-        recentExpenses: [],
-        lastEventId: 0,
-        unreadCount: 0,
-        lastMessage: null,
+      [groupId]: snapshot(groupId, {
+        group: { name, creatorId: "alice" },
         lastActivityAt: null,
-        expenseCount: 0,
-        pairwiseEdges: [],
-        archivedAt: null,
-        formerGuests: [],
-        formerMembers: [],
-        financialHistorySharedAt: null,
         overview: { avatar: { kind: "initials" }, spending: null },
-      },
+      }),
     },
   });
 }

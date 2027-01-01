@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
 import { RoomBoard, type RoomBoardPicks } from "./room-board";
+import { fixtureItem, fixturePerson, fixtureRoom, hostRoomView } from "@/test/room-domain-fixtures";
 
 function participantView(
   claims: RoomView["room"]["claims"],
@@ -11,7 +12,7 @@ function participantView(
 ): RoomView {
   return {
     role: "participant",
-    room: {
+    room: fixtureRoom({
       id: "00000000-0000-4000-8000-000000000001",
       revision: 3,
       status,
@@ -19,67 +20,36 @@ function participantView(
       occurredOn: "2026-09-19",
       serviceFeeBasisPoints: 1_000,
       fixedFeeCents: 1,
-      discountCents: 0,
       totalCents: 6_601,
       selfParticipantId,
       items: [
-        {
-          id: "beer",
-          ordinal: 0,
+        fixtureItem("beer", 0, {
           revision: 2,
           description: "Cerveja",
-          quantityMilliunits: 1_000,
           unitPriceCents: 1_000,
           totalPriceCents: 1_000,
           splitMode: "per_unit",
-        },
-        {
-          id: "fries",
-          ordinal: 1,
-          revision: 1,
+        }),
+        fixtureItem("fries", 1, {
           description: "Batata",
           quantityMilliunits: 3_000,
           unitPriceCents: 3_000,
           totalPriceCents: 3_000,
           splitMode: "per_unit",
-        },
+        }),
       ],
       participants: [
-        {
-          id: "person-a",
-          ordinal: 0,
-          displayName: "Bia",
-          avatarUrl: null,
-          isGuest: true,
-          removed: false,
-          erased: false,
-          done: false,
-        },
-        {
-          id: "person-b",
-          ordinal: 1,
-          displayName: "Caio",
-          avatarUrl: null,
-          isGuest: true,
-          removed: false,
-          erased: false,
-          done: false,
-        },
+        fixturePerson("person-a", 0, { displayName: "Bia", isGuest: true }),
+        fixturePerson("person-b", 1, { displayName: "Caio", isGuest: true }),
       ],
       claims,
-      topic: null,
-    },
+    }),
   };
 }
 
 function hostView(claims: RoomView["room"]["claims"], status: RoomView["room"]["status"] = "open"): RoomView {
   const base = participantView(claims, status);
-  return {
-    role: "host",
-    room: base.room,
-    groupTarget: { kind: "new", name: "Bar da esquina" },
-    participantRefs: [],
-  };
+  return hostRoomView(base.room, { groupTarget: { kind: "new", name: "Bar da esquina" } });
 }
 
 const noop = () => {};
@@ -157,38 +127,17 @@ describe("RoomBoard", () => {
         serviceFeeBasisPoints: 0,
         totalCents: 2_001,
         items: [
-          {
-            id: "beer",
-            ordinal: 0,
+          fixtureItem("beer", 0, {
             revision: 2,
             description: "Cerveja",
-            quantityMilliunits: 1_000,
             unitPriceCents: 2_000,
             totalPriceCents: 2_000,
             splitMode: "per_unit",
-          },
+          }),
         ],
         participants: [
-          {
-            id: "person-a",
-            ordinal: 0,
-            displayName: "Bia",
-            avatarUrl: null,
-            isGuest: true,
-            removed: false,
-            erased: false,
-            done: false,
-          },
-          {
-            id: "person-b",
-            ordinal: 1,
-            displayName: "Caio",
-            avatarUrl: null,
-            isGuest: false,
-            removed: false,
-            erased: false,
-            done: false,
-          },
+          fixturePerson("person-a", 0, { displayName: "Bia", isGuest: true }),
+          fixturePerson("person-b", 1, { displayName: "Caio" }),
         ],
       },
     };

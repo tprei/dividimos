@@ -7,7 +7,7 @@ import "@/expenses/ui/wizard/type-step";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
-import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
+import { makeExpenseDetail, makeUserParticipant, expensePayload, readHealth } from "@/test/fixtures";
 import { router } from "@/test/next-navigation";
 import { dmSnapshotWith, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
@@ -72,16 +72,14 @@ function recordedMoqueca(bill: { shares: number[]; paid: number[]; method: Divis
       expenseType: "single_amount",
       totalCents: 60_553,
       serviceFeeBasisPoints: 0,
-      payload: {
-        items: [],
-        itemAssignments: null,
+      payload: expensePayload({
         participants: people.map((person) => ({ kind: "user", userId: person.id })),
         shares: bill.shares,
         payers: bill.paid.flatMap((amountCents, participantIndex) =>
           amountCents > 0 ? [{ participantIndex, amountCents }] : [],
         ),
         splitMethod: bill.method,
-      },
+      }),
     },
     participants: people.map((person, index) =>
       makeUserParticipant(index, bill.shares[index], bill.paid[index], { ...person, avatarUrl: null }),
@@ -90,13 +88,7 @@ function recordedMoqueca(bill: { shares: number[]; paid: number[]; method: Divis
   useAppStore.setState({
     expenseDetails: { "exp-1": detail },
     expenseHealth: {
-      "exp-1": {
-        invalidLatest: false,
-        unsupported: false,
-        contentInconsistent: false,
-        chainValid: true,
-        lastRecordedVersionNo: 1,
-      },
+      "exp-1": readHealth({ lastRecordedVersionNo: 1 }),
     },
   });
   window.history.replaceState(null, "", "?edit=exp-1");

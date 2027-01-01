@@ -12,6 +12,7 @@ import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { expenseHeader, expensePayload } from "@/test/fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -58,28 +59,17 @@ const GROUP = "33333333-3333-4333-8333-333333333333";
 const EXPENSE = "44444444-4444-4444-8444-444444444444";
 const CREATED_AT = "2026-11-02T12:00:00.000Z";
 
-const HEADER: ExpenseHeader = {
-  occurredOn: "2026-01-15",
-  title: "Almoço",
-  merchantName: null,
-  expenseType: "single_amount",
-  totalCents: 1000,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+const HEADER: ExpenseHeader = expenseHeader({ occurredOn: "2026-01-15", title: "Almoço", totalCents: 1000 });
 
-const PAYLOAD: ExpensePayload = {
-  items: [],
+const PAYLOAD: ExpensePayload = expensePayload({
   participants: [
     { kind: "user", userId: ME },
     { kind: "user", userId: OTHER },
   ],
   shares: [500, 500],
   payers: [{ participantIndex: 0, amountCents: 1000 }],
-  itemAssignments: null,
   splitMethod: null,
-};
+});
 
 const REPLAYED_EXPENSE_FIELDS: readonly string[] = [
   "p_client_id",

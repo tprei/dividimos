@@ -8,6 +8,8 @@ import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { RoomPageClient } from "./room-page-client";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
+import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "5a2f7a1e-1c0b-4d7b-9a53-2737428790aa";
 const HOST_ID = "5a2f7a1e-1c0b-4d7b-9a53-2737428790b1";
@@ -100,22 +102,8 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Boteco do Tonho" },
-      header: {
-        title: "Boteco do Tonho",
-        occurredOn: "2026-12-26",
-        serviceFeeBasisPoints: 1_000,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
-      items: [
-        {
-          description: "Caldinho de feijão",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 2_390,
-          totalPriceCents: 2_390,
-          splitMode: "shared",
-        },
-      ],
+      header: roomHeader("Boteco do Tonho", { occurredOn: "2026-12-26", serviceFeeBasisPoints: 1_000 }),
+      items: [roomLine("Caldinho de feijão", 2_390, { splitMode: "shared" })],
       participants: [
         { id: HOST_SEAT, displayName: "Jussara Prado", userId: HOST_ID },
         { id: OTAVIO_SEAT, displayName: "Otávio", userId: null },
@@ -208,16 +196,7 @@ describe("the room invite on a bad signal", () => {
     localStorage.setItem("dividimos_room_guide_seen", "host");
     resetRoomRuntime();
     useAppStore.setState({
-      me: {
-        id: HOST_ID,
-        handle: "jussara",
-        name: "Jussara Prado",
-        avatarUrl: null,
-        email: "jussara@example.com",
-        isBot: false,
-        onboarded: true,
-        notificationPreferences: {},
-      },
+      me: signedInUser({ id: HOST_ID, handle: "jussara", name: "Jussara Prado" }),
     });
     Object.assign(server, {
       revision: 7,

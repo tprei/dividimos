@@ -3,21 +3,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChatDraftCard } from "./chat-draft-card";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
+import { typedExpense } from "@/test/receipt-fixtures";
 
 function makeResult(overrides: Partial<TypedExpense> = {}): TypedExpense {
-  return {
-    title: "Uber",
-    amountCents: 2500,
-    expenseType: "single_amount",
-    splitType: "equal",
-    allocations: [],
-    items: [],
-    participants: [],
-    payerHandle: null,
-    merchantName: null,
-    confidence: "high",
-    ...overrides,
-  };
+  return typedExpense({ title: "Uber", amountCents: 2500, payerHandle: null, ...overrides });
 }
 
 describe("ChatDraftCard", () => {

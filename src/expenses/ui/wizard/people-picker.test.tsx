@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot, GroupMember, MemberStatus } from "@/groups/domain/group";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
 import type { Me, Person } from "@/people/domain/person";
+import { signedInUser, snapshot as sharedSnapshot } from "@/test/store-fixtures";
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
@@ -14,16 +15,7 @@ vi.mock("@/groups/application/find-person", () => ({
 
 const lookup = vi.mocked(findPersonByHandle);
 
-const me: Me = {
-  id: "user-1",
-  email: "alice@test.com",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ email: "alice@test.com", handle: "alice", name: "Alice" });
 
 const meProfile: Person = { id: me.id, handle: me.handle, name: me.name, avatarUrl: null, isBot: false };
 
@@ -36,35 +28,15 @@ function member(groupId: string, user: Person, status: MemberStatus): GroupMembe
 }
 
 function snapshot(groupId: string, kind: "group" | "dm", members: GroupMember[]): GroupSnapshot {
-  return {
+  return sharedSnapshot(groupId, {
     group: {
-      id: groupId,
       kind,
       name: groupId,
-      creatorId: me.id,
       dmUserA: kind === "dm" ? me.id : null,
       dmUserB: kind === "dm" ? members[1].userId : null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
     },
-    dmState: "normal",
-    dmCounterparty: null,
     members,
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function seedStore(groups: GroupSnapshot[], blockedUsers: Person[] = []): void {

@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { router } from "@/test/next-navigation";
+import { signedInUser, person, acceptedMembers, snapshot, membership } from "@/test/store-fixtures";
 vi.mock("@/groups/application/find-person", () => mutationsGroup);
 vi.mock("@/groups/application/start-direct-message", () => mutationsGroup);
 
@@ -14,54 +15,17 @@ const mutationsGroup = vi.hoisted(() => ({
   findPersonByHandle: vi.fn().mockResolvedValue(null),
 }));
 
-const me: Me = {
-  id: "user-me",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", name: "Alice Souza" });
 
-const bob = { id: "user-bob", handle: "bob", name: "Bob Silva", avatarUrl: null, isBot: false };
-const carol = { id: "user-carol", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
+const bob = person({ id: "user-bob", handle: "bob", name: "Bob Silva" });
+const carol = person({ id: "user-carol", handle: "carol", name: "Carol Souza" });
 
 function seedStoreWithContacts() {
-  const group: GroupSnapshot = {
-    group: {
-      id: "g-1",
-      kind: "group",
-      name: "Viagem",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      { groupId: "g-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-      { groupId: "g-1", userId: bob.id, status: "accepted", invitedBy: null, acceptedAt: null, user: bob },
-      { groupId: "g-1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
+  const group: GroupSnapshot = snapshot("g-1", {
+    group: { name: "Viagem", creatorId: me.id },
+    members: acceptedMembers("g-1", me, bob, carol),
     lastActivityAt: "2026-01-01T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 
   useAppStore.setState({
     hydrated: true,
@@ -103,13 +67,9 @@ describe("NewConversationButton", () => {
 
   it("searches users by handle with debounce", async () => {
     const user = userEvent.setup();
-    mutationsGroup.findPersonByHandle.mockResolvedValue({
-      id: "user-daniel",
-      handle: "daniel",
-      name: "Daniel Santos",
-      avatarUrl: null,
-      isBot: false,
-    });
+    mutationsGroup.findPersonByHandle.mockResolvedValue(
+      person({ id: "user-daniel", handle: "daniel", name: "Daniel Santos" }),
+    );
 
     render(<NewConversationButton />);
 
@@ -165,37 +125,12 @@ describe("NewConversationButton", () => {
       me,
       groups: {
         "g-1": useAppStore.getState().groups["g-1"]!,
-        "dm-gone": {
-          group: {
-            id: "dm-gone",
-            kind: "dm",
-            name: "",
-            creatorId: me.id,
-            dmUserA: me.id,
-            dmUserB: bob.id,
-            ledgerVersion: 1,
-            createdAt: "2026-01-01T00:00:00Z",
-          },
-          dmState: "normal",
+        "dm-gone": snapshot("dm-gone", {
+          group: { kind: "dm", name: "", creatorId: me.id, dmUserA: me.id, dmUserB: bob.id },
           dmCounterparty: { ...bob, name: "Conta excluída" },
-          members: [
-            { groupId: "dm-gone", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-          ],
-          balances: [],
-          archivedAt: null,
-          financialHistorySharedAt: null,
-          formerGuests: [],
-          formerMembers: [],
-          guests: [],
-          settlements: [],
-          recentExpenses: [],
-          expenseCount: 0,
-          lastEventId: 0,
-          unreadCount: 0,
-          lastMessage: null,
+          members: [membership("dm-gone", me)],
           lastActivityAt: "2026-01-01T00:00:00Z",
-          pairwiseEdges: [],
-        },
+        }),
       },
       groupOrder: ["g-1", "dm-gone"],
     });

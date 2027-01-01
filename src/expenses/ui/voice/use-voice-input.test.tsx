@@ -20,6 +20,7 @@ import { useVoiceInput } from "./use-voice-input";
 import { __resetAiConsentForTests, grantAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
+import { signedInUser } from "@/test/store-fixtures";
 
 type ResultEntry = { transcript: string; isFinal: boolean; 0: { transcript: string } };
 
@@ -111,16 +112,7 @@ afterEach(() => {
 });
 
 function makeMe(id: string): Me {
-  return {
-    id,
-    email: `${id}@example.com`,
-    handle: id,
-    name: id,
-    avatarUrl: null,
-    isBot: false,
-    onboarded: true,
-    notificationPreferences: {},
-  };
+  return signedInUser({ id, handle: id, name: id });
 }
 
 describe("useVoiceInput", () => {

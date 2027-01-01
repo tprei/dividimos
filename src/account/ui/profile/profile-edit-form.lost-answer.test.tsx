@@ -6,22 +6,14 @@ import { useMe } from "@/people/ui/use-me";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ProfileEditForm } from "./profile-edit-form";
+import { signedInUser } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), findPersonByHandle: vi.fn() }));
 vi.mock("@/shared/backend/rpc", () => ({ rpc: mocks.rpc }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: mocks.findPersonByHandle }));
 
-const me: Me = {
-  id: "u1",
-  name: "Firmino Rocha",
-  handle: "firmino",
-  email: "firmino@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "u1", name: "Firmino Rocha", handle: "firmino", email: "firmino@test.com" });
 
 let stored: Me;
 

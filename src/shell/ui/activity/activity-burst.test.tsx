@@ -24,6 +24,8 @@ import { rpc } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ActivityContent } from "./activity-content";
+import { ledgerEvent } from "@/test/conversation-fixtures";
+import { settlementFact } from "@/test/fact-fixtures";
 
 const FRIENDS = groupId(2);
 const NEWEST = Number.MAX_SAFE_INTEGER;
@@ -56,36 +58,30 @@ function record({
   const createdAt = new Date(Date.parse(AT) + id * 60_000).toISOString();
   const totalCents = 3_508 + 122 * n + 10 * (versionNo - 1);
   server.facts.push(expenseVersion({ groupId: group, expenseId: billId(n), seq, versionNo, totalCents, createdAt }));
-  server.events.push({
-    id,
-    groupId: group,
-    actorId: null,
-    kind: versionNo === 1 ? "expense_created" : "expense_edited",
-    expenseId: billId(n),
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
-    createdAt,
-    actor: null,
-    ledgerPosition: { seq, versionNo },
-  });
+  server.events.push(
+    ledgerEvent({
+      id,
+      groupId: group,
+      kind: versionNo === 1 ? "expense_created" : "expense_edited",
+      expenseId: billId(n),
+      createdAt,
+      ledgerPosition: { seq, versionNo },
+    }),
+  );
   server.events.sort((a, b) => b.id - a.id);
 }
 
 function joinsFriends(id: number, kind: "member_joined" | "guest_claimed"): void {
-  server.events.unshift({
-    id,
-    groupId: FRIENDS,
-    actorId: ME_ID,
-    kind,
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: ME_ID,
-    payload: {},
-    createdAt: new Date(Date.parse(AT) + id * 60_000).toISOString(),
-    actor: null,
-    ledgerPosition: null,
-  });
+  server.events.unshift(
+    ledgerEvent({
+      id,
+      groupId: FRIENDS,
+      actorId: ME_ID,
+      kind,
+      subjectUserId: ME_ID,
+      createdAt: new Date(Date.parse(AT) + id * 60_000).toISOString(),
+    }),
+  );
 }
 
 /** The other person pays back their half of every bill, which leaves the group settled, and the viewer archives it. */
@@ -96,24 +92,19 @@ function settleAndArchive(group: string): void {
     server.facts.filter((fact) => fact.groupId === group),
   ).state;
   const amountCents = rawNets.get(foldKey("user", ME_ID)) ?? 0;
-  server.facts.push({
-    kind: "settlement",
-    seq: lastSeq + 1,
-    groupId: group,
-    settlementId: billId(9_999),
-    operationId: billId(9_999),
-    fromKind: "user",
-    fromId: PEER,
-    toUserId: ME_ID,
-    authorId: ME_ID,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    allowOverpay: false,
-    money: { v: 1, amountCents, allowOverpay: false },
-    signatureValid: true,
-    createdAt: AT,
-  });
+  server.facts.push(
+    settlementFact({
+      seq: lastSeq + 1,
+      groupId: group,
+      settlementId: billId(9_999),
+      fromKind: "user",
+      fromId: PEER,
+      toUserId: ME_ID,
+      authorId: ME_ID,
+      amountCents,
+      createdAt: AT,
+    }),
+  );
   server.archived.push(group);
 }
 

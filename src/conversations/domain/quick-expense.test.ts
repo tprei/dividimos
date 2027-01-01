@@ -2,40 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import type { Me, Person } from "@/people/domain/person";
 import { dmExpenseHeader, resolveDraftActors, resolveDraftExpense, type ResolvedDraftActors } from "./quick-expense";
+import { signedInUser, person } from "@/test/store-fixtures";
+import { typedExpense } from "@/test/receipt-fixtures";
 
-const me: Me = {
-  id: "user-me",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", handle: "alice", name: "Alice Souza" });
 
-const counterparty: Person = {
-  id: "user-other",
-  handle: "bob",
-  name: "Bob Silva",
-  avatarUrl: null,
-  isBot: false,
-};
+const counterparty: Person = person({ id: "user-other", handle: "bob", name: "Bob Silva" });
 
 function draft(overrides: Partial<TypedExpense> = {}): TypedExpense {
-  return {
-    title: "Jantar",
-    amountCents: 10000,
-    expenseType: "single_amount",
-    splitType: "equal",
-    allocations: [],
-    items: [],
-    participants: [],
-    payerHandle: null,
-    merchantName: null,
-    confidence: "high",
-    ...overrides,
-  };
+  return typedExpense({ title: "Jantar", amountCents: 10000, payerHandle: null, ...overrides });
 }
 
 const actors: ResolvedDraftActors = {

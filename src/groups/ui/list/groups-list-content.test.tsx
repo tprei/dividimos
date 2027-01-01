@@ -40,17 +40,9 @@ import {
 import { createGroup } from "@/groups/application/create-group";
 import { archiveGroup } from "@/groups/application/archive-group";
 import { router } from "@/test/next-navigation";
+import { signedInUser, person, membership, snapshot as sharedSnapshot, summary } from "@/test/store-fixtures";
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", handle: "alice", name: "Alice" });
 
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
@@ -63,14 +55,7 @@ function member(
   invitedBy: string | null = null,
   isBot = false,
 ) {
-  return {
-    groupId: "",
-    userId,
-    status,
-    invitedBy,
-    acceptedAt: null,
-    user: { id: userId, handle: name.toLowerCase(), name, avatarUrl: null, isBot },
-  };
+  return membership("", person({ id: userId, handle: name.toLowerCase(), name, isBot }), { status, invitedBy });
 }
 
 function snapshot(
@@ -85,35 +70,7 @@ function snapshot(
     overview?: GroupSnapshot["overview"];
   } = {},
 ): GroupSnapshot {
-  const base: GroupSnapshot = {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: `Grupo ${groupId}`,
-      creatorId: "user-2",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  const base: GroupSnapshot = sharedSnapshot(groupId, { group: { name: `Grupo ${groupId}`, creatorId: "user-2" } });
   return {
     ...base,
     ...overrides,
@@ -164,22 +121,14 @@ describe("GroupsListContent", () => {
         balances: [{ kind: "user", participantId: "user-1", netCents: 5000 }],
         expenseCount: 7,
         recentExpenses: [
-          {
-            id: "expense-1",
-            groupId: "g1",
+          summary("expense-1", "g1", {
             creatorId: "user-1",
-            status: "active",
-            occurredOn: "2026-01-01",
-            createdAt: "2026-01-01T00:00:00Z",
-            versionNo: 1,
             title: "Jantar",
-            merchantName: null,
-            expenseType: "single_amount",
             totalCents: 1000,
             myShareCents: 500,
             myPaidCents: 1000,
             participantCount: 2,
-          },
+          }),
         ],
       }),
     ]);

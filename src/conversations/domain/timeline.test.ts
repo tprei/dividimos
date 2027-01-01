@@ -2,23 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { ChatMessage } from "@/groups/domain/message";
 import { eventRows, isFinancialEvent, onlyArrivals, timelineBlocks } from "./timeline";
+import { groupEvent } from "@/test/conversation-fixtures";
 
 process.env.TZ = "UTC";
 
 function event(id: number, kind: GroupEvent["kind"], createdAt = "2026-03-10T12:00:00Z", actorId = "ana"): GroupEvent {
-  return {
-    id,
-    groupId: "g1",
-    actorId,
-    kind,
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: actorId,
-    payload: {},
-    createdAt,
-    actor: null,
-    expenseTitle: null,
-  };
+  return groupEvent({ id, groupId: "g1", actorId, kind, subjectUserId: actorId, createdAt });
 }
 
 function message(id: string, senderId: string, createdAt: string): ChatMessage {

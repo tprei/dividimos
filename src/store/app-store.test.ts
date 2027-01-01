@@ -16,17 +16,19 @@ import type { Me } from "@/people/domain/person";
 import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import { useAppStore, type AppState } from "./app-store";
 import { settlementReadKey } from "@/store/read-keys";
+import {
+  signedInUser,
+  summary as sharedSummary,
+  snapshot as sharedSnapshot,
+  membership,
+  openedMetadata,
+} from "@/test/store-fixtures";
+import { groupEvent, wholeConversation } from "@/test/conversation-fixtures";
+import { makeExpenseVersion, makeExpenseDetail, readHealth } from "@/test/fixtures";
+import { openRoom as sharedOpenRoom, roomSummary } from "@/test/room-domain-fixtures";
+import { settlement, charge } from "@/test/settlement-fixtures";
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1" });
 
 function summary(
   id: string,
@@ -34,23 +36,18 @@ function summary(
   createdAt: string,
   overrides: Partial<ExpenseSummary> = {},
 ): ExpenseSummary {
-  return {
-    id,
-    groupId,
+  return sharedSummary(id, groupId, {
     creatorId: me.id,
-    status: "active",
     occurredOn: "2026-01-01",
     createdAt,
     versionNo: 1,
     title: `Expense ${id}`,
-    merchantName: null,
-    expenseType: "single_amount",
     totalCents: 1000,
     myShareCents: 1000,
     myPaidCents: 0,
     participantCount: 1,
     ...overrides,
-  };
+  });
 }
 
 function recentExpenses(count: number, groupId: string): ExpenseSummary[] {
@@ -60,35 +57,20 @@ function recentExpenses(count: number, groupId: string): ExpenseSummary[] {
 }
 
 function snapshot(groupId: string, recent: ExpenseSummary[], overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  const base: GroupSnapshot = {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: `Group ${groupId}`,
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  const base: GroupSnapshot = sharedSnapshot(groupId, {
+    group: { name: `Group ${groupId}`, ledgerVersion: 1, createdAt: "2026-01-01T00:00:00Z" },
     members: [],
     balances: [],
     guests: [],
     settlements: [],
     recentExpenses: recent,
     expenseCount: 0,
-    lastEventId: 0,
     unreadCount: 0,
     lastMessage: null,
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
 }
 
@@ -97,80 +79,51 @@ function message(id: string, clientId: string, createdAt: string): Extract<ChatM
 }
 
 function event(id: number, createdAt: string): GroupEvent {
-  return {
-    id,
-    groupId: "g1",
-    actorId: null,
-    kind: "expense_created",
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
-    createdAt,
-    actor: null,
-    expenseTitle: null,
-  };
+  return groupEvent({ id, groupId: "g1", createdAt });
 }
 
 function detail(expenseId: string, groupId = "g1"): ExpenseDetail {
-  const version = {
+  const version = makeExpenseVersion({
     expenseId,
-    versionNo: 1,
     authorId: me.id,
     createdAt: "2026-01-01T00:00:00Z",
     occurredOn: "2026-01-01",
     title: "T",
-    merchantName: null,
     expenseType: "single_amount" as const,
     totalCents: 1000,
     serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-    payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
-    changeSummary: null,
-  };
-  return {
+  });
+  return makeExpenseDetail({
     expense: {
       id: expenseId,
       groupId,
       creatorId: me.id,
-      status: "active",
       currentVersionNo: 1,
       lastRecordedVersionNo: 1,
       occurredOn: "2026-01-01",
       createdAt: "2026-01-01T00:00:00Z",
-      deletedAt: null,
-      deletedBy: null,
     },
     current: version,
     versions: [version],
     participants: [{ participantIndex: 0, kind: "user", shareCents: 1000, paidCents: 0, user: me, guest: null }],
-    group: { id: groupId, name: "G", kind: "group" },
-  };
+    group: { name: "G" },
+  });
 }
 
 function openRoom(): OpenRoom {
-  return {
+  return sharedOpenRoom({
     id: "room-1",
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
-    title: "Almoço",
     occurredOn: "2026-09-19",
     totalCents: 100,
     host: { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false },
     createdAt: "2026-09-19T12:00:00Z",
     itemCount: 2,
-    ownedItemCount: 0,
-    claimers: [],
-    expenseId: null,
-    joined: false,
-  };
+  });
 }
 
 function settlementDetail(id: string, groupId: string, overrides: Partial<Settlement> = {}): Settlement {
-  return {
+  return settlement({
     id,
     operationId: `op-${id}`,
     groupId,
@@ -178,14 +131,11 @@ function settlementDetail(id: string, groupId: string, overrides: Partial<Settle
     fromId: "user-1",
     toUserId: "user-2",
     amountCents: 5000,
-    status: "confirmed",
     createdBy: "user-1",
     createdAt: "2026-09-06T12:00:00.000Z",
     confirmedAt: "2026-09-06T12:00:00.000Z",
-    voidedAt: null,
-    voidedBy: null,
     ...overrides,
-  };
+  });
 }
 
 beforeEach(() => {
@@ -325,13 +275,7 @@ describe("applyExpenseContext", () => {
   it("drops a detail whose recorded head the projection has passed", () => {
     useAppStore.setState({
       expenseHealth: {
-        e1: {
-          invalidLatest: false,
-          unsupported: false,
-          contentInconsistent: false,
-          chainValid: null,
-          lastRecordedVersionNo: 2,
-        },
+        e1: readHealth({ chainValid: null, lastRecordedVersionNo: 2 }),
       },
     });
 
@@ -412,14 +356,7 @@ describe("openAssignmentRoomsByGroupId", () => {
 
 describe("applyAllOpenAssignmentRooms", () => {
   function acceptedMember(groupId: string) {
-    return {
-      groupId,
-      userId: me.id,
-      status: "accepted" as const,
-      invitedBy: null,
-      acceptedAt: "2026-01-01T00:00:00Z",
-      user: me,
-    };
+    return membership(groupId, me, { acceptedAt: "2026-01-01T00:00:00Z" });
   }
 
   it("empties a group's stale list when the response has nothing for it", () => {
@@ -492,23 +429,18 @@ describe("applyAllOpenAssignmentRooms", () => {
 
 describe("hostedAssignmentRooms", () => {
   function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
-    return {
+    return roomSummary({
       id: "room-1",
       groupId: "g1",
       status: "open",
       revision: 1,
-      locked: false,
-      title: "Almoço",
       occurredOn: "2026-09-19",
       totalCents: 100,
       host: { id: "user-1", handle: "ana", name: "Ana", avatarUrl: null, isBot: false },
       createdAt: "2026-09-19T12:00:00Z",
       itemCount: 2,
-      ownedItemCount: 0,
-      claimers: [],
-      expenseId: null,
       ...overrides,
-    };
+    });
   }
 
   function hostedRoom(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {
@@ -645,15 +577,7 @@ describe("applyConversation", () => {
 
     useAppStore.getState().applyConversation("g1", {
       kind: "older",
-      envelope: {
-        messages: [],
-        messageCursor: null,
-        messagesComplete: true,
-        events: [],
-        eventCursor: null,
-        eventsComplete: true,
-        readWatermark: null,
-      },
+      envelope: wholeConversation({ messageCursor: null, messagesComplete: true }),
     });
     expect(useAppStore.getState().conversations.g1?.messageCursor).toBeNull();
     expect(useAppStore.getState().conversations.g1?.messagesComplete).toBe(true);
@@ -684,15 +608,7 @@ describe("applyConversation", () => {
 
     useAppStore.getState().applyConversation("g1", {
       kind: "head",
-      envelope: {
-        messages: [original],
-        messageCursor: null,
-        messagesComplete: true,
-        events: [],
-        eventCursor: null,
-        eventsComplete: true,
-        readWatermark: null,
-      },
+      envelope: wholeConversation({ messages: [original] }),
     });
     conversation = useAppStore.getState().conversations.g1;
     expect(conversation?.messages).toHaveLength(1);
@@ -707,15 +623,7 @@ describe("applyConversation", () => {
     const locked: ChatMessage = { ...opened, content: null, status: "locked" };
     const head = (messages: ChatMessage[]) => ({
       kind: "head" as const,
-      envelope: {
-        messages,
-        messageCursor: null,
-        messagesComplete: true,
-        events: [],
-        eventCursor: null,
-        eventsComplete: true,
-        readWatermark: null,
-      },
+      envelope: wholeConversation({ messages }),
     });
     useAppStore.setState({ me, groups: { g1: snapshot("g1", []) }, conversations: {} });
 
@@ -770,25 +678,18 @@ describe("applyConversation", () => {
 describe("ledger metadata and projections", () => {
   function metadata(groupId: string, overrides: Partial<OpenedGroupMetadata> = {}): OpenedGroupMetadata {
     const base = snapshot(groupId, []);
-    return {
+    return openedMetadata(base.group.id, {
       group: base.group,
-      dmCounterparty: null,
-      dmState: "normal",
-      members: [],
       lastEventId: 7,
       unreadCount: 2,
-      lastMessage: null,
       lastActivityAt: base.lastActivityAt,
       archivedAt: null,
-      financialHistorySharedAt: null,
-      formerMembers: [],
-      overview: { avatar: { kind: "initials" } },
       ...overrides,
-    };
+    });
   }
 
   function health(lastRecordedVersionNo: number, chainValid: boolean | null = null): ExpenseReadHealth {
-    return { invalidLatest: false, unsupported: false, contentInconsistent: false, chainValid, lastRecordedVersionNo };
+    return readHealth({ chainValid, lastRecordedVersionNo });
   }
 
   const owed = [{ kind: "user" as const, participantId: me.id, netCents: 500 }];
@@ -872,21 +773,17 @@ describe("ledger metadata and projections", () => {
       }
       const keptList = useAppStore.getState().expenseLists.g1;
       const room = openRoom();
-      const payment = (id: string, groupId: string): Settlement => ({
-        id,
-        operationId: id,
-        groupId,
-        fromKind: "user",
-        fromId: me.id,
-        toUserId: "user-2",
-        amountCents: 100,
-        status: "confirmed",
-        createdBy: me.id,
-        createdAt: serverTime,
-        confirmedAt: serverTime,
-        voidedAt: null,
-        voidedBy: null,
-      });
+      const payment = (id: string, groupId: string): Settlement =>
+        settlement({
+          id,
+          groupId,
+          fromKind: "user",
+          fromId: me.id,
+          toUserId: "user-2",
+          amountCents: 100,
+          createdBy: me.id,
+          createdAt: serverTime,
+        });
       useAppStore.setState({
         conversations: { g1: conversation, g2: conversationState() },
         openAssignmentRoomsByGroupId: { g1: [room], g2: [{ ...room, id: "room-2", groupId: "g2" }] },
@@ -1391,27 +1288,16 @@ describe("reset", () => {
 });
 
 describe("vendor charges", () => {
-  const charge1: Charge = {
-    id: "vc-1",
-    userId: "user-1",
-    locked: false,
-    amountCents: 1500,
-    description: "Taxa de entrega",
-    status: "pending",
-    createdAt: "2026-01-01T10:00:00Z",
-    confirmedAt: null,
-  };
+  const charge1: Charge = charge({ id: "vc-1", amountCents: 1500, description: "Taxa de entrega" });
 
-  const charge2: Charge = {
+  const charge2: Charge = charge({
     id: "vc-2",
-    userId: "user-1",
-    locked: false,
     amountCents: 3200,
     description: "Lanche",
     status: "received",
     createdAt: "2026-01-01T11:00:00Z",
     confirmedAt: "2026-01-01T11:05:00Z",
-  };
+  });
 
   const chargePage = (charges: Charge[], overrides = {}) => ({
     charges,
@@ -1511,7 +1397,7 @@ describe("app-store persistence", () => {
   const receipts = { readIds: [3], dismissedIds: [4] };
   const groups = {
     g1: snapshot("g1", [expense], {
-      members: [{ groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: at, user: me }],
+      members: [membership("g1", me, { acceptedAt: at })],
       balances: [{ kind: "user", participantId: me.id, netCents: 500 }],
       guests: [{ id: "guest-1", displayName: "Cris", expenseId: expense.id, billCount: 1 }],
       lastBillPeople: [me.id, "guest-1"],
@@ -1579,16 +1465,13 @@ describe("app-store persistence", () => {
     lastMessage: null,
   };
   const room = openRoom();
-  const vendorRow = {
+  const vendorRow = charge({
     id: "vc-1",
     userId: me.id,
-    locked: false,
     amountCents: 1500,
     description: "Entrega",
-    status: "pending",
     createdAt: at,
-    confirmedAt: null,
-  } satisfies Charge;
+  }) satisfies Charge;
   const nonLedgerState = {
     assignmentRoomsByExpenseId: { e1: { id: room.id, hostUserId: room.host.id } },
     openAssignmentRoomsByGroupId: { g1: [room] },

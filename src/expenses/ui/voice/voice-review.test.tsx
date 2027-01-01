@@ -4,17 +4,16 @@ import userEvent from "@testing-library/user-event";
 import { VoiceReview } from "./voice-review";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import { VOICE_SELF_HANDLE } from "@/expenses/domain/spoken-self";
+import { spokenExpense } from "@/test/receipt-fixtures";
 
-const singleResult: SpokenExpense = {
+const singleResult: SpokenExpense = spokenExpense({
   title: "Uber",
   amountCents: 2500,
-  expenseType: "single_amount",
-  items: [],
   participants: [{ spokenName: "João", matchedHandle: "joao123", confidence: "high" }],
   merchantName: null,
-};
+});
 
-const itemizedResult: SpokenExpense = {
+const itemizedResult: SpokenExpense = spokenExpense({
   title: "Bar do Zé",
   amountCents: 5500,
   expenseType: "itemized",
@@ -22,9 +21,8 @@ const itemizedResult: SpokenExpense = {
     { description: "Cerveja", quantity: 2000, unitPriceCents: 1500, totalCents: 3000 },
     { description: "Pizza", quantity: 1000, unitPriceCents: 2500, totalCents: 2500 },
   ],
-  participants: [],
   merchantName: "Bar do Zé",
-};
+});
 
 const signedInUser = { id: "user-me", handle: "marina", name: "Marina Neves", avatarUrl: null, isBot: false };
 

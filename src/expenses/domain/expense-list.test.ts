@@ -1,23 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { isRowBehind } from "./expense-list";
+import { summary } from "@/test/store-fixtures";
 
-const boat: ExpenseSummary = {
-  id: "boat",
-  groupId: "sitio",
+const boat: ExpenseSummary = summary("boat", "sitio", {
   creatorId: "duda",
-  status: "active",
   occurredOn: "2026-11-01",
   createdAt: "2026-11-02T10:04:00.000Z",
-  versionNo: 1,
   title: "Passeio de barco",
-  merchantName: null,
-  expenseType: "single_amount",
   totalCents: 9_000,
-  myShareCents: 0,
-  myPaidCents: 0,
   participantCount: 2,
-};
+});
 const claimed: ExpenseSummary = { ...boat, myShareCents: 4_500 };
 
 describe("isRowBehind", () => {

@@ -3,71 +3,31 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ExpenseConflictPanel } from "./expense-conflict-panel";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
+import { changeSummary, expensePayload, makeUserParticipant, makeExpenseDetail } from "@/test/fixtures";
 
 function makeDetail(overrides: Partial<ExpenseDetail["current"]> = {}): ExpenseDetail {
-  return {
-    expense: {
-      id: "exp-1",
-      groupId: "group-1",
-      creatorId: "u1",
-      status: "active",
-      currentVersionNo: 2,
-      lastRecordedVersionNo: 2,
-      occurredOn: "2026-09-17",
-      createdAt: "2026-09-17T12:00:00Z",
-      deletedAt: null,
-      deletedBy: null,
-    },
+  return makeExpenseDetail({
+    expense: { id: "exp-1", creatorId: "u1", createdAt: "2026-09-17T12:00:00Z" },
     current: {
-      expenseId: "exp-1",
       versionNo: 2,
       authorId: "u2",
       createdAt: "2026-09-17T12:00:00Z",
       occurredOn: "2026-09-17",
       title: "Churrasco atualizado",
-      merchantName: null,
       expenseType: "single_amount",
       totalCents: 23690,
       serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-      changeSummary: {
-        title: ["Churrasco", "Churrasco atualizado"],
-        totalCents: [20000, 23690],
-        participantsAdded: [],
-        participantsRemoved: [],
-        payersChanged: false,
-      },
-      payload: {
-        items: [],
-        participants: [],
-        shares: [11845, 11845],
-        payers: [{ participantIndex: 0, amountCents: 23690 }],
-        itemAssignments: null,
-      },
+      changeSummary: changeSummary({ title: ["Churrasco", "Churrasco atualizado"], totalCents: [20000, 23690] }),
+      payload: expensePayload({ shares: [11845, 11845], payers: [{ participantIndex: 0, amountCents: 23690 }] }),
       ...overrides,
     },
     versions: [],
     participants: [
-      {
-        participantIndex: 0,
-        kind: "user",
-        shareCents: 11845,
-        paidCents: 23690,
-        user: { id: "u1", name: "Alice", handle: "alice", avatarUrl: null, isBot: false },
-        guest: null,
-      },
-      {
-        participantIndex: 1,
-        kind: "user",
-        shareCents: 11845,
-        paidCents: 0,
-        user: { id: "u2", name: "Bob", handle: "bob", avatarUrl: null, isBot: false },
-        guest: null,
-      },
+      makeUserParticipant(0, 11845, 23690, { id: "u1", name: "Alice", handle: "alice", avatarUrl: null, isBot: false }),
+      makeUserParticipant(1, 11845, 0, { id: "u2", name: "Bob", handle: "bob", avatarUrl: null, isBot: false }),
     ],
-    group: { id: "group-1", name: "Amigos", kind: "group" },
-  };
+    group: { name: "Amigos" },
+  });
 }
 
 describe("ExpenseConflictPanel", () => {

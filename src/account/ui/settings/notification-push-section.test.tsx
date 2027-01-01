@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
 import { useAppStore } from "@/store/app-store";
 import { NotificationPushSection } from "./notification-push-section";
+import { signedInUser } from "@/test/store-fixtures";
 
 const unsubscribe = vi.fn<() => Promise<void>>();
 const SUBSCRIBED: UsePushNotificationsReturn = {
@@ -20,16 +21,7 @@ const SUBSCRIBED: UsePushNotificationsReturn = {
 
 beforeEach(() => {
   useAppStore.setState({
-    me: {
-      id: "u1",
-      name: "Ana",
-      handle: "ana",
-      email: "ana@test.com",
-      avatarUrl: null,
-      isBot: false,
-      onboarded: true,
-      notificationPreferences: {},
-    },
+    me: signedInUser({ id: "u1", name: "Ana", handle: "ana", email: "ana@test.com" }),
   });
   vi.useFakeTimers({ toFake: ["Date"], now: 1_800_000_000_000 });
 });

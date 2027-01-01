@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import { useAppStore } from "@/store/app-store";
@@ -24,6 +23,10 @@ import { loadSharedSpending } from "./load-shared-spending";
 import { invalidateReadAttempts } from "@/store/read-status";
 import { openGroupProfileWire } from "./group-profile";
 import type * as SealedGroupProfile from "./group-profile";
+import { signedInUser, membership, openedMetadata } from "@/test/store-fixtures";
+import { sealedMetadata as sharedSealedMetadata } from "@/test/wire-fixtures";
+import { moneyV1, expenseFact, contentV1, settlementFact, voidFact } from "@/test/fact-fixtures";
+import { settlement } from "@/test/settlement-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -55,98 +58,39 @@ const [G1, G2] = [1, 2].map((n) => uid("20000000", n));
 const expenseId = (n: number): string => uid("30000000", n);
 const [S1, S2] = [1, 2].map((n) => uid("40000000", n));
 
-const me: Me = {
-  id: ME,
-  handle: "ana",
-  name: "Ana",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: ME, handle: "ana", name: "Ana" });
 
 let seq = 0;
 let wire: Record<string, unknown> = {};
 
 function metadata(groupId: string): OpenedGroupMetadata {
   const profile = (id: string) => ({ id, handle: id.slice(-4), name: id.slice(-4), avatarUrl: null, isBot: false });
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId: ME,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 9,
-      createdAt: at(0),
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [ME, PEER, OTHER].map((userId) => ({
-      groupId,
-      userId,
-      status: "accepted" as const,
-      invitedBy: null,
-      acceptedAt: at(0),
-      user: profile(userId),
-    })),
+  return openedMetadata(groupId, {
+    group: { name: "Viagem", creatorId: ME, ledgerVersion: 9, createdAt: at(0) },
+    members: [ME, PEER, OTHER].map((userId) => membership(groupId, profile(userId), { acceptedAt: at(0) })),
     lastEventId: 3,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: at(0),
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
-    overview: { avatar: { kind: "initials" } },
-  };
+  });
 }
 
 function sealedMetadata(groupId: string): SealedGroupLedgerMetadata {
   const profile = (id: string) => ({ id, handle: id.slice(-4), name: id.slice(-4), avatarUrl: null, isBot: false });
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      creatorId: ME,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 9,
-      createdAt: at(0),
-    },
-    profile: { epoch: 1, revision: 1, ct: "\\x0102" },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [ME, PEER, OTHER].map((userId) => ({
-      groupId,
-      userId,
-      status: "accepted" as const,
-      invitedBy: null,
-      acceptedAt: at(0),
-      user: profile(userId),
-    })),
+  return sharedSealedMetadata({
+    group: { id: groupId, creatorId: ME, ledgerVersion: 9, createdAt: at(0) },
+    members: [ME, PEER, OTHER].map((userId) => membership(groupId, profile(userId), { acceptedAt: at(0) })),
     lastEventId: 3,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: at(0),
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
-  };
+  });
 }
 
 function money(payerId: string, shares: [string, number][]): MoneyV1 {
   const totalCents = shares.reduce((sum, [, cents]) => sum + cents, 0);
-  return {
-    v: 1,
-    expenseType: "single_amount",
+  return moneyV1({
     totalCents,
     participants: shares.map(([userId]) => ({ kind: "user", userId })),
     shares: shares.map(([, cents]) => cents),
     payers: [{ participantIndex: shares.findIndex(([userId]) => userId === payerId), amountCents: totalCents }],
-    assignmentRoomId: null,
-  };
+  });
 }
 
 function version(input: {
@@ -157,24 +101,15 @@ function version(input: {
   minute: number;
 }): DecryptedExpenseVersion {
   seq += 1;
-  return {
-    kind: "expense_version",
+  return expenseFact({
     seq,
     groupId: input.groupId,
     expenseId: input.expenseId,
     versionNo: input.versionNo,
     authorId: ME,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
-    participantUserIds: input.money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
-    guestIds: input.money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
     money: input.money,
-    moneyJson: encodeMoneyV1(input.money),
-    signatureValid: true,
     createdAt: at(input.minute),
-  };
+  });
 }
 
 function members(groupId: string): DecryptedFact[] {
@@ -190,17 +125,7 @@ function ledgerOf(groupId: string, facts: DecryptedFact[], blockedAtSeq: number 
 }
 
 function content(title: string): ContentV1 {
-  return {
-    v: 1,
-    title,
-    merchantName: null,
-    occurredOn: "2026-11-01",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    items: [],
-    itemAssignments: null,
-    splitMethod: "equal",
-  };
+  return contentV1(title, { splitMethod: "equal" });
 }
 
 const pair = money(ME, [
@@ -359,36 +284,21 @@ describe("loadSettlement", () => {
       [S2, 100],
     ] as const) {
       seq += 1;
-      facts.push({
-        kind: "settlement",
-        seq,
-        groupId: G1,
-        settlementId,
-        operationId: settlementId,
-        fromKind: "user",
-        fromId: PEER,
-        toUserId: ME,
-        authorId: PEER,
-        authorGeneration: 1,
-        epoch: 1,
-        schemaVersion: 1,
-        allowOverpay: false,
-        money: { v: 1, amountCents: cents, allowOverpay: false },
-        signatureValid: true,
-        createdAt: at(seq),
-      });
+      facts.push(
+        settlementFact({
+          seq,
+          groupId: G1,
+          settlementId,
+          fromKind: "user",
+          fromId: PEER,
+          toUserId: ME,
+          amountCents: cents,
+          createdAt: at(seq),
+        }),
+      );
     }
     seq += 1;
-    facts.push({
-      kind: "settlement_void",
-      seq,
-      groupId: G1,
-      settlementId: S2,
-      authorId: ME,
-      authorGeneration: 1,
-      signatureValid: true,
-      createdAt: at(20),
-    });
+    facts.push(voidFact({ seq, groupId: G1, settlementId: S2, authorId: ME, createdAt: at(20) }));
     return ledgerOf(G1, facts, blockedAtSeq);
   }
 
@@ -411,21 +321,15 @@ describe("loadSettlement", () => {
   });
 
   it("evicts a payment the fold does not hold and keeps it while the group is locked", async () => {
-    const cached: Settlement = {
+    const cached: Settlement = settlement({
       id: S1,
-      operationId: S1,
       groupId: G1,
       fromKind: "user",
       fromId: PEER,
       toUserId: ME,
       amountCents: 200,
-      status: "confirmed",
-      createdBy: PEER,
       createdAt: at(1),
-      confirmedAt: at(1),
-      voidedAt: null,
-      voidedBy: null,
-    };
+    });
     useAppStore.getState().applySettlementDetail(cached);
     vi.mocked(loadLedger).mockResolvedValue(settled(5));
     await expect(loadSettlement(S1, G1)).rejects.toMatchObject({ code: "group_locked" });

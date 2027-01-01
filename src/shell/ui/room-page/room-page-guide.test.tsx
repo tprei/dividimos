@@ -6,6 +6,7 @@ import { resetRoomEdits } from "@/rooms/application/save-item-edits";
 import type { RoomClaim, RoomParticipant, RoomView } from "@/rooms/domain/room";
 import { stubWebAnimations } from "@/test/web-animations";
 import { RoomPageClient } from "./room-page-client";
+import { fixturePerson, fixtureItem, fixtureRoom } from "@/test/room-domain-fixtures";
 
 stubWebAnimations();
 
@@ -43,43 +44,22 @@ interface RoomOptions {
 
 function room({ role = "host", status = "open", claims = [], done = false }: RoomOptions = {}): RoomView {
   const self = role === "host" ? "ana" : "bia";
-  const person = (id: string, ordinal: number, displayName: string): RoomParticipant => ({
-    id,
-    ordinal,
-    displayName,
-    avatarUrl: null,
-    isGuest: true,
-    removed: false,
-    erased: false,
-    done: done && id === self,
-  });
-  const snapshot = {
+  const person = (id: string, ordinal: number, displayName: string): RoomParticipant =>
+    fixturePerson(id, ordinal, { displayName, isGuest: true, done: done && id === self });
+  const snapshot = fixtureRoom({
     id: ROOM_ID,
     revision: 4,
     status,
     title: "Bar da esquina",
     occurredOn: "2026-09-19",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
     totalCents: 1_000,
     selfParticipantId: self,
     items: [
-      {
-        id: "plate",
-        ordinal: 0,
-        revision: 2,
-        description: "Prato",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 1_000,
-        totalPriceCents: 1_000,
-        splitMode: "shared" as const,
-      },
+      fixtureItem("plate", 0, { revision: 2, description: "Prato", unitPriceCents: 1_000, totalPriceCents: 1_000 }),
     ],
     participants: [person("ana", 0, "Ana"), person("bia", 1, "Bia")],
     claims,
-    topic: null,
-  };
+  });
   return role === "participant"
     ? { role, room: snapshot }
     : { role, room: snapshot, groupTarget: { kind: "new", name: "Bar" }, participantRefs: [] };

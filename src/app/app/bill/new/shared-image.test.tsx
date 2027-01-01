@@ -12,6 +12,7 @@ import { me } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
 import { router } from "@/test/next-navigation";
+import { scannedReceipt } from "@/test/receipt-fixtures";
 
 const mocks = vi.hoisted(() => ({ scanReceipt: vi.fn() }));
 vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
@@ -19,13 +20,11 @@ vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   scanReceipt: mocks.scanReceipt,
 }));
 
-const order: ScannedReceipt = {
+const order: ScannedReceipt = scannedReceipt({
   merchant: "Cantina da Praça",
   items: [{ description: "Lasanha", quantity: 1, unitPriceCents: 4_500, totalCents: 4_500 }],
-  printedSubtotalCents: 0,
-  adjustments: [],
   totalCents: 4_500,
-};
+});
 
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const cameraOrGallery = () => document.querySelector('video, input[type="file"][capture]');

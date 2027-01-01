@@ -3,30 +3,13 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { buildExpensePayload, withoutBystanders } from "./draft-to-expense";
 import { makeExpenseDetail, makeExpenseVersion, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
 import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
 
-const userAlice: Person = {
-  id: "user-alice",
-  handle: "alice",
-  name: "Alice Silva",
-  avatarUrl: null,
-  isBot: false,
-};
+const userAlice: Person = person({ id: "user-alice", handle: "alice", name: "Alice Silva" });
 
-const userBob: Person = {
-  id: "user-bob",
-  handle: "bob",
-  name: "Bob Santos",
-  avatarUrl: null,
-  isBot: false,
-};
+const userBob: Person = person({ id: "user-bob", handle: "bob", name: "Bob Santos" });
 
-const userCarol: Person = {
-  id: "user-carol",
-  handle: "carol",
-  name: "Carol Lima",
-  avatarUrl: null,
-  isBot: false,
-};
+const userCarol: Person = person({ id: "user-carol", handle: "carol", name: "Carol Lima" });
 
 describe("buildExpensePayload", () => {
   beforeEach(() => {

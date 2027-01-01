@@ -29,23 +29,20 @@ import { sealChat } from "@/groups/infrastructure/message-format";
 import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import { epochKey } from "@/keys/application/epoch-keys";
 import { settleAccountKeys } from "@/keys/application/unlock-account";
+import { ledgerEvent, wholeConversation } from "@/test/conversation-fixtures";
+import { roomSummary } from "@/test/room-domain-fixtures";
 beforeEach(resetLedgerRefreshTest);
 
 describe("ledger events", () => {
   function event(id: number, position: LedgerPosition): LedgerEvent {
-    return {
+    return ledgerEvent({
       id,
       groupId: GROUP,
       actorId: ME_ID,
-      kind: "expense_created",
       expenseId: EXPENSE,
-      settlementId: null,
-      subjectUserId: null,
-      payload: {},
       createdAt: AT,
-      actor: null,
       ledgerPosition: position,
-    };
+    });
   }
 
   it("titles activity from the fold and pages past events it leaves out", async () => {
@@ -89,15 +86,13 @@ describe("ledger events", () => {
 
   it("publishes a conversation page with its ledger events as store events", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
-    vi.mocked(rpc).mockResolvedValue({
-      messages: [],
-      messageCursor: null,
-      messagesComplete: true,
-      events: [event(9, { seq: 3, versionNo: 1 })],
-      eventCursor: { createdAt: AT, id: "9" },
-      eventsComplete: false,
-      readWatermark: null,
-    });
+    vi.mocked(rpc).mockResolvedValue(
+      wholeConversation({
+        events: [event(9, { seq: 3, versionNo: 1 })],
+        eventCursor: { createdAt: AT, id: "9" },
+        eventsComplete: false,
+      }),
+    );
     await loadConversation(GROUP);
     expect(rpc).toHaveBeenCalledWith(
       "get_ledger_conversation",
@@ -123,15 +118,7 @@ describe("ledger events", () => {
   it("asks for the group's ledger only when this device does not hold what the events record", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     vi.mocked(readCachedLedger).mockResolvedValue(ledgerOf(GROUP));
-    const page = (seq: number) => ({
-      messages: [],
-      messageCursor: null,
-      messagesComplete: true,
-      events: [event(seq, { seq, versionNo: 1 })],
-      eventCursor: null,
-      eventsComplete: true,
-      readWatermark: null,
-    });
+    const page = (seq: number) => wholeConversation({ events: [event(seq, { seq, versionNo: 1 })] });
 
     vi.mocked(rpc).mockResolvedValueOnce(page(3));
     await loadConversation(GROUP);
@@ -145,15 +132,7 @@ describe("ledger events", () => {
 
   it("pages a conversation from its cursors with the wire argument names", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
-    vi.mocked(rpc).mockResolvedValue({
-      messages: [],
-      messageCursor: null,
-      messagesComplete: true,
-      events: [],
-      eventCursor: null,
-      eventsComplete: true,
-      readWatermark: null,
-    });
+    vi.mocked(rpc).mockResolvedValue(wholeConversation());
 
     await loadConversation(GROUP, {
       messageBefore: { createdAt: AT, id: "m1" },
@@ -185,30 +164,26 @@ describe("ledger events", () => {
       signingKey: await importSigningKey(author.privatePkcs8),
       text: "Chego às 8",
     });
-    vi.mocked(rpc).mockResolvedValue({
-      messages: [
-        {
-          id: EXPENSE,
-          clientId: EXPENSE,
-          groupId: GROUP,
-          senderId: PEER,
-          createdAt: AT,
-          sender: null,
-          erased: false,
-          epoch: 1,
-          senderGeneration: 1,
-          ct: toPgBytea(envelope.ct),
-          commitment: toPgBytea(envelope.commitment),
-          signature: toPgBytea(envelope.signature),
-        },
-      ],
-      messageCursor: null,
-      messagesComplete: true,
-      events: [],
-      eventCursor: null,
-      eventsComplete: true,
-      readWatermark: null,
-    });
+    vi.mocked(rpc).mockResolvedValue(
+      wholeConversation({
+        messages: [
+          {
+            id: EXPENSE,
+            clientId: EXPENSE,
+            groupId: GROUP,
+            senderId: PEER,
+            createdAt: AT,
+            sender: null,
+            erased: false,
+            epoch: 1,
+            senderGeneration: 1,
+            ct: toPgBytea(envelope.ct),
+            commitment: toPgBytea(envelope.commitment),
+            signature: toPgBytea(envelope.signature),
+          },
+        ],
+      }),
+    );
     let ready = false;
     vi.mocked(settleAccountKeys).mockImplementationOnce(() => {
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -235,15 +210,13 @@ describe("ledger events", () => {
   it("publishes a conversation's events untitled while their money is locked", async () => {
     useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
     vi.mocked(loadContentVersions).mockRejectedValueOnce(new RequestError("group_locked"));
-    vi.mocked(rpc).mockResolvedValue({
-      messages: [],
-      messageCursor: null,
-      messagesComplete: true,
-      events: [event(9, { seq: 3, versionNo: 1 })],
-      eventCursor: { createdAt: AT, id: "9" },
-      eventsComplete: false,
-      readWatermark: null,
-    });
+    vi.mocked(rpc).mockResolvedValue(
+      wholeConversation({
+        events: [event(9, { seq: 3, versionNo: 1 })],
+        eventCursor: { createdAt: AT, id: "9" },
+        eventsComplete: false,
+      }),
+    );
 
     await loadConversation(GROUP);
 
@@ -311,40 +284,32 @@ describe("ledger events", () => {
       createdAt: AT,
       expenseId: null,
     };
-    const summary: RoomSummary = {
+    const summary: RoomSummary = roomSummary({
       id: wire.id,
       groupId: GROUP,
       status: "closed",
       revision: 5,
-      locked: false,
       title: "Almoço",
       occurredOn: "2026-11-01",
       totalCents: 1000,
       host: me,
       createdAt: AT,
       itemCount: 0,
-      ownedItemCount: 0,
-      claimers: [],
-      expenseId: null,
-    };
-    vi.mocked(openListedRoomSummary).mockResolvedValueOnce(summary);
-    vi.mocked(rpc).mockResolvedValueOnce({
-      messages: [],
-      messageCursor: null,
-      messagesComplete: true,
-      events: [
-        {
-          ...event(9, { seq: 3, versionNo: 1 }),
-          expenseId: null,
-          kind: "assignment_room_opened",
-          payload: { roomId: summary.id },
-          assignmentRoom: wire,
-        },
-      ],
-      eventCursor: null,
-      eventsComplete: true,
-      readWatermark: null,
     });
+    vi.mocked(openListedRoomSummary).mockResolvedValueOnce(summary);
+    vi.mocked(rpc).mockResolvedValueOnce(
+      wholeConversation({
+        events: [
+          {
+            ...event(9, { seq: 3, versionNo: 1 }),
+            expenseId: null,
+            kind: "assignment_room_opened",
+            payload: { roomId: summary.id },
+            assignmentRoom: wire,
+          },
+        ],
+      }),
+    );
 
     await loadConversation(GROUP);
 

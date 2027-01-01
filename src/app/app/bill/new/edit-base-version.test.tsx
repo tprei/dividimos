@@ -6,7 +6,7 @@ import { expenseReadKey } from "@/store/read-keys";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { RequestError } from "@/shared/kernel/request-error";
-import { makeExpenseDetail, makeUserParticipant, userAlice, userBob } from "@/test/fixtures";
+import { makeExpenseDetail, makeUserParticipant, userAlice, userBob, expensePayload } from "@/test/fixtures";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
@@ -15,6 +15,7 @@ import "@/expenses/ui/wizard/type-step";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { router } from "@/test/next-navigation";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { signedInUser, person, membership, snapshot } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), editExpense: vi.fn(), createExpense: vi.fn() }));
 
@@ -51,76 +52,20 @@ async function renameBill(user: ReturnType<typeof userEvent.setup>, from: string
 
 const startQuestion = () => screen.queryByRole("heading", { name: "O que foi e quanto deu?" });
 
-const me: Me = {
-  id: userAlice.id,
-  handle: "alice",
-  name: "Alice Silva",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: userAlice.id, handle: "alice", name: "Alice Silva" });
 
 function groupSnapshot(): GroupSnapshot {
-  return {
-    group: {
-      id: "group-1",
-      kind: "group",
-      name: "Amigos",
-      creatorId: userAlice.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return snapshot("group-1", {
+    group: { name: "Amigos", creatorId: userAlice.id },
     members: [
-      {
-        groupId: "group-1",
-        userId: userAlice.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: {
-          id: userAlice.id,
-          handle: "alice",
-          name: "Alice Silva",
-          avatarUrl: null,
-          isBot: false,
-        },
-      },
-      {
-        groupId: "group-1",
-        userId: userBob.id,
-        status: "accepted",
+      membership("group-1", person({ id: userAlice.id, handle: "alice", name: "Alice Silva" })),
+      membership("group-1", person({ id: userBob.id, handle: "bob", name: "Bob Santos" }), {
         invitedBy: userAlice.id,
         acceptedAt: "2026-01-01T00:00:00Z",
-        user: {
-          id: userBob.id,
-          handle: "bob",
-          name: "Bob Santos",
-          avatarUrl: null,
-          isBot: false,
-        },
-      },
+      }),
     ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00Z",
-    expenseCount: 0,
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function readHealth(lastRecordedVersionNo: number): ExpenseReadHealth {
@@ -160,8 +105,7 @@ function editDetail(
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
       occurredOn: "2026-09-01",
-      payload: {
-        items: [],
+      payload: expensePayload({
         itemAssignments: [],
         participants: [
           { kind: "user", userId: userAlice.id },
@@ -169,23 +113,11 @@ function editDetail(
         ],
         shares: [half, half],
         payers: [{ participantIndex: 0, amountCents: totalCents }],
-      },
+      }),
     },
     participants: [
-      makeUserParticipant(0, half, totalCents, {
-        id: userAlice.id,
-        handle: "alice",
-        name: "Alice Silva",
-        avatarUrl: null,
-        isBot: false,
-      }),
-      makeUserParticipant(1, half, 0, {
-        id: userBob.id,
-        handle: "bob",
-        name: "Bob Santos",
-        avatarUrl: null,
-        isBot: false,
-      }),
+      makeUserParticipant(0, half, totalCents, person({ id: userAlice.id, handle: "alice", name: "Alice Silva" })),
+      makeUserParticipant(1, half, 0, person({ id: userBob.id, handle: "bob", name: "Bob Santos" })),
     ],
   });
 }

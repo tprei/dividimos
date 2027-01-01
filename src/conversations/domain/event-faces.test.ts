@@ -2,22 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupPerson } from "@/groups/domain/event-names";
 import { facesOf } from "./event-faces";
+import { groupEvent } from "@/test/conversation-fixtures";
 
 function event(overrides: Partial<GroupEvent>): GroupEvent {
-  return {
-    id: 1,
-    groupId: "g1",
-    actorId: "ana",
-    kind: "expense_created",
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
-    createdAt: "2026-03-10T12:00:00Z",
-    actor: null,
-    expenseTitle: null,
-    ...overrides,
-  };
+  return groupEvent({ id: 1, groupId: "g1", actorId: "ana", createdAt: "2026-03-10T12:00:00Z", ...overrides });
 }
 
 const person = (id: string, isGuest = false): GroupPerson => ({ id, name: id, avatarUrl: null, isBot: false, isGuest });

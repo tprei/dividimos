@@ -9,6 +9,8 @@ import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { RoomPageClient } from "./room-page-client";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
+import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "31578282-1231-4578-8282-123157828212";
 const HOST_ID = "31578282-1231-4578-8282-1231578282b1";
@@ -108,28 +110,10 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Boteco do Genivaldo" },
-      header: {
-        title: "Boteco do Genivaldo",
-        occurredOn: "2026-12-27",
-        serviceFeeBasisPoints: 1_000,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: roomHeader("Boteco do Genivaldo", { occurredOn: "2026-12-27", serviceFeeBasisPoints: 1_000 }),
       items: [
-        {
-          description: "Pastel de queijo",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 3_157,
-          totalPriceCents: 3_157,
-          splitMode: "shared",
-        },
-        {
-          description: "Moqueca",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 8_282,
-          totalPriceCents: 8_282,
-          splitMode: "shared",
-        },
+        roomLine("Pastel de queijo", 3_157, { splitMode: "shared" }),
+        roomLine("Moqueca", 8_282, { splitMode: "shared" }),
       ],
       participants: [
         { id: HOST_SEAT, displayName: "Genivaldo Reis", userId: HOST_ID },
@@ -237,16 +221,7 @@ function holdAnswers(name: string): () => void {
 function openAsHost(): UserEvent {
   server.viewerId = HOST_ID;
   useAppStore.setState({
-    me: {
-      id: HOST_ID,
-      handle: "genivaldo",
-      name: "Genivaldo Reis",
-      avatarUrl: null,
-      email: "genivaldo@example.com",
-      isBot: false,
-      onboarded: true,
-      notificationPreferences: {},
-    },
+    me: signedInUser({ id: HOST_ID, handle: "genivaldo", name: "Genivaldo Reis" }),
   });
   writeCredentials(ROOM_ID, { roomKey: toBase64Url(ROOM_KEY) });
   return openAddress(`/room/${ROOM_ID}`);

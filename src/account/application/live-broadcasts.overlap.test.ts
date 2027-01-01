@@ -19,6 +19,7 @@ import { loadExpense } from "@/expenses/application/load-expenses";
 import { selectExpenseList } from "@/expenses/application/expense-rows";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { useAppStore } from "@/store/app-store";
+import { membershipFact } from "@/test/fact-fixtures";
 
 const GROUP = uuid(2, 160);
 const FIRST_BILL = uuid(3, 657);
@@ -41,14 +42,7 @@ describe("a bill added while this phone is still reading the group's ledger", ()
     });
     server.lastSeq += 1;
     server.eventSeq += 1;
-    server.facts.push({
-      kind: "membership",
-      seq: server.lastSeq,
-      groupId: GROUP,
-      userId: ME_ID,
-      change: "accepted",
-      createdAt: AT,
-    });
+    server.facts.push(membershipFact({ seq: server.lastSeq, groupId: GROUP, userId: ME_ID, createdAt: AT }));
     await startSession(server);
     expect(useAppStore.getState().groups[GROUP]?.balances).toEqual([
       { kind: "user", participantId: OTHER_ID, netCents: 13_032 },
@@ -114,14 +108,9 @@ describe("a bill recorded right after the invite of the newcomer it includes", (
     });
     server.lastSeq += 1;
     server.eventSeq += 1;
-    server.facts.push({
-      kind: "membership",
-      seq: server.lastSeq,
-      groupId: GROUP,
-      userId: SECOND_ID,
-      change: "invited",
-      createdAt: AT,
-    });
+    server.facts.push(
+      membershipFact({ seq: server.lastSeq, groupId: GROUP, userId: SECOND_ID, change: "invited", createdAt: AT }),
+    );
     handleLedgerBroadcast(GROUP, { group_id: GROUP, ledger_version: 4, event_id: 4 });
     await ledgerAnswered.promise;
     await sealPeerExpense({ server, expenseId: NEW_BILL, totalCents: 5_109, authorId: OTHER_ID, peerId: SECOND_ID });

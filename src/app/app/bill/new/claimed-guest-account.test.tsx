@@ -26,6 +26,7 @@ import { balancesOf } from "@/ledger/domain/group-balances";
 import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import NewBillPage from "./page";
+import { expenseHeader } from "@/test/fixtures";
 vi.mock("react-hot-toast");
 
 const GROUP = uuid(2, 254);
@@ -156,26 +157,14 @@ const facesIn = (list: string) =>
   within(screen.getByRole("list", { name: list })).getAllByRole("button", { name: /^(Amigo|Miguinho)/ });
 
 const recordInHalves = () =>
-  record(
-    {
-      occurredOn: "2026-12-19",
-      title: "Moqueca",
-      merchantName: null,
-      expenseType: "single_amount",
-      totalCents: 7_307,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
-    {
-      items: [],
-      itemAssignments: null,
-      participants: [{ kind: "user", userId: ME_ID }, guest("Miguinho")],
-      shares: [3_654, 3_653],
-      payers: [{ participantIndex: 0, amountCents: 7_307 }],
-      splitMethod: "equal",
-    },
-  );
+  record(expenseHeader({ occurredOn: "2026-12-19", title: "Moqueca", totalCents: 7_307 }), {
+    items: [],
+    itemAssignments: null,
+    participants: [{ kind: "user", userId: ME_ID }, guest("Miguinho")],
+    shares: [3_654, 3_653],
+    payers: [{ participantIndex: 0, amountCents: 7_307 }],
+    splitMethod: "equal",
+  });
 
 it("charges somebody once when they claim the guest after their account went on the bill", async () => {
   const server = await recordInHalves();

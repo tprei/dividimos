@@ -2,22 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { BillMoney } from "@/ledger/domain/event-money";
 import { billLine, describeEvent, type EventCopyContext, eventLine, paymentNames } from "./event-copy";
+import { groupEvent } from "@/test/conversation-fixtures";
 
 function makeEvent(overrides: Partial<GroupEvent>): GroupEvent {
-  return {
+  return groupEvent({
     id: 1,
     groupId: "group-1",
     actorId: "u1",
-    kind: "expense_created",
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
     createdAt: "2026-09-06T12:00:00Z",
     actor: { id: "u1", handle: "alice", name: "Alice Souza", avatarUrl: null, isBot: false },
-    expenseTitle: null,
     ...overrides,
-  };
+  });
 }
 
 function makeBill(overrides: Partial<BillMoney> = {}): BillMoney {

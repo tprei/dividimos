@@ -15,6 +15,15 @@ import type { Me } from "@/people/domain/person";
 import { restoreExpense } from "@/expenses/application/save-expense";
 import { router } from "@/test/next-navigation";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { signedInUser, person, acceptedMembers, snapshot as sharedSnapshot } from "@/test/store-fixtures";
+import {
+  expensePayload,
+  changeSummary,
+  makeExpenseVersion,
+  makeUserParticipant,
+  makeGuestParticipant,
+  makeExpenseDetail,
+} from "@/test/fixtures";
 
 vi.mock("react-hot-toast");
 
@@ -33,82 +42,32 @@ vi.mock("@/expenses/application/save-expense", () => ({
 
 vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn() }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", handle: "alice", name: "Alice" });
 
 function snapshot(): GroupSnapshot {
-  return {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Viagem",
-      creatorId: "user-1",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      {
-        groupId: "g1",
-        userId: "user-1",
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
-      },
-      {
-        groupId: "g1",
-        userId: "user-2",
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false },
-      },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+  return sharedSnapshot("g1", {
+    group: { name: "Viagem", creatorId: "user-1" },
+    members: acceptedMembers(
+      "g1",
+      person({ id: "user-1", handle: "alice", name: "Alice" }),
+      person({ id: "user-2", handle: "carol", name: "Carol Souza" }),
+    ),
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function makeDetail(status: "active" | "deleted" = "active"): ExpenseDetailType {
-  return {
+  return makeExpenseDetail({
     expense: {
       id: "e1",
       groupId: "g1",
       creatorId: "user-1",
       status,
-      currentVersionNo: 2,
-      lastRecordedVersionNo: 2,
-      occurredOn: "2026-09-01",
       createdAt: "2026-09-01T12:00:00Z",
       deletedAt: status === "deleted" ? "2026-09-02T12:00:00Z" : null,
       deletedBy: status === "deleted" ? "user-1" : null,
     },
     current: {
-      expenseId: "e1",
       versionNo: 2,
       authorId: "user-2",
       createdAt: "2026-09-02T12:00:00Z",
@@ -118,53 +77,37 @@ function makeDetail(status: "active" | "deleted" = "active"): ExpenseDetailType 
       expenseType: "single_amount",
       totalCents: 12000,
       serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-      payload: {
-        items: [],
+      payload: expensePayload({
         participants: [
           { kind: "user", userId: "user-1" },
           { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
         ],
         shares: [7000, 5000],
         payers: [{ participantIndex: 0, amountCents: 12000 }],
-        itemAssignments: null,
-      },
-      changeSummary: {
-        title: ["Almoço", "Jantar"],
-        totalCents: null,
-        participantsAdded: [],
-        participantsRemoved: [],
-        payersChanged: false,
-      },
+      }),
+      changeSummary: changeSummary({ title: ["Almoço", "Jantar"], totalCents: null }),
     },
     versions: [
-      {
+      makeExpenseVersion({
         expenseId: "e1",
         versionNo: 1,
         authorId: "user-1",
-        createdAt: "2026-09-01T12:00:00Z",
         occurredOn: "2026-09-01",
         title: "Almoço",
         merchantName: "Restaurante Mar",
         expenseType: "single_amount",
         totalCents: 12000,
         serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-        payload: {
-          items: [],
+        payload: expensePayload({
           participants: [
             { kind: "user", userId: "user-1" },
             { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
           ],
           shares: [7000, 5000],
           payers: [{ participantIndex: 0, amountCents: 12000 }],
-          itemAssignments: null,
-        },
-        changeSummary: null,
-      },
-      {
+        }),
+      }),
+      makeExpenseVersion({
         expenseId: "e1",
         versionNo: 2,
         authorId: "user-2",
@@ -175,55 +118,27 @@ function makeDetail(status: "active" | "deleted" = "active"): ExpenseDetailType 
         expenseType: "single_amount",
         totalCents: 12000,
         serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-        payload: {
-          items: [],
+        payload: expensePayload({
           participants: [
             { kind: "user", userId: "user-1" },
             { kind: "guest", guestId: "guest-1", displayName: "Bruno" },
           ],
           shares: [7000, 5000],
           payers: [{ participantIndex: 0, amountCents: 12000 }],
-          itemAssignments: null,
-        },
-        changeSummary: {
-          title: ["Almoço", "Jantar"],
-          totalCents: null,
-          participantsAdded: [],
-          participantsRemoved: [],
-          payersChanged: false,
-        },
-      },
+        }),
+        changeSummary: changeSummary({ title: ["Almoço", "Jantar"], totalCents: null }),
+      }),
     ],
     participants: [
-      {
-        participantIndex: 0,
-        kind: "user",
-        shareCents: 7000,
-        paidCents: 12000,
-        user: { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false },
-        guest: null,
-      },
-      {
-        participantIndex: 1,
-        kind: "guest",
-        shareCents: 5000,
-        paidCents: 0,
-        user: null,
-        guest: {
-          id: "guest-1",
-          displayName: "Bruno",
-          claimLinkGeneration: 0,
-        },
-      },
+      makeUserParticipant(0, 7000, 12000, person({ id: "user-1", handle: "alice", name: "Alice" })),
+      makeGuestParticipant(1, 5000, {
+        id: "guest-1",
+        displayName: "Bruno",
+        claimLinkGeneration: 0,
+      }),
     ],
-    group: {
-      id: "g1",
-      name: "Viagem",
-      kind: "group",
-    },
-  };
+    group: { name: "Viagem" },
+  });
 }
 
 function seedStore(status: "active" | "deleted" = "active", assignmentRoom?: { id: string; hostUserId: string }) {
@@ -270,13 +185,7 @@ describe("ExpenseDetail", () => {
     const withoutBruno = {
       ...edited,
       payload: { ...edited.payload, participants: [{ kind: "user" as const, userId: "user-1" }], shares: [12000] },
-      changeSummary: {
-        title: null,
-        totalCents: null,
-        participantsAdded: [],
-        participantsRemoved: ["guest-1"],
-        payersChanged: false,
-      },
+      changeSummary: changeSummary({ totalCents: null, participantsRemoved: ["guest-1"] }),
     };
     useAppStore.setState({
       expenseDetails: {
@@ -453,7 +362,7 @@ describe("ExpenseDetail", () => {
           g1: {
             ...snapshot(),
             formerGuests: [],
-            formerMembers: [{ id: "user-9", handle: "duda", name: "Duda Lima", avatarUrl: null, isBot: false }],
+            formerMembers: [person({ id: "user-9", handle: "duda", name: "Duda Lima" })],
           },
         },
         reads: { [expenseReadKey("e1")]: { status: "ready" } },

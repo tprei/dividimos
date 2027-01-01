@@ -16,6 +16,7 @@ import { removeMember } from "@/groups/application/remove-member";
 import { leaveGroup } from "@/groups/application/leave-group";
 import { inviteMember } from "@/groups/application/invite-member";
 import { router } from "@/test/next-navigation";
+import { membership, snapshot as sharedSnapshot, signedInUser, balance } from "@/test/store-fixtures";
 
 vi.mock("qrcode", () => ({
   default: { toCanvas: vi.fn() },
@@ -48,63 +49,33 @@ const meId = "user-me";
 const creatorId = "user-creator";
 
 function member(userId: string, name: string, status: GroupMember["status"] = "accepted"): GroupMember {
-  return {
+  return membership(
     groupId,
-    userId,
-    status,
-    invitedBy: null,
-    acceptedAt: null,
-    user: { id: userId, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false },
-  };
+    { id: userId, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false },
+    { status },
+  );
 }
 
 function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return sharedSnapshot(groupId, {
+    group: { name: "Viagem", creatorId },
     members: [
       member(creatorId, "Carol Criadora"),
       member(meId, "Eu Mesmo"),
       member("user-3", "Dave Convidado", "invited"),
     ],
-    balances: [],
     guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 }],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
     ...overrides,
-  };
+  });
 }
 
-const ME: Me = {
+const ME: Me = signedInUser({
   id: meId,
   handle: "me_user",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
   email: "me@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 beforeEach(() => {
   useAppStore.setState({ me: ME });
@@ -328,10 +299,7 @@ describe("GroupMembersSection", () => {
 
   it("warns before leaving or removing someone whose balance is still open", async () => {
     const unsettled = snapshot({
-      balances: [
-        { kind: "user", participantId: creatorId, netCents: 500 },
-        { kind: "user", participantId: meId, netCents: -500 },
-      ],
+      balances: [balance(creatorId, 500), balance(meId, -500)],
     });
     const { unmount } = render(
       <GroupMembersSection settingsOnly snapshot={unsettled} meId={meId} onDepart={vi.fn()} onShowBalances={vi.fn()} />,
@@ -467,7 +435,7 @@ describe("GroupMembersSection", () => {
       <GroupMembersSection
         settingsOnly
         snapshot={snapshot({
-          balances: [{ kind: "user", participantId: meId, netCents: -4143 }],
+          balances: [balance(meId, -4143)],
         })}
         meId={meId}
         onDepart={vi.fn()}
@@ -518,7 +486,7 @@ function person(id: string, name: string, handle: string): Person {
 }
 
 function accepted(user: Person, status: GroupMember["status"] = "accepted"): GroupMember {
-  return { groupId, userId: user.id, status, invitedBy: null, acceptedAt: null, user };
+  return membership(groupId, user, { status });
 }
 
 function knownFrom(id: string, kind: "dm" | "group", people: Person[]): GroupSnapshot {

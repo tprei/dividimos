@@ -5,10 +5,11 @@ import toast from "react-hot-toast";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { QuickChargeModal } from "./quick-charge-modal";
 import { useAppStore } from "@/store/app-store";
-import type { Charge } from "@/settlements/domain/charge";
+import type { Charge, OpenCharge } from "@/settlements/domain/charge";
 import { cancelCharge, confirmCharge, recordCharge } from "@/settlements/application/charge-someone";
 import { generateSelfPixCode } from "@/settlements/application/pix-keys";
 import { haptics } from "@/shared/device/haptics";
+import { charge } from "@/test/settlement-fixtures";
 
 vi.mock("@/shared/ui/qr-shape", { spy: true });
 vi.mock("@/shared/device/haptics");
@@ -175,16 +176,7 @@ describe("QuickChargeModal", () => {
   });
 
   it("cancels an insert that resolves after modal close", async () => {
-    const insert = Promise.withResolvers<{
-      id: string;
-      userId: string;
-      locked: false;
-      amountCents: number;
-      description: string | null;
-      status: "pending";
-      createdAt: string;
-      confirmedAt: null;
-    }>();
+    const insert = Promise.withResolvers<OpenCharge>();
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
 
     const view = render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
@@ -193,31 +185,15 @@ describe("QuickChargeModal", () => {
     await waitFor(() => expect(recordCharge).toHaveBeenCalledTimes(1));
 
     view.unmount();
-    insert.resolve({
-      id: "charge-late",
-      userId: "user-me",
-      locked: false,
-      amountCents: 2000,
-      description: null,
-      status: "pending",
-      createdAt: "2026-09-06T12:00:00Z",
-      confirmedAt: null,
-    });
+    insert.resolve(
+      charge({ id: "charge-late", userId: "user-me", amountCents: 2000, createdAt: "2026-09-06T12:00:00Z" }),
+    );
 
     await waitFor(() => expect(cancelCharge).toHaveBeenCalledWith("charge-late"));
   });
 
   it("cancels a deferred insert when the user changes the amount", async () => {
-    const insert = Promise.withResolvers<{
-      id: string;
-      userId: string;
-      locked: false;
-      amountCents: number;
-      description: string | null;
-      status: "pending";
-      createdAt: string;
-      confirmedAt: null;
-    }>();
+    const insert = Promise.withResolvers<OpenCharge>();
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
 
     render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
@@ -226,31 +202,15 @@ describe("QuickChargeModal", () => {
     await waitFor(() => expect(recordCharge).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Alterar valor" }));
-    insert.resolve({
-      id: "charge-changed",
-      userId: "user-me",
-      locked: false,
-      amountCents: 2000,
-      description: null,
-      status: "pending",
-      createdAt: "2026-09-06T12:00:00Z",
-      confirmedAt: null,
-    });
+    insert.resolve(
+      charge({ id: "charge-changed", userId: "user-me", amountCents: 2000, createdAt: "2026-09-06T12:00:00Z" }),
+    );
 
     await waitFor(() => expect(cancelCharge).toHaveBeenCalledWith("charge-changed"));
   });
 
   it("shows a visible error when deferred cancellation fails", async () => {
-    const insert = Promise.withResolvers<{
-      id: string;
-      userId: string;
-      locked: false;
-      amountCents: number;
-      description: string | null;
-      status: "pending";
-      createdAt: string;
-      confirmedAt: null;
-    }>();
+    const insert = Promise.withResolvers<OpenCharge>();
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
     vi.mocked(cancelCharge).mockRejectedValueOnce(new Error("falha"));
 
@@ -260,31 +220,15 @@ describe("QuickChargeModal", () => {
     await waitFor(() => expect(recordCharge).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Alterar valor" }));
-    insert.resolve({
-      id: "charge-failed-cancel",
-      userId: "user-me",
-      locked: false,
-      amountCents: 2000,
-      description: null,
-      status: "pending",
-      createdAt: "2026-09-06T12:00:00Z",
-      confirmedAt: null,
-    });
+    insert.resolve(
+      charge({ id: "charge-failed-cancel", userId: "user-me", amountCents: 2000, createdAt: "2026-09-06T12:00:00Z" }),
+    );
 
     expect(await screen.findByText("Não foi possível cancelar a cobrança. Tente novamente.")).toBeInTheDocument();
   });
 
   it("enables confirmation only after the exact insert and does not duplicate it", async () => {
-    const insert = Promise.withResolvers<{
-      id: string;
-      userId: string;
-      locked: false;
-      amountCents: number;
-      description: string | null;
-      status: "pending";
-      createdAt: string;
-      confirmedAt: null;
-    }>();
+    const insert = Promise.withResolvers<OpenCharge>();
     vi.mocked(recordCharge).mockImplementationOnce(() => insert.promise);
 
     render(<QuickChargeModal anchor={null} onClose={vi.fn()} />);
@@ -296,16 +240,9 @@ describe("QuickChargeModal", () => {
     fireEvent.click(confirmButton);
     expect(confirmCharge).not.toHaveBeenCalled();
 
-    insert.resolve({
-      id: "charge-confirm",
-      userId: "user-me",
-      locked: false,
-      amountCents: 2000,
-      description: null,
-      status: "pending",
-      createdAt: "2026-09-06T12:00:00Z",
-      confirmedAt: null,
-    });
+    insert.resolve(
+      charge({ id: "charge-confirm", userId: "user-me", amountCents: 2000, createdAt: "2026-09-06T12:00:00Z" }),
+    );
 
     await waitFor(() => {
       expect(confirmButton).toBeEnabled();

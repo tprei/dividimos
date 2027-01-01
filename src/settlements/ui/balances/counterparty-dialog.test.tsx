@@ -10,6 +10,8 @@ import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
+import { signedInUser, snapshot as sharedSnapshot, debtRow, guestBalance, balance } from "@/test/store-fixtures";
+import { makeGuestParticipant, makeExpenseDetail } from "@/test/fixtures";
 
 vi.mock("react-hot-toast");
 
@@ -25,126 +27,60 @@ vi.mock("@/expenses/ui/detail/guest-invite-dialog", () => ({
   },
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ name: "Alice Souza" });
 
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 
 function snapshot(): GroupSnapshot {
-  return {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Thiago e lucas",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return sharedSnapshot("g1", {
+    group: { name: "Thiago e lucas" },
     members: [
       { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
       { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
     ],
-    balances: [],
     guests: [{ id: "guest-1", displayName: "Lucas", expenseId: "exp-1", billCount: 1 }],
-    settlements: [],
-    recentExpenses: [],
     expenseCount: 1,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-09-01T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 function expenseDetail(): ExpenseDetail {
-  return {
-    expense: {
-      id: "exp-1",
-      groupId: "g1",
-      creatorId: me.id,
-      status: "active",
-      currentVersionNo: 1,
-      lastRecordedVersionNo: 1,
-      occurredOn: "2026-09-01",
-      createdAt: "2026-09-01T12:00:00Z",
-      deletedAt: null,
-      deletedBy: null,
-    },
+  return makeExpenseDetail({
+    expense: { id: "exp-1", groupId: "g1", creatorId: me.id, createdAt: "2026-09-01T12:00:00Z" },
     current: {
-      expenseId: "exp-1",
-      versionNo: 1,
-      authorId: me.id,
-      createdAt: "2026-09-01T12:00:00Z",
-      payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
-      changeSummary: null,
       occurredOn: "2026-09-01",
       title: "Churrasco",
-      merchantName: null,
       expenseType: "single_amount",
       totalCents: 1000,
       serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
     },
     versions: [],
-    participants: [
-      {
-        participantIndex: 0,
-        kind: "guest",
-        shareCents: 302,
-        paidCents: 0,
-        user: null,
-        guest: { id: "guest-1", displayName: "Lucas", claimLinkGeneration: 1 },
-      },
-    ],
-    group: { id: "g1", name: "Thiago e lucas", kind: "group" },
-  };
+    participants: [makeGuestParticipant(0, 302, { id: "guest-1", displayName: "Lucas", claimLinkGeneration: 1 })],
+    group: { name: "Thiago e lucas" },
+  });
 }
 
-const guestRow: DebtRow = {
+const guestRow: DebtRow = debtRow({
   groupId: "g1",
   groupName: "Thiago e lucas",
-  isDm: false,
   counterpartyKind: "guest",
   counterpartyId: "guest-1",
   counterpartyName: "lucas",
   counterpartyHandle: null,
-  counterpartyAvatarUrl: null,
-  counterpartyDeparted: false,
   amountCents: 302,
   direction: "owed",
-};
+});
 
-const userRow: DebtRow = {
+const userRow: DebtRow = debtRow({
   groupId: "g1",
   groupName: "Thiago e lucas",
-  isDm: false,
   counterpartyKind: "user",
   counterpartyId: carol.id,
   counterpartyName: carol.name,
   counterpartyHandle: carol.handle,
-  counterpartyAvatarUrl: null,
-  counterpartyDeparted: false,
   amountCents: 500,
   direction: "owed",
-};
+});
 
 function renderDialog(row: DebtRow, nudgeState: "idle" | "sending" | "sent" = "idle") {
   const user = userEvent.setup();
@@ -235,10 +171,7 @@ describe("CounterpartyDialog", () => {
         groups: {
           g1: {
             ...snapshot(),
-            balances: [
-              { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
-              { kind: "user", participantId: me.id, netCents: 302 },
-            ],
+            balances: [guestBalance(guestRow.counterpartyId, -302), balance(me.id, 302)],
           },
         },
       });
@@ -255,10 +188,7 @@ describe("CounterpartyDialog", () => {
         groups: {
           g1: {
             ...snapshot(),
-            balances: [
-              { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
-              { kind: "user", participantId: me.id, netCents: 302 },
-            ],
+            balances: [guestBalance(guestRow.counterpartyId, -302), balance(me.id, 302)],
           },
         },
       });

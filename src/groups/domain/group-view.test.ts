@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger, type CachedGroupLedger } from "@/ledger/domain/fold";
 import type { ContentV1, DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
@@ -10,6 +9,8 @@ import { paymentOutcomesOf } from "@/ledger/domain/event-money";
 import { FOLD_VERSION } from "@/ledger/infrastructure/ledger-cache";
 import { projectGroup } from "./group-view";
 import { storeEventOf } from "@/conversations/application/open-events";
+import { moneyV1, expenseFact, voidFact, contentV1, settlementFact } from "@/test/fact-fixtures";
+import { openedMetadata } from "@/test/store-fixtures";
 
 const GROUP = "20000000-0000-4000-8000-000000000001";
 const uid = (prefix: string, n: number): string => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -43,15 +44,12 @@ function membership(userId: string, change: "accepted" | "departed" = "accepted"
 
 function split(payerId: string, shares: [string, number][]): MoneyV1 {
   const totalCents = shares.reduce((sum, [, cents]) => sum + cents, 0);
-  return {
-    v: 1,
-    expenseType: "single_amount",
+  return moneyV1({
     totalCents,
     participants: shares.map(([userId]) => ({ kind: "user", userId })),
     shares: shares.map(([, cents]) => cents),
     payers: [{ participantIndex: shares.findIndex(([userId]) => userId === payerId), amountCents: totalCents }],
-    assignmentRoomId: null,
-  };
+  });
 }
 
 function version(input: {
@@ -64,24 +62,17 @@ function version(input: {
   schemaVersion?: number;
 }): DecryptedFact {
   seq += 1;
-  return {
-    kind: "expense_version",
+  return expenseFact({
     seq,
     groupId: GROUP,
     expenseId: input.expenseId,
     versionNo: input.versionNo,
     authorId: input.authorId,
-    authorGeneration: 1,
-    epoch: 1,
     schemaVersion: input.schemaVersion ?? 1,
     lifecycle: input.lifecycle ?? "active",
-    participantUserIds: input.money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
-    guestIds: input.money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
     money: input.money,
-    moneyJson: encodeMoneyV1(input.money),
-    signatureValid: true,
     createdAt: at(input.minute),
-  };
+  });
 }
 
 function payment(input: {
@@ -116,31 +107,11 @@ function payment(input: {
 
 function voiding(settlementId: string, authorId: string, minute: number): DecryptedFact {
   seq += 1;
-  return {
-    kind: "settlement_void",
-    seq,
-    groupId: GROUP,
-    settlementId,
-    authorId,
-    authorGeneration: 1,
-    signatureValid: true,
-    createdAt: at(minute),
-  };
+  return voidFact({ seq, groupId: GROUP, settlementId, authorId, createdAt: at(minute) });
 }
 
 function content(title: string, overrides: Partial<ContentV1> = {}): ContentV1 {
-  return {
-    v: 1,
-    title,
-    merchantName: null,
-    occurredOn: "2026-11-01",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    items: [],
-    itemAssignments: null,
-    splitMethod: "equal",
-    ...overrides,
-  };
+  return contentV1(title, { occurredOn: "2026-11-01", splitMethod: "equal", ...overrides });
 }
 
 function ledgerOf(facts: DecryptedFact[]): CachedGroupLedger {
@@ -149,30 +120,18 @@ function ledgerOf(facts: DecryptedFact[]): CachedGroupLedger {
 }
 
 function metadata(overrides: Partial<OpenedGroupMetadata> = {}): OpenedGroupMetadata {
-  return {
-    group: {
-      id: GROUP,
-      kind: "group",
-      name: "Viagem",
-      creatorId: A,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 40,
-      createdAt: at(0),
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return openedMetadata(GROUP, {
+    group: { name: "Viagem", creatorId: A, ledgerVersion: 40, createdAt: at(0) },
     members: [member(ana), member(bruno)],
     lastEventId: 12,
     unreadCount: 3,
-    lastMessage: null,
     lastActivityAt: at(30),
     archivedAt: "2026-11-01T00:00:00.000Z",
     financialHistorySharedAt: at(1),
     formerMembers: [carla, diego],
     overview: { avatar: { kind: "emoji", emoji: "🏖️" } },
     ...overrides,
-  };
+  });
 }
 
 function tripFacts(): DecryptedFact[] {
@@ -793,9 +752,7 @@ describe("storeEventOf", () => {
   it("stores a guest payer's settlement with no subject and the guest as payer", () => {
     const guest = uid("60000000", 1);
     const S3 = uid("40000000", 3);
-    const dinner: MoneyV1 = {
-      v: 1,
-      expenseType: "single_amount",
+    const dinner: MoneyV1 = moneyV1({
       totalCents: 1000,
       participants: [
         { kind: "user", userId: A },
@@ -803,29 +760,21 @@ describe("storeEventOf", () => {
       ],
       shares: [500, 500],
       payers: [{ participantIndex: 0, amountCents: 1000 }],
-      assignmentRoomId: null,
-    };
+    });
     const { state } = ledgerOf([
       membership(A),
       version({ expenseId: E1, versionNo: 1, authorId: A, money: dinner, minute: 1 }),
-      {
-        kind: "settlement",
+      settlementFact({
         seq: 3,
         groupId: GROUP,
         settlementId: S3,
-        operationId: S3,
         fromKind: "guest",
         fromId: guest,
         authorId: A,
         toUserId: A,
-        authorGeneration: 1,
-        epoch: 1,
-        schemaVersion: 1,
-        allowOverpay: false,
-        money: { v: 1, amountCents: 300, allowOverpay: false },
-        signatureValid: true,
+        amountCents: 300,
         createdAt: at(2),
-      },
+      }),
     ]);
     const stored = storeEventOf({
       event: event("settlement_recorded", { settlementId: S3, position: { seq: 3, versionNo: null } }),

@@ -17,18 +17,17 @@ vi.mock("@/account/server/signed-in-profile", () => ({ resolveAuthProfile: mocks
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 import OnboardPage from "./page";
+import { signedInUser } from "@/test/store-fixtures";
 
-const profile = (overrides: Partial<Me> = {}): Me => ({
-  id: "user-a",
-  handle: "ana_costa",
-  name: "Ana Costa",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: false,
-  notificationPreferences: {},
-  ...overrides,
-});
+const profile = (overrides: Partial<Me> = {}): Me =>
+  signedInUser({
+    id: "user-a",
+    handle: "ana_costa",
+    name: "Ana Costa",
+    email: "ana@example.com",
+    onboarded: false,
+    ...overrides,
+  });
 
 beforeEach(() => {
   mocks.createClient.mockResolvedValue({

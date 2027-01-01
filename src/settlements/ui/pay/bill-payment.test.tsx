@@ -9,9 +9,10 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { expenseReadKey } from "@/store/read-keys";
-import { balance, me, member, namedMember, READY, snapshot } from "@/test/store-fixtures";
+import { balance, me, member, namedMember, READY, snapshot, person as sharedPerson } from "@/test/store-fixtures";
 import { BillPayment } from "./bill-payment";
 import "./pix-qr-modal";
+import { makeUserParticipant, makeGuestParticipant, makeExpenseDetail } from "@/test/fixtures";
 
 const mocks = vi.hoisted(() => ({
   recordSettlement: vi.fn(),
@@ -32,24 +33,14 @@ vi.mock("@/shared/ui/animated-checkmark", () => ({ AnimatedCheckmark: () => null
 vi.mock("@/shared/ui/celebration", () => ({ Celebration: () => null, preloadCelebration: () => undefined }));
 
 function person(id: string, name: string, paidCents: number, shareCents: number): Participant {
-  return {
-    participantIndex: 0,
-    kind: "user",
-    paidCents,
-    shareCents,
-    user: { id, handle: `${id}-handle`, name, avatarUrl: null, isBot: false },
-    guest: null,
-  };
+  return makeUserParticipant(0, shareCents, paidCents, sharedPerson({ id, handle: `${id}-handle`, name }));
 }
 
-const guest: Participant = {
-  participantIndex: 2,
-  kind: "guest",
-  paidCents: 0,
-  shareCents: 7112,
-  user: null,
-  guest: { id: "guest-1", displayName: "Lucas", claimLinkGeneration: 1 },
-};
+const guest: Participant = makeGuestParticipant(2, 7112, {
+  id: "guest-1",
+  displayName: "Lucas",
+  claimLinkGeneration: 1,
+});
 
 const caioPaid = [person("caio", "Caio Lima", 8400, 4200), person(me.id, me.name, 0, 4200)];
 const iPaid = [
@@ -65,39 +56,26 @@ const members = [
 ];
 
 function detail(participants: Participant[], status: ExpenseStatus): ExpenseDetail {
-  return {
+  return makeExpenseDetail({
     expense: {
       id: "exp-1",
       groupId: "g1",
       creatorId: me.id,
       status,
       currentVersionNo: 1,
-      lastRecordedVersionNo: 1,
-      occurredOn: "2026-09-01",
       createdAt: "2026-09-01T12:00:00Z",
-      deletedAt: null,
-      deletedBy: null,
     },
     current: {
-      expenseId: "exp-1",
-      versionNo: 1,
-      authorId: me.id,
-      createdAt: "2026-09-01T12:00:00Z",
-      payload: { items: [], participants: [], shares: [], payers: [], itemAssignments: null },
-      changeSummary: null,
       occurredOn: "2026-09-01",
       title: "Churrasco",
-      merchantName: null,
       expenseType: "single_amount",
       totalCents: 8400,
       serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
     },
     versions: [],
     participants,
-    group: { id: "g1", name: "Viagem", kind: "group" },
-  };
+    group: { name: "Viagem" },
+  });
 }
 
 interface Seed {

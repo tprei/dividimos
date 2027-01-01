@@ -6,6 +6,7 @@ import { isContactPickerSupported, pickContacts } from "@/people/infrastructure/
 import type { Me } from "@/people/domain/person";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { ConversationShareModal } from "./conversation-share-modal";
+import { signedInUser } from "@/test/store-fixtures";
 
 vi.mock("@/shared/ui/qr-shape", { spy: true });
 
@@ -16,16 +17,13 @@ vi.mock("@/people/infrastructure/phone-contacts", () => ({
   pickContacts: vi.fn(),
 }));
 
-const ME: Me = {
+const ME: Me = signedInUser({
   id: "user-me",
   handle: "larasouza",
   name: "Lara Souza",
-  avatarUrl: null,
-  isBot: false,
   email: "lara@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 const open = vi.spyOn(window, "open").mockImplementation(() => null);
 

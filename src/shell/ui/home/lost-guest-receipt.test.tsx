@@ -21,6 +21,7 @@ import { balancesOf } from "@/ledger/domain/group-balances";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { DashboardContent } from "./dashboard-content";
+import { expensePayload } from "@/test/fixtures";
 vi.mock("react-hot-toast");
 
 const PATIENCE = { timeout: 15_000 };
@@ -48,16 +49,14 @@ it("stores a guest's half once when its answer is lost and the next try finds th
     groupId,
     clientId: uuid(3, 72),
     header: headerFor(17_392),
-    payload: {
-      items: [],
+    payload: expensePayload({
       participants: [
         { kind: "user", userId: ME_ID },
         { kind: "guest", guestId: null, displayName: "Dona Nair" },
       ],
       shares: [8_696, 8_696],
       payers: [{ participantIndex: 0, amountCents: 17_392 }],
-      itemAssignments: null,
-    },
+    }),
   });
   await awaitProjectionRefreshes();
   useAppStore.setState({ hydrated: true });
@@ -117,16 +116,14 @@ it("records what the guest owes now when an earlier receipt never arrived and th
     groupId,
     clientId: bill,
     header: headerFor(18_932),
-    payload: {
-      items: [],
+    payload: expensePayload({
       participants: [
         { kind: "user", userId: ME_ID },
         { kind: "guest", guestId: null, displayName: "Seu Valdir" },
       ],
       shares: [9_466, 9_466],
       payers: [{ participantIndex: 0, amountCents: 18_932 }],
-      itemAssignments: null,
-    },
+    }),
   });
   await awaitProjectionRefreshes();
   useAppStore.setState({ hydrated: true });
@@ -158,16 +155,14 @@ it("records what the guest owes now when an earlier receipt never arrived and th
       expenseId: bill,
       expectedVersionNo: 1,
       header: headerFor(15_178),
-      payload: {
-        items: [],
+      payload: expensePayload({
         participants: [
           { kind: "user", userId: ME_ID },
           { kind: "guest", guestId: valdir.id, displayName: "Seu Valdir" },
         ],
         shares: [7_589, 7_589],
         payers: [{ participantIndex: 0, amountCents: 15_178 }],
-        itemAssignments: null,
-      },
+      }),
     }),
   );
   await awaitProjectionRefreshes();

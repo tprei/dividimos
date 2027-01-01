@@ -9,6 +9,8 @@ import { loadGroup } from "@/groups/application/load-group";
 import { loadConversation } from "@/conversations/application/load-conversation";
 import { invalidateChatCatchUp, isMalformedHint, catchUpChat, resetChatCatchUp } from "./catch-up-chat";
 import { startNewSession } from "@/shared/backend/session";
+import { signedInUser, membership, snapshot } from "@/test/store-fixtures";
+import { chatMessage, groupEvent, wholeConversation } from "@/test/conversation-fixtures";
 
 vi.mock("@/groups/application/load-group", () => ({
   loadGroup: vi.fn(async () => {}),
@@ -17,28 +19,23 @@ vi.mock("@/conversations/application/load-conversation", () => ({
   loadConversation: vi.fn(),
 }));
 
-const ME: Me = {
+const ME: Me = signedInUser({
   id: "user-me",
   handle: "me_user",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
   email: "me@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 function message(id: string, createdAt: string): ChatMessage {
-  return {
+  return chatMessage({
     id,
-    clientId: id,
     groupId: "g1",
     senderId: "user-other",
     content: "oi",
-    erased: false,
     createdAt,
     sender: { id: "user-other", handle: "outro", name: "Outro", avatarUrl: null, isBot: false },
-  };
+  });
 }
 
 function lockedMessage(id: string, createdAt: string): ChatMessage {
@@ -46,32 +43,17 @@ function lockedMessage(id: string, createdAt: string): ChatMessage {
 }
 
 function eventAt(id: number): Conversation["events"][number] {
-  return {
+  return groupEvent({
     id,
     groupId: "g1",
     actorId: "user-other",
-    kind: "expense_created",
     expenseId: "e1",
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
     createdAt: "2026-01-02T10:00:00.000000Z",
-    actor: null,
-    expenseTitle: null,
-  };
+  });
 }
 
 function page(overrides: Partial<Conversation> = {}): Conversation {
-  return {
-    messages: [],
-    messageCursor: null,
-    messagesComplete: true,
-    events: [],
-    eventCursor: null,
-    eventsComplete: true,
-    readWatermark: null,
-    ...overrides,
-  };
+  return wholeConversation({ messages: [], messageCursor: null, ...overrides });
 }
 
 /** Applies pages the way the real loader does, so store state advances too. */
@@ -89,44 +71,11 @@ function respondWith(pages: Conversation[]): void {
 }
 
 function viewerGroup(status: "accepted" | "invited"): GroupSnapshot {
-  return {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Churrasco",
-      creatorId: ME.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      {
-        groupId: "g1",
-        userId: ME.id,
-        status,
-        invitedBy: null,
-        acceptedAt: null,
-        user: ME,
-      },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
+  return snapshot("g1", {
+    group: { name: "Churrasco", creatorId: ME.id },
+    members: [membership("g1", ME, { status })],
     lastActivityAt: "2026-01-01T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  };
+  });
 }
 
 beforeEach(() => {

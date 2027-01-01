@@ -5,6 +5,7 @@ import type { Person } from "@/people/domain/person";
 import { blockUser, handleBlocksChanged, loadUserBlocks, unblockUser } from "./block-person";
 import type * as BootstrapModule from "./start-up";
 import { startNewSession } from "@/shared/backend/session";
+import { chatMessage } from "@/test/conversation-fixtures";
 
 const rpcMock = vi.hoisted(() => vi.fn());
 const catchUpBootstrapMock = vi.hoisted(() => vi.fn(async (): Promise<void> => {}));
@@ -36,16 +37,7 @@ const other: Person = { id: "u-other", handle: "other", name: "Other", avatarUrl
 const friend: Person = { id: "u-friend", handle: "friend", name: "Friend", avatarUrl: null, isBot: false };
 
 function messageFrom(sender: Person, id: string): ChatMessage {
-  return {
-    id,
-    clientId: id,
-    groupId: "g1",
-    senderId: sender.id,
-    content: `msg ${id}`,
-    erased: false,
-    createdAt: "2026-09-27T10:00:00Z",
-    sender,
-  };
+  return chatMessage({ id, groupId: "g1", content: `msg ${id}`, createdAt: "2026-09-27T10:00:00Z", sender });
 }
 
 function seedConversation(messages: ChatMessage[]): void {

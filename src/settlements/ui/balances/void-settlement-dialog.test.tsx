@@ -4,16 +4,10 @@ import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { VoidSettlementDialog } from "./void-settlement-dialog";
+import { person, membership } from "@/test/store-fixtures";
 
 function member(id: string, name: string): GroupMember {
-  return {
-    groupId: "g1",
-    userId: id,
-    status: "accepted",
-    invitedBy: null,
-    acceptedAt: "2026-01-01T00:00:00Z",
-    user: { id, handle: id, name, avatarUrl: null, isBot: false },
-  };
+  return membership("g1", person({ id, handle: id, name }), { acceptedAt: "2026-01-01T00:00:00Z" });
 }
 
 beforeEach(() => useAppStore.getState().reset());

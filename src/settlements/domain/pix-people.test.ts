@@ -1,24 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { DebtRow } from "@/groups/domain/debts";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, snapshot, debtRow } from "@/test/store-fixtures";
 import { debtsForPix, othersForPix } from "./pix-people";
 
 function debt(groupId: string, counterpartyId: string, overrides: Partial<DebtRow> = {}): DebtRow {
-  return {
+  return debtRow({
     groupId,
     groupName: groupId,
-    isDm: false,
     counterpartyKind: "user",
     counterpartyId,
     counterpartyName: counterpartyId,
     counterpartyHandle: counterpartyId,
-    counterpartyAvatarUrl: null,
-    counterpartyDeparted: false,
     amountCents: 1_000,
     direction: "owes",
     ...overrides,
-  };
+  });
 }
 
 const ids = (debts: readonly DebtRow[]) => debts.map(({ counterpartyId }) => counterpartyId);

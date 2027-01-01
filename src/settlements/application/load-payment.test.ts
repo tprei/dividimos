@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { completeLedger } from "@/ledger/application/ready-ledger";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import { foldGroupLedger } from "@/ledger/domain/fold";
 import { settlementsOf } from "@/ledger/domain/ledger-views";
 import { useAppStore } from "@/store/app-store";
 import { loadStaleSettlements } from "./load-payment";
+import { moneyV1, expenseFact, settlementFact } from "@/test/fact-fixtures";
 
 vi.mock("@/ledger/application/ready-ledger", () => ({ completeLedger: vi.fn() }));
 
@@ -17,9 +17,7 @@ const DINNER = "30000000-0000-0000-0000-000000000001";
 const PAYMENT = "40000000-0000-0000-0000-000000000001";
 const AT = "2026-11-02T10:00:00Z";
 
-const money: MoneyV1 = {
-  v: 1,
-  expenseType: "single_amount",
+const money: MoneyV1 = moneyV1({
   totalCents: 2000,
   participants: [
     { kind: "user", userId: ANA },
@@ -27,48 +25,32 @@ const money: MoneyV1 = {
   ],
   shares: [1000, 1000],
   payers: [{ participantIndex: 0, amountCents: 2000 }],
-  assignmentRoomId: null,
-};
+});
 
 const unclaimed: DecryptedFact[] = [
   { kind: "membership", seq: 1, groupId: GROUP, userId: ANA, change: "accepted", createdAt: AT },
   { kind: "membership", seq: 2, groupId: GROUP, userId: JOAO, change: "accepted", createdAt: AT },
-  {
-    kind: "expense_version",
+  expenseFact({
     seq: 3,
     groupId: GROUP,
     expenseId: DINNER,
-    versionNo: 1,
     authorId: ANA,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    lifecycle: "active",
     participantUserIds: [ANA],
     guestIds: [ZE],
     money,
-    moneyJson: encodeMoneyV1(money),
-    signatureValid: true,
     createdAt: AT,
-  },
-  {
-    kind: "settlement",
+  }),
+  settlementFact({
     seq: 4,
     groupId: GROUP,
     settlementId: PAYMENT,
-    operationId: PAYMENT,
     fromKind: "guest",
     fromId: ZE,
     toUserId: ANA,
     authorId: ANA,
-    authorGeneration: 1,
-    epoch: 1,
-    schemaVersion: 1,
-    allowOverpay: false,
-    money: { v: 1, amountCents: 1000, allowOverpay: false },
-    signatureValid: true,
+    amountCents: 1000,
     createdAt: AT,
-  },
+  }),
 ];
 
 describe("loadStaleSettlements", () => {

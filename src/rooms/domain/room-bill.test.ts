@@ -16,6 +16,7 @@ import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
 import { guestLook } from "@/people/domain/guest-look";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
+import { fixtureItem, fixturePerson, fixtureRoom, roomBill } from "@/test/room-domain-fixtures";
 
 const ROOM_ID = "9f1c3a2e-0000-4000-8000-000000000001";
 const HOST_ID = "9f1c3a2e-0000-4000-8000-000000000002";
@@ -38,7 +39,7 @@ const GUEST_ROUTES: RoomFinalizationParticipant[] = [
 
 /** One 100-cent line split in halves, 10% service and 1 fixed cent: shares 56 and 55. */
 function usersRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
-  return {
+  return fixtureRoom({
     id: ROOM_ID,
     revision: 7,
     status: "closed",
@@ -46,42 +47,20 @@ function usersRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
     occurredOn: "2026-09-19",
     serviceFeeBasisPoints: 1000,
     fixedFeeCents: 1,
-    discountCents: 0,
     totalCents: 111,
     selfParticipantId: HOST_ID,
     items: [
-      {
-        id: ITEM_ID,
-        ordinal: 0,
+      fixtureItem(ITEM_ID, 0, {
         revision: 3,
         description: "Porção",
-        quantityMilliunits: 1000,
         unitPriceCents: 100,
         totalPriceCents: 100,
         splitMode: "per_unit",
-      },
+      }),
     ],
     participants: [
-      {
-        id: HOST_ID,
-        ordinal: 0,
-        displayName: "Ana",
-        avatarUrl: null,
-        isGuest: false,
-        removed: false,
-        erased: false,
-        done: false,
-      },
-      {
-        id: BRUNO_ID,
-        ordinal: 1,
-        displayName: "Bruno",
-        avatarUrl: null,
-        isGuest: false,
-        removed: false,
-        erased: false,
-        done: false,
-      },
+      fixturePerson(HOST_ID, 0, { displayName: "Ana", avatarUrl: null, isGuest: false, erased: false }),
+      fixturePerson(BRUNO_ID, 1, { displayName: "Bruno", avatarUrl: null, isGuest: false, erased: false }),
     ],
     claims: [
       { itemId: ITEM_ID, participantId: HOST_ID, ticks: 60_000 },
@@ -89,33 +68,15 @@ function usersRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
     ],
     topic: `assignment:${ROOM_ID}:${"A".repeat(43)}`,
     ...overrides,
-  };
+  });
 }
 
 /** Carla, a guest, precedes Ana in room order: payloads sort users first, but payer indexes stay in room order. */
 function guestAheadRoom(overrides: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return usersRoom({
     participants: [
-      {
-        id: GUEST_ID,
-        ordinal: 0,
-        displayName: "Carla",
-        avatarUrl: null,
-        isGuest: true,
-        removed: false,
-        erased: false,
-        done: false,
-      },
-      {
-        id: HOST_ID,
-        ordinal: 1,
-        displayName: "Ana",
-        avatarUrl: null,
-        isGuest: false,
-        removed: false,
-        erased: false,
-        done: false,
-      },
+      fixturePerson(GUEST_ID, 0, { displayName: "Carla", avatarUrl: null, isGuest: true, erased: false }),
+      fixturePerson(HOST_ID, 1, { displayName: "Ana", avatarUrl: null, isGuest: false, erased: false }),
     ],
     claims: [
       { itemId: ITEM_ID, participantId: GUEST_ID, ticks: 60_000 },
@@ -324,13 +285,8 @@ describe("projectRoomBill", () => {
 });
 
 function billWithParticipants(): AssignmentBillBreakdown {
-  return {
-    status: "active",
-    versionNo: 1,
+  return roomBill({
     title: "Bar do Zé",
-    occurredOn: "2026-09-19",
-    items: [],
-    itemAssignments: null,
     participants: [
       { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false },
       {
@@ -346,8 +302,7 @@ function billWithParticipants(): AssignmentBillBreakdown {
     totalCents: 111,
     serviceFeeBasisPoints: 1000,
     fixedFeeCents: 1,
-    discountCents: 0,
-  };
+  });
 }
 
 describe("withErasedParticipants", () => {
@@ -359,26 +314,14 @@ describe("withErasedParticipants", () => {
   it("replaces an erased participant with the tombstone and keeps every amount", () => {
     const bill = billWithParticipants();
     const roomParticipants: RoomParticipant[] = [
-      {
-        id: HOST_ID,
-        ordinal: 0,
-        displayName: "Ana",
-        avatarUrl: null,
-        isGuest: false,
-        removed: false,
-        erased: false,
-        done: false,
-      },
-      {
-        id: BRUNO_ID,
-        ordinal: 1,
+      fixturePerson(HOST_ID, 0, { displayName: "Ana", avatarUrl: null, isGuest: false, erased: false }),
+      fixturePerson(BRUNO_ID, 1, {
         displayName: "Bruno",
         avatarUrl: null,
         isGuest: false,
         removed: true,
         erased: true,
-        done: false,
-      },
+      }),
     ];
 
     const overlaid = withErasedParticipants({ bill, participantIndexes: indexes, roomParticipants });
@@ -395,26 +338,8 @@ describe("withErasedParticipants", () => {
   it("leaves the bill unchanged when no participant is erased", () => {
     const bill = billWithParticipants();
     const roomParticipants: RoomParticipant[] = [
-      {
-        id: HOST_ID,
-        ordinal: 0,
-        displayName: "Ana",
-        avatarUrl: null,
-        isGuest: false,
-        removed: false,
-        erased: false,
-        done: false,
-      },
-      {
-        id: BRUNO_ID,
-        ordinal: 1,
-        displayName: "Bruno",
-        avatarUrl: "https://example.test/bruno.png",
-        isGuest: false,
-        removed: false,
-        erased: false,
-        done: false,
-      },
+      fixturePerson(HOST_ID, 0, { displayName: "Ana" }),
+      fixturePerson(BRUNO_ID, 1, { displayName: "Bruno", avatarUrl: "https://example.test/bruno.png" }),
     ];
 
     expect(withErasedParticipants({ bill, participantIndexes: indexes, roomParticipants })).toEqual(bill);

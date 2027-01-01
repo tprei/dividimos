@@ -10,6 +10,10 @@ import { newGroupKeyring } from "@/keys/application/rotate-group-key";
 import { loadGroupKeys } from "@/keys/application/load-group-keys";
 import { notify } from "@/notifications/application/announce-event";
 import { createExpenseWithGroup, type FirstExpenseDraft } from "./create-expense-with-group";
+import { expenseHeader, expensePayload } from "@/test/fixtures";
+import { signedInUser } from "@/test/store-fixtures";
+import { membershipFact } from "@/test/fact-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -39,38 +43,18 @@ const draft: FirstExpenseDraft = {
   memberIds: [BRUNO],
 };
 
-const header: ExpenseHeader = {
-  occurredOn: "2026-11-26",
-  title: "Almoço",
-  merchantName: null,
-  expenseType: "single_amount",
-  totalCents: 1000,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+const header: ExpenseHeader = expenseHeader({ occurredOn: "2026-11-26", title: "Almoço", totalCents: 1000 });
 
-const payload: ExpensePayload = {
-  items: [],
+const payload: ExpensePayload = expensePayload({
   participants: [
     { kind: "user", userId: ANA },
     { kind: "user", userId: BRUNO },
   ],
   shares: [500, 500],
   payers: [{ participantIndex: 0, amountCents: 1000 }],
-  itemAssignments: null,
-};
+});
 
-const me: Me = {
-  id: ANA,
-  handle: "ana",
-  name: "Ana",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: ANA, handle: "ana", name: "Ana" });
 
 const commit = vi.fn(async () => undefined);
 const ack = { groupId: draft.groupId, ledgerVersion: 4, eventId: 12, expenseId: draft.clientId, versionNo: 1 };
@@ -78,29 +62,17 @@ const ack = { groupId: draft.groupId, ledgerVersion: 4, eventId: 12, expenseId: 
 function createdGroup(input: { name?: string; invited?: string[] } = {}): Record<string, unknown> {
   const profile = { epoch: 1, revision: 1, ct: "\\x01" };
   profiles.set(profile, { v: 1, name: input.name ?? "Viagem", avatar: { kind: "initials" } });
-  const facts = [ANA, ...(input.invited ?? [BRUNO])].map((userId, index) => ({
-    kind: "membership",
-    seq: index + 1,
-    groupId: draft.groupId,
-    userId,
-    change: index === 0 ? "accepted" : "invited",
-    createdAt: AT,
-  }));
-  const metadata: SealedGroupLedgerMetadata = {
-    group: {
-      id: draft.groupId,
-      kind: "group",
-      creatorId: ANA,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 9,
+  const facts = [ANA, ...(input.invited ?? [BRUNO])].map((userId, index) =>
+    membershipFact({
+      seq: index + 1,
+      groupId: draft.groupId,
+      userId,
+      change: index === 0 ? "accepted" : "invited",
       createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [],
-    lastEventId: 0,
-    unreadCount: 0,
+    }),
+  );
+  const metadata: SealedGroupLedgerMetadata = sealedMetadata({
+    group: { id: draft.groupId, creatorId: ANA, ledgerVersion: 9, createdAt: AT },
     lastMessage: {
       id: "40000000-0000-4000-8000-000000000001",
       clientId: "50000000-0000-4000-8000-000000000001",
@@ -116,24 +88,14 @@ function createdGroup(input: { name?: string; invited?: string[] } = {}): Record
       signature: `\\x${"00".repeat(64)}`,
     },
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile,
-  };
+  });
   return {
     get_group_ledger_metadata: metadata,
     get_ledger_since: {
       facts: [
         ...facts,
-        {
-          kind: "membership",
-          seq: 9,
-          groupId: draft.groupId,
-          userId: CARLA,
-          change: "invited",
-          createdAt: "2026-11-27",
-        },
+        membershipFact({ seq: 9, groupId: draft.groupId, userId: CARLA, change: "invited", createdAt: "2026-11-27" }),
       ],
       ledgerVersion: 9,
       hasMore: false,

@@ -4,6 +4,7 @@ import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
 import { type LedgerFact, projectBalances, projectPairwiseEdges } from "@/test/ledger-model";
 import type { ExpensePlan, WalkAction } from "@/test/ledger-walk";
 import type { E2eeActor } from "@/test/e2ee-actor";
+import { expensePayload, expenseHeader } from "@/test/fixtures";
 
 function payloadOf(
   memberIds: readonly string[],
@@ -15,13 +16,7 @@ function payloadOf(
     kind: "user",
     userId: memberIds[member],
   }));
-  return {
-    items: [],
-    participants: refs,
-    shares: [...shares],
-    payers: payers.map((payer) => ({ ...payer })),
-    itemAssignments: null,
-  };
+  return expensePayload({ participants: refs, shares: [...shares], payers: payers.map((payer) => ({ ...payer })) });
 }
 
 export interface WalkTarget {
@@ -56,16 +51,7 @@ export class WalkRun {
           clientId: uuidFor(action.key),
           assignmentRoomId: null,
           receiptAccessKey: null,
-          header: {
-            title: plan.title,
-            occurredOn,
-            expenseType: "single_amount",
-            merchantName: null,
-            totalCents: plan.totalCents,
-            serviceFeeBasisPoints: 0,
-            fixedFeeCents: 0,
-            discountCents: 0,
-          },
+          header: expenseHeader({ title: plan.title, occurredOn, totalCents: plan.totalCents }),
           payload: payloadOf(memberIds, plan.participants, plan.shares, plan.payers),
         });
         this.expenses.set(action.key, { plan, expenseId, versionNo });
@@ -83,16 +69,7 @@ export class WalkRun {
                 groupId,
                 expenseId,
                 expectedVersionNo: versionNo,
-                header: {
-                  title: action.title,
-                  occurredOn,
-                  expenseType: "single_amount",
-                  merchantName: null,
-                  totalCents: plan.totalCents,
-                  serviceFeeBasisPoints: 0,
-                  fixedFeeCents: 0,
-                  discountCents: 0,
-                },
+                header: expenseHeader({ title: action.title, occurredOn, totalCents: plan.totalCents }),
                 payload: payloadOf(memberIds, plan.participants, action.shares, plan.payers),
               })
             : action.kind === "delete"

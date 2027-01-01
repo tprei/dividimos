@@ -7,6 +7,7 @@ import {
 } from "./delete-account";
 import { decodeSealedLedgerBootstrap } from "@/groups/infrastructure/group-metadata-wire";
 import { currentSession, startNewSession, type Session } from "@/shared/backend/session";
+import { signedInUser } from "@/test/store-fixtures";
 
 const ACCOUNT_A = "0a000000-0000-4000-8000-00000000000a";
 const ACCOUNT_B = "0b000000-0000-4000-8000-00000000000b";
@@ -104,16 +105,13 @@ function successBody(userId: string) {
 
 function bootstrapWire(userId: string) {
   return {
-    me: {
+    me: signedInUser({
       id: userId,
       handle: `user_${userId.slice(0, 8)}`,
       name: "Alguém",
-      avatarUrl: null,
-      isBot: false,
       email: `${userId.slice(0, 8)}@example.com`,
-      onboarded: true,
       notificationPreferences: { expenses: true, settlements: true, nudges: true },
-    },
+    }),
     groups: [],
     serverTime: "2026-01-01T00:00:00.000Z",
   };

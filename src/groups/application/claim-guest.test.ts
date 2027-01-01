@@ -8,7 +8,6 @@ import {
   sealGuestClaimPreview,
   type GuestClaimPreview,
 } from "@/groups/infrastructure/claim-preview-format";
-import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import { foldGroupLedger } from "@/ledger/domain/fold";
 import type {
   ContentV1,
@@ -36,6 +35,7 @@ import { requireReadyLedger } from "@/ledger/application/ready-ledger";
 import { notify } from "@/notifications/application/announce-event";
 import { startNewSession } from "@/shared/backend/session";
 import { claimFragment } from "@/groups/domain/claim-link";
+import { contentV1, moneyV1, expenseFact, settlementFact } from "@/test/fact-fixtures";
 
 const { rpcMock, unlockedAccount } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
@@ -283,22 +283,10 @@ describe("createGuestClaimToken", () => {
   const OTHER_BILL = "30000000-0000-4000-8000-000000000003";
   const PAYMENT = "40000000-0000-4000-8000-000000000001";
   const createdAt = "2026-11-02T10:00:00.000Z";
-  const content: ContentV1 = {
-    v: 1,
-    title: `Jantar ${"🍕".repeat(80)}`,
-    merchantName: null,
-    occurredOn: "2026-11-02",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    items: [],
-    itemAssignments: null,
-    splitMethod: "equal",
-  };
+  const content: ContentV1 = contentV1(`Jantar ${"🍕".repeat(80)}`, { occurredOn: "2026-11-02", splitMethod: "equal" });
 
   function version(versionNo: number, displayName: string, share: number): DecryptedExpenseVersion {
-    const money: MoneyV1 = {
-      v: 1,
-      expenseType: "single_amount",
+    const money: MoneyV1 = moneyV1({
       totalCents: 1000,
       participants: [
         { kind: "user", userId: authorId },
@@ -306,26 +294,18 @@ describe("createGuestClaimToken", () => {
       ],
       shares: [1000 - share, share],
       payers: [{ participantIndex: 0, amountCents: 1000 }],
-      assignmentRoomId: null,
-    };
-    return {
-      kind: "expense_version",
+    });
+    return expenseFact({
       seq: versionNo + 1,
       groupId: GROUP,
       expenseId,
       versionNo,
-      lifecycle: "active",
       authorId,
-      authorGeneration: 1,
-      epoch: 1,
-      schemaVersion: 1,
       participantUserIds: [authorId],
       guestIds: [GUEST],
       money,
-      moneyJson: encodeMoneyV1(money),
-      signatureValid: true,
       createdAt,
-    };
+    });
   }
 
   const facts: DecryptedFact[] = [
@@ -391,24 +371,17 @@ describe("createGuestClaimToken", () => {
     const link = await createGuestClaimToken({ groupId: GROUP, guestId: GUEST });
 
     const boat = { ...version(1, "Bia", 300), seq: 5, expenseId: OTHER_BILL };
-    const payment: DecryptedSettlement = {
-      kind: "settlement",
+    const payment: DecryptedSettlement = settlementFact({
       seq: 6,
       groupId: GROUP,
       settlementId: PAYMENT,
-      operationId: PAYMENT,
       fromKind: "guest",
       fromId: GUEST,
       toUserId: authorId,
       authorId,
-      authorGeneration: 1,
-      epoch: 1,
-      schemaVersion: 1,
-      allowOverpay: false,
-      money: { v: 1, amountCents: 400, allowOverpay: false },
-      signatureValid: true,
+      amountCents: 400,
       createdAt,
-    };
+    });
     vi.mocked(requireReadyLedger).mockResolvedValue(foldGroupLedger(GROUP, [...facts, boat, payment]));
     vi.mocked(loadContentVersions).mockResolvedValue([
       { groupId: GROUP, expenseId: OTHER_BILL, versionNo: 1, content: { ...content, title: "Barco" } },

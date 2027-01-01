@@ -21,6 +21,7 @@ import {
   ME,
   OTHER,
   type Generated,
+  keyringState,
 } from "@/test/keys-test-fixtures";
 import { currentEpochKey, loadGroupKeys } from "@/keys/application/load-group-keys";
 import { epochKey } from "@/keys/application/epoch-keys";
@@ -129,12 +130,7 @@ describe("keys", () => {
       ];
       respondWith({
         get_my_keyring_state: async () => {
-          const snapshot = {
-            groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }],
-            wraps: [],
-            pending: [],
-            epochs: proofs(),
-          };
+          const snapshot = keyringState({ groupIds: [G1], rotationRequiredAt: flaggedAt, epochs: proofs() });
           await keyringRead;
           return snapshot;
         },

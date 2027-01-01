@@ -62,28 +62,24 @@ vi.mock("@/shared/backend/rpc", () => ({
 
 import { startRoomRealtime, stopAllRoomRealtime } from "./watch-room";
 import { useRoomStore } from "@/rooms/application/room-store";
+import { fixtureRoom } from "@/test/room-domain-fixtures";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 
 function view(revision: number): RoomView {
   return {
     role: "participant",
-    room: {
+    room: fixtureRoom({
       id: ROOM_ID,
       revision,
-      status: "open",
       title: "Almoço",
       occurredOn: "2026-09-19",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
       totalCents: 100,
       selfParticipantId: "participant-1",
       items: [],
       participants: [],
-      claims: [],
       topic: mocks.topic,
-    },
+    }),
   };
 }
 

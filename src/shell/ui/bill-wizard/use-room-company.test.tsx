@@ -4,14 +4,9 @@ import { withoutOpenedIdentity } from "@/groups/domain/group-snapshot";
 import { me, namedMember, snapshot } from "@/test/store-fixtures";
 import type { WizardFlow } from "./use-wizard-flow";
 import { useRoomCompany } from "./use-room-company";
+import { scannedReceipt } from "@/test/receipt-fixtures";
 
-const receipt = {
-  merchant: "Boteco da Esquina",
-  items: [],
-  printedSubtotalCents: 0,
-  adjustments: [],
-  totalCents: 25_289,
-};
+const receipt = scannedReceipt({ merchant: "Boteco da Esquina", totalCents: 25_289 });
 const truco = snapshot("truco", {
   group: { ...snapshot("truco").group, name: "Truco de quinta" },
   members: [namedMember(me.id, "accepted", me.name), namedMember("user-2", "accepted", "Bob Reis")],

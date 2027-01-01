@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import { canDeleteGroup, groupArchiveAction, isGroupArchived, isGroupDisplayedArchived } from "./group-policy";
+import { snapshot as sharedSnapshot, balance, guestBalance } from "@/test/store-fixtures";
 
 const me: Person = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const bob: Person = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
@@ -11,36 +12,12 @@ function member(user: Person, status: "accepted" | "invited") {
 }
 
 function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Viagem",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return sharedSnapshot("g1", {
+    group: { name: "Viagem", creatorId: me.id },
     members: [member(me, "accepted"), member(bob, "accepted")],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: null,
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
     ...overrides,
-  };
+  });
 }
 
 describe("isGroupArchived", () => {
@@ -54,7 +31,7 @@ describe("isGroupArchived", () => {
     expect(isGroupDisplayedArchived(archived, me.id)).toBe(true);
     const withBalance = {
       ...archived,
-      balances: [{ kind: "user" as const, participantId: me.id, netCents: -400 }],
+      balances: [balance(me.id, -400)],
     };
     expect(isGroupArchived(withBalance)).toBe(true);
     expect(isGroupDisplayedArchived(withBalance, me.id)).toBe(false);
@@ -71,7 +48,7 @@ describe("groupArchiveAction", () => {
   it("offers unarchive for an accepted member of an archived group", () => {
     const archived = snapshot({
       archivedAt: "2026-09-10T08:00:00.000Z",
-      balances: [{ kind: "user", participantId: me.id, netCents: 500 }],
+      balances: [balance(me.id, 500)],
     });
     expect(groupArchiveAction(archived, me.id)).toBe("unarchive");
   });
@@ -117,10 +94,7 @@ describe("canDeleteGroup", () => {
   it("is false while any balance remains, including a guest's", () => {
     const guestOwes = snapshot({
       members: [member(me, "accepted")],
-      balances: [
-        { kind: "user", participantId: me.id, netCents: 900 },
-        { kind: "guest", participantId: "guest-1", netCents: -900 },
-      ],
+      balances: [balance(me.id, 900), guestBalance("guest-1", -900)],
     });
     expect(canDeleteGroup(guestOwes, me.id)).toBe(false);
   });

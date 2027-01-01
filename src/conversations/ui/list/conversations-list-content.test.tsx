@@ -9,6 +9,15 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me, Person } from "@/people/domain/person";
+import {
+  signedInUser,
+  person,
+  acceptedMembers,
+  snapshot as sharedSnapshot,
+  membership,
+  balance,
+} from "@/test/store-fixtures";
+import { lastMessage } from "@/test/conversation-fixtures";
 
 vi.mock("@/conversations/ui/list/new-conversation-button", () => ({
   NewConversationButton: () => <div data-testid="new-conv-button" />,
@@ -28,161 +37,41 @@ const mutationsGroup = vi.hoisted(() => ({
 }));
 vi.mock("@/groups/application/archive-group", () => mutationsGroup);
 
-const me: Me = {
-  id: "user-me",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", name: "Alice Souza" });
 
-const carol: Person = {
-  id: "user-carol",
-  handle: "carol",
-  name: "Carol Souza",
-  avatarUrl: null,
-  isBot: false,
-};
+const carol: Person = person({ id: "user-carol", handle: "carol", name: "Carol Souza" });
 
-const bob: Person = {
-  id: "user-bob",
-  handle: "bob",
-  name: "Bob Silva",
-  avatarUrl: null,
-  isBot: false,
-};
+const bob: Person = person({ id: "user-bob", handle: "bob", name: "Bob Silva" });
 
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function makeDmSnapshot(counterparty: Person = carol, overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
-    group: {
-      id: "dm-1",
-      kind: "dm",
-      name: counterparty.name,
-      creatorId: me.id,
-      dmUserA: me.id,
-      dmUserB: counterparty.id,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
+  return sharedSnapshot("dm-1", {
+    group: { kind: "dm", name: counterparty.name, creatorId: me.id, dmUserA: me.id, dmUserB: counterparty.id },
     dmCounterparty: counterparty,
-    members: [
-      {
-        groupId: "dm-1",
-        userId: me.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: me,
-      },
-      {
-        groupId: "dm-1",
-        userId: counterparty.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: counterparty,
-      },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
+    members: acceptedMembers("dm-1", me, counterparty),
     unreadCount: 2,
-    lastMessage: {
-      content: "Tudo certo?",
-      erased: false,
-      senderId: counterparty.id,
-      createdAt: "2026-01-01T10:00:00Z",
-      sender: counterparty,
-    },
+    lastMessage: lastMessage(counterparty, "Tudo certo?", "2026-01-01T10:00:00Z"),
     lastActivityAt: "2026-01-01T10:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
     ...overrides,
-  };
+  });
 }
 
 function makeGroupSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
-    group: {
-      id: "group-1",
-      kind: "group",
-      name: "Churrasco",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      {
-        groupId: "group-1",
-        userId: me.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: me,
-      },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: {
-      content: "Comprei o carvão",
-      erased: false,
-      senderId: me.id,
-      createdAt: "2026-01-01T09:00:00Z",
-      sender: me,
-    },
+  return sharedSnapshot("group-1", {
+    group: { name: "Churrasco", creatorId: me.id },
+    members: [membership("group-1", me)],
+    lastMessage: lastMessage(me, "Comprei o carvão", "2026-01-01T09:00:00Z"),
     lastActivityAt: "2026-01-01T09:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
     ...overrides,
-  };
+  });
 }
 
 function invitedDm(): GroupSnapshot {
   return makeDmSnapshot(carol, {
-    members: [
-      {
-        groupId: "dm-1",
-        userId: me.id,
-        status: "invited",
-        invitedBy: carol.id,
-        acceptedAt: null,
-        user: me,
-      },
-      {
-        groupId: "dm-1",
-        userId: carol.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: carol,
-      },
-    ],
+    members: [membership("dm-1", me, { status: "invited", invitedBy: carol.id }), membership("dm-1", carol)],
   });
 }
 
@@ -241,10 +130,7 @@ describe("ConversationsListContent", () => {
   it("renders DM rows with counterparty info, unread badge, and balance", () => {
     const dm = makeDmSnapshot(carol, {
       unreadCount: 5,
-      balances: [
-        { kind: "user", participantId: me.id, netCents: -1200 },
-        { kind: "user", participantId: carol.id, netCents: 1200 },
-      ],
+      balances: [balance(me.id, -1200), balance(carol.id, 1200)],
     });
     seedGroups([dm]);
 
@@ -273,13 +159,7 @@ describe("ConversationsListContent", () => {
       },
       dmState: "declined",
       unreadCount: 0,
-      lastMessage: {
-        content: "Encerrei essa conversa",
-        erased: false,
-        senderId: carol.id,
-        createdAt: "2026-01-01T10:00:00Z",
-        sender: carol,
-      },
+      lastMessage: lastMessage(carol, "Encerrei essa conversa", "2026-01-01T10:00:00Z"),
     });
     const activeCopy = makeDmSnapshot(carol, {
       group: {
@@ -328,10 +208,7 @@ describe("ConversationsListContent", () => {
       useKeyStore.setState({ lockedGroupIds: [] });
       seedGroups([
         makeDmSnapshot(carol, {
-          balances: [
-            { kind: "user", participantId: me.id, netCents: -1200 },
-            { kind: "user", participantId: carol.id, netCents: 1200 },
-          ],
+          balances: [balance(me.id, -1200), balance(carol.id, 1200)],
         }),
       ]);
     });
@@ -346,10 +223,7 @@ describe("ConversationsListContent", () => {
   ])("keeps a %s balance out of the row and out of every balance filter", (kind, ledgerRead) => {
     seedGroups([
       makeDmSnapshot(carol, {
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -1200 },
-          { kind: "user", participantId: carol.id, netCents: 1200 },
-        ],
+        balances: [balance(me.id, -1200), balance(carol.id, 1200)],
       }),
     ]);
     useAppStore.setState({ ledgerRead });
@@ -371,10 +245,7 @@ describe("ConversationsListContent", () => {
   it("shows the balance in place once the conversation's money is ready", () => {
     seedGroups([
       makeDmSnapshot(carol, {
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -1200 },
-          { kind: "user", participantId: carol.id, netCents: 1200 },
-        ],
+        balances: [balance(me.id, -1200), balance(carol.id, 1200)],
       }),
     ]);
     useAppStore.setState({ ledgerRead: {} });
@@ -390,13 +261,7 @@ describe("ConversationsListContent", () => {
 
   it("prefixes only an own DM preview with Você", () => {
     const dm = makeDmSnapshot(carol, {
-      lastMessage: {
-        content: "Eu pago hoje",
-        erased: false,
-        senderId: me.id,
-        createdAt: "2026-01-01T10:00:00Z",
-        sender: me,
-      },
+      lastMessage: lastMessage(me, "Eu pago hoje", "2026-01-01T10:00:00Z"),
     });
     seedGroups([dm]);
 
@@ -418,22 +283,8 @@ describe("ConversationsListContent", () => {
         createdAt: "2026-01-01T00:00:00Z",
       },
       members: [
-        {
-          groupId: "dm-1",
-          userId: me.id,
-          status: "invited",
-          invitedBy: carol.id,
-          acceptedAt: null,
-          user: me,
-        },
-        {
-          groupId: "dm-1",
-          userId: carol.id,
-          status: "accepted",
-          invitedBy: null,
-          acceptedAt: "2026-01-01T00:00:00Z",
-          user: carol,
-        },
+        membership("dm-1", me, { status: "invited", invitedBy: carol.id }),
+        membership("dm-1", carol, { acceptedAt: "2026-01-01T00:00:00Z" }),
       ],
       unreadCount: 3,
       lastMessage: null,
@@ -451,22 +302,8 @@ describe("ConversationsListContent", () => {
   it("renders an awaiting label for a pending counterparty", () => {
     const dm = makeDmSnapshot(carol, {
       members: [
-        {
-          groupId: "dm-1",
-          userId: me.id,
-          status: "accepted",
-          invitedBy: null,
-          acceptedAt: "2026-01-01T00:00:00Z",
-          user: me,
-        },
-        {
-          groupId: "dm-1",
-          userId: carol.id,
-          status: "invited",
-          invitedBy: me.id,
-          acceptedAt: null,
-          user: carol,
-        },
+        membership("dm-1", me, { acceptedAt: "2026-01-01T00:00:00Z" }),
+        membership("dm-1", carol, { status: "invited", invitedBy: me.id }),
       ],
       unreadCount: 3,
       lastMessage: null,
@@ -515,10 +352,7 @@ describe("ConversationsListContent", () => {
         ledgerVersion: 1,
         createdAt: "2026-01-01T00:00:00Z",
       },
-      balances: [
-        { kind: "user", participantId: me.id, netCents: -1000 },
-        { kind: "user", participantId: carol.id, netCents: 1000 },
-      ],
+      balances: [balance(me.id, -1000), balance(carol.id, 1000)],
     });
     const bobDm = makeDmSnapshot(bob, {
       group: {
@@ -531,10 +365,7 @@ describe("ConversationsListContent", () => {
         ledgerVersion: 1,
         createdAt: "2026-01-01T00:00:00Z",
       },
-      balances: [
-        { kind: "user", participantId: me.id, netCents: 1000 },
-        { kind: "user", participantId: bob.id, netCents: -1000 },
-      ],
+      balances: [balance(me.id, 1000), balance(bob.id, -1000)],
     });
     seedGroups([carolDm, bobDm]);
 
@@ -570,10 +401,7 @@ describe("ConversationsListContent", () => {
 
   it("shows filtered empty state and clears filters", () => {
     const dm = makeDmSnapshot(carol, {
-      balances: [
-        { kind: "user", participantId: me.id, netCents: -1000 },
-        { kind: "user", participantId: carol.id, netCents: 1000 },
-      ],
+      balances: [balance(me.id, -1000), balance(carol.id, 1000)],
     });
     seedGroups([dm]);
 
@@ -648,22 +476,8 @@ describe("ConversationsListContent", () => {
     seedGroups([
       makeDmSnapshot(carol, {
         members: [
-          {
-            groupId: "dm-1",
-            userId: me.id,
-            status: "invited",
-            invitedBy: carol.id,
-            acceptedAt: null,
-            user: me,
-          },
-          {
-            groupId: "dm-1",
-            userId: carol.id,
-            status: "accepted",
-            invitedBy: null,
-            acceptedAt: "2026-01-01T00:00:00Z",
-            user: carol,
-          },
+          membership("dm-1", me, { status: "invited", invitedBy: carol.id }),
+          membership("dm-1", carol, { acceptedAt: "2026-01-01T00:00:00Z" }),
         ],
       }),
     ]);

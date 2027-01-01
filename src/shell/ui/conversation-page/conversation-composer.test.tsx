@@ -12,6 +12,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { me } from "@/test/store-fixtures";
 import { ConversationComposer } from "./conversation-composer";
+import { typedExpense } from "@/test/receipt-fixtures";
 
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: vi.fn(),
@@ -23,18 +24,7 @@ const GROUP = "dm-jurema";
 const jurema: Person = { id: "user-jurema", handle: "jurema", name: "Jurema Tupã", avatarUrl: null, isBot: false };
 const others = [jurema];
 
-const acai: TypedExpense = {
-  title: "Açaí",
-  amountCents: 1754,
-  expenseType: "single_amount",
-  splitType: "equal",
-  allocations: [],
-  items: [],
-  participants: [],
-  payerHandle: "SELF",
-  merchantName: null,
-  confidence: "high",
-};
+const acai: TypedExpense = typedExpense({ title: "Açaí", amountCents: 1754 });
 const pousada: TypedExpense = { ...acai, title: "Pousada", amountCents: 32750 };
 
 function Composer() {

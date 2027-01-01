@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { transfersFromBalances } from "./transfers";
 import type { BalanceRow, Transfer } from "@/ledger/domain/balances";
+import { balance, guestBalance } from "@/test/store-fixtures";
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -39,10 +40,7 @@ describe("transfersFromBalances", () => {
   });
 
   it("handles a single debtor and creditor", () => {
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: "u-debtor", netCents: -500 },
-      { kind: "user", participantId: "u-creditor", netCents: 500 },
-    ];
+    const balances: BalanceRow[] = [balance("u-debtor", -500), balance("u-creditor", 500)];
     expect(transfersFromBalances(balances)).toEqual([
       {
         fromKind: "user",
@@ -54,10 +52,7 @@ describe("transfersFromBalances", () => {
   });
 
   it("preserves guest kind on fromKind when a guest is debtor", () => {
-    const balances: BalanceRow[] = [
-      { kind: "guest", participantId: "g-debtor", netCents: -300 },
-      { kind: "user", participantId: "u-creditor", netCents: 300 },
-    ];
+    const balances: BalanceRow[] = [guestBalance("g-debtor", -300), balance("u-creditor", 300)];
     expect(transfersFromBalances(balances)).toEqual([
       {
         fromKind: "guest",
@@ -69,11 +64,7 @@ describe("transfersFromBalances", () => {
   });
 
   it("breaks debtor ties by participantId ascending", () => {
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: "user-b", netCents: -100 },
-      { kind: "user", participantId: "user-a", netCents: -100 },
-      { kind: "user", participantId: "user-c", netCents: 200 },
-    ];
+    const balances: BalanceRow[] = [balance("user-b", -100), balance("user-a", -100), balance("user-c", 200)];
     expect(transfersFromBalances(balances)).toEqual([
       { fromKind: "user", fromId: "user-a", toId: "user-c", amountCents: 100 },
       { fromKind: "user", fromId: "user-b", toId: "user-c", amountCents: 100 },
@@ -81,11 +72,7 @@ describe("transfersFromBalances", () => {
   });
 
   it("breaks creditor ties by participantId ascending", () => {
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: "user-d", netCents: -200 },
-      { kind: "user", participantId: "user-z", netCents: 100 },
-      { kind: "user", participantId: "user-y", netCents: 100 },
-    ];
+    const balances: BalanceRow[] = [balance("user-d", -200), balance("user-z", 100), balance("user-y", 100)];
     expect(transfersFromBalances(balances)).toEqual([
       { fromKind: "user", fromId: "user-d", toId: "user-y", amountCents: 100 },
       { fromKind: "user", fromId: "user-d", toId: "user-z", amountCents: 100 },
@@ -93,12 +80,7 @@ describe("transfersFromBalances", () => {
   });
 
   it("advances both pointers when debtor and creditor match exactly", () => {
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: "d1", netCents: -100 },
-      { kind: "user", participantId: "d2", netCents: -200 },
-      { kind: "user", participantId: "c1", netCents: 100 },
-      { kind: "user", participantId: "c2", netCents: 200 },
-    ];
+    const balances: BalanceRow[] = [balance("d1", -100), balance("d2", -200), balance("c1", 100), balance("c2", 200)];
     const transfers = transfersFromBalances(balances);
     expect(transfers).toHaveLength(2);
     expect(transfers).toEqual([

@@ -21,6 +21,7 @@ import type * as ClientModule from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { unlockAccountKeys } from "./unlock-account";
 import { startNewSession } from "@/shared/backend/session";
+import { keyringState } from "@/test/keys-test-fixtures";
 
 const sessionState = vi.hoisted(() => ({ userId: null as string | null }));
 vi.mock("@/shared/backend/rpc", async (actual) => ({
@@ -99,12 +100,8 @@ const handlers: Record<string, (fields: Record<string, unknown>) => unknown> = {
       supersededAt: null,
     },
   ],
-  get_my_keyring_state: () => ({
-    groups: [G1, G2].map((groupId) => ({ groupId, currentEpoch: 2, rotationRequiredAt: SEEN })),
-    wraps: [],
-    pending: [],
-    epochs: server.epochProofs,
-  }),
+  get_my_keyring_state: () =>
+    keyringState({ groupIds: [G1, G2], currentEpoch: 2, rotationRequiredAt: SEEN, epochs: server.epochProofs }),
   get_group_keyring_state: (fields) => ({
     currentEpoch: 2,
     rotationRequiredAt: null,

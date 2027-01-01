@@ -10,6 +10,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { attachPixVaultSync, loadOwnPix, refreshOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
 import { startNewSession } from "@/shared/backend/session";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { signedInUser, person, membership, snapshot as sharedSnapshot } from "@/test/store-fixtures";
 
 const { readMyPixMock, readCopiesMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
   readMyPixMock: vi.fn(),
@@ -48,58 +49,21 @@ const CT_A = new Uint8Array([1]);
 const CT_B = new Uint8Array([2]);
 const CT_C = new Uint8Array([3]);
 
-const ME: Me = {
-  id: ME_ID,
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const ME: Me = signedInUser({ id: ME_ID });
 
 function member(groupId: string, userId: string, status: GroupMember["status"]): GroupMember {
-  return {
-    groupId,
-    userId,
+  return membership(groupId, person({ id: userId, handle: "pessoa", name: "Pessoa" }), {
     status,
-    invitedBy: null,
     acceptedAt: status === "accepted" ? "2026-01-02T00:00:00Z" : null,
-    user: { id: userId, handle: "pessoa", name: "Pessoa", avatarUrl: null, isBot: false },
-  };
+  });
 }
 
 function snapshot(groupId: string, myStatus: GroupMember["status"] = "accepted"): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: "Viagem",
-      creatorId: ME_ID,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 4,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
+  return sharedSnapshot(groupId, {
+    group: { name: "Viagem", creatorId: ME_ID, ledgerVersion: 4 },
     members: [member(groupId, ME_ID, myStatus), member(groupId, PAYEE_ID, "accepted")],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 /** The vault after the account keys changed: it cannot be opened until a key is saved again. */

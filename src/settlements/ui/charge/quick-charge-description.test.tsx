@@ -14,19 +14,11 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ME } from "@/test/keys-test-fixtures";
 import { QuickChargeModal } from "./quick-charge-modal";
+import { signedInUser } from "@/test/store-fixtures";
 
 const RECORD_FAILED = "Não deu para registrar a cobrança.";
 
-const dirce: Me = {
-  id: ME,
-  handle: "dirce.amaral",
-  name: "Dirce Amaral",
-  avatarUrl: null,
-  isBot: false,
-  email: "dirce@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const dirce: Me = signedInUser({ id: ME, handle: "dirce.amaral", name: "Dirce Amaral", email: "dirce@example.com" });
 
 type ChargeArgs = { p_charge_id: string; p_account_generation: number; p_ct: string };
 

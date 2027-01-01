@@ -5,22 +5,14 @@ import toast from "react-hot-toast";
 import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { ProfileEditForm } from "./profile-edit-form";
+import { signedInUser } from "@/test/store-fixtures";
 
 const mocks = vi.hoisted(() => ({ findPersonByHandle: vi.fn(), updateProfile: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: mocks.findPersonByHandle }));
 vi.mock("@/account/application/update-profile", () => ({ updateProfile: mocks.updateProfile }));
 vi.mock("react-hot-toast");
 
-const me: Me = {
-  id: "u1",
-  name: "Ana Souza",
-  handle: "ana",
-  email: "ana@test.com",
-  avatarUrl: null,
-  isBot: false,
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "u1", name: "Ana Souza", handle: "ana", email: "ana@test.com" });
 
 async function typeHandle(handle: string) {
   const user = userEvent.setup();

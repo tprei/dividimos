@@ -18,6 +18,9 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import type * as StartDirectMessage from "@/groups/application/start-direct-message";
 import { syncHistoryWithSearchParams } from "@/test/history-navigation";
+import { signedInUser, person, acceptedMembers, snapshot as sharedSnapshot, balance } from "@/test/store-fixtures";
+import { chatMessage, loadedConversation, groupEvent } from "@/test/conversation-fixtures";
+import { typedExpense } from "@/test/receipt-fixtures";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
@@ -74,80 +77,38 @@ vi.mock("@/expenses/ui/use-ai-expense-parse", () => ({
 
 vi.mock("next/navigation", () => import("@/test/history-navigation"));
 
-const me: Me = {
-  id: "user-me",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-me", handle: "alice", name: "Alice Souza" });
 
-const counterparty = {
-  id: "user-other",
-  handle: "bob",
-  name: "Bob Silva",
-  avatarUrl: null,
-  isBot: false,
-};
-const incomingMessage: ChatMessage = {
+const counterparty = person({ id: "user-other", handle: "bob", name: "Bob Silva" });
+const incomingMessage: ChatMessage = chatMessage({
   id: "msg-incoming",
   clientId: "client-incoming",
   groupId: "dm-1",
-  senderId: counterparty.id,
   content: "Oi, Alice!",
-  erased: false,
   createdAt: "2026-01-01T00:01:00Z",
   sender: counterparty,
-};
+});
 
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
-  return {
+  return sharedSnapshot("dm-1", {
     group: {
-      id: "dm-1",
       kind: "dm",
       name: "Bob Silva",
       creatorId: me.id,
       dmUserA: me.id,
       dmUserB: counterparty.id,
-      ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: counterparty,
-    dmState: "normal",
-    members: [
-      { groupId: "dm-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-      {
-        groupId: "dm-1",
-        userId: counterparty.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: counterparty,
-      },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
+    members: acceptedMembers("dm-1", me, counterparty),
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-01-01T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
     ...overrides,
-  };
+  });
 }
 
 function seedDm(snapshot: GroupSnapshot, conversation: { messages: ChatMessage[]; events: GroupEvent[] }) {
@@ -158,38 +119,21 @@ function seedDm(snapshot: GroupSnapshot, conversation: { messages: ChatMessage[]
     groupOrder: [snapshot.group.id],
     ledgerRead: { [snapshot.group.id]: READY },
     conversations: {
-      [snapshot.group.id]: {
+      [snapshot.group.id]: loadedConversation({
         messages: conversation.messages,
         events: conversation.events,
-        messageCursor: null,
-        messagesComplete: true,
-        eventCursor: null,
-        eventsComplete: true,
-        readWatermark: null,
         reconcile: {
           status: "ready",
           // Mirrors the store reducer: with a complete history, the newest
           // incoming message is the acknowledgeable boundary.
           readableThroughMessageId: conversation.messages.filter((m) => m.senderId !== me.id).at(-1)?.id ?? null,
         },
-      },
+      }),
     },
   });
 }
 function aiDraft(overrides: Partial<TypedExpense> = {}): TypedExpense {
-  return {
-    title: "Jantar",
-    amountCents: 10000,
-    expenseType: "single_amount",
-    splitType: "equal",
-    allocations: [],
-    items: [],
-    participants: [],
-    payerHandle: null,
-    merchantName: null,
-    confidence: "high",
-    ...overrides,
-  };
+  return typedExpense({ title: "Jantar", amountCents: 10000, payerHandle: null, ...overrides });
 }
 
 function openCharge() {
@@ -274,39 +218,30 @@ describe("ConversationPageClient", () => {
   });
 
   it("timeline merges messages and events by createdAt", () => {
-    const message1: ChatMessage = {
+    const message1: ChatMessage = chatMessage({
       id: "m-1",
       clientId: "c-1",
       groupId: "dm-1",
-      senderId: counterparty.id,
       content: "Primeira mensagem",
-      erased: false,
-      createdAt: "2026-01-01T10:00:00Z",
       sender: counterparty,
-    };
-    const event1: GroupEvent = {
+    });
+    const event1: GroupEvent = groupEvent({
       id: 1,
       groupId: "dm-1",
       actorId: me.id,
-      kind: "expense_created",
       expenseId: "e-1",
-      settlementId: null,
-      subjectUserId: null,
       payload: { totalCents: 2000, title: "Café" },
-      createdAt: "2026-01-01T11:00:00Z",
       actor: me,
       expenseTitle: "Café",
-    };
-    const message2: ChatMessage = {
+    });
+    const message2: ChatMessage = chatMessage({
       id: "m-2",
       clientId: "c-2",
       groupId: "dm-1",
-      senderId: me.id,
       content: "Segunda mensagem",
-      erased: false,
       createdAt: "2026-01-01T12:00:00Z",
       sender: me,
-    };
+    });
 
     seedDm(makeDmSnapshot(), {
       messages: [message2, message1],
@@ -352,26 +287,19 @@ describe("ConversationPageClient", () => {
   });
 
   it("shows the locked notice instead of balances and events until the keys open", () => {
-    const dinner: GroupEvent = {
+    const dinner: GroupEvent = groupEvent({
       id: 2,
       groupId: "dm-1",
       actorId: me.id,
-      kind: "expense_created",
       expenseId: "e-2",
-      settlementId: null,
-      subjectUserId: null,
       payload: { totalCents: 5000, title: "Jantar" },
-      createdAt: "2026-01-01T11:00:00Z",
       actor: me,
       expenseTitle: "Jantar",
-    };
+    });
     act(() => useKeyStore.setState({ lockedGroupIds: ["dm-1"] }));
     seedDm(
       makeDmSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -1200 },
-          { kind: "user", participantId: counterparty.id, netCents: 1200 },
-        ],
+        balances: [balance(me.id, -1200), balance(counterparty.id, 1200)],
       }),
       { messages: [incomingMessage], events: [dinner] },
     );
@@ -395,19 +323,15 @@ describe("ConversationPageClient", () => {
     seedDm(makeDmSnapshot(), {
       messages: [],
       events: [
-        {
+        groupEvent({
           id: 2,
           groupId: "dm-1",
           actorId: me.id,
-          kind: "expense_created",
           expenseId: "e-2",
-          settlementId: null,
-          subjectUserId: null,
           payload: { totalCents: 5000, title: "Jantar" },
-          createdAt: "2026-01-01T11:00:00Z",
           actor: me,
           expenseTitle: "Jantar",
-        },
+        }),
       ],
     });
     act(() => {
@@ -423,10 +347,7 @@ describe("ConversationPageClient", () => {
   it("holds the balance strip and pay button until the DM's money is ready", () => {
     seedDm(
       makeDmSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -1200 },
-          { kind: "user", participantId: counterparty.id, netCents: 1200 },
-        ],
+        balances: [balance(me.id, -1200), balance(counterparty.id, 1200)],
       }),
       { messages: [], events: [] },
     );
@@ -449,10 +370,7 @@ describe("ConversationPageClient", () => {
   it("retries the DM read from the strip when its money failed to open", () => {
     seedDm(
       makeDmSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -1200 },
-          { kind: "user", participantId: counterparty.id, netCents: 1200 },
-        ],
+        balances: [balance(me.id, -1200), balance(counterparty.id, 1200)],
       }),
       { messages: [], events: [] },
     );
@@ -468,10 +386,7 @@ describe("ConversationPageClient", () => {
   it("keeps the Pix dialog and the half chosen in it while the balance fails to open", async () => {
     seedDm(
       makeDmSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -1200 },
-          { kind: "user", participantId: counterparty.id, netCents: 1200 },
-        ],
+        balances: [balance(me.id, -1200), balance(counterparty.id, 1200)],
       }),
       { messages: [], events: [] },
     );
@@ -491,10 +406,7 @@ describe("ConversationPageClient", () => {
   it("shows a locked DM read in the strip without a balance or pay button", () => {
     seedDm(
       makeDmSnapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -1200 },
-          { kind: "user", participantId: counterparty.id, netCents: 1200 },
-        ],
+        balances: [balance(me.id, -1200), balance(counterparty.id, 1200)],
       }),
       { messages: [], events: [] },
     );

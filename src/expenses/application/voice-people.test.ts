@@ -2,37 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import { makeGroupMember } from "@/test/fixtures";
 import { voicePeople } from "./voice-people";
+import { snapshot as sharedSnapshot } from "@/test/store-fixtures";
 
 function snapshot(groupId: string, members: GroupMember[]): GroupSnapshot {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      name: `Group ${groupId}`,
-      creatorId: "user-me",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members,
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  return sharedSnapshot(groupId, { group: { creatorId: "user-me" }, members });
 }
 
 describe("voicePeople", () => {

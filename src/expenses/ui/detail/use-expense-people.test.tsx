@@ -1,17 +1,16 @@
 import { renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { Person } from "@/people/domain/person";
-import { makeExpenseDetail, makeExpenseVersion } from "@/test/fixtures";
-import { me, member, snapshot } from "@/test/store-fixtures";
+import { makeExpenseDetail, makeExpenseVersion, makeUserParticipant, makeGuestParticipant } from "@/test/fixtures";
+import { me, member, snapshot, person } from "@/test/store-fixtures";
 import { useExpensePeople } from "./use-expense-people";
 
-const tobias: Person = {
+const tobias: Person = person({
   id: "user-9",
   handle: "tobias",
   name: "Tobias Neri",
   avatarUrl: "https://example.com/tobias.png",
-  isBot: false,
-};
+});
 
 it("names someone who changed the bill, settled up and left without being in it", () => {
   const group = snapshot("g1", {
@@ -42,15 +41,8 @@ it("names an account by its profile, and a guest by the name on the bill", () =>
       },
     },
     participants: [
-      { participantIndex: 0, kind: "user", shareCents: 500, paidCents: 0, user: tobias, guest: null },
-      {
-        participantIndex: 1,
-        kind: "guest",
-        shareCents: 500,
-        paidCents: 0,
-        user: null,
-        guest: { id: "guest-2", displayName: "Lia", claimLinkGeneration: 0 },
-      },
+      makeUserParticipant(0, 500, 0, tobias),
+      makeGuestParticipant(1, 500, { id: "guest-2", displayName: "Lia", claimLinkGeneration: 0 }),
     ],
   });
 

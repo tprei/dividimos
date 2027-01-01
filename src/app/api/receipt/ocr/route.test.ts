@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { scannedReceipt } from "@/test/receipt-fixtures";
 
 // Mock supabase server client
 const mockGetUser = vi.fn();
@@ -109,7 +110,7 @@ describe("POST /api/receipt/ocr", () => {
   });
 
   it("processes JSON body with base64 image", async () => {
-    const ocrResult = {
+    const ocrResult = scannedReceipt({
       merchant: "Test",
       items: [
         {
@@ -119,10 +120,8 @@ describe("POST /api/receipt/ocr", () => {
           totalCents: 1000,
         },
       ],
-      printedSubtotalCents: 0,
-      adjustments: [],
       totalCents: 1000,
-    };
+    });
     mockParseReceiptImage.mockResolvedValue(ocrResult);
 
     const imageBase64 = base64(PNG_BYTES);
@@ -135,13 +134,7 @@ describe("POST /api/receipt/ocr", () => {
   });
 
   it("sends the detected type, not the caller's mimeType claim, to Gemini", async () => {
-    mockParseReceiptImage.mockResolvedValue({
-      merchant: null,
-      items: [],
-      printedSubtotalCents: 0,
-      adjustments: [],
-      totalCents: 0,
-    });
+    mockParseReceiptImage.mockResolvedValue(scannedReceipt({ totalCents: 0 }));
 
     const res = await POST(jsonRequest({ image: base64(PNG_BYTES), mimeType: "image/jpeg" }));
 
@@ -150,13 +143,7 @@ describe("POST /api/receipt/ocr", () => {
   });
 
   it("defaults to the detected type when the JSON body has no mimeType", async () => {
-    mockParseReceiptImage.mockResolvedValue({
-      merchant: null,
-      items: [],
-      printedSubtotalCents: 0,
-      adjustments: [],
-      totalCents: 0,
-    });
+    mockParseReceiptImage.mockResolvedValue(scannedReceipt({ totalCents: 0 }));
 
     const res = await POST(jsonRequest({ image: base64(JPEG_BYTES) }));
 
@@ -165,13 +152,7 @@ describe("POST /api/receipt/ocr", () => {
   });
 
   it("processes multipart form data with file", async () => {
-    const ocrResult = {
-      merchant: "Restaurante",
-      items: [],
-      printedSubtotalCents: 0,
-      adjustments: [],
-      totalCents: 0,
-    };
+    const ocrResult = scannedReceipt({ merchant: "Restaurante", totalCents: 0 });
     mockParseReceiptImage.mockResolvedValue(ocrResult);
 
     const file = new File([JPEG_BYTES], "receipt.jpg", {
@@ -349,13 +330,7 @@ describe("POST /api/receipt/ocr", () => {
   // --- Daily AI budget ---
 
   it("spends the daily AI budget with the authenticated user id alongside the per-minute limit", async () => {
-    mockParseReceiptImage.mockResolvedValue({
-      merchant: null,
-      items: [],
-      printedSubtotalCents: 0,
-      adjustments: [],
-      totalCents: 0,
-    });
+    mockParseReceiptImage.mockResolvedValue(scannedReceipt({ totalCents: 0 }));
 
     await POST(jsonRequest({ image: base64(JPEG_BYTES) }));
 

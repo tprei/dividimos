@@ -10,6 +10,8 @@ import { sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { RoomPageClient } from "./room-page-client";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
+import { signedInUser } from "@/test/store-fixtures";
 
 const ROOM_ID = "3c9d1b52-7e40-4b1f-8a66-1593832593aa";
 const HOST_ID = "3c9d1b52-7e40-4b1f-8a66-1593832593b1";
@@ -121,28 +123,10 @@ async function seedRoom() {
   const draft = await sealCreateRoomDraft(
     {
       groupTarget: { kind: "new", name: "Cantina da Zefa" },
-      header: {
-        title: "Cantina da Zefa",
-        occurredOn: "2026-12-26",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: roomHeader("Cantina da Zefa", { occurredOn: "2026-12-26" }),
       items: [
-        {
-          description: "Bolinho de bacalhau",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 6_675,
-          totalPriceCents: 6_675,
-          splitMode: "shared",
-        },
-        {
-          description: "Suco de caju",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 1_280,
-          totalPriceCents: 1_280,
-          splitMode: "shared",
-        },
+        roomLine("Bolinho de bacalhau", 6_675, { splitMode: "shared" }),
+        roomLine("Suco de caju", 1_280, { splitMode: "shared" }),
       ],
       participants: [
         { id: HOST_SEAT, displayName: "Iracema Duarte", userId: HOST_ID },
@@ -231,16 +215,7 @@ describe("the host opening their own room link on another device", () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
     localStorage.setItem("dividimos_room_guide_seen", "host");
     useAppStore.setState({
-      me: {
-        id: HOST_ID,
-        handle: "iracema",
-        name: "Iracema Duarte",
-        avatarUrl: null,
-        email: "iracema@example.com",
-        isBot: false,
-        onboarded: true,
-        notificationPreferences: {},
-      },
+      me: signedInUser({ id: HOST_ID, handle: "iracema", name: "Iracema Duarte" }),
     });
     Object.assign(server, {
       revision: 5,

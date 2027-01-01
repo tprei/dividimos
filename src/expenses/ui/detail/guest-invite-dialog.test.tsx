@@ -20,7 +20,7 @@ import {
 } from "@/groups/application/claim-guest";
 import { loadExpense } from "@/expenses/application/load-expenses";
 import type { ExpenseDetail, GuestParticipant } from "@/ledger/domain/expense-record";
-import { namedMember, snapshot } from "@/test/store-fixtures";
+import { namedMember, snapshot, signedInUser } from "@/test/store-fixtures";
 
 async function disableLink(user: UserEvent) {
   await user.click(screen.getByRole("button", { name: "Desativar link" }));
@@ -78,16 +78,13 @@ function readBill(claimLinkGeneration: number) {
     });
   });
 }
-const ME: Me = {
+const ME: Me = signedInUser({
   id: OWNER,
   handle: "me_user",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
   email: "me@example.com",
-  onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
-};
+});
 
 const guest: GuestParticipant = {
   id: "guest-1",

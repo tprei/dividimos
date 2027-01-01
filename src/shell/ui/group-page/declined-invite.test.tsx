@@ -23,6 +23,8 @@ import type { Person } from "@/people/domain/person";
 import { rpc } from "@/shared/backend/rpc";
 import { useAppStore } from "@/store/app-store";
 import { GroupDetailContent } from "./group-detail-content";
+import { membershipFact } from "@/test/fact-fixtures";
+import { membership } from "@/test/store-fixtures";
 
 const GROUP = uuid(2, 275);
 const PATIENCE = { timeout: 15_000 };
@@ -32,14 +34,7 @@ let declined = false;
 
 function ivoMoves(server: Server, change: "invited" | "departed"): void {
   server.lastSeq += 1;
-  server.facts.push({
-    kind: "membership",
-    seq: server.lastSeq,
-    groupId: GROUP,
-    userId: SECOND_ID,
-    change,
-    createdAt: AT,
-  });
+  server.facts.push(membershipFact({ seq: server.lastSeq, groupId: GROUP, userId: SECOND_ID, change, createdAt: AT }));
 }
 
 function withIvo(metadata: SealedGroupLedgerMetadata): SealedGroupLedgerMetadata {
@@ -48,10 +43,7 @@ function withIvo(metadata: SealedGroupLedgerMetadata): SealedGroupLedgerMetadata
   return {
     ...metadata,
     group,
-    members: [
-      ...metadata.members,
-      { groupId: GROUP, userId: SECOND_ID, status: "invited", invitedBy: OTHER_ID, acceptedAt: null, user: IVO },
-    ],
+    members: [...metadata.members, membership(GROUP, IVO, { status: "invited", invitedBy: OTHER_ID })],
   };
 }
 

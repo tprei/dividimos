@@ -12,6 +12,9 @@ import { currentSession } from "@/shared/backend/session";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { Me, Person } from "@/people/domain/person";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { signedInUser, person as sharedPerson, membership, snapshot } from "@/test/store-fixtures";
+import { groupEvent } from "@/test/conversation-fixtures";
+import { settlement as sharedSettlement } from "@/test/settlement-fixtures";
 
 vi.mock("@/shell/application/load-activity", () => ({
   loadActivity: vi.fn().mockResolvedValue(undefined),
@@ -29,140 +32,54 @@ vi.mock("@/settlements/application/save-payment", () => ({
 }));
 vi.mock("react-hot-toast");
 
-const me: Me = {
+const me: Me = signedInUser({
   id: "me-id",
   handle: "me",
   name: "Eu Mesmo",
-  avatarUrl: null,
-  isBot: false,
-  email: "me@example.com",
-  onboarded: true,
   notificationPreferences: {
     expenses: true,
     settlements: true,
     nudges: true,
   },
-};
+});
 
-const alice: Person = {
-  id: "user-alice",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-};
+const alice: Person = sharedPerson({ id: "user-alice", handle: "alice", name: "Alice" });
 
-const bob: Person = {
-  id: "user-bob",
-  handle: "bob",
-  name: "Bob",
-  avatarUrl: null,
-  isBot: false,
-};
+const bob: Person = sharedPerson({ id: "user-bob", handle: "bob", name: "Bob" });
 
-const groupNormal: GroupSnapshot = {
-  group: {
-    id: "group-1",
-    name: "Amigos da Praia",
-    kind: "group",
-    ledgerVersion: 1,
-    creatorId: "me-id",
-    dmUserA: null,
-    dmUserB: null,
-    createdAt: "2026-09-01T00:00:00Z",
-  },
-  dmState: "normal",
-  dmCounterparty: null,
+const groupNormal: GroupSnapshot = snapshot("group-1", {
+  group: { name: "Amigos da Praia", creatorId: "me-id", createdAt: "2026-09-01T00:00:00Z" },
   members: [
-    {
-      groupId: "group-1",
-      userId: me.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: "2026-09-01T00:00:00Z",
-      user: me,
-    },
-    {
-      groupId: "group-1",
-      userId: alice.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: "2026-09-01T00:00:00Z",
-      user: alice,
-    },
+    membership("group-1", me, { acceptedAt: "2026-09-01T00:00:00Z" }),
+    membership("group-1", alice, { acceptedAt: "2026-09-01T00:00:00Z" }),
   ],
-  balances: [],
-  guests: [],
-  settlements: [],
-  recentExpenses: [],
-  expenseCount: 0,
   lastEventId: 10,
-  unreadCount: 0,
-  lastMessage: null,
   lastActivityAt: "2026-09-06T12:00:00Z",
-  pairwiseEdges: [],
-  archivedAt: null,
-  formerMembers: [],
-  formerGuests: [],
-  financialHistorySharedAt: null,
-};
+});
 
-const groupDm: GroupSnapshot = {
+const groupDm: GroupSnapshot = snapshot("group-dm", {
   group: {
-    id: "group-dm",
     name: "DM com Bob",
     kind: "dm",
-    ledgerVersion: 1,
     creatorId: "me-id",
     dmUserA: me.id,
     dmUserB: bob.id,
     createdAt: "2026-09-01T00:00:00Z",
   },
-  dmState: "normal",
   dmCounterparty: bob,
   members: [
-    {
-      groupId: "group-dm",
-      userId: me.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: "2026-09-01T00:00:00Z",
-      user: me,
-    },
-    {
-      groupId: "group-dm",
-      userId: bob.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: "2026-09-01T00:00:00Z",
-      user: bob,
-    },
+    membership("group-dm", me, { acceptedAt: "2026-09-01T00:00:00Z" }),
+    membership("group-dm", bob, { acceptedAt: "2026-09-01T00:00:00Z" }),
   ],
-  balances: [],
-  guests: [],
-  settlements: [],
-  recentExpenses: [],
-  expenseCount: 0,
   lastEventId: 11,
-  unreadCount: 0,
-  lastMessage: null,
   lastActivityAt: "2026-09-06T12:00:00Z",
-  pairwiseEdges: [],
-  archivedAt: null,
-  formerMembers: [],
-  formerGuests: [],
-  financialHistorySharedAt: null,
-};
+});
 
-const expenseCreatedEvent: GroupEvent = {
+const expenseCreatedEvent: GroupEvent = groupEvent({
   id: 101,
   groupId: "group-1",
   actorId: "user-alice",
-  kind: "expense_created",
   expenseId: "exp-123",
-  settlementId: null,
-  subjectUserId: null,
-  payload: {},
   createdAt: "2026-09-06T12:00:00Z",
   actor: alice,
   expenseTitle: "Almoço",
@@ -174,7 +91,7 @@ const expenseCreatedEvent: GroupEvent = {
     payerIds: ["user-alice"],
     change: null,
   },
-};
+});
 
 const editedEvent: GroupEvent = {
   ...expenseCreatedEvent,
@@ -190,15 +107,11 @@ const editedEvent: GroupEvent = {
   },
 };
 
-const dmEvent: GroupEvent = {
+const dmEvent: GroupEvent = groupEvent({
   id: 102,
   groupId: "group-dm",
   actorId: "user-bob",
-  kind: "expense_created",
   expenseId: "exp-456",
-  settlementId: null,
-  subjectUserId: null,
-  payload: {},
   createdAt: "2026-09-06T12:30:00Z",
   actor: bob,
   expenseTitle: "Café",
@@ -210,14 +123,13 @@ const dmEvent: GroupEvent = {
     payerIds: ["me-id"],
     change: null,
   },
-};
+});
 
-const recordedSettlementEvent: GroupEvent = {
+const recordedSettlementEvent: GroupEvent = groupEvent({
   id: 103,
   groupId: "group-dm",
   actorId: "me-id",
   kind: "settlement_recorded",
-  expenseId: null,
   settlementId: "sett-789",
   subjectUserId: "user-bob",
   payload: {
@@ -228,10 +140,9 @@ const recordedSettlementEvent: GroupEvent = {
   },
   createdAt: "2026-09-06T13:00:00Z",
   actor: me,
-  expenseTitle: null,
-};
+});
 
-const activeSettlement: Settlement = {
+const activeSettlement: Settlement = sharedSettlement({
   id: "sett-789",
   operationId: "op-789",
   groupId: "group-dm",
@@ -239,13 +150,9 @@ const activeSettlement: Settlement = {
   fromId: bob.id,
   toUserId: me.id,
   amountCents: 3500,
-  status: "confirmed",
   createdBy: me.id,
   createdAt: "2026-09-06T13:00:00Z",
-  confirmedAt: "2026-09-06T13:00:00Z",
-  voidedAt: null,
-  voidedBy: null,
-};
+});
 
 describe("ActivityContent", () => {
   beforeEach(async () => {
@@ -548,19 +455,17 @@ describe("ActivityContent", () => {
   });
 
   it("does not show 'Desfazer' once the settlement is voided and gone from the snapshot", () => {
-    const voidedEvent: GroupEvent = {
+    const voidedEvent: GroupEvent = groupEvent({
       id: 104,
       groupId: "group-dm",
       actorId: "me-id",
       kind: "settlement_voided",
-      expenseId: null,
       settlementId: "sett-789",
       subjectUserId: "user-bob",
       payload: { amountCents: 3500 },
       createdAt: "2026-09-06T14:00:00Z",
       actor: me,
-      expenseTitle: null,
-    };
+    });
 
     useAppStore.setState({
       activity: {

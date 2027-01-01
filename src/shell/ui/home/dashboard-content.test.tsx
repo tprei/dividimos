@@ -93,17 +93,18 @@ vi.mock("@/notifications/infrastructure/push-consent", () => ({
 }));
 
 import { DashboardContent } from "./dashboard-content";
+import {
+  signedInUser,
+  acceptedMembers,
+  snapshot as sharedSnapshot,
+  membership,
+  summary,
+  balance,
+  guestBalance,
+} from "@/test/store-fixtures";
+import { openRoom as sharedOpenRoom, roomSummary } from "@/test/room-domain-fixtures";
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1", name: "Alice Souza" });
 
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 const dave = { id: "user-3", handle: "dave", name: "Dave Lima", avatarUrl: null, isBot: false };
@@ -116,39 +117,10 @@ type SnapshotOverrides = Omit<Partial<GroupSnapshot>, "group"> & {
 };
 
 function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
-  const base: GroupSnapshot = {
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Jantar",
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [
-      { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-      { groupId: "g1", userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
-      { groupId: "g1", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-    ],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    expenseCount: 0,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerMembers: [],
-    formerGuests: [],
-    financialHistorySharedAt: null,
-  };
+  const base: GroupSnapshot = sharedSnapshot("g1", {
+    group: { name: "Jantar" },
+    members: acceptedMembers("g1", me, carol, dave),
+  });
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
 }
 
@@ -165,15 +137,8 @@ function invitedDmSnapshot(): GroupSnapshot {
     dmState: "normal",
     dmCounterparty: carol,
     members: [
-      { groupId: "g-dm", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-      {
-        groupId: "g-dm",
-        userId: carol.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: "2026-01-01T00:00:00Z",
-        user: carol,
-      },
+      membership("g-dm", me, { status: "invited", invitedBy: carol.id }),
+      membership("g-dm", carol, { acceptedAt: "2026-01-01T00:00:00Z" }),
     ],
   });
 }
@@ -181,15 +146,8 @@ function invitedDmSnapshot(): GroupSnapshot {
 function invitedGroupSnapshot(): GroupSnapshot {
   return snapshot({
     members: [
-      { groupId: "g1", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
-      {
-        groupId: "g1",
-        userId: carol.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: "2026-01-01T00:00:00Z",
-        user: carol,
-      },
+      membership("g1", me, { status: "invited", invitedBy: carol.id }),
+      membership("g1", carol, { acceptedAt: "2026-01-01T00:00:00Z" }),
     ],
   });
 }
@@ -206,12 +164,9 @@ function seedStore(snapshots: GroupSnapshot[], user: Me = me) {
 }
 
 function openRoom(overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
-  return {
+  return sharedOpenRoom({
     id: "room-1",
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
     title: "Conta do churrasco",
     occurredOn: "2026-09-20",
     totalCents: 12000,
@@ -219,20 +174,14 @@ function openRoom(overrides: Partial<OpenedRoomSummary & { joined: boolean }> = 
     createdAt: "2026-09-20T12:00:00Z",
     itemCount: 4,
     ownedItemCount: 1,
-    claimers: [],
-    expenseId: null,
-    joined: false,
     ...overrides,
-  };
+  });
 }
 
 function hostedRoom(overrides: Partial<OpenedRoomSummary> = {}): RoomSummary {
-  return {
+  return roomSummary({
     id: "hosted-1",
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
     title: "Conta hospedada",
     occurredOn: "2026-09-20",
     totalCents: 8000,
@@ -240,10 +189,8 @@ function hostedRoom(overrides: Partial<OpenedRoomSummary> = {}): RoomSummary {
     createdAt: "2026-09-21T12:00:00Z",
     itemCount: 4,
     ownedItemCount: 2,
-    claimers: [],
-    expenseId: null,
     ...overrides,
-  };
+  });
 }
 
 const INSTALL_HINT = "Abra o Dividimos direto da tela inicial";
@@ -265,22 +212,16 @@ function MobileDashboard({
   );
 }
 
-const sharedBill = {
-  id: "e1",
-  groupId: "g1",
+const sharedBill = summary("e1", "g1", {
   creatorId: me.id,
-  status: "active",
   occurredOn: "2026-09-10",
   createdAt: "2026-09-10T00:00:00Z",
-  versionNo: 1,
   title: "Almoço",
-  merchantName: null,
-  expenseType: "single_amount",
   totalCents: 1000,
   myShareCents: 500,
   myPaidCents: 1000,
   participantCount: 2,
-} as const;
+});
 
 describe("DashboardContent", () => {
   beforeEach(() => {
@@ -487,17 +428,11 @@ describe("DashboardContent", () => {
   it("does not read as settled when open debts cancel each other out", () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
       snapshot({
         group: { id: "g2", name: "Almoço" },
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: dave.id, netCents: -5000 },
-        ],
+        balances: [balance(me.id, 5000), balance(dave.id, -5000)],
       }),
     ]);
     render(<DashboardContent />);
@@ -511,21 +446,12 @@ describe("DashboardContent", () => {
   it("lists what to pay before what to collect, each with its action", () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
       snapshot({
         group: { id: "g2", name: "Almoço" },
-        members: [
-          { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-          { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-        ],
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 3000 },
-          { kind: "user", participantId: dave.id, netCents: -3000 },
-        ],
+        members: acceptedMembers("g2", me, dave),
+        balances: [balance(me.id, 3000), balance(dave.id, -3000)],
       }),
     ]);
     render(<DashboardContent />);
@@ -547,86 +473,55 @@ describe("DashboardContent", () => {
     ]);
     useAppStore.setState({
       expenses: {
-        e1: {
-          id: "e1",
-          groupId: "g1",
+        e1: summary("e1", "g1", {
           creatorId: me.id,
-          status: "active",
           occurredOn: "2026-09-10",
           createdAt: "2026-09-10T00:00:00Z",
-          versionNo: 1,
           title: "Churrasco",
-          merchantName: null,
-          expenseType: "single_amount",
           totalCents: 23690,
           myShareCents: 7897,
           myPaidCents: 23690,
           participantCount: 3,
-        },
-        e2: {
-          id: "e2",
-          groupId: "g1",
+        }),
+        e2: summary("e2", "g1", {
           creatorId: me.id,
           status: "deleted",
           occurredOn: "2026-09-11",
           createdAt: "2026-09-11T00:00:00Z",
-          versionNo: 1,
           title: "Cancelado",
-          merchantName: null,
-          expenseType: "single_amount",
           totalCents: 4850,
           myShareCents: 2425,
-          myPaidCents: 0,
           participantCount: 2,
-        },
-        e3: {
-          id: "e3",
-          groupId: "g1",
+        }),
+        e3: summary("e3", "g1", {
           creatorId: me.id,
-          status: "active",
           occurredOn: "2026-09-12",
           createdAt: "2026-09-12T00:00:00Z",
-          versionNo: 1,
           title: "Uber",
-          merchantName: null,
-          expenseType: "single_amount",
           totalCents: 4850,
           myShareCents: 2425,
-          myPaidCents: 0,
           participantCount: 2,
-        },
-        e4: {
-          id: "e4",
-          groupId: "g1",
+        }),
+        e4: summary("e4", "g1", {
           creatorId: me.id,
-          status: "active",
           occurredOn: "2026-09-13",
           createdAt: "2026-09-13T00:00:00Z",
-          versionNo: 1,
           title: "Padaria",
-          merchantName: null,
-          expenseType: "single_amount",
           totalCents: 2000,
           myShareCents: 1000,
           myPaidCents: 2000,
           participantCount: 2,
-        },
-        e5: {
-          id: "e5",
-          groupId: "g1",
+        }),
+        e5: summary("e5", "g1", {
           creatorId: me.id,
-          status: "active",
           occurredOn: "2026-09-14",
           createdAt: "2026-09-14T00:00:00Z",
-          versionNo: 1,
           title: "Cinema",
-          merchantName: null,
-          expenseType: "single_amount",
           totalCents: 6000,
           myShareCents: 3000,
           myPaidCents: 6000,
           participantCount: 2,
-        },
+        }),
       },
       myExpenses: { ids: ["e1", "e2", "e3", "e4", "e5"], cursor: null, complete: true, total: 5 },
     });
@@ -674,10 +569,7 @@ describe("DashboardContent", () => {
       snapshot(),
       snapshot({
         group: { id: "g2", name: "Praia" },
-        members: [
-          { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-          { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-        ],
+        members: acceptedMembers("g2", me, dave),
       }),
     ]);
     useAppStore.setState({
@@ -712,21 +604,12 @@ describe("DashboardContent", () => {
   it("matches net and direction totals to the displayed debt rows", () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
       snapshot({
         group: { id: "g2", name: "Almoço" },
-        members: [
-          { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-          { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-        ],
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 3000 },
-          { kind: "user", participantId: dave.id, netCents: -3000 },
-        ],
+        members: acceptedMembers("g2", me, dave),
+        balances: [balance(me.id, 3000), balance(dave.id, -3000)],
       }),
     ]);
     render(<DashboardContent />);
@@ -743,21 +626,12 @@ describe("DashboardContent", () => {
   it("holds the hero total while a group loads and lists debts only from ready groups", () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
       snapshot({
         group: { id: "g2", name: "Almoço" },
-        members: [
-          { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-          { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-        ],
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 3000 },
-          { kind: "user", participantId: dave.id, netCents: -3000 },
-        ],
+        members: acceptedMembers("g2", me, dave),
+        balances: [balance(me.id, 3000), balance(dave.id, -3000)],
       }),
     ]);
     useAppStore.setState({ ledgerRead: { g1: READY } });
@@ -785,10 +659,7 @@ describe("DashboardContent", () => {
   ] as const)("shows no total and no debt rows while a group's money is %s", (_kind, read) => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
     ]);
     useAppStore.setState({ ledgerRead: { g1: read } });
@@ -819,10 +690,7 @@ describe("DashboardContent", () => {
     mutations.recordSettlement.mockResolvedValue({});
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
     ]);
     render(<DashboardContent />);
@@ -850,10 +718,7 @@ describe("DashboardContent", () => {
   it("asks about a copied Pix until it was paid or sent away", async () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
     ]);
     useAppStore.getState().noteCopiedPix({
@@ -885,10 +750,7 @@ describe("DashboardContent", () => {
   ])("records a confirmed copied Pix, when %s", async (_when, amount, billId) => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
       }),
     ]);
     useAppStore.getState().noteCopiedPix({
@@ -918,10 +780,7 @@ describe("DashboardContent", () => {
   it("opens collect Pix with the viewer as merchant", async () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: carol.id, netCents: -5000 },
-        ],
+        balances: [balance(me.id, 5000), balance(carol.id, -5000)],
       }),
     ]);
     render(<DashboardContent />);
@@ -943,10 +802,7 @@ describe("DashboardContent", () => {
     seedStore(
       [
         snapshot({
-          balances: [
-            { kind: "user", participantId: me.id, netCents: 5000 },
-            { kind: "user", participantId: carol.id, netCents: -5000 },
-          ],
+          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
         }),
       ],
       meWithPixKey,
@@ -997,10 +853,7 @@ describe("DashboardContent", () => {
     seedStore(
       [
         snapshot({
-          balances: [
-            { kind: "user", participantId: me.id, netCents: 5000 },
-            { kind: "user", participantId: carol.id, netCents: -5000 },
-          ],
+          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
         }),
       ],
       meWithPixKey,
@@ -1027,10 +880,7 @@ describe("DashboardContent", () => {
     seedStore(
       [
         snapshot({
-          balances: [
-            { kind: "user", participantId: me.id, netCents: 5000 },
-            { kind: "user", participantId: carol.id, netCents: -5000 },
-          ],
+          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
         }),
       ],
       meWithPixKey,
@@ -1058,10 +908,7 @@ describe("DashboardContent", () => {
     seedStore(
       [
         snapshot({
-          balances: [
-            { kind: "user", participantId: me.id, netCents: 5000 },
-            { kind: "user", participantId: carol.id, netCents: -5000 },
-          ],
+          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
         }),
       ],
       meWithPixKey,
@@ -1083,10 +930,7 @@ describe("DashboardContent", () => {
       useAppStore.setState({ ownPix: status });
       seedStore([
         snapshot({
-          balances: [
-            { kind: "user", participantId: me.id, netCents: 5000 },
-            { kind: "user", participantId: carol.id, netCents: -5000 },
-          ],
+          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
         }),
       ]);
       render(<DashboardContent />);
@@ -1109,10 +953,7 @@ describe("DashboardContent", () => {
       useAppStore.setState({ ownPix: status });
       seedStore([
         snapshot({
-          balances: [
-            { kind: "user", participantId: me.id, netCents: 5000 },
-            { kind: "user", participantId: carol.id, netCents: -5000 },
-          ],
+          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
         }),
       ]);
       render(<DashboardContent />);
@@ -1127,10 +968,7 @@ describe("DashboardContent", () => {
   it("keeps guest rows free of Pix and nudge actions", () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -4000 },
-          { kind: "guest", participantId: "guest-1", netCents: 4000 },
-        ],
+        balances: [balance(me.id, -4000), guestBalance("guest-1", 4000)],
         guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
       }),
     ]);
@@ -1148,11 +986,7 @@ describe("DashboardContent", () => {
     mutations.recordSettlement.mockResolvedValue({});
     seedStore([
       snapshot({
-        balances: [
-          { kind: "guest", participantId: "guest-1", netCents: -6000 },
-          { kind: "user", participantId: me.id, netCents: 4000 },
-          { kind: "user", participantId: carol.id, netCents: 2000 },
-        ],
+        balances: [guestBalance("guest-1", -6000), balance(me.id, 4000), balance(carol.id, 2000)],
         guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1", billCount: 1 }],
       }),
     ]);
@@ -1181,10 +1015,7 @@ describe("DashboardContent", () => {
   it("displays the frozen balance of a former guest as a static row", () => {
     seedStore([
       snapshot({
-        balances: [
-          { kind: "guest", participantId: "guest-1", netCents: -4000 },
-          { kind: "user", participantId: me.id, netCents: 4000 },
-        ],
+        balances: [guestBalance("guest-1", -4000), balance(me.id, 4000)],
         formerGuests: [{ id: "guest-1", displayName: "Bruno Convidado" }],
       }),
     ]);
@@ -1198,14 +1029,8 @@ describe("DashboardContent", () => {
   it("keeps a former member's debt row free of pay and collect actions", () => {
     seedStore([
       snapshot({
-        members: [
-          { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
-          { groupId: "g1", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
-        ],
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -5000 },
-          { kind: "user", participantId: carol.id, netCents: 5000 },
-        ],
+        members: acceptedMembers("g1", me, dave),
+        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
         formerMembers: [carol],
         formerGuests: [],
       }),

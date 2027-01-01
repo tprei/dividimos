@@ -57,21 +57,13 @@ const ACCOUNT_ID = "user-native-1";
 /** The device remembers this account asked for push. */
 function optInOnThisDevice(): void {
   useAppStore.setState({
-    me: {
-      id: ACCOUNT_ID,
-      handle: "native",
-      email: "native@example.com",
-      name: "Native",
-      avatarUrl: null,
-      isBot: false,
-      onboarded: true,
-      notificationPreferences: {},
-    },
+    me: signedInUser({ id: ACCOUNT_ID, handle: "native", name: "Native" }),
   });
   setNativePushConsent(ACCOUNT_ID, true);
 }
 import { __resetNativeRegistrationForTests } from "@/notifications/application/native-push";
 import { __resetServiceWorkerForTests } from "@/notifications/infrastructure/service-worker";
+import { signedInUser } from "@/test/store-fixtures";
 
 function stubNotification(permission: NotificationPermission): void {
   Object.defineProperty(globalThis, "Notification", {

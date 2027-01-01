@@ -34,8 +34,11 @@ import { sealRoomOwnerKey } from "@/rooms/infrastructure/room-key";
 import { rpc } from "@/shared/backend/rpc";
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { expenseEnvelopeFromArgs } from "@/test/ledger-expense-write-test-support";
-import { fixtureClaim, fixtureItem, fixturePerson, fixtureRoom } from "@/test/room-domain-fixtures";
+import { fixtureClaim, fixtureItem, fixturePerson, fixtureRoom, hostRoomView } from "@/test/room-domain-fixtures";
 import { prepareRoomExpenseVersion } from "./room-expense-version";
+import { membership } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
+import { expenseMetadata, membershipFact } from "@/test/fact-fixtures";
 
 const QUIM = "99999999-9999-4999-8999-999999999999";
 const ROOM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -46,36 +49,13 @@ const FLATMATES: readonly (readonly [slot: string, person: Person])[] = [
   [DANTE_SLOT, { id: DANTE, handle: "dante", name: "Dante Sá", avatarUrl: null, isBot: false }],
   [QUIM_SLOT, { id: QUIM, handle: "quim", name: "Quim Rocha", avatarUrl: null, isBot: false }],
 ];
-const MEMBERS = FLATMATES.map(([, user]): GroupMember => ({
-  groupId: GROUP,
-  userId: user.id,
-  status: "accepted",
-  invitedBy: null,
-  acceptedAt: CREATED_AT,
-  user,
-}));
-const METADATA: SealedGroupLedgerMetadata = {
-  group: {
-    id: GROUP,
-    kind: "group",
-    creatorId: IARA,
-    dmUserA: null,
-    dmUserB: null,
-    ledgerVersion: 4,
-    createdAt: CREATED_AT,
-  },
-  dmCounterparty: null,
-  dmState: "normal",
+const MEMBERS = FLATMATES.map(([, user]): GroupMember => membership(GROUP, user, { acceptedAt: CREATED_AT }));
+const METADATA: SealedGroupLedgerMetadata = sealedMetadata({
+  group: { id: GROUP, creatorId: IARA, ledgerVersion: 4, createdAt: CREATED_AT },
   members: MEMBERS,
   lastEventId: 4,
-  unreadCount: 0,
-  lastMessage: null,
   lastActivityAt: CREATED_AT,
-  archivedAt: null,
-  financialHistorySharedAt: null,
-  formerMembers: [],
-  profile: { epoch: 1, revision: 1, ct: "\\x0102" },
-};
+});
 
 const netsOf = (state: GroupLedgerState) =>
   Object.fromEntries(balancesOf(state).map(({ participantId, netCents }) => [participantId, netCents]));
@@ -97,11 +77,8 @@ async function recordMarketRoom({
 } = {}) {
   const totalCents = rice + soap + delivery;
   const plan = planRoomFinalize(
-    {
-      role: "host",
-      groupTarget: { kind: "existing", groupId: GROUP },
-      participantRefs: [],
-      room: fixtureRoom({
+    hostRoomView(
+      fixtureRoom({
         id: ROOM,
         status: "closed",
         title: "Mercado de março",
@@ -116,7 +93,8 @@ async function recordMarketRoom({
         participants: FLATMATES.map(([slot, { name }], index) => fixturePerson(slot, index, { displayName: name })),
         claims: [fixtureClaim(RICE, DANTE_SLOT), fixtureClaim(SOAP, QUIM_SLOT)],
       }),
-    },
+      { groupTarget: { kind: "existing", groupId: GROUP } },
+    ),
     FLATMATES.map(([roomParticipantId, { id }]) => ({ roomParticipantId, userId: id === claimer ? null : id })),
     [{ participantIndex: 0, amountCents: totalCents }],
   );
@@ -124,21 +102,15 @@ async function recordMarketRoom({
   const roomKeyBytes = generateSymmetricKeyBytes();
   const roomKey = await importAeadKey(roomKeyBytes);
   const envelope = await sealExpenseVersion({
-    metadata: {
-      kind: "expense_version",
+    metadata: expenseMetadata({
       seq: 4,
       groupId: GROUP,
       expenseId: EXPENSE,
-      versionNo: 1,
       authorId: IARA,
-      authorGeneration: 1,
-      epoch: 1,
-      schemaVersion: 1,
-      lifecycle: "active",
       participantUserIds: [IARA, DANTE, QUIM].filter((id) => id !== claimer).sort(),
       guestIds,
       createdAt: CREATED_AT,
-    },
+    }),
     money: plan.money,
     content: plan.content,
     epochKey,
@@ -146,14 +118,9 @@ async function recordMarketRoom({
     prevHash: new Uint8Array(32),
   });
   const first = await openExpenseMoney(envelope, epochKey, account.identityPublicRaw);
-  const joined = MEMBERS.map(({ userId }, index): DecryptedMembership => ({
-    kind: "membership",
-    seq: index + 1,
-    groupId: GROUP,
-    userId,
-    change: "accepted",
-    createdAt: CREATED_AT,
-  }));
+  const joined = MEMBERS.map(({ userId }, index): DecryptedMembership =>
+    membershipFact({ seq: index + 1, groupId: GROUP, userId, createdAt: CREATED_AT }),
+  );
   const claims =
     claimer === undefined
       ? []

@@ -16,6 +16,7 @@ import type {
   DecryptedSettlementVoid,
   MoneyV1,
 } from "./facts";
+import { moneyV1, membershipFact, expenseFact } from "@/test/fact-fixtures";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
 const EXPENSE_ID = "30000000-0000-0000-0000-000000000001";
@@ -31,7 +32,7 @@ const CARLA = uid(3);
 const GUEST = gid(1);
 
 function twoUsersMoney(shares: [number, number] = [50, 50]): MoneyV1 {
-  return {
+  return moneyV1({
     v: 1,
     expenseType: "itemized",
     totalCents: 100,
@@ -41,15 +42,14 @@ function twoUsersMoney(shares: [number, number] = [50, 50]): MoneyV1 {
     ],
     shares,
     payers: [{ participantIndex: 0, amountCents: 100 }],
-    assignmentRoomId: null,
-  };
+  });
 }
 
 function memberFacts(statuses: Record<string, "invited" | "accepted" | "departed">, startSeq = 1): DecryptedFact[] {
   let seq = startSeq;
   return Object.entries(statuses).map(([userId, change]) => {
     seq += 1;
-    return { kind: "membership", seq, groupId: GROUP_ID, userId, change, createdAt: "2026-11-02T10:00:00Z" };
+    return membershipFact({ seq, groupId: GROUP_ID, userId, change, createdAt: "2026-11-02T10:00:00Z" });
   });
 }
 
@@ -63,15 +63,13 @@ function acceptedPair(): GroupLedgerState {
 
 function versionFact(input: Partial<DecryptedExpenseVersion> = {}): DecryptedExpenseVersion {
   const money = input.money === undefined ? twoUsersMoney() : input.money;
-  return {
-    kind: "expense_version",
+  return expenseFact({
     seq: input.seq ?? 100,
     groupId: GROUP_ID,
     expenseId: input.expenseId ?? EXPENSE_ID,
     versionNo: input.versionNo ?? 1,
     authorId: input.authorId ?? ALICE,
     authorGeneration: 1,
-    epoch: 1,
     schemaVersion: input.schemaVersion ?? 1,
     lifecycle: input.lifecycle ?? "active",
     participantUserIds:
@@ -83,7 +81,7 @@ function versionFact(input: Partial<DecryptedExpenseVersion> = {}): DecryptedExp
     moneyJson: input.moneyJson !== undefined ? input.moneyJson : money === null ? null : encodeMoneyV1(money),
     signatureValid: input.signatureValid ?? true,
     createdAt: "2026-11-02T10:00:00Z",
-  };
+  });
 }
 
 function settlementFact(input: Partial<DecryptedSettlement> = {}): DecryptedSettlement {
@@ -295,14 +293,13 @@ describe("validateExpenseVersion", () => {
       ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }),
       versionFact({ seq: 10, expenseId: EXPENSE_ID }),
       versionFact({ seq: 11, expenseId: "30000000-0000-0000-0000-000000000002" }),
-      {
-        kind: "membership",
+      membershipFact({
         seq: 12,
         groupId: GROUP_ID,
         userId: BRUNO,
         change: "departed",
         createdAt: "2026-11-02T10:00:00Z",
-      },
+      }),
     );
     const replacement = base.participants.map((p) =>
       p.kind === "user" && p.userId === BRUNO ? { kind: "user" as const, userId: CARLA } : p,
@@ -324,14 +321,13 @@ describe("validateExpenseVersion", () => {
     const state = stateWith(
       ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted", [CARLA]: "accepted" }),
       versionFact({ seq: 10 }),
-      {
-        kind: "membership",
+      membershipFact({
         seq: 11,
         groupId: GROUP_ID,
         userId: BRUNO,
         change: "departed",
         createdAt: "2026-11-02T10:00:00Z",
-      },
+      }),
     );
     expect(
       validateExpenseVersion(state, versionFact({ seq: 12, versionNo: 2, money, moneyJson: encodeMoneyV1(money) })),
@@ -342,7 +338,7 @@ describe("validateExpenseVersion", () => {
 describe("validateSettlement", () => {
   /** Bruno has the whole share but Alice paid, so Bruno owes her 100. */
   function debtState(facts: DecryptedFact[] = []): GroupLedgerState {
-    const money: MoneyV1 = {
+    const money: MoneyV1 = moneyV1({
       v: 1,
       expenseType: "itemized",
       totalCents: 100,
@@ -352,8 +348,7 @@ describe("validateSettlement", () => {
       ],
       shares: [0, 100],
       payers: [{ participantIndex: 0, amountCents: 100 }],
-      assignmentRoomId: null,
-    };
+    });
     return stateWith(
       ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" }),
       versionFact({ seq: 10, money }),
@@ -384,8 +379,7 @@ describe("validateSettlement", () => {
   });
 
   it("requires guest settlements to be signed by the creditor about a known guest", () => {
-    const guestMoney: MoneyV1 = {
-      v: 1,
+    const guestMoney: MoneyV1 = moneyV1({
       expenseType: "itemized",
       totalCents: 100,
       participants: [
@@ -394,8 +388,7 @@ describe("validateSettlement", () => {
       ],
       shares: [0, 100],
       payers: [{ participantIndex: 0, amountCents: 100 }],
-      assignmentRoomId: null,
-    };
+    });
     const state = stateWith(
       ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" }),
       versionFact({ seq: 10, money: guestMoney, participantUserIds: [ALICE] }),
@@ -454,7 +447,7 @@ describe("validateSettlement", () => {
   );
 
   it("counts a claimed guest's debt toward the claimer", () => {
-    const guestMoney: MoneyV1 = {
+    const guestMoney: MoneyV1 = moneyV1({
       v: 1,
       expenseType: "itemized",
       totalCents: 100,
@@ -464,8 +457,7 @@ describe("validateSettlement", () => {
       ],
       shares: [0, 100],
       payers: [{ participantIndex: 0, amountCents: 100 }],
-      assignmentRoomId: null,
-    };
+    });
     const state = stateWith(
       ...memberFacts({ [ALICE]: "accepted", [CARLA]: "accepted" }),
       versionFact({ seq: 10, money: guestMoney, participantUserIds: [ALICE] }),
@@ -496,7 +488,7 @@ describe("validateSettlement", () => {
 });
 
 describe("validateSettlement for a guest who left the expense", () => {
-  const guestMoney: MoneyV1 = {
+  const guestMoney: MoneyV1 = moneyV1({
     v: 1,
     expenseType: "itemized",
     totalCents: 100,
@@ -506,8 +498,7 @@ describe("validateSettlement for a guest who left the expense", () => {
     ],
     shares: [0, 100],
     payers: [{ participantIndex: 0, amountCents: 100 }],
-    assignmentRoomId: null,
-  };
+  });
   const members = memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" });
   const receipt = (money: { v: 1; amountCents: number; allowOverpay: boolean }) =>
     settlementFact({ fromKind: "guest", fromId: GUEST, toUserId: ALICE, authorId: ALICE, money });
@@ -595,14 +586,7 @@ describe("validateSettlementVoid", () => {
 
 describe("applyFact seq discipline", () => {
   it("throws on duplicate or out-of-order seqs", () => {
-    const fact = {
-      kind: "membership",
-      seq: 5,
-      groupId: GROUP_ID,
-      userId: ALICE,
-      change: "accepted",
-      createdAt: "x",
-    } as const;
+    const fact = membershipFact({ seq: 5, groupId: GROUP_ID, userId: ALICE, createdAt: "x" });
     const next = foldGroupLedger(GROUP_ID, [fact]);
     expect(() => foldGroupLedger(GROUP_ID, [fact, fact])).toThrow(RangeError);
     expect(() => foldGroupLedger(GROUP_ID, [fact, { ...fact, seq: 4 }])).toThrow(RangeError);

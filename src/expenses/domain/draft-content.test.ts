@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { draftContents, hasMeaningfulDraft, type DraftInspectionState } from "./draft-content";
 import type { DraftHeader, DraftItem, DraftPayer } from "@/expenses/domain/expense-draft";
 import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
 
 describe("draftContents", () => {
   it("says only what the draft has", () => {
@@ -13,21 +14,9 @@ describe("draftContents", () => {
 });
 
 const meId = "user-alice";
-const meUser: Person = {
-  id: meId,
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-};
+const meUser: Person = person({ id: meId, handle: "alice", name: "Alice" });
 
-const otherUser: Person = {
-  id: "user-bob",
-  handle: "bob",
-  name: "Bob",
-  avatarUrl: null,
-  isBot: false,
-};
+const otherUser: Person = person({ id: "user-bob", handle: "bob", name: "Bob" });
 
 function createBaselineItemized(): DraftInspectionState {
   const expense: DraftHeader = {

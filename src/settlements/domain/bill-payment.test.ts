@@ -2,21 +2,20 @@ import { describe, expect, it } from "vitest";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Participant } from "@/ledger/domain/expense-record";
 import type { PaymentRecord } from "@/ledger/domain/settlement-record";
-import { balance, member, snapshot } from "@/test/store-fixtures";
+import { balance, member, snapshot, person as sharedPerson, debtRow } from "@/test/store-fixtures";
 import { billPaymentState, billSide, type BillSide, type OwnBill } from "./bill-payment";
+import { makeUserParticipant } from "@/test/fixtures";
 
 const ME = "user-1";
 const BILLED_AT = "2026-09-01T12:00:00Z";
 
 function person(id: string, paidCents: number, shareCents: number): Participant {
-  return {
-    participantIndex: 0,
-    kind: "user",
-    paidCents,
+  return makeUserParticipant(
+    0,
     shareCents,
-    user: { id, handle: `${id}-handle`, name: `User ${id}`, avatarUrl: null, isBot: false },
-    guest: null,
-  };
+    paidCents,
+    sharedPerson({ id, handle: `${id}-handle`, name: `User ${id}` }),
+  );
 }
 
 function guest(id: string, paidCents: number, shareCents: number): Participant {
@@ -76,19 +75,16 @@ const openAt = (amountCents: number, partPaid: { cents: number; totalCents: numb
 });
 
 function caioDebt(amountCents: number) {
-  return {
+  return debtRow({
     groupId: "g1",
     groupName: "Group g1",
-    isDm: false,
     counterpartyKind: "user",
     counterpartyId: "caio",
     counterpartyName: "User caio",
     counterpartyHandle: "caio-handle",
-    counterpartyAvatarUrl: null,
-    counterpartyDeparted: false,
     amountCents,
     direction: "owes",
-  };
+  });
 }
 
 describe("billSide", () => {

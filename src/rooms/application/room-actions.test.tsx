@@ -176,6 +176,9 @@ import type * as EnvelopeModule from "@/ledger/infrastructure/fact-envelope";
 import type * as CodecModule from "@/ledger/domain/fact-codec";
 import type * as NewFactRulesModule from "@/ledger/domain/new-fact-rules";
 import { startNewSession } from "@/shared/backend/session";
+import { fixtureItem, fixtureRoom, hostRoomView, roomHeader, roomLine, openRoom } from "@/test/room-domain-fixtures";
+import { signedInUser } from "@/test/store-fixtures";
+import { expensePayload } from "@/test/fixtures";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "00000000-0000-4000-8000-000000000002";
@@ -195,43 +198,31 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function view(revision: number, status: "open" | "cancelled" = "open", roomId = ROOM_ID): RoomView {
   return {
     role: "participant",
-    room: {
+    room: fixtureRoom({
       id: roomId,
       revision,
       title: "Almoço",
       status,
       occurredOn: "2026-09-19",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
       totalCents: 100,
       selfParticipantId: PARTICIPANT_ID,
       items: [
-        {
-          id: ITEM_ID,
-          ordinal: 0,
+        fixtureItem(ITEM_ID, 0, {
           revision,
           description: "Prato",
-          quantityMilliunits: 1_000,
           unitPriceCents: 100,
           totalPriceCents: 100,
           splitMode: "per_unit",
-        },
+        }),
       ],
       participants: [],
-      claims: [],
       topic: `assignment:${roomId}:${"B".repeat(43)}`,
-    },
+    }),
   };
 }
 
 function hostView(revision: number, status: "open" | "cancelled" = "open", roomId = ROOM_ID) {
-  return {
-    role: "host",
-    room: view(revision, status, roomId).room,
-    groupTarget: { kind: "existing", groupId: "group-1" },
-    participantRefs: [],
-  };
+  return hostRoomView(view(revision, status, roomId).room, { groupTarget: { kind: "existing", groupId: "group-1" } });
 }
 
 // Sealed bytes as Postgres hex; the mocked open never decrypts them.
@@ -296,22 +287,8 @@ function finalizePlan(participants: unknown[]) {
 function createInput(groupTarget: CreateRoomInput["groupTarget"]): CreateRoomInput {
   return {
     groupTarget,
-    header: {
-      title: "Almoço",
-      occurredOn: "2026-09-19",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
-    items: [
-      {
-        description: "Pão",
-        quantityMilliunits: 1000,
-        unitPriceCents: 1000,
-        totalPriceCents: 1000,
-        splitMode: "per_unit",
-      },
-    ],
+    header: roomHeader("Almoço"),
+    items: [roomLine("Pão", 1000)],
     participants: [{ id: PARTICIPANT_ID, displayName: "Ana", userId: null }],
   };
 }
@@ -322,16 +299,7 @@ function signIn(): void {
     error: null,
   });
   useAppStore.setState({
-    me: {
-      id: JOINER_ID,
-      handle: "bia",
-      name: "Bia",
-      avatarUrl: null,
-      email: "bia@example.com",
-      isBot: false,
-      onboarded: true,
-      notificationPreferences: {},
-    },
+    me: signedInUser({ id: JOINER_ID, handle: "bia", name: "Bia", avatarUrl: null }),
   });
 }
 
@@ -931,14 +899,7 @@ describe("assignment room sync", () => {
     await finalizeRoom({
       roomId: ROOM_ID,
       expectedRevision: 5,
-      payload: {
-        items: [],
-        participants: [],
-        shares: [],
-        payers: [],
-        itemAssignments: null,
-        splitMethod: "fixed",
-      },
+      payload: expensePayload({ splitMethod: "fixed" }),
     });
 
     expect(mocks.readGroup).toHaveBeenCalledOnce();
@@ -993,19 +954,15 @@ describe("assignment room sync", () => {
     await finalizeRoom({
       roomId: ROOM_ID,
       expectedRevision: 5,
-      payload: {
-        items: [],
+      payload: expensePayload({
         participants: [
           { kind: "user", userId: HOST_ID },
           { kind: "user", userId: MEMBER_ID },
           { kind: "user", userId: JOINER_ID },
           { kind: "guest", guestId: null, displayName: "Convidada" },
         ],
-        shares: [],
-        payers: [],
-        itemAssignments: null,
         splitMethod: "fixed",
-      },
+      }),
     });
 
     expect(mocks.identitiesFor).toHaveBeenCalledOnce();
@@ -1326,23 +1283,15 @@ describe("assignment room sync", () => {
   });
 
   it("marks the room joined in the cached group list after entering", async () => {
-    const listed: OpenRoom = {
+    const listed: OpenRoom = openRoom({
       id: ROOM_ID,
       groupId: "group-1",
-      status: "open",
-      revision: 1,
-      title: "Almoço",
-      occurredOn: "2026-09-19",
       totalCents: 100,
       host: { id: "user-host", handle: "ana", name: "Ana", avatarUrl: null, isBot: false },
       createdAt: "2026-09-19T12:00:00.000Z",
       itemCount: 2,
-      ownedItemCount: 0,
-      claimers: [],
-      expenseId: null,
       joined: false,
-      locked: false,
-    };
+    });
     useAppStore.setState({ openAssignmentRoomsByGroupId: { "group-1": [listed] } });
     mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(2)));
 

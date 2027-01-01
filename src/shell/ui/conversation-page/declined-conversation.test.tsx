@@ -11,6 +11,8 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { G1, ME, OTHER } from "@/test/keys-test-fixtures";
 import { ConversationPageClient } from "./conversation-page-client";
+import { membership } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
 
 const UNAVAILABLE = "Essa conversa não está disponível";
 const DECLINED = "Essa pessoa não está aceitando conversas suas.";
@@ -24,16 +26,13 @@ const jurema: Person = { id: OTHER, handle: "jurema.s", name: "Jurema Salles", a
 function conversationStartedBy(host: Person): SealedGroupLedgerMetadata {
   const member = (user: Person) => {
     const status: MemberStatus = user.id === host.id ? "accepted" : "invited";
-    return {
-      groupId: G1,
-      userId: user.id,
+    return membership(G1, user, {
       status,
       invitedBy: status === "invited" ? host.id : null,
       acceptedAt: status === "accepted" ? "2026-12-20T21:14:08.000Z" : null,
-      user,
-    };
+    });
   };
-  return {
+  return sealedMetadata({
     group: {
       id: G1,
       kind: "dm",
@@ -44,17 +43,11 @@ function conversationStartedBy(host: Person): SealedGroupLedgerMetadata {
       createdAt: "2026-12-20T21:14:08.000Z",
     },
     dmCounterparty: jurema,
-    dmState: "normal",
     members: [member(nilton), member(jurema)],
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt: "2026-12-20T21:14:08.000Z",
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
     profile: null,
-  };
+  });
 }
 
 let serverGroups: SealedGroupLedgerMetadata[] = [];

@@ -10,6 +10,7 @@ import { planGroup, useWizardSubmit, type SavedBill } from "./use-wizard-submit"
 import type { Me } from "@/people/domain/person";
 import { startNewSession } from "@/shared/backend/session";
 import { makeUnlockedAccount } from "@/test/unlocked-account";
+import { signedInUser } from "@/test/store-fixtures";
 
 const { mockCreateExpense, mockCreateFirstGroupExpense, mockEditExpense } = vi.hoisted(() => ({
   mockCreateExpense: vi.fn(),
@@ -42,16 +43,7 @@ vi.mock("@/shared/device/sounds", () => ({ playSound }));
 
 vi.mock("react-hot-toast");
 
-const meAlice: Me = {
-  id: userAlice.id,
-  handle: "alice",
-  name: "Alice Souza",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const meAlice: Me = signedInUser({ id: userAlice.id, handle: "alice", name: "Alice Souza" });
 
 function setupValidSingleExpense(expenseId?: string) {
   const store = useDraftStore.getState();

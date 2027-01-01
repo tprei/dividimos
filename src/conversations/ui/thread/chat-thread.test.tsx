@@ -7,49 +7,40 @@ import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupPerson } from "@/groups/domain/event-names";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
+import { chatMessage, groupEvent } from "@/test/conversation-fixtures";
+import { roomSummary } from "@/test/room-domain-fixtures";
 
 process.env.TZ = "UTC";
 
 const meId = "user-1";
-const bob: Person = {
-  id: "user-2",
-  handle: "bob",
-  name: "Bob Silva",
-  avatarUrl: null,
-  isBot: false,
-};
+const bob: Person = person({ id: "user-2", handle: "bob", name: "Bob Silva" });
 
 function makeMessage(
   overrides: Partial<Omit<ChatMessage, "erased" | "content">> & { content?: string } = {},
 ): ChatMessage {
-  return {
+  return chatMessage({
     id: "msg-1",
     clientId: "c-1",
     groupId: "g-1",
-    senderId: bob.id,
     content: "Oi Alice",
-    erased: false,
     createdAt: "2026-01-01T12:00:00Z",
     sender: bob,
     ...overrides,
-  };
+  });
 }
 
 function makeEvent(overrides: Partial<GroupEvent> = {}): GroupEvent {
-  return {
+  return groupEvent({
     id: 1,
     groupId: "g-1",
     actorId: bob.id,
     kind: "member_joined",
-    expenseId: null,
-    settlementId: null,
     subjectUserId: bob.id,
-    payload: {},
     createdAt: "2026-01-01T10:00:00Z",
     actor: bob,
-    expenseTitle: null,
     ...overrides,
-  };
+  });
 }
 
 const people: Record<string, GroupPerson> = {
@@ -254,10 +245,8 @@ describe("ChatThread", () => {
 });
 
 describe("ChatThread room-opened events", () => {
-  const summary: OpenedRoomSummary = {
-    id: "room-1",
+  const summary: OpenedRoomSummary = roomSummary({
     groupId: "g-1",
-    status: "open",
     revision: 2,
     title: "Bar do Zé",
     occurredOn: "2026-01-01",
@@ -265,11 +254,7 @@ describe("ChatThread room-opened events", () => {
     host: bob,
     createdAt: "2026-01-01T10:00:00Z",
     itemCount: 3,
-    ownedItemCount: 0,
-    claimers: [],
-    expenseId: null,
-    locked: false,
-  };
+  });
   const roomEvent = makeEvent({
     id: 9,
     kind: "assignment_room_opened",

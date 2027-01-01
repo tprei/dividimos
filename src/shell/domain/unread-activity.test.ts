@@ -2,53 +2,19 @@ import { describe, it, expect } from "vitest";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { hasUnreadActivity, isEventUnread, newestActivityAt } from "./unread-activity";
+import { snapshot } from "@/test/store-fixtures";
+import { groupEvent } from "@/test/conversation-fixtures";
 
 function group(id: string, lastActivityAt: string): GroupSnapshot {
-  return {
-    group: {
-      id,
-      kind: "group",
-      name: id,
-      creatorId: "u1",
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
+  return snapshot(id, {
+    group: { name: id, creatorId: "u1", createdAt: "2026-01-01T00:00:00.000Z" },
     lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
     lastActivityAt,
-    expenseCount: 0,
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 function event(id: number, createdAt: string): GroupEvent {
-  return {
-    id,
-    groupId: "g1",
-    actorId: null,
-    kind: "expense_created",
-    expenseId: null,
-    settlementId: null,
-    subjectUserId: null,
-    payload: {},
-    createdAt,
-    actor: null,
-    expenseTitle: null,
-  };
+  return groupEvent({ id, groupId: "g1", createdAt });
 }
 
 describe("newestActivityAt", () => {

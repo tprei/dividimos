@@ -20,6 +20,14 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
 import { router } from "@/test/next-navigation";
+import {
+  signedInUser,
+  membership,
+  snapshot as sharedSnapshot,
+  balance as sharedBalance,
+  debtRow,
+  summary,
+} from "@/test/store-fixtures";
 
 vi.mock("@/groups/application/load-group", () => ({
   loadGroup: vi.fn(),
@@ -54,16 +62,7 @@ vi.mock("@/settlements/ui/pay/pix-qr-modal", () => ({
   },
 }));
 
-const me: Me = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice",
-  avatarUrl: null,
-  isBot: false,
-  email: "alice@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-1" });
 
 const CAROL = "user-2";
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
@@ -71,46 +70,16 @@ const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function member(groupId: string, userId: string, name: string): GroupMember {
-  return {
-    groupId,
-    userId,
-    status: "accepted",
-    invitedBy: null,
-    acceptedAt: "2026-01-02T00:00:00Z",
-    user: { id: userId, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false },
-  };
+  return membership(groupId, { id: userId, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false });
 }
 
 function group(id: string, balances: BalanceRow[]): GroupSnapshot {
-  return {
-    group: {
-      id,
-      kind: "group",
-      name: `Grupo ${id}`,
-      creatorId: me.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
+  return sharedSnapshot(id, {
+    group: { name: `Grupo ${id}` },
     members: [member(id, me.id, "Alice"), member(id, CAROL, "Carol Souza")],
     balances,
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
     expenseCount: 1,
-    lastEventId: 0,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt: "2026-01-02T00:00:00Z",
-    pairwiseEdges: [],
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-  };
+  });
 }
 
 /** g1 holds R$ 50,00 Carol owes; g2 is settled, so a partial read of g1 alone would show the full amount. */
@@ -119,10 +88,7 @@ function seed(ledgerRead: Record<string, LedgerReadStatus>) {
     hydrated: true,
     me,
     groups: {
-      g1: group("g1", [
-        { kind: "user", participantId: me.id, netCents: 5000 },
-        { kind: "user", participantId: CAROL, netCents: -5000 },
-      ]),
+      g1: group("g1", [sharedBalance(me.id, 5000), sharedBalance(CAROL, -5000)]),
       g2: group("g2", []),
     },
     groupOrder: ["g1", "g2"],
@@ -130,14 +96,8 @@ function seed(ledgerRead: Record<string, LedgerReadStatus>) {
   });
 }
 
-const CAROL_OWES: BalanceRow[] = [
-  { kind: "user", participantId: me.id, netCents: 5000 },
-  { kind: "user", participantId: CAROL, netCents: -5000 },
-];
-const I_OWE: BalanceRow[] = [
-  { kind: "user", participantId: me.id, netCents: -7000 },
-  { kind: "user", participantId: CAROL, netCents: 7000 },
-];
+const CAROL_OWES: BalanceRow[] = [sharedBalance(me.id, 5000), sharedBalance(CAROL, -5000)];
+const I_OWE: BalanceRow[] = [sharedBalance(me.id, -7000), sharedBalance(CAROL, 7000)];
 
 function seedReady(snapshots: GroupSnapshot[]) {
   useAppStore.setState({
@@ -334,16 +294,10 @@ describe("PersonProfile payments", () => {
     seedReady([
       {
         ...left,
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 8000 },
-          { kind: "user", participantId: CAROL, netCents: -8000 },
-        ],
+        balances: [sharedBalance(me.id, 8000), sharedBalance(CAROL, -8000)],
         formerMembers: [member("g1", CAROL, "Carol Souza").user],
       },
-      group("g2", [
-        { kind: "user", participantId: me.id, netCents: -3000 },
-        { kind: "user", participantId: CAROL, netCents: 3000 },
-      ]),
+      group("g2", [sharedBalance(me.id, -3000), sharedBalance(CAROL, 3000)]),
     ]);
     const user = renderPage();
     const balance = within(screen.getByRole("region", { name: "Saldo" }));
@@ -356,13 +310,7 @@ describe("PersonProfile payments", () => {
   });
 
   it("offers the chooser, not quites, when open debts cancel out", async () => {
-    seedReady([
-      group("g1", CAROL_OWES),
-      group("g2", [
-        { kind: "user", participantId: me.id, netCents: -5000 },
-        { kind: "user", participantId: CAROL, netCents: 5000 },
-      ]),
-    ]);
+    seedReady([group("g1", CAROL_OWES), group("g2", [sharedBalance(me.id, -5000), sharedBalance(CAROL, 5000)])]);
     const user = renderPage();
 
     expect(screen.queryByText("Vocês estão quites")).not.toBeInTheDocument();
@@ -378,19 +326,17 @@ describe("PersonProfile payments", () => {
 });
 
 describe("chat balance strip", () => {
-  const frozen: DebtRow = {
+  const frozen: DebtRow = debtRow({
     groupId: "g1",
     groupName: "Viagem",
-    isDm: false,
     counterpartyKind: "user",
     counterpartyId: CAROL,
     counterpartyName: "Carol Souza",
     counterpartyHandle: "carol",
-    counterpartyAvatarUrl: null,
     counterpartyDeparted: true,
     amountCents: 8000,
     direction: "owes",
-  };
+  });
   const open: DebtRow = {
     ...frozen,
     counterpartyId: "user-3",
@@ -409,22 +355,16 @@ describe("chat balance strip", () => {
 
 describe("PersonProfile bills", () => {
   function bill(id: string, title: string): ExpenseSummary {
-    return {
-      id,
-      groupId: "g1",
+    return summary(id, "g1", {
       creatorId: me.id,
-      status: "active",
       occurredOn: "2026-12-19",
       createdAt: "2026-12-19T12:00:00Z",
-      versionNo: 1,
       title,
-      merchantName: null,
-      expenseType: "single_amount",
       totalCents: 9000,
       myShareCents: 3000,
       myPaidCents: 9000,
       participantCount: 3,
-    };
+    });
   }
 
   it("lists the last bills you are both in, and skips one this device has not read", () => {

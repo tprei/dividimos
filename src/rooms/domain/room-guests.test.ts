@@ -3,6 +3,7 @@ import type { GroupGuest } from "@/ledger/domain/spending";
 import type { RoomParticipant } from "@/rooms/domain/room";
 import { namedMember } from "@/test/store-fixtures";
 import { recordedNameOf, roomGuestsOf, type RoomGroup, type RoomGuestPick, type RoomGuestPicks } from "./room-guests";
+import { fixturePerson } from "@/test/room-domain-fixtures";
 
 const groupGuest = (id: string, displayName: string): GroupGuest => ({
   id,
@@ -26,16 +27,8 @@ const joaoClaimed: RoomGroup = {
   formerGuests: [{ id: joao.id, displayName: joao.displayName, claimedBy: "user-joao" }],
 };
 
-const person = (id: string, displayName: string, isGuest = true): RoomParticipant => ({
-  id,
-  ordinal: 0,
-  displayName,
-  avatarUrl: null,
-  isGuest,
-  removed: false,
-  erased: false,
-  done: false,
-});
+const person = (id: string, displayName: string, isGuest = true): RoomParticipant =>
+  fixturePerson(id, 0, { displayName, isGuest });
 
 const pickOf = ({ id }: GroupGuest, claimed = false): RoomGuestPick => ({ guestId: id, claimed });
 

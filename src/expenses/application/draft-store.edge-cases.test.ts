@@ -3,15 +3,10 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { selectPreviewDebts } from "@/test/preview-debts";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
 
 function makeUser(id: string, name: string): Person {
-  return {
-    id,
-    handle: id,
-    name,
-    avatarUrl: null,
-    isBot: false,
-  };
+  return person({ id, handle: id, name });
 }
 
 describe("Edge cases", () => {

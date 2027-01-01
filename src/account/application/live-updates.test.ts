@@ -33,6 +33,8 @@ import type * as SealedRoomSummaryModule from "@/rooms/application/open-room-sum
 import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
 import type { SealedRoomSummary, RoomSummary } from "@/rooms/domain/room";
 import { currentSession, startNewSession } from "@/shared/backend/session";
+import { signedInUser, snapshot, person, membership } from "@/test/store-fixtures";
+import { loadedConversation } from "@/test/conversation-fixtures";
 vi.mock("@/conversations/application/load-locked-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   loadLockedGroups: vi.fn(async () => {}),
@@ -105,20 +107,16 @@ const CHAT_GROUP = uuid(1);
 const CHAT_SENDER = uuid(2);
 const rpcMock = vi.mocked(rpc);
 
-const meUser: Me = {
+const meUser: Me = signedInUser({
   id: "user-1",
   handle: "user1",
   name: "User One",
-  avatarUrl: null,
-  isBot: false,
-  email: "user1@example.com",
-  onboarded: true,
   notificationPreferences: {
     expenses: true,
     settlements: true,
     messages: true,
   },
-};
+});
 
 const bootstrapResponse = {
   me: meUser,
@@ -126,35 +124,13 @@ const bootstrapResponse = {
   serverTime: "2026-09-26T12:00:00.000Z",
 };
 
-const baseSnapshot: GroupSnapshot = {
-  group: {
-    id: CHAT_GROUP,
-    kind: "group",
-    name: "Viagem",
-    creatorId: "user-1",
-    dmUserA: null,
-    dmUserB: null,
-    ledgerVersion: 5,
-    createdAt: "2026-09-01T10:00:00.000Z",
-  },
-  dmCounterparty: null,
-  dmState: "normal",
-  members: [],
-  balances: [],
-  guests: [],
-  settlements: [],
-  recentExpenses: [],
-  expenseCount: 0,
+const baseSnapshot: GroupSnapshot = snapshot(CHAT_GROUP, {
+  group: { name: "Viagem", ledgerVersion: 5, createdAt: "2026-09-01T10:00:00.000Z" },
   lastEventId: 20,
   unreadCount: 0,
   lastMessage: null,
   lastActivityAt: "2026-09-01T10:00:00.000Z",
-  pairwiseEdges: [],
-  archivedAt: null,
-  financialHistorySharedAt: null,
-  formerGuests: [],
-  formerMembers: [],
-};
+});
 
 const incomingMessage: ChatMessage = {
   id: uuid(101),
@@ -164,13 +140,7 @@ const incomingMessage: ChatMessage = {
   content: "E aí pessoal!",
   erased: false,
   createdAt: "2026-09-05T12:00:00.000000Z",
-  sender: {
-    id: CHAT_SENDER,
-    handle: "user2",
-    name: "User Two",
-    avatarUrl: null,
-    isBot: false,
-  },
+  sender: person({ id: CHAT_SENDER, handle: "user2", name: "User Two" }),
 };
 
 describe("shouldRefreshGroup", () => {
@@ -298,9 +268,7 @@ describe("mergeChatBroadcast", () => {
       me: meUser,
       groups: { [CHAT_GROUP]: baseSnapshot },
       conversations: {},
-      blockedUsers: [
-        { id: incomingMessage.senderId, handle: "blocked", name: "Blocked", avatarUrl: null, isBot: false },
-      ],
+      blockedUsers: [person({ id: incomingMessage.senderId, handle: "blocked", name: "Blocked" })],
     });
 
     const patch = mergeChatBroadcast(useAppStore.getState(), CHAT_GROUP, incomingMessage);
@@ -332,7 +300,7 @@ describe("mergeChatBroadcast", () => {
       me: meUser,
       groups: { [CHAT_GROUP]: { ...baseSnapshot, unreadCount: 3 } },
       conversations: {
-        [CHAT_GROUP]: {
+        [CHAT_GROUP]: loadedConversation({
           messages: [
             {
               ...incomingMessage,
@@ -340,14 +308,8 @@ describe("mergeChatBroadcast", () => {
               clientId: incomingMessage.clientId,
             },
           ],
-          events: [],
-          messageCursor: null,
-          messagesComplete: true,
-          eventCursor: null,
-          eventsComplete: true,
-          readWatermark: null,
           reconcile: { status: "ready", readableThroughMessageId: null },
-        },
+        }),
       },
     });
 
@@ -364,16 +326,10 @@ describe("mergeChatBroadcast", () => {
       me: meUser,
       groups: { [CHAT_GROUP]: baseSnapshot },
       conversations: {
-        [CHAT_GROUP]: {
+        [CHAT_GROUP]: loadedConversation({
           messages: [incomingMessage],
-          events: [],
-          messageCursor: null,
-          messagesComplete: true,
-          eventCursor: null,
-          eventsComplete: true,
-          readWatermark: null,
           reconcile: { status: "ready", readableThroughMessageId: null },
-        },
+        }),
       },
     });
 
@@ -408,16 +364,12 @@ describe("mergeChatBroadcast", () => {
         },
       },
       conversations: {
-        [CHAT_GROUP]: {
+        [CHAT_GROUP]: loadedConversation({
           messages: window,
-          events: [],
           messageCursor: { createdAt: "2026-09-05T12:00:00.000000Z", id: "m-2" },
           messagesComplete: false,
-          eventCursor: null,
-          eventsComplete: true,
-          readWatermark: null,
           reconcile: { status: "ready", readableThroughMessageId: null },
-        },
+        }),
       },
     });
 
@@ -468,16 +420,10 @@ describe("mergeChatBroadcast", () => {
       me: meUser,
       groups: { [CHAT_GROUP]: { ...baseSnapshot, unreadCount: 2 } },
       conversations: {
-        [CHAT_GROUP]: {
-          messages: [],
-          events: [],
-          messageCursor: null,
-          messagesComplete: true,
-          eventCursor: null,
-          eventsComplete: true,
+        [CHAT_GROUP]: loadedConversation({
           readWatermark: watermark,
           reconcile: { status: "ready", readableThroughMessageId: null },
-        },
+        }),
       },
     });
 
@@ -494,16 +440,10 @@ describe("mergeChatBroadcast", () => {
       me: meUser,
       groups: { [CHAT_GROUP]: { ...baseSnapshot, unreadCount: 2 } },
       conversations: {
-        [CHAT_GROUP]: {
+        [CHAT_GROUP]: loadedConversation({
           messages: [incomingMessage],
-          events: [],
-          messageCursor: null,
-          messagesComplete: true,
-          eventCursor: null,
-          eventsComplete: true,
-          readWatermark: null,
           reconcile: { status: "ready", readableThroughMessageId: null },
-        },
+        }),
       },
     });
 
@@ -736,14 +676,11 @@ describe("startLiveUpdates", () => {
   });
 
   it("opens a group's channel only once the viewer has accepted its invite", () => {
-    const invited: GroupMember = {
-      groupId: CHAT_GROUP,
-      userId: meUser.id,
+    const invited: GroupMember = membership(CHAT_GROUP, meUser, {
       status: "invited",
       invitedBy: CHAT_SENDER,
       acceptedAt: null,
-      user: meUser,
-    };
+    });
     const accepted: GroupMember = { ...invited, status: "accepted", acceptedAt: "2026-09-26T12:00:00.000Z" };
     useAppStore.setState({
       me: meUser,
@@ -1168,13 +1105,7 @@ describe("startLiveUpdates", () => {
       itemCount: 3,
       ownedItemCount: 1,
       claimers: [{ participantId: "00000000-0000-4000-8000-000000000023", userId: null, personCt: null }],
-      host: {
-        id: "00000000-0000-4000-8000-000000000022",
-        handle: "bruno",
-        name: "Bruno",
-        avatarUrl: null,
-        isBot: false,
-      },
+      host: person({ id: "00000000-0000-4000-8000-000000000022", handle: "bruno", name: "Bruno" }),
       createdAt: "2026-09-25T20:00:00.000Z",
       expenseId: null,
     };
@@ -1249,14 +1180,7 @@ describe("startLiveUpdates", () => {
     });
 
     function member(groupId: string, user: typeof meUser, status: GroupMember["status"]): GroupMember {
-      return {
-        groupId,
-        userId: user.id,
-        status,
-        invitedBy: null,
-        acceptedAt: null,
-        user,
-      };
+      return membership(groupId, user, { status, acceptedAt: null });
     }
 
     function snapshotWith(groupId: string, members: GroupMember[]): GroupSnapshot {
@@ -1278,16 +1202,13 @@ describe("startLiveUpdates", () => {
     function seedConversation(status: "loading" | "error", readableThroughMessageId: string | null): void {
       useAppStore.setState({
         conversations: {
-          [CHAT_GROUP]: {
+          [CHAT_GROUP]: loadedConversation({
             messages: [],
-            events: [],
             messageCursor: null,
             messagesComplete: true,
-            eventCursor: null,
-            eventsComplete: true,
             readWatermark: null,
             reconcile: { status, readableThroughMessageId },
-          },
+          }),
         },
       });
     }
@@ -1429,16 +1350,11 @@ describe("startLiveUpdates", () => {
       joinUserTopic();
       useAppStore.setState({
         conversations: {
-          [CHAT_GROUP]: {
+          [CHAT_GROUP]: loadedConversation({
             messages: [{ ...incomingMessage, id: "m-2", clientId: "c-2", createdAt: "2026-09-05T12:00:00.000000Z" }],
-            events: [],
-            messageCursor: null,
             messagesComplete: false,
-            eventCursor: null,
-            eventsComplete: true,
-            readWatermark: null,
             reconcile: { status: "ready", readableThroughMessageId: null },
-          },
+          }),
         },
       });
 
@@ -1477,16 +1393,12 @@ describe("startLiveUpdates", () => {
           },
         },
         conversations: {
-          [CHAT_GROUP]: {
+          [CHAT_GROUP]: loadedConversation({
             messages: [{ ...incomingMessage, id: "m-2", clientId: "c-2", createdAt: "2026-09-05T12:00:00.000000Z" }],
-            events: [],
             messageCursor: { createdAt: "2026-09-05T12:00:00.000000Z", id: "m-2" },
             messagesComplete: false,
-            eventCursor: null,
-            eventsComplete: true,
-            readWatermark: null,
             reconcile: { status: "ready", readableThroughMessageId: null },
-          },
+          }),
         },
       });
       vi.mocked(catchUpChat).mockClear();

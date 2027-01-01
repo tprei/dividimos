@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { OpenRoomsCard } from "./group-open-rooms-card";
 import type * as FramerMotion from "framer-motion";
 import type { RoomClaimer, RoomStatus, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
+import { openRoom } from "@/test/room-domain-fixtures";
 
 vi.mock("framer-motion", async (importOriginal) => ({
   ...(await importOriginal<typeof FramerMotion>()),
@@ -24,24 +25,18 @@ const rafa = claimer("rafa", "Rafa Moreira");
 const duda = claimer("duda", "Duda Lins");
 
 function room(id: string, overrides: Partial<OpenedRoomSummary & { joined: boolean }> = {}): OpenRoom {
-  return {
+  return openRoom({
     id,
     groupId: "g1",
-    status: "open",
-    revision: 1,
-    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12345,
     host: marina,
     createdAt: "2026-09-21T12:00:00Z",
     itemCount: 2,
-    ownedItemCount: 0,
-    claimers: [],
-    expenseId: null,
     joined: false,
     ...overrides,
-  };
+  });
 }
 
 function lockedRoom(id: string, status: RoomStatus = "open"): OpenRoom {

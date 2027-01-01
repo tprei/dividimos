@@ -3,31 +3,25 @@ import { describe, expect, it } from "vitest";
 import { ChatMessageBubble } from "./chat-message-bubble";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
+import { chatMessage } from "@/test/conversation-fixtures";
 
 process.env.TZ = "UTC";
 
-const sender: Person = {
-  id: "user-1",
-  handle: "alice",
-  name: "Alice Silva",
-  avatarUrl: null,
-  isBot: false,
-};
+const sender: Person = person({ id: "user-1", handle: "alice", name: "Alice Silva" });
 
 function makeMessage(
   overrides: Partial<Omit<ChatMessage, "erased" | "content">> & { content?: string } = {},
 ): ChatMessage {
-  return {
+  return chatMessage({
     id: "msg-1",
     clientId: "c-1",
     groupId: "g-1",
-    senderId: sender.id,
     content: "Olá!",
-    erased: false,
     createdAt: "2026-01-01T12:00:00Z",
     sender,
     ...overrides,
-  };
+  });
 }
 
 function makeErasedMessage(overrides: Partial<Omit<ChatMessage, "erased" | "content">> = {}): ChatMessage {

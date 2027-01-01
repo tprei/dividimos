@@ -26,35 +26,28 @@ import { useNotificationsInbox } from "@/shell/ui/frame/use-notifications-inbox"
 import { useAppStore } from "@/store/app-store";
 import { ActivityContent } from "./activity-content";
 import { NotificationsSheet } from "./notifications-sheet";
+import { ledgerEvent } from "@/test/conversation-fixtures";
 
 const PAID_AT = "2026-11-02T10:05:00.000Z";
 
-const billAdded: LedgerEvent = {
+const billAdded: LedgerEvent = ledgerEvent({
   id: 3,
   groupId: GROUP,
   actorId: ME_ID,
-  kind: "expense_created",
   expenseId: EXPENSE,
-  settlementId: null,
-  subjectUserId: null,
-  payload: {},
   createdAt: AT,
-  actor: null,
   ledgerPosition: { seq: 3, versionNo: 1 },
-};
-const partPaid: LedgerEvent = {
+});
+const partPaid: LedgerEvent = ledgerEvent({
   id: 4,
   groupId: GROUP,
   actorId: PEER,
   kind: "settlement_recorded",
-  expenseId: null,
   settlementId: "payment",
   subjectUserId: ME_ID,
-  payload: {},
   createdAt: PAID_AT,
-  actor: null,
   ledgerPosition: { seq: 4, versionNo: null },
-};
+});
 
 /** A full page of joins, so Atividade offers "Carregar mais" for the bill below them. */
 const joins = Array.from({ length: 50 }, (_, index): LedgerEvent => ({

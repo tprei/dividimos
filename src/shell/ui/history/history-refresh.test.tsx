@@ -28,6 +28,7 @@ import { usePullToRefresh } from "@/shell/ui/frame/use-pull-to-refresh";
 import { useAppStore } from "@/store/app-store";
 import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
 import { HistoryContent } from "./history-content";
+import { moneyV1, membershipFact } from "@/test/fact-fixtures";
 
 const GASOLINE = "31000000-0000-4000-8000-000000000999";
 const WEEKEND = groupId(2);
@@ -46,9 +47,7 @@ function dudaPays(input: {
 }): DecryptedExpenseVersion {
   const bill = expenseVersion({ groupId: GROUP, versionNo: 1, ...input });
   const half = input.totalCents / 2;
-  const money: MoneyV1 = {
-    v: 1,
-    expenseType: "single_amount",
+  const money: MoneyV1 = moneyV1({
     totalCents: input.totalCents,
     participants: [
       { kind: "user", userId: PEER },
@@ -56,8 +55,7 @@ function dudaPays(input: {
     ],
     shares: [half, half],
     payers: [{ participantIndex: 0, amountCents: input.totalCents }],
-    assignmentRoomId: null,
-  };
+  });
   return { ...bill, authorId: PEER, money, moneyJson: encodeMoneyV1(money) };
 }
 
@@ -94,14 +92,9 @@ function aTripOf(stops: number) {
 }
 
 function ledgerWith(id: string, bills: DecryptedFact[]): CachedGroupLedger {
-  const joined = [ME_ID, PEER].map((userId, index): DecryptedFact => ({
-    kind: "membership",
-    seq: 1 + index,
-    groupId: id,
-    userId,
-    change: "accepted",
-    createdAt: AT,
-  }));
+  const joined = [ME_ID, PEER].map((userId, index): DecryptedFact =>
+    membershipFact({ seq: 1 + index, groupId: id, userId, createdAt: AT }),
+  );
   const state = foldGroupLedger(id, [...joined, ...bills]);
   return { foldVersion: FOLD_VERSION, groupId: id, lastSeq: state.lastSeq, state, blockedAtSeq: null };
 }
@@ -202,9 +195,7 @@ describe("a bill somebody else made for a guest", () => {
     const barbecue = "31000000-0000-4000-8000-000000000998";
     const guestId = "33000000-0000-4000-8000-000000000001";
     titles.set(barbecue, "Churrasco");
-    const money: MoneyV1 = {
-      v: 1,
-      expenseType: "single_amount",
+    const money: MoneyV1 = moneyV1({
       totalCents: 8_000,
       participants: [
         { kind: "user", userId: PEER },
@@ -212,8 +203,7 @@ describe("a bill somebody else made for a guest", () => {
       ],
       shares: [4_000, 4_000],
       payers: [{ participantIndex: 0, amountCents: 8_000 }],
-      assignmentRoomId: null,
-    };
+    });
     facts = [
       {
         ...dudaPays({ expenseId: barbecue, seq: 4, totalCents: 8_000, createdAt: minutesAfterLunch(60) }),

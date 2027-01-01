@@ -37,23 +37,14 @@ import {
   type RoomEditFailure,
   settleRoomEdits,
 } from "./save-item-edits";
+import { fixtureItem, fixtureRoom } from "@/test/room-domain-fixtures";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ANA = "ana";
 const BIA = "bia";
 
 function item(id: string, patch: Partial<RoomItem> = {}): RoomItem {
-  return {
-    id,
-    ordinal: 0,
-    revision: 1,
-    description: id,
-    quantityMilliunits: 1_000,
-    unitPriceCents: 100,
-    totalPriceCents: 100,
-    splitMode: "shared",
-    ...patch,
-  };
+  return fixtureItem(id, 0, { unitPriceCents: 100, totalPriceCents: 100, ...patch });
 }
 
 function participant(id: string, ordinal: number) {
@@ -65,22 +56,16 @@ let failures: RoomEditFailure[];
 let unsubscribe: () => void;
 
 function seed(items: RoomItem[], claims: RoomClaim[] = [], role: "host" | "participant" = "host"): void {
-  const room = {
+  const room = fixtureRoom({
     id: ROOM_ID,
-    revision: 1,
-    status: "open" as const,
     title: "Bar",
     occurredOn: "2026-09-19",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
     totalCents: 100,
     selfParticipantId: ANA,
     items,
     participants: [participant(ANA, 0), participant(BIA, 1)],
     claims,
-    topic: null,
-  };
+  });
   server =
     role === "host" ? { role, room, groupTarget: { kind: "new", name: "Bar" }, participantRefs: [] } : { role, room };
   useRoomStore.getState().install(structuredClone(server));

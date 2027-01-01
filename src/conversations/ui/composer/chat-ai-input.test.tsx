@@ -7,6 +7,8 @@ import { __resetAiConsentForTests, grantAiConsent, revokeAiConsent } from "@/exp
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
+import { typedExpense } from "@/test/receipt-fixtures";
+import { signedInUser } from "@/test/store-fixtures";
 
 const mutations = vi.hoisted(() => ({ abandonChatDraft: vi.fn(), isChatDraftRevoked: vi.fn(() => false) }));
 vi.mock("@/conversations/application/send-message", () => mutations);
@@ -14,18 +16,7 @@ vi.mock("@/conversations/application/send-message", () => mutations);
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
 
-const mockResult: TypedExpense = {
-  title: "Uber",
-  amountCents: 2500,
-  expenseType: "single_amount",
-  splitType: "equal",
-  allocations: [],
-  items: [],
-  participants: [],
-  payerHandle: "SELF",
-  merchantName: null,
-  confidence: "high",
-};
+const mockResult: TypedExpense = typedExpense({ title: "Uber", amountCents: 2500 });
 
 const defaultProps = {
   groupId: "group-1",
@@ -455,16 +446,7 @@ describe("ChatAiInput", () => {
 });
 
 function makeMe(id: string): Me {
-  return {
-    id,
-    email: `${id}@example.com`,
-    handle: id,
-    name: id,
-    avatarUrl: null,
-    isBot: false,
-    onboarded: true,
-    notificationPreferences: {},
-  };
+  return signedInUser({ id, handle: id, name: id });
 }
 
 describe("send acknowledgement", () => {

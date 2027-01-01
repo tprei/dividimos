@@ -3,38 +3,22 @@ import { isHistoryPending } from "@/conversations/domain/chat-history";
 import type { ConversationState } from "@/conversations/domain/conversation-state";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { Person } from "@/people/domain/person";
+import { person } from "@/test/store-fixtures";
+import { chatMessage, loadedConversation } from "@/test/conversation-fixtures";
 
 describe("isHistoryPending", () => {
-  const sender: Person = {
-    id: "user-other",
-    handle: "bob",
-    name: "Bob Silva",
-    avatarUrl: null,
-    isBot: false,
-  };
-  const message: ChatMessage = {
+  const sender: Person = person({ id: "user-other", name: "Bob Silva" });
+  const message: ChatMessage = chatMessage({
     id: "msg-1",
     clientId: "client-1",
     groupId: "dm-1",
-    senderId: sender.id,
     content: "Oi",
-    erased: false,
-    createdAt: "2026-01-01T10:00:00Z",
     sender,
-  };
+  });
   const chatWith = (
     status: ConversationState["reconcile"]["status"],
     messages: ChatMessage[] = [],
-  ): ConversationState => ({
-    messages,
-    events: [],
-    messageCursor: null,
-    messagesComplete: true,
-    eventCursor: null,
-    eventsComplete: true,
-    readWatermark: null,
-    reconcile: { status, readableThroughMessageId: null },
-  });
+  ): ConversationState => loadedConversation({ messages, reconcile: { status, readableThroughMessageId: null } });
 
   const unreadChat = (
     status: ConversationState["reconcile"]["status"],

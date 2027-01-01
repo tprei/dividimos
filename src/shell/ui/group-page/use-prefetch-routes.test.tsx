@@ -3,19 +3,11 @@ import { renderHook } from "@testing-library/react";
 import { useAppStore } from "@/store/app-store";
 import { router } from "@/test/next-navigation";
 import { usePrefetchRoutes } from "./use-prefetch-routes";
+import { signedInUser } from "@/test/store-fixtures";
 
 function signIn(id: string): void {
   useAppStore.setState({
-    me: {
-      id,
-      handle: id,
-      name: id,
-      email: `${id}@example.com`,
-      avatarUrl: null,
-      isBot: false,
-      onboarded: true,
-      notificationPreferences: {},
-    },
+    me: signedInUser({ id, handle: id, name: id }),
   });
 }
 

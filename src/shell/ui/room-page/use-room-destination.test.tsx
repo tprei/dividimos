@@ -5,34 +5,20 @@ import type { RoomView } from "@/rooms/domain/room";
 import { useAppStore } from "@/store/app-store";
 import { dmSnapshot, me, namedMember, snapshot } from "@/test/store-fixtures";
 import { useRoomDestination } from "./use-room-destination";
+import { fixturePerson, fixtureRoom, hostRoomView } from "@/test/room-domain-fixtures";
 
 const mocks = vi.hoisted(() => ({ loadRoomGroup: vi.fn() }));
 vi.mock("@/rooms/application/load-room-group", () => ({ loadRoomGroup: mocks.loadRoomGroup }));
 
-const participant = (id: string, ordinal: number, displayName: string) => ({
-  id,
-  ordinal,
-  displayName,
-  avatarUrl: null,
-  isGuest: false,
-  erased: false,
-  removed: false,
-  done: false,
-});
+const participant = (id: string, ordinal: number, displayName: string) => fixturePerson(id, ordinal, { displayName });
 
-const view: Extract<RoomView, { role: "host" }> = {
-  role: "host",
-  groupTarget: { kind: "existing", groupId: "g1" },
-  participantRefs: [],
-  room: {
+const view: Extract<RoomView, { role: "host" }> = hostRoomView(
+  fixtureRoom({
     id: "00000000-0000-4000-8000-000000000001",
     status: "closed",
     revision: 4,
     title: "Boteco da Esquina",
     occurredOn: "2026-12-18",
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
     totalCents: 1_000,
     selfParticipantId: "p-me",
     items: [],
@@ -42,10 +28,9 @@ const view: Extract<RoomView, { role: "host" }> = {
       participant("p-rafa", 2, "Rafa Moreira"),
       participant("p-duda", 3, "Duda Lins"),
     ],
-    claims: [],
-    topic: null,
-  },
-};
+  }),
+  { groupTarget: { kind: "existing", groupId: "g1" } },
+);
 const routes = [
   { roomParticipantId: "p-me", userId: me.id },
   { roomParticipantId: "p-bob", userId: "user-2" },

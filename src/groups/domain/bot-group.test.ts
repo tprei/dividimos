@@ -1,22 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { isBotGroup } from "@/groups/domain/bot-group";
 import type { GroupMember, MemberStatus } from "@/groups/domain/group";
+import { person, membership } from "@/test/store-fixtures";
 
 function member(userId: string, isBot: boolean, status: MemberStatus = "accepted"): GroupMember {
-  return {
-    groupId: "g1",
-    userId,
+  return membership("g1", person({ id: userId, handle: userId, name: userId, isBot }), {
     status,
-    invitedBy: null,
     acceptedAt: status === "accepted" ? "2026-09-18T00:00:00Z" : null,
-    user: {
-      id: userId,
-      handle: userId,
-      name: userId,
-      avatarUrl: null,
-      isBot,
-    },
-  };
+  });
 }
 
 describe("isBotGroup", () => {

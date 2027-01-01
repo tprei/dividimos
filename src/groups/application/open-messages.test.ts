@@ -14,6 +14,8 @@ import { epochKey } from "@/keys/application/epoch-keys";
 import { resolveAuthorKeys } from "@/ledger/application/load-ledger";
 import { openChatBootstrap, openChatMetadata, openChatRows } from "./open-messages";
 import { startNewSession } from "@/shared/backend/session";
+import { signedInUser, membership, openedMetadata as sharedOpenedMetadata } from "@/test/store-fixtures";
+import { sealedMetadata } from "@/test/wire-fixtures";
 
 vi.mock("@/keys/application/load-group-keys", () => ({
   requestGroupKeys: vi.fn(),
@@ -31,80 +33,28 @@ const GROUP_D = uuid(103);
 const AT = "2026-11-02T10:00:00.123456Z";
 const ALICE: Person = { id: uuid(2), handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const BOB: Person = { id: uuid(3), handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
-const ME: Me = {
-  id: uuid(4),
-  handle: "ana",
-  name: "Ana",
-  avatarUrl: null,
-  isBot: false,
-  email: "ana@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const ME: Me = signedInUser({ id: uuid(4), handle: "ana", name: "Ana" });
 
 function metadata(lastMessage: SealedGroupLedgerMetadata["lastMessage"], groupId = GROUP): SealedGroupLedgerMetadata {
-  return {
-    group: {
-      id: groupId,
-      kind: "group",
-      creatorId: ME.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 5,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [ME, ALICE, BOB].map((user) => ({
-      groupId,
-      userId: user.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user,
-    })),
+  return sealedMetadata({
+    group: { id: groupId, creatorId: ME.id, ledgerVersion: 5, createdAt: AT },
+    members: [ME, ALICE, BOB].map((user) => membership(groupId, user, { acceptedAt: AT })),
     lastEventId: 7,
     unreadCount: 3,
     lastMessage,
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
-    profile: { epoch: 1, revision: 1, ct: "\\x0102" },
-  };
+  });
 }
 
 function openedMetadata(): OpenedGroupMetadata {
-  return {
-    group: {
-      id: GROUP,
-      kind: "group",
-      name: "Viagem",
-      creatorId: ME.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 5,
-      createdAt: AT,
-    },
-    dmCounterparty: null,
-    dmState: "normal",
-    members: [ME, ALICE, BOB].map((user) => ({
-      groupId: GROUP,
-      userId: user.id,
-      status: "accepted",
-      invitedBy: null,
-      acceptedAt: AT,
-      user,
-    })),
+  return sharedOpenedMetadata(GROUP, {
+    group: { name: "Viagem", creatorId: ME.id, ledgerVersion: 5, createdAt: AT },
+    members: [ME, ALICE, BOB].map((user) => membership(GROUP, user, { acceptedAt: AT })),
     lastEventId: 7,
     unreadCount: 3,
     lastMessage: null,
     lastActivityAt: AT,
-    archivedAt: null,
-    financialHistorySharedAt: null,
-    formerMembers: [],
-    overview: { avatar: { kind: "initials" } },
-  };
+  });
 }
 
 function bootstrapWire(groups: SealedGroupLedgerMetadata[]): SealedLedgerBootstrap {

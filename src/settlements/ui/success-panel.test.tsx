@@ -7,6 +7,8 @@ import type { Charge } from "@/settlements/domain/charge";
 import { QuickChargeModal } from "@/settlements/ui/charge/quick-charge-modal";
 import { PixQrModal } from "@/settlements/ui/pay/pix-qr-modal";
 import { useAppStore } from "@/store/app-store";
+import { signedInUser, balance, snapshot } from "@/test/store-fixtures";
+import { charge as sharedCharge } from "@/test/settlement-fixtures";
 
 vi.unmock("framer-motion");
 
@@ -34,64 +36,25 @@ vi.mock("@/settlements/application/charge-someone", () => ({
   recordCharge: vi.fn(),
 }));
 
-const me: Me = {
-  id: "user-keila",
-  handle: "keila",
-  name: "Keila Nunes",
-  avatarUrl: null,
-  isBot: false,
-  email: "keila@example.com",
-  onboarded: true,
-  notificationPreferences: {},
-};
+const me: Me = signedInUser({ id: "user-keila", handle: "keila", name: "Keila Nunes" });
 
-const charge: Charge = {
+const charge: Charge = sharedCharge({
   id: "charge-1",
   userId: me.id,
-  locked: false,
   amountCents: 2000,
-  description: null,
-  status: "pending",
   createdAt: "2026-12-20T12:00:00Z",
-  confirmedAt: null,
-};
+});
 
 function seedDebtToOtacilio() {
   useAppStore.setState({
     me,
     groups: {
-      "group-caronas": {
-        group: {
-          id: "group-caronas",
-          kind: "group",
-          name: "Caronas de Quinta",
-          creatorId: "user-otacilio",
-          dmUserA: null,
-          dmUserB: null,
-          ledgerVersion: 1,
-          createdAt: "2026-12-01T00:00:00Z",
-        },
-        dmState: "normal",
-        dmCounterparty: null,
-        members: [],
-        balances: [
-          { kind: "user", participantId: me.id, netCents: -6547 },
-          { kind: "user", participantId: "user-otacilio", netCents: 6547 },
-        ],
-        guests: [],
-        settlements: [],
-        recentExpenses: [],
+      "group-caronas": snapshot("group-caronas", {
+        group: { name: "Caronas de Quinta", creatorId: "user-otacilio", createdAt: "2026-12-01T00:00:00Z" },
+        balances: [balance(me.id, -6547), balance("user-otacilio", 6547)],
         expenseCount: 1,
-        lastEventId: 0,
-        unreadCount: 0,
-        lastMessage: null,
         lastActivityAt: "2026-12-02T00:00:00Z",
-        pairwiseEdges: [],
-        archivedAt: null,
-        formerGuests: [],
-        formerMembers: [],
-        financialHistorySharedAt: null,
-      },
+      }),
     },
     groupOrder: ["group-caronas"],
   });
