@@ -160,7 +160,7 @@ describe("encrypted expense mutations", () => {
       payload: PAYLOAD,
     });
     await editExpense(edit);
-    expect(appendExpenseEdit).toHaveBeenCalledWith(edit);
+    expect(appendExpenseEdit).toHaveBeenCalledWith(edit, undefined);
     expect(rpc).not.toHaveBeenCalled();
     expect(loadExpense).toHaveBeenCalledWith(EXPENSE);
 

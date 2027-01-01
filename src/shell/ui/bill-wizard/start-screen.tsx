@@ -30,7 +30,7 @@ function startAtTop(node: HTMLElement | null) {
 
 /** The first question, with the draft left from another visit and the ways to fill a bill at once. */
 export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
-  const { router, modes, data, flow, selection, group, what, scan, voice, resume, submit } = wizard;
+  const { modes, data, flow, selection, group, what, scan, voice, resume, submit } = wizard;
   const { scanning, dispatch } = flow;
   const { startGroup } = group;
   const handleScanningChange = useCallback(
@@ -44,7 +44,7 @@ export function StartScreen({ wizard, me }: { wizard: BillWizard; me: Me }) {
     groupsPending: data.groupsPending,
     group,
     flow,
-    onLeave: () => router.push(submit.closeHref),
+    onLeave: submit.leave,
   });
   const { asksRoomGroupFirst } = group;
   useEffect(() => {

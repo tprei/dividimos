@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/
 import type { BillWizard } from "./use-bill-wizard";
 
 export function WizardDialogs({ wizard }: { wizard: BillWizard }) {
-  const { router, flow, what, resume, submit } = wizard;
+  const { flow, what, resume, submit } = wizard;
   const { dialog, dialogOpen, dispatch } = flow;
   const { draftSummary } = resume;
   const draftName = draftSummary.title ?? UNTITLED_BILL;
@@ -32,7 +32,7 @@ export function WizardDialogs({ wizard }: { wizard: BillWizard }) {
             <Button variant="outline" className="h-auto min-h-11 flex-1 whitespace-normal" onClick={closeDialog}>
               Continuar editando
             </Button>
-            <Button className="h-auto min-h-11 flex-1 whitespace-normal" onClick={() => router.push(submit.closeHref)}>
+            <Button className="h-auto min-h-11 flex-1 whitespace-normal" onClick={submit.leave}>
               {what.hasUnkeptAnswer ? "Sair" : "Sair e guardar"}
             </Button>
           </div>
