@@ -48,7 +48,7 @@ describe("readGroup", () => {
     vi.mocked(rpc).mockImplementation(async () => meta.promise);
 
     const refresh = readGroup(GROUP);
-    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(GROUP));
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(GROUP, expect.any(Function)));
     meta.resolve(sealedMetadata(GROUP));
     await refresh;
 
@@ -95,6 +95,24 @@ describe("readGroup", () => {
       clearAttemptIds();
       randomUUID.mockRestore();
     }
+  });
+
+  it("reads a server that keeps answering an older version only once more, without waiting for it", async () => {
+    const shown = metadata(GROUP);
+    useAppStore.getState().applyLedgerMetadata([{ ...shown, group: { ...shown.group, ledgerVersion: 9 } }]);
+    const followUp = Promise.withResolvers<SealedGroupLedgerMetadata>();
+    vi.mocked(rpc)
+      .mockImplementationOnce(async () => sealedMetadata(GROUP))
+      .mockImplementationOnce(async () => followUp.promise);
+
+    await readGroup(GROUP);
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
+
+    followUp.resolve(sealedMetadata(GROUP));
+    await vi.waitFor(() => expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "ready" }));
+    await readGroup(GROUP);
+
+    expect(rpc).toHaveBeenCalledTimes(3);
   });
 
   it("publishes only metadata for an invitation and never reads its ledger", async () => {
@@ -209,7 +227,15 @@ describe("loadGroup", () => {
   it("lets a newer read own the state when an older one settles late", async () => {
     const first = Promise.withResolvers<CachedGroupLedger>();
     const second = Promise.withResolvers<CachedGroupLedger>();
-    vi.mocked(loadLedger).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    vi.mocked(loadLedger)
+      .mockImplementationOnce((_id, onReached) => {
+        onReached?.(5);
+        return first.promise;
+      })
+      .mockImplementationOnce((_id, onReached) => {
+        onReached?.(5);
+        return second.promise;
+      });
 
     const running = readGroup(GROUP);
     const queued = loadGroup(GROUP);
@@ -361,7 +387,7 @@ describe("dropped groups", () => {
     vi.mocked(rpc).mockImplementation(async () => meta.promise);
 
     const refresh = readGroup(GROUP);
-    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(GROUP));
+    await vi.waitFor(() => expect(loadLedger).toHaveBeenCalledWith(GROUP, expect.any(Function)));
     useAppStore.getState().setResourceRead(conversationReadKey(GROUP), { status: "ready" });
     useAppStore.getState().setResourceRead(expensePageReadKey(GROUP), { status: "ready" });
     const previous = useAppStore.getState();

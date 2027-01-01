@@ -3,6 +3,7 @@ import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/
 import { toPgBytea } from "@/shared/kernel/bytes";
 import {
   sealRoomDraft,
+  sealRoomPerson,
   type RoomHeader,
   type RoomHeaderV1,
   type RoomItemV1,
@@ -10,7 +11,8 @@ import {
   type SealedRoomDraft,
 } from "@/rooms/infrastructure/room-draft-format";
 import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import { openSealedRoomView } from "./open-room-view";
+import { person } from "@/test/store-fixtures";
+import { openSealedRoomSummary, openSealedRoomView } from "./open-room-view";
 
 const ROOM_ID = "7e0d2e10-6a41-4c08-9de2-6b8f6a4c9b31";
 const HOST_SLOT = "1b3f9a02-77c4-4a5e-8a30-2f5b1c6d9e40";
@@ -89,6 +91,80 @@ function decodeParticipantView(wire: Record<string, unknown>): SealedRoomView {
   if (!decoded.ok) throw new Error("participant view rejected");
   return decoded.value;
 }
+
+const STRANGER_SLOT = "4e6c2d35-0af7-4d8b-ab63-5c8e4f902b73";
+
+async function sealRoomWithUnreadableName() {
+  const { key, sealed } = await sealRoom();
+  const strangerCt = await sealRoomPerson({
+    roomId: ROOM_ID,
+    slotId: STRANGER_SLOT,
+    key: await importAeadKey(generateSymmetricKeyBytes()),
+    person: { v: 1, displayName: "Caio", avatarUrl: null },
+  });
+  return { key, sealed: { ...sealed, people: [...sealed.people, { id: STRANGER_SLOT, ct: strangerCt }] } };
+}
+
+describe("a name sealed with another key", () => {
+  it.each(["participant", "host"] as const)("does not close the room to the %s", async (role) => {
+    const { key, sealed } = await sealRoomWithUnreadableName();
+    const { room } = participantViewWire(sealed, { splitMode: "shared" }, { done: false });
+    const wire =
+      role === "participant"
+        ? { role, room }
+        : {
+            role,
+            room,
+            groupTarget: { kind: "existing", groupId: ITEM_ID },
+            participantRefs: [{ participantId: STRANGER_SLOT, kind: "guest", id: null }],
+          };
+
+    const view = await openSealedRoomView(decodeParticipantView(wire), key);
+
+    expect(view.role).toBe(role);
+    expect(view.room.participants.map(({ displayName, avatarUrl }) => [displayName, avatarUrl])).toEqual([
+      ["Ana", null],
+      ["Bruno", null],
+      ["Nome ilegível", null],
+    ]);
+  });
+
+  it("does not drop the room from the list", async () => {
+    const { key, sealed } = await sealRoomWithUnreadableName();
+
+    const opened = await openSealedRoomSummary(
+      {
+        id: ROOM_ID,
+        groupId: null,
+        status: "open",
+        revision: 1,
+        headerCt: sealed.headerCt,
+        summaryCt: sealed.summaryCt,
+        itemCount: 1,
+        ownedItemCount: 0,
+        claimers: sealed.people.map(({ id, ct }) => ({ participantId: id, userId: null, personCt: ct })),
+        host: person(),
+        createdAt: "2026-02-14T12:00:00Z",
+        expenseId: null,
+      },
+      key,
+    );
+
+    expect(opened.claimers.map(({ name }) => name)).toEqual(["Ana", "Bruno", "Nome ilegível"]);
+  });
+
+  it("still refuses a room whose header was sealed with another key", async () => {
+    const { key, sealed } = await sealRoom();
+    const other = await sealRoom();
+    const wire = participantViewWire(
+      { ...sealed, headerCt: other.sealed.headerCt },
+      { splitMode: "shared" },
+      { done: false },
+    );
+
+    await expect(openSealedRoomView(decodeParticipantView(wire), key)).rejects.toMatchObject({ code: "invalid_wire" });
+  });
+});
 
 describe("openSealedRoomView discount", () => {
   it.each([
