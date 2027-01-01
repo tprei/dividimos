@@ -1,20 +1,8 @@
-import { RuleTester } from "eslint";
-import tsParser from "@typescript-eslint/parser";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { dividimos } from "./dividimos.mjs";
-
-const ruleTester = new RuleTester({
-  languageOptions: {
-    parser: tsParser,
-    parserOptions: {
-      ecmaVersion: "latest",
-      sourceType: "module",
-      ecmaFeatures: { jsx: true },
-    },
-  },
-});
+import { ruleTester } from "./test-support.mjs";
 
 const SPINNER =
   "Banned by AGENTS.md, Loading states: use pending on Button, Skeleton for content that can be drawn, and BrandMark for a wait without a shape.";
