@@ -60,7 +60,7 @@ type ReadyView = {
 type GroupLedgerRead =
   | { kind: "invited"; meta: OpenedGroupMetadata }
   | { kind: "locked"; meta: OpenedGroupMetadata; status: LockedStatus }
-  | { kind: "ready"; meta: OpenedGroupMetadata; status: ReadyStatus; view: ReadyView };
+  | { kind: "ready"; meta: OpenedGroupMetadata; status: ReadyStatus; view: ReadyView; reachedSeq: number };
 
 export type PrefetchedGroupRead = {
   snapshot: GroupSnapshot;
@@ -74,10 +74,12 @@ type ReadyMetadata = {
   session: Session;
   meta: OpenedGroupMetadata;
   digest: { value: string; snapshot: GroupSnapshot } | null;
+  reachedSeq: number;
 };
 
 const readyMetadata = new Map<string, ReadyMetadata>();
 const overlayPublishes = new Map<string, number>();
+const followUpReads = new WeakMap<Session, Set<string>>();
 
 /**
  * Call in the same tick as the drop: a read fetched before the removal must not resurrect the group.
@@ -141,17 +143,22 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
   if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
   const sealedMetadata = prefetched === null ? readSealedGroupMetadata(groupId) : Promise.resolve(prefetched.metadata);
   const metadataRead = sealedMetadata.then(openChatMetadata).then((chat) => openGroupMetadata(groupId, chat));
+  let reachedSeq = 0;
+  const onReached = (seq: number) => {
+    reachedSeq = seq;
+  };
+  const syncLedger = () =>
+    prefetched === null ? loadLedger(groupId, onReached) : loadLedgerFrom(groupId, prefetched.ledger, onReached);
   let ledgerRead: Promise<CachedGroupLedger> | null = null;
   if (isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId)) {
-    ledgerRead = prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger);
+    ledgerRead = syncLedger();
     ledgerRead.catch(() => undefined);
   }
   const { meta, profileOpened } = await metadataRead;
   if (prefetched !== null && !session.isCurrent()) throw new RequestError("unauthenticated");
   if (!isAcceptedMember(meta.members, viewerId)) return { kind: "invited", meta };
   // Without an opened profile the group stays locked, whatever the ledger folds to.
-  const ledger = await (ledgerRead ??
-    (prefetched === null ? loadLedger(groupId) : loadLedgerFrom(groupId, prefetched.ledger)));
+  const ledger = await (ledgerRead ?? syncLedger());
   if (prefetched !== null) {
     session.assertCurrent();
     await savePrefetchedContents(groupId, prefetched.contents);
@@ -160,7 +167,7 @@ async function readGroupLedger(groupId: string, prefetched: PrefetchedGroupRead 
     ? await ledgerStatus(groupId, ledger)
     : { kind: "locked", blockedAtSeq: ledger.blockedAtSeq };
   if (status.kind === "locked") return { kind: "locked", meta, status };
-  return { kind: "ready", meta, status, view: await readyView({ groupId, meta, ledger, viewerId }) };
+  return { kind: "ready", meta, status, view: await readyView({ groupId, meta, ledger, viewerId }), reachedSeq };
 }
 
 /** The confirmed fold with this device's pending facts on top, and the newest heads' content opened. */
@@ -233,10 +240,16 @@ export function publishReadFailure(groupId: string, error: unknown): void {
 
 function publishGroupLedger(read: GroupLedgerRead, digest: string | null): GroupSnapshot | undefined {
   if (read.kind === "ready") {
-    const entry: ReadyMetadata = { session: currentSession(), meta: read.meta, digest: null };
+    const session = currentSession();
+    const held = readyMetadata.get(read.meta.group.id);
+    const reachedSeq = held?.session === session ? held.reachedSeq : 0;
+    const entry: ReadyMetadata = { session, meta: read.meta, digest: null, reachedSeq };
     readyMetadata.set(read.meta.group.id, entry);
     const committed = publishReady(read.view, read.status);
-    if (digest !== null && committed !== undefined) entry.digest = { value: digest, snapshot: committed };
+    if (committed !== undefined) {
+      entry.reachedSeq = read.reachedSeq;
+      if (digest !== null) entry.digest = { value: digest, snapshot: committed };
+    }
     return committed;
   }
   useAppStore.getState().applyLedgerMetadata([read.meta]);
@@ -294,19 +307,53 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
 }
 
 /**
+ * Reads a group once more when a read left its money behind the version shown. Once per group and version, so a
+ * server that keeps answering an older one cannot cause a loop.
+ */
+function readAgainIfBehind(groupId: string, session: Session): void {
+  const { me, groups, ledgerRead } = useAppStore.getState();
+  const shown = groups[groupId];
+  const kind = ledgerRead[groupId]?.kind;
+  if (
+    !session.isCurrent() ||
+    shown === undefined ||
+    !isAcceptedMember(shown.members, me?.id) ||
+    kind === "locked" ||
+    kind === "error" ||
+    moneyCaughtUp(groupId) ||
+    readInFlight(groupReadKey(groupId))
+  )
+    return;
+  const asked = followUpReads.get(session) ?? new Set<string>();
+  const version = `${groupId}:${shown.group.ledgerVersion}`;
+  if (asked.has(version)) return;
+  followUpReads.set(session, asked.add(version));
+  void readGroup(groupId).catch(() => undefined);
+}
+
+/** Answers with the read itself; the check for a follow-up runs beside it. */
+function readThenCatchUp(groupId: string, prefetched: PrefetchedGroupRead | null): Promise<void> {
+  const session = currentSession();
+  const read = coalescedRead(groupReadKey(groupId), () => readLedgerProjection(groupId, prefetched));
+  void read.then(
+    () => readAgainIfBehind(groupId, session),
+    () => undefined,
+  );
+  return read;
+}
+
+/**
  * Metadata and an accepted member's ledger, read side by side; invited
  * groups publish metadata only and are never shown as an empty balance.
  */
 export function readGroup(requested: string): Promise<void> {
-  const groupId = requested.toLowerCase();
-  return coalescedRead(groupReadKey(groupId), () => readLedgerProjection(groupId, null));
+  return readThenCatchUp(requested.toLowerCase(), null);
 }
 
 export async function readGroupFrom(requested: string, prefetched: PrefetchedGroupRead): Promise<void> {
   const groupId = requested.toLowerCase();
-  const key = groupReadKey(groupId);
-  if (readInFlight(key)) return;
-  await coalescedRead(key, () => readLedgerProjection(groupId, prefetched));
+  if (readInFlight(groupReadKey(groupId))) return;
+  await readThenCatchUp(groupId, prefetched);
 }
 
 export function readyMetadataDigest(groupId: string): string | null {
@@ -337,7 +384,7 @@ export function moneyCaughtUp(groupId: string): boolean {
     read.session.isCurrent() &&
     shown !== undefined &&
     money?.kind === "ready" &&
-    shown.group.ledgerVersion <= Math.max(money.lastSeq, read.meta.group.ledgerVersion)
+    shown.group.ledgerVersion <= Math.max(money.lastSeq, read.reachedSeq)
   );
 }
 

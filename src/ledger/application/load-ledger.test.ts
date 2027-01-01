@@ -412,6 +412,16 @@ describe("ledger read", () => {
     expect(result.state.expenses.get(EXPENSE_A)?.current?.versionNo).toBe(1);
   });
 
+  it("reports the version a last page reached to every caller that shares it, past its last fact", async () => {
+    vi.mocked(rpc).mockResolvedValueOnce({ facts: [], ledgerVersion: 7, hasMore: false });
+    const reached: number[] = [];
+    const onReached = (seq: number) => reached.push(seq);
+
+    await Promise.all([loadLedger(GROUP, onReached), loadLedger(GROUP, onReached)]);
+
+    expect(reached).toEqual([7, 7]);
+  });
+
   it("ignores a stale prefetched cursor and reads from the latest cached cursor", async () => {
     await unlockEpoch();
     wireFacts = await buildMembershipFacts();

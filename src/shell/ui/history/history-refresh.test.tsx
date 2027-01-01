@@ -175,7 +175,10 @@ beforeEach(async () => {
   vi.mocked(rpc).mockImplementation(serverRpc);
   vi.mocked(readCachedLedger).mockImplementation(async (id: string) => ledgerNow(id));
   vi.mocked(readCachedContents).mockImplementation(async () => new Map());
-  vi.mocked(loadLedger).mockImplementation((id: string) => fromTheServer(() => ledgerNow(id)));
+  vi.mocked(loadLedger).mockImplementation((id, onReached) => {
+    onReached?.(5);
+    return fromTheServer(() => ledgerNow(id));
+  });
   vi.mocked(loadContentVersions).mockImplementation((id, versions) =>
     fromTheServer(() =>
       versions.map(({ expenseId, versionNo }) => ({

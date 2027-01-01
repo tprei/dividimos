@@ -5,6 +5,7 @@ import {
   expenseVersion,
   groupId,
   ledgerOf,
+  ME_ID,
   ledgerRpc,
   me,
   metadata,
@@ -412,7 +413,7 @@ describe("loadAllGroups", () => {
     }
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, "get_group_ledger_metadata"]);
-    expect(loadLedger).toHaveBeenCalledExactlyOnceWith(bad);
+    expect(loadLedger).toHaveBeenCalledExactlyOnceWith(bad, expect.any(Function));
     const { ledgerRead } = useAppStore.getState();
     expect(ledgerRead[valid]?.kind).toBe("ready");
     expect(ledgerRead[other]?.kind).toBe("ready");
@@ -428,6 +429,110 @@ describe("loadAllGroups", () => {
     await Promise.all(syncs);
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, RPC]);
+  });
+});
+
+describe("a group its reads left behind", () => {
+  const [id] = GROUPS;
+
+  function detailsAt(ledgerVersion: number): SealedGroupLedgerMetadata {
+    const sealed = sealedMetadata(id, { lastActivityAt: ACTIVITIES[0] });
+    return { ...sealed, group: { ...sealed.group, ledgerVersion } };
+  }
+
+  function billsThrough(lastSeq: number): CachedGroupLedger {
+    const later = [
+      { seq: 5, expenseId: "30000000-0000-4000-8000-000000000005", totalCents: 200 },
+      { seq: 6, expenseId: "30000000-0000-4000-8000-000000000006", totalCents: 400 },
+      { seq: 7, expenseId: "30000000-0000-4000-8000-000000000007", totalCents: 600 },
+    ];
+    return ledgerOf(
+      id,
+      null,
+      later.filter(({ seq }) => seq <= lastSeq).map((bill) => expenseVersion({ groupId: id, versionNo: 1, ...bill })),
+    );
+  }
+
+  it("is read again when its details are newer than the ledger its read got", async () => {
+    const { batch, load } = await heldLoad();
+    rpcMock.mockImplementation(async (name, args) =>
+      name === "get_group_ledger_metadata" ? detailsAt(7) : ledgerRpc(name, args),
+    );
+    vi.mocked(loadLedger)
+      .mockImplementationOnce(async (_groupId, onReached) => {
+        onReached?.(5);
+        return billsThrough(5);
+      })
+      .mockImplementation(async (_groupId, onReached) => {
+        onReached?.(7);
+        return billsThrough(7);
+      });
+
+    await readGroup(id);
+    batch.resolve(BATCH);
+    await load;
+
+    await vi.waitFor(() => expect(useAppStore.getState().ledgerRead[id]).toEqual({ kind: "ready", lastSeq: 7 }));
+    const shown = useAppStore.getState().groups[id];
+    expect(shown.recentExpenses.map((bill) => bill.id)).toEqual(
+      expect.arrayContaining(["30000000-0000-4000-8000-000000000006", "30000000-0000-4000-8000-000000000007"]),
+    );
+    expect(shown.balances).toEqual([
+      { kind: "user", participantId: ME_ID, netCents: 1100 },
+      { kind: "user", participantId: PEER, netCents: -1100 },
+    ]);
+  });
+
+  it("is read again when it fails while a load that answers no change is out", async () => {
+    await loadAllGroups();
+    vi.mocked(readCachedLedger).mockImplementation(async (groupId) => ledgerOf(groupId));
+    const { batch, load } = await heldLoad();
+    rpcMock.mockRejectedValueOnce(new RequestError("network"));
+    await expect(readGroup(id)).rejects.toMatchObject({ code: "network" });
+    expect(moneyReads()).toEqual(["error", "ready", "ready"]);
+
+    batch.resolve({ groups: BATCH.groups.map((group) => ({ ...group, change: null })) });
+    await load;
+
+    expect(moneyReads()).toEqual(["ready", "ready", "ready"]);
+  });
+
+  it("is read again when its own read answers an older version than a load brought meanwhile", async () => {
+    const older = Promise.withResolvers<SealedGroupLedgerMetadata>();
+    rpcMock.mockImplementationOnce(async () => older.promise);
+    const own = readGroup(id);
+    vi.mocked(loadLedger).mockImplementation(async (groupId, onReached) => {
+      onReached?.(6);
+      return ledgerOf(groupId);
+    });
+    rpcMock.mockImplementation(async (name, args) => {
+      if (name === "get_group_ledger_metadata") return detailsAt(6);
+      if (name !== RPC) return ledgerRpc(name, args);
+      return {
+        groups: BATCH.groups.map((entry) =>
+          entry.groupId === id && entry.change !== null
+            ? { ...entry, change: { ...entry.change, metadata: detailsAt(6) } }
+            : entry,
+        ),
+      };
+    });
+    useAppStore
+      .getState()
+      .applyLedgerMetadata([
+        { ...metadata(id), group: { ...metadata(id).group, ledgerVersion: 6 }, lastActivityAt: ACTIVITIES[0] },
+      ]);
+    await loadAllGroups();
+    expect(selectMoneyRead(useAppStore.getState(), id)).toBe("loading");
+
+    older.resolve(detailsAt(5));
+    await own;
+
+    await vi.waitFor(() => expect(selectMoneyRead(useAppStore.getState(), id)).toBe("ready"));
+    expect(rpcMock.mock.calls.filter(([name]) => name === "get_group_ledger_metadata")).toHaveLength(2);
+    expect(useAppStore.getState().groups[id].balances).toEqual([
+      { kind: "user", participantId: ME_ID, netCents: 500 },
+      { kind: "user", participantId: PEER, netCents: -500 },
+    ]);
   });
 });
 

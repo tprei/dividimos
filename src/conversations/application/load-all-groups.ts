@@ -107,7 +107,12 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
     }
     const { change, digest } = entry;
     const key = groupReadKey(groupId);
-    if (change === null || currentReadAttempt(key) !== perGroupAtStart.get(key)) continue;
+    if (change === null) {
+      // "No change" is about what was held when asked; a read that failed since then is read again.
+      if (useAppStore.getState().ledgerRead[groupId]?.kind === "error") needsGroupRead.push(groupId);
+      continue;
+    }
+    if (currentReadAttempt(key) !== perGroupAtStart.get(key)) continue;
     changed.push(entry);
     prefetched.set(groupId, {
       snapshot,

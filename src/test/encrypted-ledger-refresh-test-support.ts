@@ -225,8 +225,14 @@ export async function resetLedgerRefreshTest(): Promise<void> {
   vi.mocked(loadContentVersions).mockResolvedValue([
     { groupId: GROUP, expenseId: EXPENSE, versionNo: 1, content: content("Almoço") },
   ]);
-  vi.mocked(loadLedger).mockImplementation(async (id: string) => ledgerOf(id));
-  vi.mocked(loadLedgerFrom).mockImplementation(async (id: string) => ledgerOf(id));
+  vi.mocked(loadLedger).mockImplementation(async (id, onReached) => {
+    onReached?.(5);
+    return ledgerOf(id);
+  });
+  vi.mocked(loadLedgerFrom).mockImplementation(async (id, { page }, onReached) => {
+    onReached?.(page.ledgerVersion);
+    return ledgerOf(id);
+  });
   vi.mocked(resolveAuthorKeys).mockResolvedValue(new Map());
   vi.mocked(savePrefetchedContents).mockResolvedValue();
   vi.mocked(rpc).mockImplementation(ledgerRpc);
