@@ -7,8 +7,8 @@ import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
 import { Button } from "@/shared/ui/button";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
-import type { ShareGesture } from "./share-slider";
 import { SplitShareRow } from "./split-share-row";
+import type { SplitDraftControls } from "./use-split-draft";
 
 export interface SplitPerson {
   id: string;
@@ -27,25 +27,11 @@ export interface SplitEditorProps {
   /** Names the group of rows for assistive tech, e.g. "Quem consumiu". */
   label: string;
   people: readonly SplitPerson[];
-  mode: DivisionMethod;
-  onModeChange: (mode: DivisionMethod) => void;
-  included: readonly string[];
-  onToggle: (id: string) => void;
-  basisPointsById: Readonly<Record<string, number>>;
-  centsById: Readonly<Record<string, number>>;
-  onShareChange: (id: string, value: number, gesture?: ShareGesture) => void;
-  /** Per person, what "Completar" would add (basis points or centavos); absent when nothing. */
-  completable: Readonly<Record<string, number>>;
-  /** Gives the person everything nobody else was given by hand. */
-  onComplete: (id: string) => void;
-  /** Shown only while someone's share was typed by hand. */
-  onSplitEvenly: (() => void) | null;
+  split: SplitDraftControls;
   /** Text when nobody is included, e.g. "Escolha quem pagou." */
   emptyText: string;
   /** Verb for accessible labels: "consumiu" / "pagou". */
   shareVerb: string;
-  /** Total minus what the shares add up to; shown only when nonzero. */
-  remainderCents: number;
   /** Fades who takes no part, when everyone starts in. */
   fadesOut?: boolean;
   /** Brings in someone who is not in the bill yet. */
@@ -61,7 +47,8 @@ const MODE_OPTIONS = [
 ] as const;
 
 export function SplitEditor(props: SplitEditorProps) {
-  const { label, mode, onModeChange, included, onSplitEvenly, onIncludeAll = null, emptyText, remainderCents } = props;
+  const { label, split, onIncludeAll = null, emptyText } = props;
+  const { mode } = split.draft;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 split-typing:hidden">
@@ -71,15 +58,15 @@ export function SplitEditor(props: SplitEditorProps) {
           options={MODE_OPTIONS}
           onChange={(value) => {
             const next = MODE_OPTIONS.find((option) => option.value === value);
-            if (next) onModeChange(next.value);
+            if (next) split.setMode(next.value);
           }}
           className="flex-1 basis-52 large-text:auto-cols-auto"
         />
-        {onSplitEvenly && <SplitShortcut text="Dividir igual" onClick={onSplitEvenly} />}
+        {split.canSplitEvenly && <SplitShortcut text="Dividir igual" onClick={split.splitEvenly} />}
         {onIncludeAll && <SplitShortcut text="Todos" onClick={onIncludeAll} />}
       </div>
       {mode === "equal" ? <EqualTiles {...props} /> : <ShareRows {...props} mode={mode} />}
-      <SplitStatus included={included} emptyText={emptyText} remainderCents={remainderCents} />
+      <SplitStatus split={split} emptyText={emptyText} />
     </div>
   );
 }
@@ -101,8 +88,9 @@ function SplitShortcut({ text, onClick }: { text: string; onClick: () => void })
   );
 }
 
-function EqualTiles({ label, people, included, centsById, fadesOut, onToggle, onAddPerson }: SplitEditorProps) {
-  const amounts = included.map((id) => formatBRL(centsById[id] ?? 0));
+function EqualTiles({ label, people, split, fadesOut, onAddPerson }: SplitEditorProps) {
+  const { included } = split.draft;
+  const amounts = included.map((id) => formatBRL(split.centsById[id] ?? 0));
   return (
     <PersonTileGrid label={label} size="sm" words={[...people.map((person) => person.label), ...amounts]}>
       {people.map((person) => {
@@ -114,8 +102,8 @@ function EqualTiles({ label, people, included, centsById, fadesOut, onToggle, on
             size="sm"
             fadesOut={fadesOut}
             selected={selected}
-            detail={selected ? formatBRL(centsById[person.id] ?? 0) : ""}
-            onPress={() => onToggle(person.id)}
+            detail={selected ? formatBRL(split.centsById[person.id] ?? 0) : ""}
+            onPress={() => split.toggle(person.id)}
           />
         );
       })}
@@ -128,16 +116,11 @@ function ShareRows({
   label,
   people,
   mode,
-  included,
-  basisPointsById,
-  centsById,
-  completable,
+  split,
   shareVerb,
-  onToggle,
-  onShareChange,
-  onComplete,
   onAddPerson,
 }: SplitEditorProps & { mode: Exclude<DivisionMethod, "equal"> }) {
+  const { included, percent } = split.draft;
   return (
     <ul aria-label={label} className="@container divide-y divide-border">
       {people.map((person) => {
@@ -149,13 +132,13 @@ function ShareRows({
             person={person}
             mode={mode}
             selected={selected}
-            basisPoints={basisPointsById[person.id] ?? 0}
-            cents={centsById[person.id] ?? 0}
-            extra={selected ? (completable[person.id] ?? 0) : 0}
+            basisPoints={percent.shares[person.id] ?? 0}
+            cents={split.centsById[person.id] ?? 0}
+            extra={selected ? (split.completable[person.id] ?? 0) : 0}
             shareVerb={shareVerb}
-            onToggle={() => onToggle(person.id)}
-            onShareChange={(value, gesture) => onShareChange(person.id, value, gesture)}
-            onComplete={() => onComplete(person.id)}
+            onToggle={() => split.toggle(person.id)}
+            onShareChange={(value, gesture) => split.setShare(person.id, value, gesture)}
+            onComplete={() => split.complete(person.id)}
           />
         );
       })}
@@ -178,12 +161,9 @@ function ShareRows({
   );
 }
 
-function SplitStatus({
-  included,
-  emptyText,
-  remainderCents,
-}: Pick<SplitEditorProps, "included" | "emptyText" | "remainderCents">) {
-  if (included.length === 0) {
+function SplitStatus({ split, emptyText }: Pick<SplitEditorProps, "split" | "emptyText">) {
+  const { remainderCents } = split;
+  if (split.draft.included.length === 0) {
     return (
       <p role="status" className="px-1 text-xs text-muted-foreground">
         {emptyText}
