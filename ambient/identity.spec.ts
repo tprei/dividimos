@@ -16,80 +16,41 @@ test.beforeAll(async () => {
 
 interface IdentityScan {
   people: number;
-  duplicatedLabels: string[];
-  overflowingNames: string[];
+  badLabels: string[];
+  clippedNames: string[];
 }
 
 /**
- * Reads the balances/transfers area the way a member reads it: the @handle
- * under a name identifies the member, so the text right beside it is that
- * member's visible label. Two different members rendering the exact same
- * label, or one member rendering two different labels, is an identity
- * defect; a name wider than its own box is clipped or pushing its row. The
- * balance legend renders "Primeiro 12,34" per participant, so two identical
- * legends are again two members sharing one label.
+ * Reads the payments the way a member reads them. Every row carries the ids of
+ * the two people in it, and the label of each is the element with the name as
+ * its title. Two people with the same label, or one person with two, is an
+ * identity defect, and so is a name wider than its own box.
  */
 function scanIdentity(): IdentityScan {
-  const sections = document.querySelectorAll(
-    'section[aria-label="Saldo consolidado"], section[aria-label="Transferências"]',
-  );
-  const visible = (el: Element): boolean =>
-    getComputedStyle(el).visibility !== "hidden" && el.getClientRects().length > 0;
+  const badLabels = new Set<string>();
+  const clippedNames = new Set<string>();
+  const labelOf = new Map<string, string>();
+  const ownerOf = new Map<string, string>();
 
-  const duplicated: string[] = [];
-  const overflowing: string[] = [];
-  const handleByLabel = new Map<string, string>();
-  const labelByHandle = new Map<string, string>();
-  const legendCounts = new Map<string, number>();
-
-  for (const section of Array.from(sections)) {
-    for (const el of Array.from(section.querySelectorAll<HTMLElement>("*"))) {
-      if (!visible(el)) continue;
-      // Only leaves carry a person label of their own; a container's text
-      // merges everyone in it.
-      if (el.children.length !== 0) continue;
-
-      const own = (el.textContent ?? "").trim();
-
-      if (/^@[\w.-]+$/.test(own)) {
-        const nameEl = el.previousElementSibling;
-        if (nameEl === null) continue;
-        const name = (nameEl.textContent ?? "").trim();
-        if (name === "") continue;
-        const handle = own.slice(1);
-
-        const otherHandle = handleByLabel.get(name);
-        if (otherHandle !== undefined && otherHandle !== handle) {
-          duplicated.push(`"${name}" renders for @${otherHandle} and @${handle}`);
-        }
-        const otherLabel = labelByHandle.get(handle);
-        if (otherLabel !== undefined && otherLabel !== name) {
-          duplicated.push(`@${handle} renders as "${otherLabel}" and "${name}"`);
-        }
-        handleByLabel.set(name, handle);
-        labelByHandle.set(handle, name);
-
-        if (nameEl.scrollWidth > nameEl.clientWidth) {
-          overflowing.push(
-            `@${handle} "${name}" is ${nameEl.scrollWidth}px in a ${nameEl.clientWidth}px box`,
-          );
-        }
-        continue;
-      }
-
-      if (!own.includes("R$") && /^.+\s\d[\d.]*,\d{2}$/.test(own)) {
-        const count = (legendCounts.get(own) ?? 0) + 1;
-        legendCounts.set(own, count);
-        if (count === 2) duplicated.push(`"${own}" renders for two members`);
-      }
-    }
+  for (const row of document.querySelectorAll('[id^="transfer-"]')) {
+    const ids = row.id.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? [];
+    const names = row.querySelectorAll<HTMLElement>("span[title]");
+    if (ids.length !== 2 || names.length !== 2) badLabels.add(`${row.id} shows ${names.length} names for ${ids.length} people`);
+    ids.forEach((id, index) => {
+      const name = names[index];
+      if (!name) return;
+      const label = (name.textContent ?? "").trim();
+      const before = labelOf.get(id) ?? label;
+      const owner = ownerOf.get(label) ?? id;
+      if (before !== label) badLabels.add(`one person renders as "${before}" and "${label}"`);
+      if (owner !== id) badLabels.add(`"${label}" renders for two people`);
+      labelOf.set(id, label);
+      ownerOf.set(label, id);
+      if (name.scrollWidth > name.clientWidth) clippedNames.add(`"${label}" is ${name.scrollWidth}px in a ${name.clientWidth}px box`);
+    });
   }
 
-  return {
-    people: labelByHandle.size,
-    duplicatedLabels: [...new Set(duplicated)],
-    overflowingNames: overflowing,
-  };
+  return { people: labelOf.size, badLabels: [...badLabels], clippedNames: [...clippedNames] };
 }
 
 /**
@@ -104,12 +65,12 @@ test("[experimental] every member renders one label that fits", async ({ browser
   try {
     await loginInContext(ctx, page, troupe.bots[2], { connection: troupe.env });
     await page.goto(`/app/groups/${troupe.groupId}`);
-    await expect(page.getByRole("tab", { name: "Saldos" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("radio", { name: "Saldos" })).toBeVisible({ timeout: 30_000 });
 
     // A settled group has nothing to read; one expense between two bots
     // gives the area members to render.
     const rows = page.locator('[id^="transfer-"]');
-    await expect(rows.first().or(page.getByText("Tudo liquidado!"))).toBeVisible({
+    await expect(rows.first().or(page.getByRole("heading", { name: "Tudo acertado" }))).toBeVisible({
       timeout: 30_000,
     });
     if ((await rows.count()) === 0) {
@@ -123,8 +84,9 @@ test("[experimental] every member renders one label that fits", async ({ browser
     }
 
     const scan = await page.evaluate(scanIdentity);
-    expect(scan.duplicatedLabels, "one visible label per member").toEqual([]);
-    expect(scan.overflowingNames, "names fit their row").toEqual([]);
+    expect(scan.people, "the payments name somebody").toBeGreaterThan(1);
+    expect(scan.badLabels, "one visible label per member").toEqual([]);
+    expect(scan.clippedNames, "names fit their row").toEqual([]);
     note(`Identidade: ${scan.people} pessoas no acerto, cada uma com um rótulo único e inteiro`);
   } finally {
     await ctx.close();
