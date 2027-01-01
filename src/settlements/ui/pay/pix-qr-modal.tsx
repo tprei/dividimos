@@ -139,6 +139,12 @@ function OpenPixQrModal({
 
   useUnsavedWarning(hasDraft);
 
+  const changeValidity = (valid: boolean) => {
+    setAmountValid(valid);
+    // The QR code would take the place of a text that still has to be fixed.
+    if (!valid) setView("amount");
+  };
+
   const changeAmount = (next: number) => {
     setRequestedCents(next);
     resetCopy();
@@ -213,7 +219,7 @@ function OpenPixQrModal({
                 maxCents={maxCents}
                 amountLocked={busy || unresolvedCents > 0}
                 onChangeAmount={changeAmount}
-                onValidityChange={setAmountValid}
+                onValidityChange={changeValidity}
                 onRetry={live.retry}
               />
               <PixPayFooter

@@ -53,14 +53,18 @@ export function AmountChoice({
   const half = hasHalf(wholeCents) ? halfCents(wholeCents) : null;
   const isOther = valueCents !== wholeCents && valueCents !== half;
 
-  const pick = (cents: number) => {
-    haptics.selectionChanged();
-    onChange(cents);
-    setMode("cards");
-  };
   const reportValidity = (valid: boolean) => {
     setTypedValid(valid);
     onValidityChange?.(valid);
+  };
+  const choose = (cents: number) => {
+    onChange(cents);
+    reportValidity(true);
+  };
+  const pick = (cents: number) => {
+    haptics.selectionChanged();
+    choose(cents);
+    setMode("cards");
   };
   const stopTyping = () => {
     if (valueCents === 0) onChange(wholeCents);
@@ -88,6 +92,8 @@ export function AmountChoice({
           </span>
           <CurrencyInput
             autoFocus={!nothingWhole}
+            // A debt that arrives now leaves the field and its text where they are.
+            onFocus={() => setMode("type")}
             aria-label={label}
             valueCents={valueCents}
             maxCents={maxCents}
@@ -156,7 +162,7 @@ export function AmountChoice({
           <AmountRuler
             maxCents={maxCents}
             valueCents={valueCents}
-            onChange={onChange}
+            onChange={choose}
             label={label}
             disabled={disabled}
           />

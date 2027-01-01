@@ -305,7 +305,7 @@ describe("useWizardSubmit", () => {
     const { result } = renderHook(() =>
       useWizardSubmit({ router, editExpenseId: "exp-edit-1", expectedVersionNo: 2, onStaleVersion, onSaved }),
     );
-    const corrections = { changes: [{ paymentId: "p1", keptCents: 3000 }], holdOn: () => true };
+    const corrections = { changes: [{ paymentId: "p1", keptCents: 3000 }], shown: "João R$ 20,00", holdOn: () => true };
 
     await act(async () => {
       await expect(

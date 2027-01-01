@@ -287,7 +287,11 @@ export function useWizardSubmit({
             const groupId = await expenseGroupId(editExpenseId);
             const isStillWanted = () => isBillAsTapped(session, state);
             await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true), isStillWanted);
-            if (!isStillWanted()) return false;
+            if (!isStillWanted()) {
+              if (corrections !== null && isCurrentDraft(session, state.draftKey, editExpenseId))
+                throw new RequestError("refund_changed");
+              return false;
+            }
             await editSlot.run(
               JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload, corrections }),
               async () =>

@@ -163,6 +163,19 @@ describe("CurrencyInput", () => {
     expect(input).not.toHaveAttribute("aria-invalid");
   });
 
+  it("takes the text that was too high once the limit allows it", () => {
+    const { rerender } = render(<Wrapper maxCents={3000} />);
+    const input = screen.getByTestId("ci");
+    fireEvent.change(input, { target: { value: "30,01" } });
+    rerender(<Wrapper maxCents={3000} />);
+    expect(input).toHaveAttribute("aria-invalid");
+
+    rerender(<Wrapper maxCents={5000} />);
+    expect(input).not.toHaveAttribute("aria-invalid");
+    fireEvent.blur(input);
+    expect(input).toHaveValue("30,01");
+  });
+
   it("never calls onChangeCents for an out-of-range candidate", () => {
     const onChangeCents = vi.fn();
     render(<CurrencyInput valueCents={0} onChangeCents={onChangeCents} maxCents={5000} data-testid="ci" />);

@@ -292,9 +292,16 @@ async function sealPeerSettlement(input: {
   settlementId: string;
   amountCents: number;
   authorId: string;
+  /** A guest's payment goes to whoever records it. */
+  guestId?: string;
 }): Promise<void> {
-  const { server, settlementId, amountCents, authorId } = input;
+  const { server, settlementId, amountCents, authorId, guestId } = input;
+  const parties =
+    guestId === undefined
+      ? { fromKind: "user" as const, fromId: OTHER_ID, toUserId: ME_ID }
+      : { fromKind: "guest" as const, fromId: guestId, toUserId: authorId };
   const author = accountOf(authorId);
+  const allowOverpay = guestId !== undefined;
   const sealed = await sealSettlement({
     metadata: {
       kind: "settlement",
@@ -302,16 +309,14 @@ async function sealPeerSettlement(input: {
       groupId: server.groupId,
       settlementId,
       operationId: settlementId,
-      fromKind: "user",
-      fromId: OTHER_ID,
-      toUserId: ME_ID,
+      ...parties,
       authorId,
       authorGeneration: 1,
       epoch: 1,
       schemaVersion: 1,
       createdAt: AT,
     },
-    money: { v: 1, amountCents, allowOverpay: false },
+    money: { v: 1, amountCents, allowOverpay },
     epochKey: epochSecret,
     signingKey: author.signingKey,
   });
@@ -320,7 +325,7 @@ async function sealPeerSettlement(input: {
   server.facts.push({
     ...sealed,
     seq,
-    allowOverpay: false,
+    allowOverpay,
     bill: null,
     moneyCt: toPgBytea(sealed.moneyCt),
     signature: toPgBytea(sealed.signature),
@@ -329,9 +334,7 @@ async function sealPeerSettlement(input: {
     id: settlementId,
     operationId: settlementId,
     seq,
-    fromKind: "user",
-    fromId: OTHER_ID,
-    toUserId: ME_ID,
+    ...parties,
     authorId,
     voidSeq: null,
   });
