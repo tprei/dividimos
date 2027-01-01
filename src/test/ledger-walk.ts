@@ -38,7 +38,10 @@ export type WalkAction =
       from: number;
       to: number;
       amountCents: number;
+      /** The payer accepted that the receiver may end up owing. */
       allowOverpay: boolean;
+      /** More than the payer owes in the whole group, which the app and the model both refuse. */
+      aboveDebt: boolean;
     }
   | { kind: "void"; key: string; actor: number; targetKey: string };
 
@@ -174,11 +177,15 @@ function factsOf(
   ];
 }
 
+function debtOf(facts: readonly LedgerFact[], participantId: string): number {
+  return -(projectBalances(facts).find((row) => row.participantId === participantId)?.netCents ?? 0);
+}
+
 /**
  * Plans one self-contained journey: `steps` random actions, then settlements
- * until every balance is zero. Actions are legal by construction, so an
- * executor that follows the plan never provokes a validation error from the
- * RPCs; anything the database refuses is a real disagreement.
+ * until every balance is zero. Actions are legal by construction, except the
+ * payments marked `aboveDebt`, so an executor that follows the plan is refused
+ * only there; any other refusal is a real disagreement.
  */
 export function planEpisode(options: PlanOptions): EpisodePlan {
   const { seed, memberCount, steps } = options;
@@ -262,28 +269,28 @@ export function planEpisode(options: PlanOptions): EpisodePlan {
     }
 
     if (transfers.length > 0) {
-      choices.push(() => {
+      const settle = (): WalkAction => {
         const transfer = pick(random, transfers);
         const from = memberIds.indexOf(transfer.fromId);
         const to = memberIds.indexOf(transfer.toId);
-        // Part of the debt, or all of it.
-        const amountCents =
-          random() < 0.4
-            ? Math.max(1, Math.floor(transfer.amountCents * (0.2 + random() * 0.6)))
-            : transfer.amountCents;
-        settlements.push({ key, from, to, amountCents, status: "confirmed" });
-        return { kind: "settle", key, actor: from, from, to, amountCents, allowOverpay: false };
-      });
-      // Overpaying on purpose: the debt flips direction and the closing
-      // settlements have to walk it back.
-      choices.push(() => {
-        const transfer = pick(random, transfers);
-        const from = memberIds.indexOf(transfer.fromId);
-        const to = memberIds.indexOf(transfer.toId);
-        const amountCents = transfer.amountCents + 1 + Math.floor(random() * 500);
-        settlements.push({ key, from, to, amountCents, status: "confirmed" });
-        return { kind: "settle", key, actor: from, from, to, amountCents, allowOverpay: true };
-      });
+        const debt = debtOf(facts(), transfer.fromId);
+        const roll = random();
+        let amountCents = transfer.amountCents;
+        if (roll < 0.2) {
+          amountCents = debt + 1 + Math.floor(random() * 500);
+        } else if (roll < 0.4) {
+          // Everything the payer owes, to one person, who may end up owing: the closing settlements walk that back.
+          amountCents = debt;
+        } else if (roll < 0.6) {
+          amountCents = Math.max(1, Math.floor(transfer.amountCents * (0.2 + random() * 0.6)));
+        }
+        const allowOverpay = amountCents > transfer.amountCents;
+        const aboveDebt = amountCents > debt;
+        if (!aboveDebt) settlements.push({ key, from, to, amountCents, status: "confirmed" });
+        return { kind: "settle", key, actor: from, from, to, amountCents, allowOverpay, aboveDebt };
+      };
+      // Twice, so payments stay as common as the other actions.
+      choices.push(settle, settle);
     }
 
     if (confirmed.length > 0) {
@@ -316,6 +323,7 @@ export function planEpisode(options: PlanOptions): EpisodePlan {
       to,
       amountCents: transfer.amountCents,
       allowOverpay: false,
+      aboveDebt: false,
     });
   }
 
@@ -370,6 +378,8 @@ export function factsAfter(plan: EpisodePlan, count: number, memberIds: readonly
         break;
       }
       case "settle":
+        // The model refuses on its own balances, whatever the plan marked.
+        if (action.amountCents > debtOf(factsOf(expenses, settlements, memberIds), memberIds[action.from])) break;
         settlements.push({
           key: action.key,
           from: action.from,

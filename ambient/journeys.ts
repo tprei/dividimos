@@ -41,7 +41,9 @@ function describeAction(
     case "create":
       return `${who(action.actor)} paid ${formatBRL(action.plan.totalCents)} for "${action.plan.title}", split ${action.plan.participants.length} ways`;
     case "settle":
-      return `${who(action.from)} settled ${formatBRL(action.amountCents)} with ${who(action.to)}`;
+      return action.aboveDebt
+        ? null
+        : `${who(action.from)} settled ${formatBRL(action.amountCents)} with ${who(action.to)}`;
     case "void":
       return `${who(action.actor)} took back a payment that was already recorded`;
     case "delete":

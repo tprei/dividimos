@@ -5,6 +5,8 @@ import { type LedgerFact, projectBalances, projectPairwiseEdges } from "@/test/l
 import type { ExpensePlan, WalkAction } from "@/test/ledger-walk";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expensePayload, expenseHeader } from "@/test/fixtures";
+import { RequestError } from "@/shared/kernel/request-error";
+import type { AppendSettlementInput } from "@/ledger/application/write-inputs";
 
 function payloadOf(
   memberIds: readonly string[],
@@ -17,6 +19,16 @@ function payloadOf(
     userId: memberIds[member],
   }));
   return expensePayload({ participants: refs, shares: [...shares], payers: payers.map((payer) => ({ ...payer })) });
+}
+
+async function expectRefusedAboveDebt(actor: E2eeActor, payment: AppendSettlementInput): Promise<void> {
+  try {
+    await actor.recordSettlement(payment);
+  } catch (error) {
+    if (error instanceof RequestError && error.code === "amount_exceeds_debt") return;
+    throw error;
+  }
+  throw new Error(`a payment of ${payment.amountCents} above the debt was accepted`);
 }
 
 export interface WalkTarget {
@@ -79,7 +91,7 @@ export class WalkRun {
         break;
       }
       case "settle": {
-        const { settlementId } = await actor.recordSettlement({
+        const payment: AppendSettlementInput = {
           groupId,
           settlementId: uuidFor(`settlement:${action.key}`),
           operationId: uuidFor(action.key),
@@ -88,7 +100,12 @@ export class WalkRun {
           toUserId: memberIds[action.to],
           amountCents: action.amountCents,
           allowOverpay: action.allowOverpay,
-        });
+        };
+        if (action.aboveDebt) {
+          await expectRefusedAboveDebt(actor, payment);
+          break;
+        }
+        const { settlementId } = await actor.recordSettlement(payment);
         this.settlements.set(action.key, settlementId);
         break;
       }
