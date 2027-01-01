@@ -306,7 +306,8 @@ function completionBill(): AssignmentBillBreakdown {
   });
 }
 function decryptedCompletion(action: RoomCompletionAction): RoomCompletion {
-  return { roomId: ROOM_ID, bill: completionBill(), seats: [], selfParticipantIndex: 0, action };
+  const guestBills = action.kind === "claim_guest" ? { count: 1, changedAtSeq: 41 } : null;
+  return { roomId: ROOM_ID, bill: completionBill(), seats: [], selfParticipantIndex: 0, action, guestBills };
 }
 
 function guestOpenView(): RoomView {
@@ -553,7 +554,7 @@ describe("RoomPageClient", () => {
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }));
-    expect(mocks.claimGuest).toHaveBeenCalledWith(ROOM_ID);
+    expect(mocks.claimGuest).toHaveBeenCalledWith(ROOM_ID, 41);
     await waitFor(() => {
       expect(router.push).toHaveBeenCalledWith(`/app/bill/${expenseId}`);
     });

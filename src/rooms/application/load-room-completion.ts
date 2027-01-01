@@ -16,6 +16,7 @@ export function readCompletion(roomId: string) {
     "get_assignment_room_ledger_completion",
     {
       p_room_id: roomId,
+      p_completion_version: 2,
       p_member_token: getRoomMemberToken(roomId) ?? undefined,
     },
     decodeRoomLedgerCompletion,
@@ -38,6 +39,7 @@ export async function loadRoomCompletion(roomId: string): Promise<RoomCompletion
     roomId,
     bill: withErasedParticipants({ bill, participantIndexes, roomParticipants: view.room.participants }),
     action: wire.action,
+    guestBills: wire.guestBills,
     seats: participantIndexes,
     selfParticipantIndex:
       participantIndexes.find(({ roomParticipantId }) => roomParticipantId === view.room.selfParticipantId)?.index ??

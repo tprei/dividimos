@@ -344,6 +344,7 @@ const CLAIMABLE_COMPLETION = {
   lifecycle: "active",
   billCt: "\\x01",
   action: { kind: "claim_guest" },
+  guestBills: { count: 1, changedAtSeq: 41 },
 };
 
 describe("assignment room sync", () => {
@@ -1026,10 +1027,10 @@ describe("assignment room sync", () => {
       }),
     );
 
-    await expect(claimRoomGuest(ROOM_ID)).resolves.toEqual(ack);
+    await expect(claimRoomGuest(ROOM_ID, 41)).resolves.toEqual(ack);
     expect(mocks.rpc).toHaveBeenCalledWith(
       "redeem_assignment_room_ledger_guest",
-      { p_room_id: ROOM_ID, p_member_token: memberToken },
+      { p_room_id: ROOM_ID, p_member_token: memberToken, p_shown_at_seq: 41 },
       expect.any(Function),
     );
     expect(mocks.readGroup).toHaveBeenCalledWith(ack.groupId);

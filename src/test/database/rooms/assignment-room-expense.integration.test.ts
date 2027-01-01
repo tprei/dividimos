@@ -54,6 +54,7 @@ async function finalizedLedgerRoom() {
     const completion = actorRpcValue(
       await anon.rpc("get_assignment_room_ledger_completion", {
         p_room_id: room.roomId,
+        p_completion_version: 2,
         p_member_token: guest.memberToken,
       }),
       decodeRoomLedgerCompletion,

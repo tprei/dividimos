@@ -7,7 +7,7 @@ import { claimRoomGuest } from "@/rooms/application/claim-room-guest";
 import { loadRoomCompletion } from "@/rooms/application/load-room-completion";
 import type { RoomCompletion } from "@/rooms/domain/room";
 import { currentSession } from "@/shared/backend/session";
-import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, logSyncFailure, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { RoomEntry } from "./use-room-entry";
 
 /** The recorded expense, and what this person can do with their part of it. */
@@ -78,7 +78,8 @@ export function useRoomCompletion(roomId: string, { setPageError, view }: RoomEn
     let leaving = false;
     try {
       if (action.kind === "claim_guest") {
-        const ack = await claimRoomGuest(roomId);
+        if (completion.guestBills === null) return;
+        const ack = await claimRoomGuest(roomId, completion.guestBills.changedAtSeq);
         if (!session.isCurrent()) return;
         const updated = await loadRoomCompletion(roomId);
         if (!session.isCurrent()) return;
@@ -99,6 +100,14 @@ export function useRoomCompletion(roomId: string, { setPageError, view }: RoomEn
         leaving = true;
         router.push(`/auth/unlock?next=${encodeURIComponent(`/room/${roomId}`)}`);
         return;
+      }
+      if (actionError instanceof RequestError && actionError.code === "refund_changed") {
+        const updated = await loadRoomCompletion(roomId).catch((loadError: unknown) => {
+          logSyncFailure("[assignment-room] the bills could not be read again:", loadError);
+          return null;
+        });
+        if (!session.isCurrent()) return;
+        if (updated) setCompletion(updated);
       }
       setPageError(requestErrorMessage(actionError));
     } finally {

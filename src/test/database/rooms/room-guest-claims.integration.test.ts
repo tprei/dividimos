@@ -13,6 +13,7 @@ import {
   createE2eeActor,
   createTestUsers,
   expectRpcError,
+  guestChangedAtSeq,
   queryRows,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -88,6 +89,7 @@ async function offeredTo(phone: E2eeActor, { roomId, memberToken }: { roomId: st
   const signedOut = actorRpcValue(
     await anonymousVisitor().rpc("get_assignment_room_ledger_completion", {
       p_room_id: roomId,
+      p_completion_version: 2,
       p_member_token: memberToken,
     }),
     decodeRoomLedgerCompletion,
@@ -135,7 +137,8 @@ describe.skipIf(!isIntegrationTestReady)("claiming from the phone that was in th
       await leaveOnlyTheHost(room);
 
       expect(await offeredTo(phone, claim)).toEqual(["sign_in", "unavailable"]);
-      await expect(phone.redeemRoomLedgerGuest(claim)).rejects.toMatchObject({ code: "member_excluded" });
+      const forged = { ...claim, shownAtSeq: await guestChangedAtSeq(guestId) };
+      await expect(phone.redeemRoomLedgerGuest(forged)).rejects.toMatchObject({ code: "member_excluded" });
       expect(await claimedBy(guestId)).toBeNull();
     },
   );
@@ -235,7 +238,8 @@ describe.skipIf(!isIntegrationTestReady)("claiming from the phone that was in th
     const room = await roomWithJoao({ tied: false });
     await leaveOnlyTheHost(room);
     expect(await offeredTo(room.phone, room.claim)).toEqual(["unavailable", "unavailable"]);
-    await expect(room.phone.redeemRoomLedgerGuest(room.claim)).rejects.toMatchObject({ code: "invalid_token" });
+    const forged = { ...room.claim, shownAtSeq: await guestChangedAtSeq(room.guestId) };
+    await expect(room.phone.redeemRoomLedgerGuest(forged)).rejects.toMatchObject({ code: "invalid_token" });
   });
 
   it("offers nothing to somebody who is on a later bill with the guest by account", async () => {
@@ -244,7 +248,8 @@ describe.skipIf(!isIntegrationTestReady)("claiming from the phone that was in th
     const guest = { guestId, displayName: "João 2" };
     await host.createExpense(splitExpense(groupId, [host.userId, stranger.userId, guest], [1_000, 1_000, 1_000]));
     expect(await offeredTo(stranger, claim)).toEqual(["sign_in", "unavailable"]);
-    await expect(stranger.redeemRoomLedgerGuest(claim)).rejects.toMatchObject({ code: "already_participant" });
+    const forged = { ...claim, shownAtSeq: await guestChangedAtSeq(guestId) };
+    await expect(stranger.redeemRoomLedgerGuest(forged)).rejects.toMatchObject({ code: "already_participant" });
   });
 
   it("refuses the phone of somebody tied to a guest from before the room, whose own link still takes every bill once", async () => {

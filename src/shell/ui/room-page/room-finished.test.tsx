@@ -66,6 +66,7 @@ function finishedRoom(action: RoomCompletionAction, payerIndex: number, otherIsG
           seats: [],
           selfParticipantIndex: 0,
           action,
+          guestBills: null,
           bill: roomBill({
             versionNo,
             title: "Bar da esquina",
