@@ -3,10 +3,18 @@ import { isUnknownOutcome, RequestError, type RequestErrorCode } from "@/shared/
 
 type SentWrite<W> = { write: W; running: number; unanswered: boolean };
 
+const everySent: ReadonlyMap<string, unknown>[] = [];
+
+/** A payment, charge, group or room was sent and its answer never came. Only this page knows how to send it again. */
+export function hasUnansweredWrites(): boolean {
+  return everySent.some((sent) => sent.size > 0);
+}
+
 export function createUnansweredWrites<W extends { readonly id: string }>(
   endingCodes: ReadonlySet<RequestErrorCode> = new Set(),
 ) {
   const sent = new Map<string, SentWrite<W>>();
+  everySent.push(sent);
 
   // Leaving the app's screens or switching accounts ends the session. A request it cut off may still have been stored.
   onSessionChange(() => {

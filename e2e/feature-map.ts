@@ -219,6 +219,16 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "home.update",
+    name: "Atualizar um app que ficou aberto",
+    area: "home",
+    reach: [{ route: "/app", controls: ["Início"] }],
+    proofs: [
+      vitest("src/shell/ui/frame/use-app-update.test.tsx", "reloads when the person comes back to it, and not while it is the live version"),
+      vitest("src/shell/ui/frame/use-app-update.test.tsx", "reloads twice for one version at most, and again for the next one"),
+    ],
+  },
+  {
     id: "home.search",
     name: "Buscar grupos, contas e pessoas",
     area: "home",

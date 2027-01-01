@@ -79,6 +79,13 @@ export const chargeAttempts = createDmAttemptStore<TypedExpense>();
 export const splitAttempts = createDmAttemptStore<QuickSplitForm>();
 export const draftAttempts = createDmAttemptStore<TypedExpense>();
 
+/** A bill from a private chat was sent and its answer never came. Only this page still shows it. */
+export function hasUnansweredQuickExpense(): boolean {
+  return [chargeAttempts, splitAttempts, draftAttempts].some((store) =>
+    Object.values(store.getState().entries).some((entry) => entry?.state === "unknown"),
+  );
+}
+
 export function useDmAttempt<V>(store: DmAttemptStore<V>, scope: string | null): DmAttemptEntry<V> | undefined {
   return store((state) => (scope === null ? undefined : state.entries[scope]));
 }

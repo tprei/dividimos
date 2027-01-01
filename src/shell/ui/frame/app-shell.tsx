@@ -17,6 +17,7 @@ import { ShellFrame } from "./shell-frame";
 import { useAccountDeletion } from "./use-account-deletion";
 import { useAccountSession } from "./use-account-session";
 import { useAccountStartup } from "./use-account-startup";
+import { useAppUpdate } from "./use-app-update";
 import { useBootstrapErrors } from "./use-bootstrap-errors";
 import { useNotificationsInbox } from "./use-notifications-inbox";
 import { usePullToRefresh } from "./use-pull-to-refresh";
@@ -59,6 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { deletionBusy, deletionError, finishDeletion } = useAccountDeletion({ signIn });
   const inbox = useNotificationsInbox({ knownGood });
   usePushTapListener();
+  useAppUpdate(screen.pendingHref !== null);
   const pull = usePullToRefresh({
     routeOnUnauthenticated,
     keyboardOpen,

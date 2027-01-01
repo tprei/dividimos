@@ -51,6 +51,15 @@ const DEADLINE_MS: Partial<Record<keyof Functions, number>> = {
   register_device: DEVICE_APPROVAL_DEADLINE_MS,
 };
 
+const READ = /^(bootstrap|find|get|list)_/;
+
+let writing = 0;
+
+/** Something is on its way to the server, so a reload could cut it off. */
+export function isWriting(): boolean {
+  return writing > 0;
+}
+
 type VersionedConversation = Extract<
   Functions["get_ledger_conversation"],
   { Args: { p_chat_version: number } }
@@ -147,6 +156,20 @@ async function withLedgerDeadline(
 }
 
 export async function rpc<T, Fn extends keyof Functions = keyof Functions>(
+  name: Fn,
+  args: FunctionArgs<Fn>,
+  decode: (raw: unknown) => ValidationResult<T, WireIssue>,
+): Promise<T> {
+  if (READ.test(name)) return send(name, args, decode);
+  writing += 1;
+  try {
+    return await send(name, args, decode);
+  } finally {
+    writing -= 1;
+  }
+}
+
+async function send<T, Fn extends keyof Functions>(
   name: Fn,
   args: FunctionArgs<Fn>,
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
