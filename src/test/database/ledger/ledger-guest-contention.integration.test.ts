@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { raceOnGroupLock, whileHoldingGroupLock } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { prepareActorClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
+import { changedAtSeqOf, prepareActorClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createE2eeActor, createTestUsers, memberStatuses, queryRows, withPg } from "@/test/integration-helpers";
@@ -47,13 +47,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
     return { owner, claimant, rivals, groupId, guestId, expenseId: expense.expenseId, credential };
   }
 
-  async function resolveReady(actor: E2eeActor, token: string): Promise<void> {
-    expect((await resolveActorClaim(actor.client, token)).status).toBe("ready");
-  }
-
-  async function dispatchRedeem(actor: E2eeActor, token: string): Promise<{ ok: boolean; message: string }> {
+  async function dispatchRedeem(
+    actor: E2eeActor,
+    token: string,
+    p_shown_at_seq: number,
+  ): Promise<{ ok: boolean; message: string }> {
     try {
-      const value = await actor.client.rpc("redeem_ledger_guest_claim", { p_token: token });
+      const value = await actor.client.rpc("redeem_ledger_guest_claim", { p_token: token, p_shown_at_seq });
       return { ok: value.error === null, message: value.error?.message ?? "" };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -130,14 +130,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
   it("fails the claim with invalid_token when a revoke commits while the claim waits on the group lock", async () => {
     const { owner, claimant, groupId, guestId, credential } = await guestWithClaimant();
-    await resolveReady(claimant, credential.token);
+    const shown = await changedAtSeqOf(claimant.client, credential.token);
 
     const claim = await whileHoldingGroupLock(
       databaseUrl,
       {
         groupId,
         queryContains: "redeem_ledger_guest_claim",
-        send: () => dispatchRedeem(claimant, credential.token),
+        send: () => dispatchRedeem(claimant, credential.token, shown),
       },
       async (holder) => {
         await holder.query("select set_config('request.jwt.claim.sub', $1, true)", [owner.userId]);
@@ -153,7 +153,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
   it("fails the old token with invalid_token when a rotation commits while the claim waits, then the new token claims", async () => {
     const { owner, claimant, groupId, guestId, credential } = await guestWithClaimant();
-    await resolveReady(claimant, credential.token);
+    const shown = await changedAtSeqOf(claimant.client, credential.token);
     const { proof, wraps } = await owner.prepareKeyring({
       groupId,
       epoch: 2,
@@ -165,7 +165,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
       {
         groupId,
         queryContains: "redeem_ledger_guest_claim",
-        send: () => dispatchRedeem(claimant, credential.token),
+        send: () => dispatchRedeem(claimant, credential.token, shown),
       },
       async (holder) => {
         await holder.query("select set_config('request.jwt.claim.sub', $1, true)", [owner.userId]);
@@ -200,7 +200,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
   it("fails the claim with invalid_token when the token expires while the claim waits on the group lock", async () => {
     const { owner, claimant, groupId, guestId, credential } = await guestWithClaimant();
-    await resolveReady(claimant, credential.token);
+    const shown = await changedAtSeqOf(claimant.client, credential.token);
     await withPg((client) =>
       client.query(
         "update guest_credentials.ledger_claim_tokens " +
@@ -214,7 +214,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
       {
         groupId,
         queryContains: "redeem_ledger_guest_claim",
-        send: () => dispatchRedeem(claimant, credential.token),
+        send: () => dispatchRedeem(claimant, credential.token, shown),
       },
       async (holder) => {
         const expired = await holder
@@ -248,7 +248,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
 
   it("fails the claim with invalid_token when an edit removes the guest while the claim waits on the group lock", async () => {
     const { owner, claimant, groupId, guestId, expenseId, credential } = await guestWithClaimant();
-    await resolveReady(claimant, credential.token);
+    const shown = await changedAtSeqOf(claimant.client, credential.token);
     const withoutGuest = { ...lunchExpense(groupId, [owner.userId]), expenseId, expectedVersionNo: 1 };
     const { args } = await owner.prepareEdit(withoutGuest);
 
@@ -257,7 +257,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted guest claims under forced lo
       {
         groupId,
         queryContains: "redeem_ledger_guest_claim",
-        send: () => dispatchRedeem(claimant, credential.token),
+        send: () => dispatchRedeem(claimant, credential.token, shown),
       },
       async (holder) => {
         await holder.query("select set_config('request.jwt.claim.sub', $1, true)", [owner.userId]);

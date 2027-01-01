@@ -1173,6 +1173,8 @@ isOneToOne: false
 { Args: { "p_room_id": string }; Returns: Json
                            },
 "get_assignment_room_ledger_completion":
+{ Args: { "p_completion_version": number,"p_member_token"?: string,"p_room_id": string }; Returns: Json
+                           } |
 { Args: { "p_member_token"?: string,"p_room_id": string }; Returns: Json
                            },
 "get_device_approval":
@@ -1367,6 +1369,8 @@ isOneToOne: false
                            },
 "redeem_assignment_room_ledger_guest":
 { Args: { "p_member_token": string,"p_room_id": string }; Returns: Json
+                           } |
+{ Args: { "p_member_token": string,"p_room_id": string,"p_shown_at_seq": number }; Returns: Json
                            },
 "redeem_ledger_guest_claim":
 { Args: { "p_token": string }; Returns: Json

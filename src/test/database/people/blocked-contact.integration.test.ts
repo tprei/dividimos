@@ -10,7 +10,7 @@ import {
   sendSealedFixture,
 } from "@/test/chat-fixture";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { changedAtSeqOf, prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createDm, createKeyedGroup, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
@@ -434,9 +434,8 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
     ).send();
     await rpcOk(brunoActor.client, "block_user", { p_user_id: ana.id });
 
-    expect(await rpcErrorCode(brunoActor.client, "redeem_ledger_guest_claim", { p_token: claim.token })).toBe(
-      "member_excluded",
-    );
+    const args = { p_token: claim.token, p_shown_at_seq: await changedAtSeqOf(brunoActor.client, claim.token) };
+    expect(await rpcErrorCode(brunoActor.client, "redeem_ledger_guest_claim", args)).toBe("member_excluded");
     expect(
       await countRows("select count(*) from ledger_guests where id = $1 and claimed_by is not null", [guestId]),
     ).toBe(0);

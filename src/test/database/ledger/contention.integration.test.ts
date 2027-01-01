@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { raceOnGroupLock, whileHoldingGroupLock } from "@/test/db-race-barrier";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { changedAtSeqOf, prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -76,14 +76,15 @@ describe.skipIf(!isIntegrationTestReady)("ledger RPCs under forced lock contenti
 
   it("lets exactly one of two concurrent claimants win the same token", async () => {
     const { groupId, guestId, token, claimant, rival } = await guestWithClaimant({ rivalIsMember: false });
+    const args = { p_token: token, p_shown_at_seq: await changedAtSeqOf(claimant.client, token) };
 
     const { result, contention } = await raceOnGroupLock(
       databaseUrl,
       { groupId, queryContains: ["redeem_ledger_guest_claim"] },
       () =>
         Promise.allSettled([
-          claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token }),
-          rival.client.rpc("redeem_ledger_guest_claim", { p_token: token }),
+          claimant.client.rpc("redeem_ledger_guest_claim", args),
+          rival.client.rpc("redeem_ledger_guest_claim", args),
         ]),
     );
 
@@ -108,13 +109,14 @@ describe.skipIf(!isIntegrationTestReady)("ledger RPCs under forced lock contenti
   it("fails the claim with invalid_token when a non-creator member revokes during the lock wait, and balances stay unchanged", async () => {
     const { owner, claimant, rival, groupId, guestId, token } = await guestWithClaimant({ rivalIsMember: true });
     const balancesBefore = (await expectActorsAgree([owner], groupId)).balances;
+    const args = { p_token: token, p_shown_at_seq: await changedAtSeqOf(claimant.client, token) };
 
     const claim = await whileHoldingGroupLock(
       databaseUrl,
       {
         groupId,
         queryContains: "redeem_ledger_guest_claim",
-        send: () => claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token }),
+        send: () => claimant.client.rpc("redeem_ledger_guest_claim", args),
       },
       async (holder) => {
         await holder.query("select set_config('request.jwt.claim.sub', $1, true)", [rival.userId]);

@@ -14,7 +14,7 @@ import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { readFixtureBootstrap } from "@/test/chat-fixture";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { prepareActorClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
+import { changedAtSeqOf, prepareActorClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
 import { createDm, createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 
@@ -195,9 +195,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     const credential = await ledgerTokenRow(guestId);
     const before = await owner.history(expense.expenseId);
 
-    expect(await expectRpcError(excluded.client.rpc("redeem_ledger_guest_claim", { p_token: token }))).toBe(
-      "member_excluded",
-    );
+    const args = { p_token: token, p_shown_at_seq: await changedAtSeqOf(excluded.client, token) };
+    expect(await expectRpcError(excluded.client.rpc("redeem_ledger_guest_claim", args))).toBe("member_excluded");
     expect(await ledgerTokenRow(guestId)).toEqual(credential);
     expect(await owner.history(expense.expenseId)).toEqual(before);
     const rows = await queryRows(
@@ -206,10 +205,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
       [guestId, groupId, bruno.id],
     );
     expect(rows).toEqual([{ claimed_by: null, member: false }]);
-    const ack = actorRpcValue(
-      await claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token }),
-      decodeMutationAck,
-    );
+    const ack = actorRpcValue(await claimant.client.rpc("redeem_ledger_guest_claim", args), decodeMutationAck);
     expect(ack.groupId).toBe(groupId);
   });
 
@@ -219,8 +215,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     const groupId = await createDm(ana, bruno.id);
     const { guestId, issue } = await guestOnBill(owner, groupId, [ana.id]);
     const credential = await (await prepareActorClaim(owner, issue)).send();
+    const shown = await changedAtSeqOf(anonymousVisitor(), credential.token);
     expect(
-      await expectRpcError(authenticateAs(carla).rpc("redeem_ledger_guest_claim", { p_token: credential.token })),
+      await expectRpcError(
+        authenticateAs(carla).rpc("redeem_ledger_guest_claim", { p_token: credential.token, p_shown_at_seq: shown }),
+      ),
     ).toBe("invalid_operation");
     await partner.claimGuest(credential);
     expect((await partner.sync(groupId)).guestClaims.get(guestId)).toBe(bruno.id);
@@ -313,8 +312,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     const owner = await createE2eeActor(ana);
     const { issue } = await guestOnBill(owner, groupId, [ana.id]);
     const credential = await (await prepareActorClaim(owner, issue)).send();
-    expect(await expectRpcError(owner.client.rpc("redeem_ledger_guest_claim", { p_token: credential.token }))).toBe(
-      "already_participant",
-    );
+    const args = { p_token: credential.token, p_shown_at_seq: await changedAtSeqOf(owner.client, credential.token) };
+    expect(await expectRpcError(owner.client.rpc("redeem_ledger_guest_claim", args))).toBe("already_participant");
   });
 });
