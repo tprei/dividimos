@@ -25,7 +25,7 @@ import {
   type CachedFact,
 } from "@/ledger/infrastructure/ledger-cache";
 import { type CachedGroupLedger } from "../domain/fold";
-import { queueGroupSync } from "./group-sync-queue";
+import { queueGroupSync, type GroupLedgerSync } from "./group-sync-queue";
 import {
   factAuthor,
   factSeq,
@@ -152,11 +152,11 @@ async function runGroupSync(
   minSeq: number | null,
   prefetched: PrefetchedLedgerPage | null,
   onAsk: () => void,
-): Promise<CachedGroupLedger> {
+): Promise<GroupLedgerSync> {
   const session = currentSession();
   const cached = await readCachedLedger(groupId);
   if (!session.isCurrent()) {
-    return cached ?? emptyEntry(groupId);
+    return syncedSoFar(cached ?? emptyEntry(groupId));
   }
   let entry = cached ?? emptyEntry(groupId);
   const readPage = (afterSeq: number) => {
@@ -174,26 +174,26 @@ async function runGroupSync(
   };
   let afterSeq = ledgerCursor(cached);
   let page = prefetched !== null && prefetched.afterSeq === afterSeq ? prefetched.page : await readPage(afterSeq);
-  if (!session.isCurrent()) return entry;
+  if (!session.isCurrent()) return syncedSoFar(entry);
   // Watermarks only grow, so a lower page means the group was rolled back. A single read can lag another tab's
   // cache write, so the cache is dropped only when a second read at the same cursor agrees.
   if (page.ledgerVersion < entry.lastSeq) {
     const confirm = await readPage(afterSeq);
-    if (!session.isCurrent()) return entry;
+    if (!session.isCurrent()) return syncedSoFar(entry);
     if (confirm.ledgerVersion < entry.lastSeq) {
       await deleteCachedLedger(groupId);
-      if (!session.isCurrent()) return entry;
+      if (!session.isCurrent()) return syncedSoFar(entry);
       entry = emptyEntry(groupId);
       afterSeq = 0;
       page = await readPage(afterSeq);
-      if (!session.isCurrent()) return entry;
+      if (!session.isCurrent()) return syncedSoFar(entry);
     } else {
       page = confirm;
     }
   }
   for (;;) {
     const facts = await toCachedFacts(page.facts);
-    if (!session.isCurrent()) return entry;
+    if (!session.isCurrent()) return syncedSoFar(entry);
     const authorKeys = await resolveAuthorKeys(
       facts.flatMap((fact): AuthorKeyRef[] => {
         const factGroupId =
@@ -204,7 +204,7 @@ async function runGroupSync(
         return author === null ? [] : [author];
       }),
     );
-    if (!session.isCurrent()) return entry;
+    if (!session.isCurrent()) return syncedSoFar(entry);
     const keys: LedgerFactKeys = {
       epochKey,
       authorKey: (authorId, authorGeneration) => authorKeys.get(`${authorId}:${authorGeneration}`) ?? null,
@@ -215,7 +215,7 @@ async function runGroupSync(
     for (const fact of facts) {
       const decrypted = await openLedgerFact(fact, keys);
       const readable = decrypted !== null && (await signerIsKnown(decrypted));
-      if (!session.isCurrent()) return entry;
+      if (!session.isCurrent()) return syncedSoFar(entry);
       if (!readable) {
         blockedAtSeq = factSeq(fact);
         break;
@@ -224,7 +224,7 @@ async function runGroupSync(
       folded.push(fact);
     }
     const nothingNew = entry === cached && opened.length === 0 && blockedAtSeq === cached.blockedAtSeq;
-    if (nothingNew) return entry;
+    if (nothingNew) return syncedWith(entry, page);
     entry = {
       foldVersion: FOLD_VERSION,
       groupId,
@@ -233,14 +233,23 @@ async function runGroupSync(
       blockedAtSeq,
     };
     await writeCachedLedger(entry, folded);
-    if (!session.isCurrent()) return entry;
+    if (!session.isCurrent()) return syncedSoFar(entry);
     if (blockedAtSeq !== null || page.facts.length === 0 || !page.hasMore) break;
     if (minSeq !== null && entry.lastSeq >= minSeq) break;
     afterSeq = entry.lastSeq;
     page = await readPage(afterSeq);
-    if (!session.isCurrent()) return entry;
+    if (!session.isCurrent()) return syncedSoFar(entry);
   }
-  return entry;
+  return syncedWith(entry, page);
+}
+
+function syncedSoFar(ledger: CachedGroupLedger): GroupLedgerSync {
+  return { ledger, reachedSeq: ledger.lastSeq };
+}
+
+/** A last page proves its version was read, even when no fact sits at that position. */
+function syncedWith(ledger: CachedGroupLedger, page: LedgerSincePage): GroupLedgerSync {
+  return { ledger, reachedSeq: ledger.blockedAtSeq === null && !page.hasMore ? page.ledgerVersion : ledger.lastSeq };
 }
 
 function emptyEntry(groupId: string): CachedGroupLedger {
@@ -251,7 +260,7 @@ function enqueueGroupSync(
   groupId: string,
   minSeq: number | null,
   prefetched: PrefetchedLedgerPage | null,
-): Promise<CachedGroupLedger> {
+): Promise<GroupLedgerSync> {
   return queueGroupSync({
     groupId,
     minSeq,
@@ -260,17 +269,31 @@ function enqueueGroupSync(
   });
 }
 
-export function loadLedger(groupId: string): Promise<CachedGroupLedger> {
-  return enqueueGroupSync(groupId, null, null);
+async function loadLedgerWith(
+  groupId: string,
+  prefetched: PrefetchedLedgerPage | null,
+  onReached: ((reachedSeq: number) => void) | undefined,
+): Promise<CachedGroupLedger> {
+  const { ledger, reachedSeq } = await enqueueGroupSync(groupId, null, prefetched);
+  onReached?.(reachedSeq);
+  return ledger;
 }
 
-export function loadLedgerFrom(groupId: string, prefetched: PrefetchedLedgerPage): Promise<CachedGroupLedger> {
-  return enqueueGroupSync(groupId, null, prefetched);
+export function loadLedger(groupId: string, onReached?: (reachedSeq: number) => void): Promise<CachedGroupLedger> {
+  return loadLedgerWith(groupId, null, onReached);
+}
+
+export function loadLedgerFrom(
+  groupId: string,
+  prefetched: PrefetchedLedgerPage,
+  onReached?: (reachedSeq: number) => void,
+): Promise<CachedGroupLedger> {
+  return loadLedgerWith(groupId, prefetched, onReached);
 }
 
 export async function loadLedgerThrough(groupId: string, minSeq: number): Promise<CachedGroupLedger> {
   const session = currentSession();
-  const entry = await enqueueGroupSync(groupId, minSeq, null);
+  const { ledger: entry } = await enqueueGroupSync(groupId, minSeq, null);
   session.assertCurrent();
   if (entry.lastSeq >= minSeq) return entry;
   if (entry.blockedAtSeq !== null) throw new RequestError("group_locked");
