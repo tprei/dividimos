@@ -14,6 +14,7 @@ import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { SectionCard } from "@/shared/ui/section-card";
+import { useRetry } from "@/shared/ui/use-retry";
 import { useAppStore } from "@/store/app-store";
 import { CHARGES_READ_KEY } from "@/store/read-keys";
 import { IDLE_READ } from "@/shared/kernel/read-state";
@@ -54,13 +55,7 @@ export function ChargeHistoryList() {
     await loadCharges();
   }, []);
 
-  const [retrying, setRetrying] = useState(false);
-  const retry = useCallback(() => {
-    setRetrying(true);
-    void load()
-      .catch(() => {})
-      .finally(() => setRetrying(false));
-  }, [load]);
+  const { retrying, retry } = useRetry(() => load().catch(() => {}));
 
   useEffect(() => {
     void load().catch(() => {
@@ -109,7 +104,7 @@ export function ChargeHistoryList() {
         <SyncErrorState
           message={requestErrorMessage(new RequestError(read.code))}
           retrying={retrying}
-          onRetry={retry}
+          onRetry={() => retry(null)}
         />
       ) : charges.length === 0 ? (
         <EmptyState

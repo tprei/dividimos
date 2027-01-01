@@ -5,15 +5,19 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import { departedMembersOf, memberOf } from "@/groups/domain/membership";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 
+interface PersonOnBill {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  isGuest: boolean;
+}
+
 export interface ExpensePeople {
   invitedUserIds: Set<string>;
   /** The name of an account, or of a guest who is or was on the bill. */
   nameOf: (personId: string) => string;
   avatarUrlOf: (userId: string) => string | null;
-  participantName: (participantIndex: number) => string;
-  participantId: (index: number) => string;
-  participantAvatarUrl: (participantIndex: number) => string | null;
-  participantIsGuest: (participantIndex: number) => boolean;
+  personAt: (participantIndex: number) => PersonOnBill;
 }
 
 export function useExpensePeople({
@@ -33,6 +37,7 @@ export function useExpensePeople({
     }
     return ids;
   }, [members]);
+
   const payloadParticipants = detail?.current.payload.participants;
 
   const personOf = useCallback(
@@ -62,52 +67,18 @@ export function useExpensePeople({
 
   const avatarUrlOf = useCallback((userId: string): string | null => personOf(userId)?.avatarUrl ?? null, [personOf]);
 
-  const userIdAt = useCallback(
-    (participantIndex: number): string | undefined => {
+  const personAt = useCallback(
+    (participantIndex: number): PersonOnBill => {
+      const participant = detail?.participants.find((person) => person.participantIndex === participantIndex);
+      const id = participant?.user?.id ?? participant?.guest?.id ?? `${expenseId}:${participantIndex}`;
       const ref = payloadParticipants?.[participantIndex];
-      return ref?.kind === "user" ? ref.userId : undefined;
+      if (ref?.kind === "user") {
+        return { id, name: nameOf(ref.userId), avatarUrl: avatarUrlOf(ref.userId), isGuest: false };
+      }
+      return { id, name: ref?.displayName ?? "Alguém", avatarUrl: null, isGuest: ref !== undefined };
     },
-    [payloadParticipants],
+    [detail, payloadParticipants, expenseId, nameOf, avatarUrlOf],
   );
 
-  const participantName = useCallback(
-    (participantIndex: number): string => {
-      const userId = userIdAt(participantIndex);
-      if (userId !== undefined) return nameOf(userId);
-      const ref = payloadParticipants?.[participantIndex];
-      return ref?.kind === "guest" ? ref.displayName : "Alguém";
-    },
-    [payloadParticipants, userIdAt, nameOf],
-  );
-
-  const participantId = useCallback(
-    (index: number): string => {
-      const participant = detail?.participants.find((person) => person.participantIndex === index);
-      return participant?.user?.id ?? participant?.guest?.id ?? `${expenseId}:${index}`;
-    },
-    [detail, expenseId],
-  );
-
-  const participantAvatarUrl = useCallback(
-    (participantIndex: number): string | null => {
-      const userId = userIdAt(participantIndex);
-      return userId === undefined ? null : avatarUrlOf(userId);
-    },
-    [userIdAt, avatarUrlOf],
-  );
-
-  const participantIsGuest = useCallback(
-    (participantIndex: number): boolean => payloadParticipants?.[participantIndex]?.kind === "guest",
-    [payloadParticipants],
-  );
-
-  return {
-    invitedUserIds,
-    nameOf,
-    avatarUrlOf,
-    participantName,
-    participantId,
-    participantAvatarUrl,
-    participantIsGuest,
-  };
+  return { invitedUserIds, nameOf, avatarUrlOf, personAt };
 }

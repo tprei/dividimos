@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./tucano.module.css";
 
 const OUTRAASA =
@@ -14,23 +14,13 @@ const OLHOS =
 
 export function Tucano() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.outraasa}>
-        <Image src={OUTRAASA} alt="" width={56} height={142} decoding="sync" />
-      </span>
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={303} height={251} decoding="sync" />
-      </span>
-      <span className={styles.asa}>
-        <Image src={ASA} alt="" width={62} height={144} decoding="sync" />
-      </span>
-      <span className={styles.cabeca}>
-        <Image src={CABECA} alt="" width={141} height={175} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={111} height={34} decoding="sync" />
-        </span>
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.outraasa} src={OUTRAASA} width={56} height={142} />
+      <Layer className={styles.corpo} src={CORPO} width={303} height={251} />
+      <Layer className={styles.asa} src={ASA} width={62} height={144} />
+      <Layer className={styles.cabeca} src={CABECA} width={141} height={175}>
+        <Layer className={styles.olhos} src={OLHOS} width={111} height={34} />
+      </Layer>
+    </Piece>
   );
 }

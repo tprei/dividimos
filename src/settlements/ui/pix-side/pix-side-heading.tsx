@@ -3,21 +3,16 @@ import type { RefObject } from "react";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import type { PaymentMode } from "@/settlements/domain/payment-pair";
+import type { PaymentPerson } from "@/settlements/domain/settlement-people";
 import { cn } from "@/shared/ui/cn";
 import { DialogTitle } from "@/shared/ui/dialog";
 import { PIX_SIDE_COPY } from "./pix-side-copy";
 import styles from "./pix-side.module.css";
 
-export interface PixSidePerson {
-  id: string;
-  name: string;
-  avatarUrl: string | null;
-}
-
 export interface PixSideHeadingProps {
   mode: PaymentMode;
-  me: PixSidePerson;
-  other: PixSidePerson & { guest: boolean };
+  me: PaymentPerson;
+  other: PaymentPerson & { guest: boolean };
   titleRef: RefObject<HTMLHeadingElement | null>;
 }
 

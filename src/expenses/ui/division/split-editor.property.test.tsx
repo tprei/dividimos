@@ -39,19 +39,9 @@ function Harness({ total, mode, included }: HarnessProps) {
       <SplitEditor
         label="Quem consumiu"
         people={PEOPLE}
-        mode={split.draft.mode}
-        onModeChange={split.setMode}
-        included={split.draft.included}
-        onToggle={split.toggle}
-        basisPointsById={split.draft.percent.shares}
-        centsById={split.centsById}
-        onShareChange={split.setShare}
-        completable={split.completable}
-        onComplete={split.complete}
-        onSplitEvenly={split.canSplitEvenly ? split.splitEvenly : null}
+        split={split}
         emptyText="Escolha quem consumiu."
         shareVerb="consumiu"
-        remainderCents={split.remainderCents}
       />
       <output aria-label="Parcelas">
         {JSON.stringify({

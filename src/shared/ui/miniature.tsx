@@ -7,26 +7,7 @@ import { cn } from "@/shared/ui/cn";
 import { useImpactSound } from "@/shared/ui/use-impact-sound";
 import styles from "./miniature.module.css";
 
-export type MiniatureKind =
-  | "bau"
-  | "cadeado"
-  | "cadeira"
-  | "capivara"
-  | "caramelo"
-  | "celular"
-  | "chave"
-  | "chinelo"
-  | "cofrinho"
-  | "kombi"
-  | "lupa"
-  | "maquininha"
-  | "notinha"
-  | "orelhao"
-  | "papo"
-  | "pizza"
-  | "tucano";
-
-const LOADERS: Record<MiniatureKind, () => Promise<{ default: ComponentType }>> = {
+const LOADERS = {
   bau: () => import("@/shared/ui/miniatures/bau").then((m) => ({ default: m.Bau })),
   cadeado: () => import("@/shared/ui/miniatures/cadeado").then((m) => ({ default: m.Cadeado })),
   cadeira: () => import("@/shared/ui/miniatures/cadeira").then((m) => ({ default: m.Cadeira })),
@@ -44,7 +25,9 @@ const LOADERS: Record<MiniatureKind, () => Promise<{ default: ComponentType }>> 
   papo: () => import("@/shared/ui/miniatures/papo").then((m) => ({ default: m.Papo })),
   pizza: () => import("@/shared/ui/miniatures/pizza").then((m) => ({ default: m.Pizza })),
   tucano: () => import("@/shared/ui/miniatures/tucano").then((m) => ({ default: m.Tucano })),
-};
+} satisfies Record<string, () => Promise<{ default: ComponentType }>>;
+
+export type MiniatureKind = keyof typeof LOADERS;
 
 const Blank = () => null;
 const Loading = () => <i data-loading="" />;

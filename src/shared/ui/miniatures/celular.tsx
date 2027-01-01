@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./celular.module.css";
 
 const CORPO =
@@ -10,17 +10,11 @@ const BOTAO =
 
 export function Celular() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={213} height={339} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={127} height={43} decoding="sync" />
-        </span>
-        <span className={styles.botao}>
-          <Image src={BOTAO} alt="" width={116} height={63} decoding="sync" />
-        </span>
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.corpo} src={CORPO} width={213} height={339}>
+        <Layer className={styles.olhos} src={OLHOS} width={127} height={43} />
+        <Layer className={styles.botao} src={BOTAO} width={116} height={63} />
+      </Layer>
+    </Piece>
   );
 }

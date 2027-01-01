@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BRAND } from "@/shared/kernel/brand";
 import { buttonVariants } from "@/shared/ui/button-variants";
 import { cn } from "@/shared/ui/cn";
-import { PublicLink, PublicPage } from "@/shared/ui/public-page";
+import { PublicLink, PublicPage, PublicSection } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Excluir sua conta do Dividimos",
@@ -30,8 +30,7 @@ export default async function ExcluirContaPage({ searchParams }: { searchParams:
       )}
 
       <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground/90">
-        <section>
-          <h2 className="text-base font-semibold">Como excluir</h2>
+        <PublicSection title="Como excluir">
           <ol className="mt-2 list-inside list-decimal space-y-1 text-muted-foreground">
             <li>Entre no Dividimos, abra Configurações e toque em “Excluir sua conta do Dividimos”.</li>
             <li>
@@ -45,28 +44,25 @@ export default async function ExcluirContaPage({ searchParams }: { searchParams:
           >
             Entrar para excluir minha conta
           </a>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">O que é apagado</h2>
+        <PublicSection title="O que é apagado">
           <p className="mt-2 text-muted-foreground">
             Seu nome, e-mail, foto, chave Pix e preferências são apagados ou anonimizados. Você sai dos grupos, seus
             links de convite são desativados e suas mensagens aparecem como “Mensagem apagada”, de “Conta excluída”.
             Quem entrou com Apple também tem a autorização do Dividimos revogada na Apple ID.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">O que fica</h2>
+        <PublicSection title="O que fica">
           <p className="mt-2 text-muted-foreground">
             Contas divididas, pagamentos e o histórico financeiro compartilhado são mantidos para não alterar os saldos
             das outras pessoas. Nomes de convidados que você não assumiu ficam como foram escritos, mesmo que alguém
             tenha digitado o seu nome. Registros de denúncias podem ser mantidos para análise de segurança.
           </p>
-        </section>
+        </PublicSection>
 
-        <section>
-          <h2 className="text-base font-semibold">Precisa de ajuda?</h2>
+        <PublicSection title="Precisa de ajuda?">
           <p className="mt-2 text-muted-foreground">
             A exclusão não pode ser desfeita. Se você entrar de novo com o mesmo Google ou a mesma Apple ID, uma nova
             conta será criada.
@@ -75,7 +71,7 @@ export default async function ExcluirContaPage({ searchParams }: { searchParams:
             Fale com <PublicLink href={`mailto:${BRAND.contact}`}>{BRAND.contact}</PublicLink>. Analisamos sua
             solicitação em até 7 dias.
           </p>
-        </section>
+        </PublicSection>
       </div>
     </PublicPage>
   );

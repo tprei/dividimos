@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./chinelo.module.css";
 
 const SOLA =
@@ -8,14 +8,10 @@ const OLHOS =
 
 export function Chinelo() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.sola}>
-        <Image src={SOLA} alt="" width={212} height={346} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={131} height={45} decoding="sync" />
-        </span>
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.sola} src={SOLA} width={212} height={346}>
+        <Layer className={styles.olhos} src={OLHOS} width={131} height={45} />
+      </Layer>
+    </Piece>
   );
 }

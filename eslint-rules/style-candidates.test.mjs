@@ -1,36 +1,12 @@
 // Policy tests for the style candidate scanner on its own, without any rule.
-// A probe rule records the candidate groups each style sink yields; expected
-// groups are written as literals. Run with:
+// Expected groups are written as literals. Run with:
 //
 //   node --test eslint-rules/style-candidates.test.mjs
 
 import { strict as assert } from "node:assert";
-import { Linter } from "eslint";
-import tsParser from "@typescript-eslint/parser";
 import { test } from "node:test";
-import { scanCandidates, visitStyleSinks } from "./style-candidates.mjs";
-
-function sinkGroups(code) {
-  const groups = [];
-  const probe = {
-    meta: { type: "problem", schema: [] },
-    create(context) {
-      return visitStyleSinks(context, (candidates) => {
-        groups.push(candidates.map((candidate) => candidate.raw));
-      });
-    },
-  };
-  const messages = new Linter().verify(code, {
-    plugins: { probe: { rules: { probe } } },
-    languageOptions: {
-      parser: tsParser,
-      parserOptions: { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } },
-    },
-    rules: { "probe/probe": "error" },
-  });
-  assert.deepEqual(messages, []);
-  return groups;
-}
+import { scanCandidates } from "./style-candidates.mjs";
+import { rawSinkGroups } from "./test-support.mjs";
 
 function flat(groups) {
   return new Set(groups.flat());
@@ -69,7 +45,7 @@ test("scanCandidates keeps brackets, parens and quotes balanced", () => {
 });
 
 test("sinks ignore forwarded props, CSS modules and non-style attributes", () => {
-  const groups = sinkGroups(`
+  const groups = rawSinkGroups(`
     import styles from "./a.module.css";
     const shell = "grid gap-2";
     export function A({ className }: { className?: string }) {
@@ -84,7 +60,7 @@ test("sinks ignore forwarded props, CSS modules and non-style attributes", () =>
 });
 
 test("an aliased cn scans its static arguments next to a forwarded prop", () => {
-  const groups = sinkGroups(`
+  const groups = rawSinkGroups(`
     import { cn as cx } from "@/shared/ui/cn";
     export function A({ className }: { className?: string }) {
       return <div className={cx(className, "grid", "gap-2")} />;
@@ -94,7 +70,7 @@ test("an aliased cn scans its static arguments next to a forwarded prop", () => 
 });
 
 test("a const conditional yields one group per branch", () => {
-  const groups = sinkGroups(`
+  const groups = rawSinkGroups(`
     import { clsx } from "clsx";
     const speed = cond ? "delay-100" : "delay-200";
     export const A = () => <div className={clsx("flex", speed)} />;
@@ -106,7 +82,7 @@ test("a const conditional yields one group per branch", () => {
 });
 
 test("as-const class maps and cva variants are read at their definition", () => {
-  const mapped = sinkGroups(`
+  const mapped = rawSinkGroups(`
     const DOT = { busy: "bg-primary", idle: "bg-muted" } as const;
     export const A = ({ busy }: { busy: boolean }) => (
       <div className={DOT[busy ? "busy" : "idle"]} />
@@ -114,7 +90,7 @@ test("as-const class maps and cva variants are read at their definition", () => 
   `);
   assert.deepEqual(flat(mapped), new Set(["bg-primary", "bg-muted"]));
 
-  const variants = sinkGroups(`
+  const variants = rawSinkGroups(`
     import { cva } from "class-variance-authority";
     const badge = cva("flex", { variants: { tone: { warn: "text-destructive" } } });
     export const A = () => <div className={badge({ tone: "warn" })} />;
@@ -123,7 +99,7 @@ test("as-const class maps and cva variants are read at their definition", () => 
 });
 
 test("clsx objects contribute their keys, never their values", () => {
-  const groups = sinkGroups(`
+  const groups = rawSinkGroups(`
     import { cn } from "@/shared/ui/cn";
     export const A = ({ open, mode }: { open: boolean; mode: string }) => (
       <div className={cn({ "opacity-100": open, sm: mode })} />

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Layer, Piece } from "@/shared/ui/miniatures/piece";
 import styles from "./maquininha.module.css";
 
 const PAPEL =
@@ -10,17 +10,11 @@ const OLHOS =
 
 export function Maquininha() {
   return (
-    <span className={styles.piece}>
-      <i className={styles.ground} />
-      <span className={styles.papel}>
-        <Image src={PAPEL} alt="" width={164} height={266} decoding="sync" />
-      </span>
-      <span className={styles.corpo}>
-        <Image src={CORPO} alt="" width={281} height={401} decoding="sync" />
-        <span className={styles.olhos}>
-          <Image src={OLHOS} alt="" width={124} height={51} decoding="sync" />
-        </span>
-      </span>
-    </span>
+    <Piece ground={styles.ground}>
+      <Layer className={styles.papel} src={PAPEL} width={164} height={266} />
+      <Layer className={styles.corpo} src={CORPO} width={281} height={401}>
+        <Layer className={styles.olhos} src={OLHOS} width={124} height={51} />
+      </Layer>
+    </Piece>
   );
 }

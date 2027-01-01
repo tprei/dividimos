@@ -64,7 +64,7 @@ export function ReceiptItemRow({
   onAmountChange,
   onRemove,
 }: ReceiptItemRowProps) {
-  const { item, amountText } = row;
+  const { item } = row;
   const id = `receipt-item-${index}`;
   const itemLabel = item.description.trim() || "item";
   const amountIssue = showsProblems ? amountProblem(row) : null;
@@ -88,11 +88,8 @@ export function ReceiptItemRow({
       {open ? (
         <ReceiptItemEditor
           id={id}
-          name={item.description}
+          row={row}
           itemLabel={itemLabel}
-          amountText={amountText}
-          quantity={item.quantity}
-          unitPriceCents={amountProblem(row) === null ? item.unitPriceCents : null}
           nameErrorId={nameErrorId}
           amountErrorId={amountErrorId}
           problems={problems}

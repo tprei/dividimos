@@ -2,10 +2,9 @@
 
 import { Users2 } from "lucide-react";
 import { useState } from "react";
-import { PayerSplit } from "@/expenses/ui/division/payer-split";
+import { payerChoices, PayerSplit } from "@/expenses/ui/division/payer-split";
 import type { SplitPerson } from "@/expenses/ui/division/split-editor";
 import { CheckLine } from "@/expenses/ui/wizard/check-line";
-import { payerChoices, payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { eachPart } from "@/expenses/ui/wizard/share-text";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -44,7 +43,7 @@ export function PayerLine({ form, open, onOpenChange }: PayerLineProps) {
       }}
     >
       {paidTogether || together ? (
-        <PayerSplit {...payerSplitProps(payers, candidates)} />
+        <PayerSplit payers={candidates} split={payers} />
       ) : (
         <PersonTileGrid
           label="Quem pagou"

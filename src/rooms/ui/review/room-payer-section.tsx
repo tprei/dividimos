@@ -13,9 +13,9 @@ interface RoomPayerSectionProps extends PayerSplitProps {
 }
 
 /** "Quem pagou": the ways of splitting a payment, or a plain statement when only one person could have paid. */
-export function RoomPayerSection({ totalCents, totalNote, ...split }: RoomPayerSectionProps) {
+export function RoomPayerSection({ totalCents, totalNote, payers, split }: RoomPayerSectionProps) {
   const titleId = useId();
-  const canPay = split.payers.filter(({ whyNot }) => whyNot === undefined);
+  const canPay = payers.filter(({ whyNot }) => whyNot === undefined);
   const sole = canPay.length === 1 ? canPay[0] : null;
   const totalLabel = totalNote ? `Total ${totalNote}` : "Total";
 
@@ -44,7 +44,7 @@ export function RoomPayerSection({ totalCents, totalNote, ...split }: RoomPayerS
           <Money cents={totalCents} className="shrink-0 text-base" />
         </div>
       ) : (
-        <PayerSplit {...split} />
+        <PayerSplit payers={payers} split={split} />
       )}
     </section>
   );
