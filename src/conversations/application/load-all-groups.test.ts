@@ -483,6 +483,35 @@ describe("a group its reads left behind", () => {
     ]);
   });
 
+  it("is read again when its details change while the load that has its new bills is out", async () => {
+    await loadAllGroups();
+    const { batch, load } = await heldLoad();
+    const held = useAppStore.getState().groups[id];
+    useAppStore.setState(({ groups }) => ({ groups: { ...groups, [id]: { ...held, unreadCount: 1 } } }));
+    rpcMock.mockImplementation(async (name, args) =>
+      name === "get_group_ledger_metadata" ? detailsAt(7) : ledgerRpc(name, args),
+    );
+    vi.mocked(loadLedger).mockImplementation(async (_groupId, onReached) => {
+      onReached?.(7);
+      return billsThrough(7);
+    });
+
+    batch.resolve({
+      groups: BATCH.groups.map((entry) =>
+        entry.groupId === id && entry.change !== null
+          ? { ...entry, change: { ...entry.change, metadata: detailsAt(7) } }
+          : entry,
+      ),
+    });
+    await load;
+
+    await vi.waitFor(() => expect(useAppStore.getState().ledgerRead[id]).toEqual({ kind: "ready", lastSeq: 7 }));
+    expect(useAppStore.getState().groups[id].balances).toEqual([
+      { kind: "user", participantId: ME_ID, netCents: 1100 },
+      { kind: "user", participantId: PEER, netCents: -1100 },
+    ]);
+  });
+
   it("is read again when it fails while a load that answers no change is out", async () => {
     await loadAllGroups();
     vi.mocked(readCachedLedger).mockImplementation(async (groupId) => ledgerOf(groupId));

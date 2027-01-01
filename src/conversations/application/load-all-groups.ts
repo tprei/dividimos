@@ -5,6 +5,7 @@ import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-me
 import { rpc } from "@/shared/backend/rpc";
 import {
   drainGroups,
+  hearGroupVersion,
   moneyCaughtUp,
   publishReadFailure,
   readyMetadataDigest,
@@ -91,7 +92,10 @@ async function readAllGroups(run: AllGroupsRun, early: AllGroupsAsk | null): Pro
   }
 
   const answered = new Map<string, AllGroupsEntry>();
-  for (const group of answer.groups) answered.set(group.groupId, group);
+  for (const group of answer.groups) {
+    answered.set(group.groupId, group);
+    if (group.change !== null) hearGroupVersion(group.groupId, group.change.metadata.group.ledgerVersion);
+  }
   const changed: AllGroupsEntry[] = [];
   const needsGroupRead: string[] = [];
   const prefetched = new Map<string, PrefetchedGroupRead>();
@@ -175,6 +179,13 @@ function readGroupsLeftBehind(leftBehind: Set<string>): void {
       continue;
     void readGroup(groupId).catch(() => undefined);
   }
+}
+
+/** Reads a group its own read left behind, after the loads under way, which may still bring it. */
+export function readLeftBehindGroup(groupId: string): void {
+  const loads = loadsBySession.get(currentSession());
+  if (loads !== undefined && loads.underWay > 0) loads.leftBehind.add(groupId);
+  else readGroupsLeftBehind(new Set([groupId]));
 }
 
 async function askAllGroups(session: Session, groupIds: readonly string[]): Promise<AllGroupsAsk | null> {

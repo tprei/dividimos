@@ -25,6 +25,7 @@ import {
   loadLedgerFrom,
 } from "@/ledger/application/load-ledger";
 import { invalidateReadAttempts } from "@/store/read-status";
+import { startNewSession } from "@/shared/backend/session";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
 import { signedInUser, person, membership, openedMetadata } from "@/test/store-fixtures";
@@ -211,6 +212,7 @@ export async function ledgerRpc(name: unknown, args: unknown): Promise<unknown> 
 
 export async function resetLedgerRefreshTest(): Promise<void> {
   vi.clearAllMocks();
+  startNewSession();
   invalidateReadAttempts();
   useAppStore.getState().reset();
   useAppStore.setState({ me });

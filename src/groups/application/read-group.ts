@@ -18,7 +18,7 @@ import { getSupabase } from "@/shared/backend/rpc";
 import { RequestError } from "@/shared/kernel/request-error";
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { deleteCachedLedger, readCachedContents, readCachedLedger } from "@/ledger/infrastructure/ledger-cache";
-import { groupHasNewEvents, groupMoneyPublished } from "@/groups/application/group-read-connections";
+import { groupHasNewEvents, groupLeftBehind, groupMoneyPublished } from "@/groups/application/group-read-connections";
 import { openGroupMetadata } from "./open-group-metadata";
 import { hasStagedFacts, optimisticContents, optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { projectGroup, RECENT_EXPENSES, type GroupProjection } from "@/groups/domain/group-view";
@@ -80,6 +80,7 @@ type ReadyMetadata = {
 const readyMetadata = new Map<string, ReadyMetadata>();
 const overlayPublishes = new Map<string, number>();
 const followUpReads = new WeakMap<Session, Set<string>>();
+const heardVersions = new WeakMap<Session, Map<string, number>>();
 
 /**
  * Call in the same tick as the drop: a read fetched before the removal must not resurrect the group.
@@ -307,28 +308,18 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
 }
 
 /**
- * Reads a group once more when a read left its money behind the version shown. Once per group and version, so a
- * server that keeps answering an older one cannot cause a loop.
+ * Asks for a group once more when a read left its money behind. Once per group and version, so a server that keeps
+ * answering an older one cannot cause a loop.
  */
 function readAgainIfBehind(groupId: string, session: Session): void {
-  const { me, groups, ledgerRead } = useAppStore.getState();
-  const shown = groups[groupId];
-  const kind = ledgerRead[groupId]?.kind;
-  if (
-    !session.isCurrent() ||
-    shown === undefined ||
-    !isAcceptedMember(shown.members, me?.id) ||
-    kind === "locked" ||
-    kind === "error" ||
-    moneyCaughtUp(groupId) ||
-    readInFlight(groupReadKey(groupId))
-  )
+  const shown = useAppStore.getState().groups[groupId];
+  if (!session.isCurrent() || shown === undefined || moneyCaughtUp(groupId) || readInFlight(groupReadKey(groupId)))
     return;
   const asked = followUpReads.get(session) ?? new Set<string>();
-  const version = `${groupId}:${shown.group.ledgerVersion}`;
+  const version = `${groupId}:${newestVersionOf(shown, session)}`;
   if (asked.has(version)) return;
   followUpReads.set(session, asked.add(version));
-  void readGroup(groupId).catch(() => undefined);
+  groupLeftBehind.call(groupId);
 }
 
 /** Answers with the read itself; the check for a follow-up runs beside it. */
@@ -373,7 +364,18 @@ export function readyMetadataDigest(groupId: string): string | null {
   return entry.digest.value;
 }
 
-/** Whether the money shown was read as ready no earlier than the group's metadata, which a bootstrap can move ahead. */
+/** Remembers the version an answer brought, so an answer that is not used still gets the group read. */
+export function hearGroupVersion(groupId: string, ledgerVersion: number): void {
+  const session = currentSession();
+  const heard = heardVersions.get(session) ?? new Map<string, number>();
+  heardVersions.set(session, heard.set(groupId, Math.max(heard.get(groupId) ?? 0, ledgerVersion)));
+}
+
+function newestVersionOf({ group }: GroupSnapshot, session: Session): number {
+  return Math.max(group.ledgerVersion, heardVersions.get(session)?.get(group.id) ?? 0);
+}
+
+/** Whether the money shown was read as ready no earlier than the newest version of the group any answer brought. */
 export function moneyCaughtUp(groupId: string): boolean {
   const read = readyMetadata.get(groupId);
   const { groups, ledgerRead } = useAppStore.getState();
@@ -384,7 +386,7 @@ export function moneyCaughtUp(groupId: string): boolean {
     read.session.isCurrent() &&
     shown !== undefined &&
     money?.kind === "ready" &&
-    shown.group.ledgerVersion <= Math.max(money.lastSeq, read.reachedSeq)
+    newestVersionOf(shown, read.session) <= Math.max(money.lastSeq, read.reachedSeq)
   );
 }
 
