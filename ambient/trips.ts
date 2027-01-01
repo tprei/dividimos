@@ -126,7 +126,6 @@ export type TripStep =
       from: number;
       to: number;
       amount: (ctx: TripModelContext) => number;
-      allowOverpay?: boolean;
     }
   | { key: string; kind: "void"; actor: number; targetKey: string }
   | { key: string; kind: "settleAll" }
@@ -348,7 +347,6 @@ async function recordSettlement(
   fromMember: number,
   toMember: number,
   amountCents: number,
-  allowOverpay: boolean,
 ): Promise<void> {
   const id = factId(ctx.groupId, key);
   const fromId = ctx.members[fromMember].id;
@@ -356,7 +354,7 @@ async function recordSettlement(
   const signer = await ctx.troupe.actorFor(ctx.members[actor].id);
   await signer.recordSettlement({
     groupId: ctx.groupId, settlementId: id, operationId: id, fromKind: "user",
-    fromId, toUserId, amountCents, allowOverpay,
+    fromId, toUserId, amountCents, allowOverpay: false,
   });
   ctx.state.settlements.push({
     settlementId: id, operationId: id, fromUserId: fromId, toUserId, amountCents, status: "confirmed",
@@ -479,7 +477,6 @@ export async function runPendingSteps(
           step.from,
           step.to,
           amountCents,
-          step.allowOverpay ?? false,
         );
         if (ctx.notesLeft > 0) {
           note(
@@ -510,7 +507,7 @@ export async function runPendingSteps(
           const from = memberIndexOf(ctx, transfer.fromId);
           const to = memberIndexOf(ctx, transfer.toId);
           const key = `close-${closeSettlementCount(ctx)}`;
-          await recordSettlement(ctx, from, key, from, to, transfer.amountCents, false);
+          await recordSettlement(ctx, from, key, from, to, transfer.amountCents);
           executed += 1;
           rebuildFacts(ctx.state);
           await verifyAgainstProduction(ctx, key);

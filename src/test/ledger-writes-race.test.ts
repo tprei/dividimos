@@ -158,7 +158,7 @@ describe("encrypted mutations under interleaved responses", () => {
     );
   });
 
-  it("retains an overpay settlement after an accepted ack, rolls back its overlay and reports fact_rejected", async () => {
+  it("refuses a payment that a rival one turned into an overpayment, stores nothing and rolls back its overlay", async () => {
     runSeq += 1;
     const groupId = uuid(2, runSeq);
     const expenseId = uuid(3, runSeq);
@@ -184,11 +184,11 @@ describe("encrypted mutations under interleaved responses", () => {
         toUserId: ME_ID,
         amountCents: 5_000,
       }),
-    ).rejects.toMatchObject({ code: "fact_rejected", cause: "settlement_overpay" });
+    ).rejects.toMatchObject({ code: "amount_exceeds_debt", cause: "settlement_overpay" });
     await awaitProjectionRefreshes();
 
     const cached = await readCachedLedger(groupId);
-    expect(cached?.state.settlements.get(operationId)).toMatchObject({ valid: false, reason: "settlement_overpay" });
+    expect([...(cached?.state.settlements.keys() ?? [])]).toEqual([rivalId]);
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
     expect(useAppStore.getState().groups[groupId]?.settlements.map(({ id }) => id)).toEqual([rivalId]);
     expect(notified).toEqual([]);
