@@ -740,6 +740,7 @@ export const features: Feature[] = [
       vitest("src/expenses/ui/wizard/people-picker.test.tsx", "offers the group's guests with the typed name, told apart, and always a new one"),
       vitest("src/app/app/bill/new/draft-without-amount.test.tsx", "can be saved in the group it was opened from, with a guest"),
       synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
+      synthetic("guest-journey", "a guest goes from a new bill to their own account"),
       synthetic("expense-payer-cleanup", "removing a guest deletes guest/share references and preserves the valid registered payer when total is unchanged (#495 item 25)"),
     ],
   },
@@ -772,6 +773,8 @@ export const features: Feature[] = [
       { route: "/app/bills", controls: ["Mostrar ações da conta", "Excluir conta"] },
     ],
     proofs: [
+      synthetic("guest-journey", "a guest goes from a new bill to their own account"),
+      synthetic("guest-trip", "a guest goes through a trip as one person, and is on every bill with an account at the end"),
       vitest("src/app/app/bill/new/guest-paid-more.test.tsx", "gives a guest back what a lowered bill no longer asks, and saves it with their payment corrected"),
       vitest("src/settlements/ui/pay/use-guest-correction.test.tsx", "sends the viewer to whoever has the money, and corrects nothing"),
       vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "corrects the payment and deletes in one write, and changes neither when it fails"),
@@ -804,6 +807,7 @@ export const features: Feature[] = [
     area: "guests",
     reach: [{ route: "/claim", controls: ["Entrar pra confirmar", "Confirmar minha parte"] }],
     proofs: [
+      synthetic("guest-journey", "a guest goes from a new bill to their own account"),
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
       synthetic("guest-claim-keyring", "somebody claims a guest while the host is adding their account and is charged once"),
       vitest("src/app/app/bill/new/claimed-guest-account.test.tsx", "saves the bill with the account of the second of three guests, who shared one dish and its service fee"),
