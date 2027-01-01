@@ -69,7 +69,7 @@ export const amountChoiceExamples: ExampleSet = {
     },
     {
       id: "debt-arrives",
-      title: "A debt that arrives after an amount over R$ 50,00 was typed",
+      title: "A debt that arrives after R$ 60,00 was typed, which the limit of R$ 50,00 refused",
       render: () => <DebtArrives />,
     },
     { id: "tiny", title: "Too small to halve", render: () => <Demo maxCents={150} tone="negative" /> },

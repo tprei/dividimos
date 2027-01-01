@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { cn } from "@/shared/ui/cn";
 
@@ -99,6 +99,18 @@ export function CurrencyInput({
   useEffect(() => {
     onValidityChange?.(!isInvalid);
   }, [isInvalid, onValidityChange]);
+
+  const readAgain = useEffectEvent(() => {
+    const cents = override === null ? null : parseBrazilianToCents(override);
+    if (cents === null || cents > upper) return;
+    setOverride(null);
+    setCommittedCents(cents);
+    onChangeCents(cents);
+  });
+  // The limit can move while the text stays, and then an amount that was too high may be fine.
+  useEffect(() => {
+    readAgain();
+  }, [upper]);
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {

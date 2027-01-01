@@ -453,6 +453,30 @@ describe("PixQrModal", () => {
     expect(mocks.openPixCode).toHaveBeenCalledTimes(2);
   });
 
+  it("doesn't record an amount that was being corrected when the code is tried again", async () => {
+    const onMarkPaid = vi.fn().mockResolvedValue(undefined);
+    const again = Promise.withResolvers<typeof codeFor>();
+    mocks.openPixCode.mockRejectedValueOnce(new PixRequestError(500, "Erro ao processar chave Pix do destinatário"));
+    mocks.openPixCode.mockReturnValueOnce(again.promise);
+    seedLiveGroup(5000, -5000);
+    render(<PixQrModal {...defaultProps} mode="collect" onMarkPaid={onMarkPaid} />);
+    await screen.findByText("Não foi possível gerar o código Pix");
+    fireEvent.click(screen.getByRole("button", { name: /^Outro valor/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "30,00" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "30,001" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Tentar de novo/i }));
+    expect(await screen.findByRole("button", { name: "Já recebi" })).toBeDisabled();
+    await act(async () => again.resolve(codeFor));
+    expect(screen.getByRole("button", { name: "Já recebi" })).toBeDisabled();
+    expect(screen.getByRole("textbox")).toHaveValue("30,001");
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "35,00" } });
+    fireEvent.click(await readyButton(/^Já recebi$/));
+    await waitFor(() => expect(onMarkPaid).toHaveBeenCalledExactlyOnceWith(3500, expect.any(String)));
+  });
+
   it("waits for a group that is still catching up instead of calling it an error", async () => {
     act(() => {
       useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } });

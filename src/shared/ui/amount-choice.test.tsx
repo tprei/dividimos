@@ -29,8 +29,8 @@ function setup(maxCents = 17238) {
       />
     );
   }
-  render(<Harness />);
-  return { onChange, onValidityChange, user: userEvent.setup() };
+  const { unmount } = render(<Harness />);
+  return { onChange, onValidityChange, unmount, user: userEvent.setup() };
 }
 
 describe("AmountChoice", () => {
@@ -108,36 +108,64 @@ describe("AmountChoice", () => {
     expect(onChange).toHaveBeenLastCalledWith(700);
   });
 
-  it("starts over at the whole amount when it takes the field away while the text can't be used", async () => {
-    const onValidityChange = vi.fn();
-    const onChange = vi.fn();
-    const choice = (wholeCents: number) => (
-      <AmountChoice
-        maxCents={5000}
-        wholeCents={wholeCents}
-        valueCents={9000}
-        onChange={onChange}
-        onValidityChange={onValidityChange}
-        tone="negative"
-        label="Valor do pagamento"
-        leftLabel="Depois disso, faltam"
-      />
-    );
-    const { rerender, unmount } = render(choice(0));
-    const field = screen.getByRole("textbox", { name: "Valor do pagamento" });
-    const user = userEvent.setup();
-    await user.clear(field);
-    await user.type(field, "90");
+  describe("when a debt arrives while the amount is typed", () => {
+    function Typing({ maxCents, wholeCents, onValidityChange }: Record<"maxCents" | "wholeCents", number> & Report) {
+      const [cents, setCents] = useState(0);
+      return (
+        <>
+          <AmountChoice
+            maxCents={maxCents}
+            wholeCents={wholeCents}
+            valueCents={cents}
+            onChange={setCents}
+            onValidityChange={onValidityChange}
+            tone="negative"
+            label="Valor do pagamento"
+            leftLabel="Depois disso, faltam"
+          />
+          <output>{cents}</output>
+        </>
+      );
+    }
+    type Report = { onValidityChange: (valid: boolean) => void };
+
+    it("keeps the text, and takes it once the new limit allows it", async () => {
+      const onValidityChange = vi.fn();
+      const { rerender } = render(<Typing maxCents={3000} wholeCents={0} onValidityChange={onValidityChange} />);
+      await userEvent.setup().type(screen.getByRole("textbox"), "30,01");
+      expect(onValidityChange).toHaveBeenLastCalledWith(false);
+
+      rerender(<Typing maxCents={3000} wholeCents={2000} onValidityChange={onValidityChange} />);
+      expect(screen.getByRole("textbox")).toHaveValue("30,01");
+      expect(onValidityChange).toHaveBeenLastCalledWith(false);
+
+      rerender(<Typing maxCents={5000} wholeCents={2000} onValidityChange={onValidityChange} />);
+      expect(screen.getByRole("textbox")).toHaveValue("30,01");
+      expect(onValidityChange).toHaveBeenLastCalledWith(true);
+      expect(screen.getByRole("status")).toHaveTextContent(/^3001$/);
+    });
+
+    it("offers the whole debt at once when nobody typed yet", () => {
+      const { rerender } = render(<Typing maxCents={3000} wholeCents={0} onValidityChange={vi.fn()} />);
+      rerender(<Typing maxCents={5000} wholeCents={2000} onValidityChange={vi.fn()} />);
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Tudo R$${NBSP}20,00` })).toBeInTheDocument();
+    });
+  });
+
+  it("only calls an amount usable again when the person picks one, not when the field goes away", async () => {
+    const { onValidityChange, user, unmount } = setup();
+    await user.click(screen.getByRole("button", { name: /^Outro valor/ }));
+    await user.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
+    await user.clear(screen.getByRole("textbox"));
+    await user.type(screen.getByRole("textbox"), "30,001");
+    expect(onValidityChange).toHaveBeenLastCalledWith(false);
+    unmount();
     expect(onValidityChange).toHaveBeenLastCalledWith(false);
 
-    rerender(choice(2000));
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(onValidityChange).toHaveBeenLastCalledWith(true);
-    expect(onChange).toHaveBeenLastCalledWith(2000);
-
-    onValidityChange.mockClear();
-    unmount();
-    expect(onValidityChange).toHaveBeenCalledExactlyOnceWith(true);
+    const again = setup();
+    await again.user.click(screen.getByRole("button", { name: /^Metade/ }));
+    expect(again.onValidityChange).toHaveBeenLastCalledWith(true);
   });
 
   it("offers no half of a tiny amount", () => {

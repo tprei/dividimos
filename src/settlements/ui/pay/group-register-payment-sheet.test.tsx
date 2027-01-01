@@ -303,7 +303,7 @@ describe("GroupRegisterPaymentSheet", () => {
     });
   });
 
-  it("registers the debt that arrives while the typed amount was too high", async () => {
+  it("registers the typed amount once the debt that arrives allows it, and never puts another in its place", async () => {
     oweInGroup(3000);
     const onConfirm = vi.fn();
     const sheet = (counterparty: GroupPaymentCounterparty) => (
@@ -323,13 +323,13 @@ describe("GroupRegisterPaymentSheet", () => {
 
     act(() => oweInGroup(5000));
     rerender(sheet({ ...DAVE, owedByMeCents: 2000 }));
-    await user.click(screen.getByRole("button", { name: `Tudo R$${NBSP}20,00` }));
-    await user.click(screen.getByRole("button", { name: `Registrar R$${NBSP}20,00` }));
+    expect(screen.getByRole("textbox", { name: "Valor do pagamento" })).toHaveValue("30,01");
+    await user.click(screen.getByRole("button", { name: `Registrar R$${NBSP}30,01` }));
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith({
       counterpartyId: "user-dave",
       payerIsSelf: true,
-      amountCents: 2000,
-      allowOverpay: false,
+      amountCents: 3001,
+      allowOverpay: true,
     });
   });
 

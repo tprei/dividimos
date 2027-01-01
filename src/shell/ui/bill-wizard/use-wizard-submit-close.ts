@@ -60,10 +60,18 @@ export function useWizardSubmitClose({
       submit(() => planGroup({ meId: me.id, defaultGroupName }), corrections);
     const readBill = () => {
       const draft = useDraftStore.getState();
-      const { id: expenseId, groupId } = draft.expense ?? {};
+      const { id: expenseId, groupId, recordedVersionNo } = draft.expense ?? {};
       if (activeEditId === null || expenseId !== activeEditId || !groupId) return null;
       const built = buildExpensePayload(withoutBystanders(draft), draft.occurredOn ?? todayIsoDate());
-      return built.ok ? { groupId, expenseId, ...built.value, save: send } : null;
+      if (!built.ok) return null;
+      return {
+        groupId,
+        expenseId,
+        versionNo: effectiveBaseVersionNo ?? recordedVersionNo,
+        ...built.value,
+        save: send,
+        onOtherVersion: () => void handleStaleVersion(),
+      };
     };
     if (!askToCorrect(readBill)) void send();
   };

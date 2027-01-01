@@ -19,6 +19,8 @@ import { useAppStore } from "@/store/app-store";
 export interface ChangedBill {
   groupId: string;
   expenseId: string;
+  /** The version the person started from. */
+  versionNo: number | undefined;
   /** The bill as it will be saved. */
   header: ExpenseHeader;
   payload: ExpensePayload;
@@ -27,6 +29,8 @@ export interface ChangedBill {
    * fails with `refund_changed`, when somebody would get other money back than what they read here.
    */
   save: (corrections?: AgreedCorrections) => Promise<unknown>;
+  /** Tells the person that somebody saved another version meanwhile. */
+  onOtherVersion: () => void;
 }
 
 /** The bill as it is at this moment. It changes by itself while the question is open, such as when a guest claims. */
@@ -96,7 +100,14 @@ export function useGuestCorrection(): GuestCorrection {
   }
 
   async function correctOwnPart(asked: Question) {
-    await correctPayments(asked.bill.groupId, asked.agreed);
+    const { groupId, expenseId, versionNo, onOtherVersion } = asked.bill;
+    const outcome = await correctPayments(groupId, asked.agreed, { expenseId, versionNo });
+    if (outcome === "bill_changed") {
+      haptics.error();
+      setOpen(false);
+      onOtherVersion();
+      return;
+    }
     haptics.success();
     assertSameBill(asked);
     const next = questionFor(asked.readBill);

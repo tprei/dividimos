@@ -7,7 +7,14 @@ import { useAppStore } from "@/store/app-store";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { useGuestCorrection } from "./use-guest-correction";
 
-const mocks = vi.hoisted(() => ({ push: vi.fn(), correct: vi.fn(), save: vi.fn(), read: vi.fn(), toast: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  correct: vi.fn(),
+  save: vi.fn(),
+  read: vi.fn(),
+  toast: vi.fn(),
+  otherVersion: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("react-hot-toast", () => ({ default: { error: mocks.toast } }));
@@ -70,7 +77,8 @@ function readBill() {
     displayName: guestId,
   }));
   const payload = { items: [], participants, shares: Object.values(draft.shares), payers: [], itemAssignments: null };
-  return { groupId: "g1", expenseId: "boat", header: boat, payload, save: mocks.save };
+  const bill = { groupId: "g1", expenseId: "boat", versionNo: 3, header: boat, payload };
+  return { ...bill, save: mocks.save, onOtherVersion: mocks.otherVersion };
 }
 
 function EditScreen() {
@@ -103,7 +111,7 @@ const agreedTo = (...changes: { paymentId: string; keptCents: number }[]) => exp
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.correct.mockResolvedValue(undefined);
+  mocks.correct.mockResolvedValue("corrected");
   mocks.save.mockResolvedValue(true);
   mocks.read.mockResolvedValue(undefined);
   useAppStore.getState().reset();
@@ -214,7 +222,7 @@ describe("saving a bill that guests already paid", () => {
     const biggerRefund = { joao: 1000 };
 
     it("corrects the viewer's part first, and then sends them to who has the rest", async () => {
-      const written = Promise.withResolvers<void>();
+      const written = Promise.withResolvers<"corrected">();
       mocks.correct.mockReturnValueOnce(written.promise);
       publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
       const user = await saveWith(biggerRefund);
@@ -226,10 +234,10 @@ describe("saving a bill that guests already paid", () => {
       await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
       expect(dialog.getByRole("button", { name: "Corrigindo…" })).toHaveAttribute("aria-busy", "true");
       const mine = agreedTo({ paymentId: "joao-paid-user-1", keptCents: 0 });
-      expect(mocks.correct).toHaveBeenCalledExactlyOnceWith("g1", mine);
+      expect(mocks.correct).toHaveBeenCalledExactlyOnceWith("g1", mine, { expenseId: "boat", versionNo: 3 });
 
       publish([paid("joao", "caio", 2500)]);
-      await act(async () => written.resolve());
+      await act(async () => written.resolve("corrected"));
       const next = await dialogNamed(/^João já pagou R\$\s25,00$/);
       expect(next.getByRole("button", { name: "Falar com Caio" })).toBeEnabled();
       expect(next.queryByText("Você devolve")).not.toBeInTheDocument();
@@ -238,7 +246,10 @@ describe("saving a bill that guests already paid", () => {
 
     it("saves the bill when the other person corrected theirs meanwhile", async () => {
       publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
-      mocks.correct.mockImplementationOnce(async () => publish([paid("joao", "caio", 1000)]));
+      mocks.correct.mockImplementationOnce(async () => {
+        publish([paid("joao", "caio", 1000)]);
+        return "corrected";
+      });
       const user = await saveWith(biggerRefund);
       await user.click((await dialogNamed(/^João já pagou/)).getByRole("button", { name: "Corrigir minha parte" }));
       await waitFor(() => expect(mocks.save).toHaveBeenCalledExactlyOnceWith(undefined));
@@ -253,6 +264,16 @@ describe("saving a bill that guests already paid", () => {
       expect(await dialog.findByRole("alert")).toHaveTextContent("As contas mudaram agora. Confira de novo.");
       expect(dialog.getByText("Caio devolve").closest("div")).toHaveTextContent(/5,00/);
       expect(mocks.correct).not.toHaveBeenCalled();
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it("closes and shows the other version when somebody else saved the bill meanwhile", async () => {
+      mocks.correct.mockResolvedValueOnce("bill_changed");
+      publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
+      const user = await saveWith(biggerRefund);
+      await user.click((await dialogNamed(/^João já pagou/)).getByRole("button", { name: "Corrigir minha parte" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(mocks.otherVersion).toHaveBeenCalledOnce();
       expect(mocks.save).not.toHaveBeenCalled();
     });
 
@@ -274,7 +295,7 @@ describe("saving a bill that guests already paid", () => {
       const dialog = await dialogNamed(/^João e Lu já pagaram$/);
       await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
       const mine = agreedTo({ paymentId: "lu-paid-user-1", keptCents: 1000 });
-      expect(mocks.correct).toHaveBeenCalledExactlyOnceWith("g1", mine);
+      expect(mocks.correct).toHaveBeenCalledExactlyOnceWith("g1", mine, { expenseId: "boat", versionNo: 3 });
     });
   });
 

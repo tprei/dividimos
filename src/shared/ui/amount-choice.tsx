@@ -1,7 +1,7 @@
 "use client";
 
 import { MoveHorizontal, Pencil } from "lucide-react";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AmountRuler } from "@/shared/ui/amount-ruler";
 import { Money, type MoneyProps } from "@/shared/ui/money";
 import { Button } from "@/shared/ui/button";
@@ -53,26 +53,19 @@ export function AmountChoice({
   const half = hasHalf(wholeCents) ? halfCents(wholeCents) : null;
   const isOther = valueCents !== wholeCents && valueCents !== half;
 
-  const pick = (cents: number) => {
-    haptics.selectionChanged();
-    onChange(cents);
-    setMode("cards");
-  };
   const reportValidity = (valid: boolean) => {
     setTypedValid(valid);
     onValidityChange?.(valid);
   };
-  const dropUnusableText = useEffectEvent(() => {
-    if (typedValid) return;
-    onChange(wholeCents);
+  const choose = (cents: number) => {
+    onChange(cents);
     reportValidity(true);
-  });
-  const forgetValidity = useEffectEvent(() => onValidityChange?.(true));
-  // A debt that arrives or is settled takes the field away by itself, and nobody can fix text they no longer see.
-  useEffect(() => {
-    if (mode !== "type") dropUnusableText();
-  }, [mode]);
-  useEffect(() => () => forgetValidity(), []);
+  };
+  const pick = (cents: number) => {
+    haptics.selectionChanged();
+    choose(cents);
+    setMode("cards");
+  };
   const stopTyping = () => {
     if (valueCents === 0) onChange(wholeCents);
     reportValidity(true);
@@ -99,6 +92,8 @@ export function AmountChoice({
           </span>
           <CurrencyInput
             autoFocus={!nothingWhole}
+            // A debt that arrives now leaves the field and its text where they are.
+            onFocus={() => setMode("type")}
             aria-label={label}
             valueCents={valueCents}
             maxCents={maxCents}
@@ -167,7 +162,7 @@ export function AmountChoice({
           <AmountRuler
             maxCents={maxCents}
             valueCents={valueCents}
-            onChange={onChange}
+            onChange={choose}
             label={label}
             disabled={disabled}
           />
