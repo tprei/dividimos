@@ -106,9 +106,8 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
       [owner, payer],
     ] as const) {
       const input = payment({ groupId, fromId: from.userId, toUserId: to.userId, amountCents: 800 });
-      await expect(from.recordSettlement({ ...input, allowOverpay: true })).rejects.toMatchObject({
-        code: "member_excluded",
-      });
+      const refused = await from.prepareSettlement({ ...input, allowOverpay: true });
+      await expect(refused.send()).rejects.toMatchObject({ code: "member_excluded" });
       expect(await storedOverpayBits(input.operationId)).toEqual([]);
     }
     const viewers = [owner, payer, viewer];
@@ -137,7 +136,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
 
     await rpcOk(owner.client, "unblock_user", { p_user_id: debtor.id });
     const uncapped = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 900 });
-    await payer.recordSettlement({ ...uncapped, allowOverpay: true });
+    await (await payer.prepareSettlement({ ...uncapped, allowOverpay: true })).send();
     expect(await storedOverpayBits(uncapped.operationId)).toEqual([true]);
     await rpcDecoded(owner.client, "invite_member", await inviteArgs(creditor, groupId, joiner.id), decodeMutationAck);
     await acceptInvitation(joiner, groupId);
@@ -196,7 +195,8 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     await owner.createExpense(lunchExpense(groupId, [creditor.id, debtor.id]));
     const input = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 900 });
     const uncapped = { ...input, allowOverpay: true };
-    const first = await payer.recordSettlement(uncapped);
+    const first = await (await payer.prepareSettlement(uncapped)).send();
+    await payer.sync(groupId, first.ledgerVersion);
 
     await rpcOk(owner.client, "block_user", { p_user_id: debtor.id });
     const replay = await payer.recordSettlement(uncapped);

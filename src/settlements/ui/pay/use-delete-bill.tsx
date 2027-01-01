@@ -12,7 +12,7 @@ import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/ledger/ap
 import { useMe } from "@/people/ui/use-me";
 import { correctPayments } from "@/settlements/application/correct-payments";
 import { billDeletion, type BillDeletion } from "@/settlements/domain/bill-deletion";
-import { agreedCorrections } from "@/settlements/domain/guest-refund";
+import { agreedCorrections, MAX_CORRECTED_PAYMENTS, paymentChanges } from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { DeleteBillDialog } from "@/settlements/ui/pay/delete-bill-dialog";
 import { useUndoBillPayments } from "@/settlements/ui/pay/use-undo-bill-payments";
@@ -135,6 +135,7 @@ export function useDeleteBill(): {
         payments={payments}
         refunds={deletion?.refunds ?? []}
         waitsFor={deletion?.waitsFor ?? null}
+        tooMany={paymentChanges(deletion?.refunds ?? []).length > MAX_CORRECTED_PAYMENTS}
         debtsAfter={deletion?.debtsAfter ?? []}
         deleting={deleting !== null}
         error={error ?? refusalAmong(deletion?.payments ?? [])}

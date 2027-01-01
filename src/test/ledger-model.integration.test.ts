@@ -194,7 +194,8 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
       const payee = actors[spec.to];
       const settlementId = ledgerActionId(groupId, `settlement:${index}`);
       const operationId = ledgerActionId(groupId, `operation:${index}`);
-      await payer.recordSettlement({
+      // The model pays any amount to anyone, which only releases before the debt limit wrote.
+      const paid = await payer.prepareSettlement({
         groupId,
         settlementId,
         operationId,
@@ -204,6 +205,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
         amountCents: spec.amountCents,
         allowOverpay: true,
       });
+      await paid.send();
       if (spec.voided) {
         await payer.voidSettlement({ groupId, settlementId });
       }

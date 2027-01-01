@@ -81,6 +81,21 @@ export function withLedgerWrite<T>(groupId: string, write: (session: Session) =>
   });
 }
 
+/** How often the ledger may move between the check and the write before the person is told. */
+export const MAX_LEDGER_TRIES = 3;
+
+/** Checks and writes again on the latest ledger while other facts land first. */
+export async function onLatestLedger<T>(write: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await write();
+    } catch (error) {
+      if (!(error instanceof RequestError && error.code === "stale_version")) throw error;
+      if (tries === MAX_LEDGER_TRIES) throw new RequestError("refund_changed", { cause: error });
+    }
+  }
+}
+
 export function accountOrThrow() {
   const account = useKeyStore.getState().account;
   if (account === null) throw new RequestError("unauthenticated");

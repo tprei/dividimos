@@ -26,7 +26,8 @@ function loseNextAppendAnswer(server: Parameters<typeof bindServer>[0]): void {
   bindServer(server, {
     actorId: ME_ID,
     onAnswer: (fn) => {
-      if (fn !== "append_expense_version" || !losing) return;
+      // A bill that lists a guest goes through the corrected write, even with nothing to correct.
+      if ((fn !== "append_expense_version" && fn !== "append_corrected_expense_version") || !losing) return;
       losing = false;
       throw new RequestError("network");
     },

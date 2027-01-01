@@ -301,7 +301,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger simulation", () => {
                 });
                 break;
               }
-              await actor.recordSettlement(input);
+              // An uncapped payment past the debt stands for one an older release made, before new ones were limited.
+              if (amountCents > -debtor.netCents) await (await actor.prepareSettlement(input)).send();
+              else await actor.recordSettlement(input);
               settlements.push({
                 id: input.settlementId,
                 fromUserId: input.fromId,

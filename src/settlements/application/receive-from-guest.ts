@@ -23,7 +23,11 @@ type HeldReceipt = LandedReceipt & {
 // Module scope, not sheet state: a reopened sheet must find the receipt whose outcome is still unknown.
 const receipts = createUnansweredWrites<HeldReceipt>(new Set(["fact_rejected", "settlement_voided", "guest_claimed"]));
 /** Refusals that say what the debt is now, which can change before a first request that is late arrives. */
-const REFUSED_FOR_NOW: ReadonlySet<RequestErrorCode> = new Set(["amount_exceeds_debt", "guest_not_receivable"]);
+const REFUSED_FOR_NOW: ReadonlySet<RequestErrorCode> = new Set([
+  "amount_exceeds_debt",
+  "guest_not_receivable",
+  "refund_changed",
+]);
 const landedListeners = new Set<(receipt: LandedReceipt) => void>();
 
 export function onReceiptLanded(listener: (receipt: LandedReceipt) => void): () => void {

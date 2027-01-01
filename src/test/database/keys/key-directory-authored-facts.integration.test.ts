@@ -57,7 +57,7 @@ describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", 
       allowOverpay: true,
     };
     const bobActor = await createE2eeActor(bob);
-    await bobActor.recordSettlement(settlement);
+    await (await bobActor.prepareSettlement(settlement)).send();
     const daveActor = await createE2eeActor(dave);
     await daveActor.voidSettlement({ groupId, settlementId: settlement.settlementId });
     await departGroup(groupId, dave.id);

@@ -537,6 +537,30 @@ describe("validateSettlement for a guest who left the expense", () => {
   });
 });
 
+describe("checkNewSettlement between members", () => {
+  it("never lets a new payment pass what the payer owes, even with overpay", () => {
+    const dinner = moneyV1({
+      v: 1,
+      expenseType: "itemized",
+      totalCents: 3000,
+      participants: [
+        { kind: "user", userId: ALICE },
+        { kind: "user", userId: BRUNO },
+      ],
+      shares: [0, 3000],
+      payers: [{ participantIndex: 0, amountCents: 3000 }],
+    });
+    const state = stateWith(
+      ...memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" }),
+      versionFact({ seq: 10, money: dinner }),
+    );
+    const pays = (amountCents: number) => settlementFact({ money: { v: 1, amountCents, allowOverpay: true } });
+    expect(checkNewSettlement(state, pays(3001))).toEqual(expectReason("settlement_overpay"));
+    expect(checkNewSettlement(state, pays(3000))).toEqual({ ok: true });
+    expect(validateSettlement(state, pays(3001))).toEqual({ ok: true });
+  });
+});
+
 describe("validateSettlementVoid", () => {
   function voidableState(): GroupLedgerState {
     return stateWith(

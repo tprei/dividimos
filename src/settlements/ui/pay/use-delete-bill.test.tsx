@@ -273,6 +273,23 @@ describe("useDeleteBill", () => {
       expect(mocks.correct).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [200, false],
+      [201, true],
+    ])("deletes with %i payments to correct only up to the server's limit", async (count, locked) => {
+      const oneCent = Array.from({ length: count }, (_, place) => ({ ...joaoPaid(me.id, 1), id: `cent-${place}` }));
+      publish(oneCent, {
+        guests: [joao],
+        expenseBalances: { teste: [balance(me.id, count), joaoRow(-count)] },
+        balances: [joaoRow(0)],
+      });
+      const { dialog } = await askToDelete();
+
+      const why = "São pagamentos demais pra corrigir de uma vez. Desfaça alguns deles antes.";
+      expect(dialog.getByRole("button", { name: "Excluir conta" }).hasAttribute("disabled")).toBe(locked);
+      expect(dialog.queryByText(why) !== null).toBe(locked);
+    });
+
     it("shows the new numbers and asks again when another bill landed meanwhile", async () => {
       const read = Promise.withResolvers<void>();
       mocks.deleteExpense.mockRejectedValueOnce(new RequestError("refund_changed"));

@@ -228,6 +228,18 @@ describe("useWizardSubmit", () => {
     expect(useDraftStore.getState().expense).not.toBeNull();
   });
 
+  it("says so itself when the ledger kept moving and no refund was shown", async () => {
+    setupValidSingleExpense("exp-edit-1");
+    mockEditExpense.mockRejectedValueOnce(new RequestError("refund_changed"));
+
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+
+    expect(await submit()).toBe(false);
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("As contas mudaram agora. Confira de novo.");
+    expect(onStaleVersion).not.toHaveBeenCalled();
+    expect(useDraftStore.getState().expense).not.toBeNull();
+  });
+
   it("edit path with no recorded base calls onStaleVersion and does not save", async () => {
     setupValidSingleExpense("exp-edit-1");
 

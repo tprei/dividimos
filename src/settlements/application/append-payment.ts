@@ -31,6 +31,7 @@ import {
   confirmAcknowledgedWrite,
   freshState,
   joinFlight,
+  onLatestLedger,
   withLedgerWrite,
 } from "@/ledger/application/append-fact";
 import type { AppendSettlementInput } from "@/ledger/application/write-inputs";
@@ -89,7 +90,7 @@ export async function appendSettlement(input: AppendSettlementInput): Promise<Se
   if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > MAX_EXPENSE_CENTS) {
     throw new RequestError("invalid_argument");
   }
-  return withLedgerWrite(input.groupId, (session) => appendSettlementOnce(input, session));
+  return onLatestLedger(() => withLedgerWrite(input.groupId, (session) => appendSettlementOnce(input, session)));
 }
 
 async function appendSettlementOnce(input: AppendSettlementInput, session: Session): Promise<SettlementAppendAck> {
@@ -162,7 +163,11 @@ async function appendSettlementOnce(input: AppendSettlementInput, session: Sessi
     groupId: input.groupId,
     fact: candidate,
     append: async () => {
-      const ack = await rpc("append_settlement", args, decodeSettlementAppendAck);
+      const ack = await rpc(
+        "append_settlement",
+        { ...args, p_expected_last_seq: ledger.state.lastSeq },
+        decodeSettlementAppendAck,
+      );
       session.assertCurrent();
       return confirmAcknowledgedWrite(session, async () => {
         const { state } = await loadLedgerThrough(input.groupId, ack.ledgerVersion);

@@ -89,6 +89,7 @@ type SealedChargesDayArgs = Omit<ChargesDayArgs, ChargesDayFloor> & {
 
 /** Functions that keep an older version for installed apps, and an argument only the version used here takes. */
 type VersionedArg = {
+  append_settlement: "p_expected_last_seq";
   get_ledger_since: "p_fact_version";
   get_ledger_portfolio_since: "p_fact_version";
   put_my_pix: "p_owner_id";

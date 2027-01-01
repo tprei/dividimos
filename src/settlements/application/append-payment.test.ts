@@ -126,12 +126,14 @@ describe("ledger-write", () => {
   it("sends the sealed bill link beside unchanged money, and nothing extra without a bill", async () => {
     state.rawNets.set(`user:${ME}`, -500);
     state.rawNets.set(`user:${OTHER}`, 500);
+    state.lastSeq = 7;
     const payment = paymentInput(OPERATION, ME, OTHER, 500, { allowOverpay: false });
 
     await appendSettlement({ ...payment, billExpenseId: EXPENSE });
 
     const args = lastCallArgs();
-    expect(Object.keys(args)).toHaveLength(14);
+    expect(Object.keys(args)).toHaveLength(15);
+    expect(args.p_expected_last_seq).toBe(7);
     const envelope = settlementEnvelopeFromArgs(args);
     await expect(
       openSettlementBill({
@@ -146,7 +148,7 @@ describe("ledger-write", () => {
 
     await appendSettlement(payment);
 
-    expect(Object.keys(lastCallArgs())).toHaveLength(12);
+    expect(Object.keys(lastCallArgs())).toHaveLength(13);
     expect(lastCallArgs()).not.toHaveProperty("p_bill_ct");
   });
 
