@@ -45,6 +45,7 @@ const DEADLINE_MS: Partial<Record<keyof Functions, number>> = {
   correct_payments: PAYMENT_WRITE_DEADLINE_MS,
   append_expense_version: BILL_WRITE_DEADLINE_MS,
   append_corrected_expense_version: BILL_WRITE_DEADLINE_MS,
+  append_refunded_expense_version: BILL_WRITE_DEADLINE_MS,
   append_room_expense_version: BILL_WRITE_DEADLINE_MS,
   create_device_approval_request: DEVICE_APPROVAL_DEADLINE_MS,
   get_device_approval: DEVICE_APPROVAL_DEADLINE_MS,

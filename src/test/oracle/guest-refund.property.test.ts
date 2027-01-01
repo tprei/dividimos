@@ -1,12 +1,14 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { buildFactPayloads } from "@/ledger/domain/build-facts";
 import { encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { DecryptedFact, MoneyV1 } from "@/ledger/domain/facts";
 import { applyFact, applyFacts, emptyGroupLedgerState, type GroupLedgerState } from "@/ledger/domain/fold";
 import { balancesOf, expenseBalancesOf } from "@/ledger/domain/group-balances";
 import { guestsOf, paymentsOf } from "@/ledger/domain/ledger-views";
-import { guestRefunds, receiverToAsk, type GuestRefund } from "@/settlements/domain/guest-refund";
+import { refundBillId, refundBillOf, type HandedBack } from "@/ledger/domain/refund-bill";
+import { agreedCorrections, guestRefunds, type GuestRefund } from "@/settlements/domain/guest-refund";
 import { propertyConfig } from "@/test/property";
 import { refusalToWrite } from "./new-write";
 import {
@@ -108,12 +110,41 @@ function randomTrip(random: () => number): GroupLedgerState {
   return state;
 }
 
+/** The bill of what the viewer gives back beyond what they received, as the app builds it. */
+function recordRefundBill(
+  state: GroupLedgerState,
+  viewerId: string,
+  handedBack: readonly HandedBack[],
+): GroupLedgerState {
+  if (handedBack.length === 0) return state;
+  const built = buildFactPayloads({
+    ...refundBillOf(
+      viewerId,
+      handedBack.map((given) => ({ ...given, displayName: "Convidado" })),
+      "2027-01-01",
+    ),
+    assignmentRoomId: null,
+    mintGuestId: () => {
+      throw new Error("every guest on it already has an id");
+    },
+  });
+  if (!built.ok) throw new Error(built.issue.code);
+  const bill = versionOf(state, refundBillId(eid(900)), viewerId, "active", built.value.money);
+  expect(refusalToWrite(state, bill)).toBeNull();
+  return applyFact(state, bill);
+}
+
 /** What the viewer's phone writes before the change, in the order it writes it. */
-function correct(start: GroupLedgerState, viewerId: string, refunds: readonly GuestRefund[]): GroupLedgerState {
+function correct(
+  start: GroupLedgerState,
+  viewerId: string,
+  refunds: readonly GuestRefund[],
+  handedBack: readonly HandedBack[],
+): GroupLedgerState {
   let state = start;
   let recorded = 500;
   for (const { guestId, correction } of refunds) {
-    if (correction === null) throw new Error("the viewer cannot fix this one");
+    if (correction === null) continue;
     for (const paymentId of correction.paymentIds) {
       state = applyFact(state, voidFact(state.lastSeq + 1, paymentId, viewerId));
       expect(state.settlements.get(paymentId)?.voided).toBe(true);
@@ -124,11 +155,11 @@ function correct(start: GroupLedgerState, viewerId: string, refunds: readonly Gu
     state = applyFact(state, settlementFact(state.lastSeq + 1, id, "guest", guestId, viewerId, viewerId, money));
     expect(state.settlements.get(id)?.reason).toBeNull();
   }
-  return state;
+  return recordRefundBill(state, viewerId, handedBack);
 }
 
 describe("a guest who already paid more than a changed bill leaves them owing", () => {
-  it("is found exactly when the app would not send the change, which goes through once the payment is corrected", () => {
+  it("is found exactly when the app would not send the change, which any viewer gets through with the whole refund", () => {
     fc.assert(
       fc.property(fc.nat(0x7fffffff), (seed) => {
         const random = createRandom(seed);
@@ -169,9 +200,9 @@ describe("a guest who already paid more than a changed bill leaves them owing", 
             const own = returns.find(({ receiverId }) => receiverId === viewerId);
             expect(own?.cents ?? 0).toBe(Math.min(receivedCents, refundCents));
           }
-          if (receiverToAsk(refunds, viewerId) !== undefined) continue;
 
-          const corrected = correct(state, viewerId, refunds);
+          const { handedBack } = agreedCorrections(refunds, viewerId, { expenseId, shares });
+          const corrected = correct(state, viewerId, refunds, handedBack);
           expect(refusalToWrite(corrected, change(corrected))).toBeNull();
           const after = applyFact(corrected, change(corrected));
           const [were, are] = [netsOf(state), netsOf(after)];

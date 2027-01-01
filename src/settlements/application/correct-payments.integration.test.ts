@@ -383,7 +383,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
     await openApp(biaActor, groupId);
     const changes = [{ paymentId: paid.settlementId, keptCents: 3000 }];
-    await correctPayments(groupId, { changes, shown: "João R$ 20,00", holdOn: () => true });
+    await correctPayments(groupId, { changes, handedBack: [], shown: "João R$ 20,00", holdOn: () => true });
     expect(paymentsOf(await anaActor.sync(groupId))).toMatchObject([{ toUserId: bia.id, amountCents: 3000 }]);
   });
 });
