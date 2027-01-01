@@ -14,12 +14,16 @@ import toast from "react-hot-toast";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
+import { editExpense } from "@/expenses/application/save-expense";
 import "@/expenses/ui/wizard/type-step";
+import { newEditIntent, newVoidIntent } from "@/ledger/application/write-intent";
+import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
+import { voidSettlement } from "@/settlements/application/save-payment";
 import { startNewSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { router } from "@/test/next-navigation";
 import NewBillPage from "./page";
-import { BILL, boatPaidByJoao, lowerTheBill, paymentsIn } from "@/test/paid-boat";
+import { BILL, GROUP, boat, boatPaidByJoao, lowerTheBill, paymentsIn } from "@/test/paid-boat";
 vi.mock("react-hot-toast");
 
 beforeAll(setupMutationRaceKeys);
@@ -36,7 +40,7 @@ const SEND = "append_corrected_expense_version";
 
 /** João paid R$ 50,00 of the boat, I lower it to R$ 60,00 and confirm, the write is cut off, and I leave. */
 async function leaveAfterCutOffSave(cut: "the request" | "the answer") {
-  const { server } = await boatPaidByJoao();
+  const { server, joao } = await boatPaidByJoao();
   const user = userEvent.setup();
   const dialog = await lowerTheBill(user);
   let cutting = true;
@@ -53,7 +57,7 @@ async function leaveAfterCutOffSave(cut: "the request" | "the answer") {
   await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
   await act(awaitProjectionRefreshes);
   screen.getByRole("button", { name: "Salvar alterações" });
-  return { server, user };
+  return { server, user, joao };
 }
 
 /** The wizard opened again on the draft kept on the device, with nothing of the last one left in memory. */
@@ -172,4 +176,115 @@ it("stays busy while it checks, asks nothing before the answer and sends nothing
   expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeEnabled();
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(calls.filter((fn) => fn.startsWith("append_"))).toEqual([]);
+});
+
+/** Another phone of mine saves a version of the boat, from the one given. */
+async function saveElsewhere(server: Server, expectedVersionNo: number, totalCents: number, joao: string) {
+  bindServer(server, { actorId: ME_ID });
+  const { header, payload } = boat(
+    totalCents,
+    [
+      { kind: "user", userId: ME_ID },
+      { kind: "guest", guestId: joao, displayName: "João" },
+    ],
+    [totalCents / 2, totalCents / 2],
+  );
+  await editExpense(newEditIntent({ groupId: GROUP, expenseId: BILL, expectedVersionNo, header, payload }));
+  await awaitProjectionRefreshes();
+}
+
+it("does not call the save done when another phone saved the same bill with other payments", async () => {
+  const { server, user, joao } = await leaveAfterCutOffSave("the request");
+  bindServer(server, { actorId: ME_ID });
+  const [paymentId] = (await foldServer(server)).settlements.keys();
+  await voidSettlement(newVoidIntent({ groupId: GROUP, settlementId: paymentId }));
+  await receiveFromGuest({
+    groupId: GROUP,
+    guestId: joao,
+    creditorId: ME_ID,
+    amountCents: 2_000,
+    allowOverpay: false,
+  });
+  await awaitProjectionRefreshes();
+  await saveElsewhere(server, 1, 6_000, joao);
+  const sends = await resume(server, user);
+
+  await save(user);
+
+  expect(await screen.findByText(/enquanto você editava$/)).toBeInTheDocument();
+  expect(toast).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(useDraftStore.getState().expense?.id).toBe(BILL);
+  expect(sends).toEqual([]);
+  expect(await paymentsIn(server)).toEqual([
+    [5_000, true],
+    [2_000, false],
+  ]);
+});
+
+it("says the bill was already saved when somebody changed it after the save landed", async () => {
+  const { server, user, joao } = await leaveAfterCutOffSave("the answer");
+  await saveElsewhere(server, 2, 8_000, joao);
+  const sends = await resume(server, user);
+
+  await save(user);
+
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`));
+  expect(toast).toHaveBeenCalledExactlyOnceWith("Essa conta já estava salva. Confira os valores.");
+  expect(useDraftStore.getState().expense).toBeNull();
+  expect(sends).toEqual([]);
+});
+
+it("continues from the version that landed and shows the newer one when the draft changed", async () => {
+  const { server, user, joao } = await leaveAfterCutOffSave("the answer");
+  await saveElsewhere(server, 2, 8_000, joao);
+  await resume(server, user);
+
+  await changeTotal(user, "70");
+  await save(user);
+
+  expect(await screen.findByText(/enquanto você editava$/)).toBeInTheDocument();
+  expect(useDraftStore.getState().expense?.recordedVersionNo).toBe(2);
+  expect(server.expenses.get(BILL)?.versions).toHaveLength(3);
+});
+
+const leaveWays = {
+  "the person leaves and keeps the draft": async (user: UserEvent) => {
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    await user.click(screen.getByRole("button", { name: "Sair e guardar" }));
+  },
+  "the page goes away": async () => cleanup(),
+};
+
+it.each([
+  ["the person leaves and keeps the draft", "the request"],
+  ["the person leaves and keeps the draft", "the answer"],
+  ["the page goes away", "the request"],
+  ["the page goes away", "the answer"],
+] as const)("does nothing more once %s during the check, after %s was lost", async (way, cut) => {
+  const { server, user } = await leaveAfterCutOffSave(cut);
+  const sends = await resume(server, user);
+  const read = Promise.withResolvers<void>();
+  bindServer(server, {
+    actorId: ME_ID,
+    onRpc: (fn) => {
+      if (fn.startsWith("append_")) sends.push(fn);
+      return fn === "get_ledger_since" ? read.promise : undefined;
+    },
+  });
+  await save(user);
+  await leaveWays[way](user);
+  const left = useDraftStore.getState().expense;
+
+  await act(async () => read.resolve());
+  const { promise: settled, resolve: settle } = Promise.withResolvers<void>();
+  setTimeout(settle, 300);
+  await act(() => settled);
+
+  expect(sends).toEqual([]);
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(toast).not.toHaveBeenCalled();
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(useDraftStore.getState().expense).toBe(left);
 });

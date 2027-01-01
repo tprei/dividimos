@@ -137,11 +137,14 @@ onSessionChange(() => {
   expenseFrozen.clear();
 });
 
-export function appendExpenseEdit(intent: EditIntent): Promise<ExpenseAppendAck> {
+/** Runs with the hash of a version right before the request that carries it leaves. */
+export type BeforeSend = (versionHash: Uint8Array) => void;
+
+export function appendExpenseEdit(intent: EditIntent, beforeSend?: BeforeSend): Promise<ExpenseAppendAck> {
   return joinFlight(expenseFlights, intent.intentId, async () => {
     const sentBefore = [...expenseFrozen.values()];
     try {
-      return await sendExpenseIntent(intent, (state) => editBase(intent, state));
+      return await sendExpenseIntent(intent, (state) => editBase(intent, state), beforeSend);
     } catch (error) {
       if (!(error instanceof RequestError && error.code === "stale_version")) throw error;
       const { state } = await freshState(intent.groupId);
@@ -153,7 +156,7 @@ export function appendExpenseEdit(intent: EditIntent): Promise<ExpenseAppendAck>
       const landed = await landedEdit(intent, state, snapshot);
       if (landed !== null) return landed;
       if (!onlyOwnSaves) throw error;
-      return sendExpenseIntent(intent, (latest) => editBase(intent, latest, snapshot));
+      return sendExpenseIntent(intent, (latest) => editBase(intent, latest, snapshot), beforeSend);
     }
   });
 }
@@ -173,10 +176,18 @@ export function appendExpenseRestore(intent: RestoreIntent): Promise<ExpenseAppe
 async function sendExpenseIntent(
   intent: ExpenseIntent,
   buildBase: (state: GroupLedgerState) => Promise<ExpenseBase>,
+  beforeSend?: BeforeSend,
 ): Promise<ExpenseAppendAck> {
+  let refusedOn: number | undefined;
+  // A retry is for other facts. On another version of the bill it would change what nobody was shown.
+  const onSameVersion = (state: GroupLedgerState) => {
+    if (refusedOn !== undefined && currentEntry(state, intent.targetId).lastVersionNo !== refusedOn)
+      throw new RequestError("stale_version");
+    return buildBase(state);
+  };
   for (let tries = 1; ; tries += 1) {
     try {
-      return await sendExpense(intent, buildBase);
+      return await sendExpense(intent, onSameVersion, beforeSend);
     } catch (error) {
       const refused = expenseFrozen.get(intent.intentId);
       if (!keepsFrozenWrite(error)) expenseFrozen.delete(intent.intentId);
@@ -184,6 +195,7 @@ async function sendExpenseIntent(
       // on the new one, which fails before anything is sent when the bill or what goes back to a guest changed.
       const ledgerMoved = error instanceof RequestError && error.code === "stale_version" && refused?.refund;
       if (!ledgerMoved) throw error;
+      refusedOn = refused.base.expectedVersionNo;
       // A `stale_version` here would wait for a newer version of the bill, and there may be none.
       if (tries === MAX_LEDGER_TRIES) throw new RequestError("refund_changed", { cause: error });
     }
@@ -211,6 +223,7 @@ function correctionsOf(
 async function sendExpense(
   intent: ExpenseIntent,
   buildBase: (state: GroupLedgerState) => Promise<ExpenseBase>,
+  beforeSend: BeforeSend | undefined,
 ): Promise<ExpenseAppendAck> {
   assertIntentScope(intent);
   const { state } = await freshState(intent.groupId);
@@ -239,7 +252,7 @@ async function sendExpense(
     fact: frozen.candidate,
     content: frozen.base.content,
     append: async () => {
-      const sent = frozen.ack ?? (await dispatchExpense(intent, frozen));
+      const sent = frozen.ack ?? (await dispatchExpense(intent, frozen, beforeSend));
       frozen.ack = sent;
       assertIntentScope(intent);
       return confirmExpenseVersion(frozen.sealed, sent);
@@ -249,7 +262,11 @@ async function sendExpense(
   return ack;
 }
 
-function dispatchExpense(intent: ExpenseIntent, frozen: FrozenExpense): Promise<ExpenseAppendAck> {
+function dispatchExpense(
+  intent: ExpenseIntent,
+  frozen: FrozenExpense,
+  beforeSend: BeforeSend | undefined,
+): Promise<ExpenseAppendAck> {
   // Only a definite epoch refusal reseals; any other outcome resends the frozen bytes.
   return withCurrentEpoch(intent.groupId, async () => {
     assertIntentScope(intent);
@@ -260,6 +277,7 @@ function dispatchExpense(intent: ExpenseIntent, frozen: FrozenExpense): Promise<
       if (landed !== null) return landed;
       await resealExpense(intent, frozen, state);
     }
+    beforeSend?.(frozen.sealed.versionHash);
     try {
       return await sendExpenseDispatch(frozen.dispatch);
     } catch (error) {

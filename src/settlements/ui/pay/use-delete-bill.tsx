@@ -19,6 +19,9 @@ import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
+/** The shared message for this refusal talks about an edit. */
+const BILL_CHANGED_MESSAGE = "Essa conta mudou agora. Confira antes de excluir.";
+
 export interface BillToDelete {
   id: string;
   groupId: string;
@@ -94,14 +97,15 @@ export function useDeleteBill(): {
       toast.success("Conta excluída");
       close();
     } catch (cause) {
-      const message = requestErrorMessage(cause);
+      const code = cause instanceof RequestError ? cause.code : null;
+      const message = code === "stale_version" ? BILL_CHANGED_MESSAGE : requestErrorMessage(cause);
       haptics.error();
       let nobodyOwedNow = false;
       // The dialog follows the group, so it shows the new numbers by the time it asks again.
-      if (cause instanceof RequestError && cause.code === "refund_changed") {
-        await loadGroup(bill.groupId).catch(() => undefined);
+      if (code === "refund_changed" || code === "stale_version") await loadGroup(bill.groupId).catch(() => undefined);
+      if (code === "refund_changed" && corrections !== null) {
         const now = billDeletion(useAppStore.getState().groups[bill.groupId], bill.id, me.id);
-        nobodyOwedNow = corrections !== null && now?.refunds.length === 0;
+        nobodyOwedNow = now?.refunds.length === 0;
       }
       setDeleting(null);
       if (askedId.current === bill.id && !nobodyOwedNow) {

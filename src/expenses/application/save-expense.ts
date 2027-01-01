@@ -7,7 +7,7 @@ import type { ExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
 import { loadExpense } from "./load-expenses";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
 import { appendNewExpense } from "./append-expense";
-import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./change-expense";
+import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, type BeforeSend } from "./change-expense";
 import type { DeleteIntent, EditIntent, RestoreIntent } from "@/ledger/application/write-intent";
 import { notify, type PushPreviewScope } from "@/notifications/application/announce-event";
 import { reconcileAndThrow } from "@/shared/backend/rollback";
@@ -102,11 +102,11 @@ export function createExpense(input: {
  * Sends the version the editor started from. A newer stored version refuses the edit instead of rebasing it,
  * unless this device sent that version and never got its answer.
  */
-export function editExpense(intent: EditIntent): Promise<ExpenseMutationAck> {
+export function editExpense(intent: EditIntent, beforeSend?: BeforeSend): Promise<ExpenseMutationAck> {
   return confirmedExpenseWrite({
     groupId: intent.groupId,
     kind: "expense_edited",
-    write: () => appendExpenseEdit(intent),
+    write: () => appendExpenseEdit(intent, beforeSend),
   });
 }
 
