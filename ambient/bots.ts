@@ -4,7 +4,7 @@ import { transfersFromBalances } from "../src/ledger/domain/transfers";
 import type { Transfer } from "../src/ledger/domain/balances";
 import { RequestError } from "../src/shared/kernel/request-error";
 import { openE2eeActor, type E2eeActor } from "../src/test/e2ee-actor";
-import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";
+import { actorRpcVoid, openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/shared/backend/database";
 import { acceptBotInvite, archiveBotGroup, botClient, createBotGroup, isVerified, verifyActors } from "./actors";
 import { note } from "./diary";
@@ -250,11 +250,13 @@ async function openHouse(
   creator: E2eeActor,
   peers: readonly E2eeActor[],
 ): Promise<string> {
-  const { data: houses, error } = await admin.from("groups")
+  const { data: created, error } = await admin.from("groups")
     .select("id,ledger_version,group_members(user_id,status)")
     .eq("creator_id", creator.userId).eq("kind", "group").not("current_epoch", "is", null)
     .order("created_at", { ascending: false }).order("id", { ascending: false });
   if (error) throw new Error(`ambient: list house groups failed: ${error.message}`);
+  const names = await Promise.all(created.map(async ({ id }) => (await openActorGroupMetadata(creator, id)).group.name));
+  const houses = created.filter((_, index) => names[index] === BOT_GROUP_NAME);
 
   const newest = houses.at(0);
   const current = newest && newest.ledger_version < MAX_HOUSE_FACTS ? newest : null;
