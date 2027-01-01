@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmationDialog } from "./confirmation-dialog";
 
 function question(open: boolean) {
@@ -27,6 +27,16 @@ describe("ConfirmationDialog", () => {
   afterEach(() => {
     if (original) Object.defineProperty(Element.prototype, "getAnimations", original);
     else Reflect.deleteProperty(Element.prototype, "getAnimations");
+  });
+
+  it("starts on the safe answer without scrolling a tall dialog down to it", () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    render(question(true));
+
+    return waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    });
   });
 
   it("takes no answer while it fades out", () => {

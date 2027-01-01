@@ -16,6 +16,7 @@ import {
   decodeRevokedLedgerClaim,
 } from "@/groups/infrastructure/invite-wire";
 import { guestsOf } from "@/ledger/domain/ledger-views";
+import { isRefundBill } from "@/ledger/domain/refund-bill";
 import { useAppStore } from "@/store/app-store";
 import type { LedgerClaimCapability } from "@/groups/domain/invitation";
 import { balancesOf, guestOwedCents } from "@/ledger/domain/group-balances";
@@ -132,7 +133,8 @@ async function claimPreviewOf(
       v: 3,
       displayName: guest.displayName,
       expenseTitle: row.content.title,
-      shareCents: current.money.shares[index],
+      // Money given back is not a part anybody pays.
+      shareCents: isRefundBill(guest.expenseId) ? 0 : current.money.shares[index],
       groupName: profile.value.name,
       owedCents: guestOwedCents(balancesOf(state), guestId),
       countedAtSeq: state.lastSeq,

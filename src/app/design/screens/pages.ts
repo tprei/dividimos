@@ -301,6 +301,7 @@ export const PAGES: readonly PageScreens[] = [
       settled: "On 14 bills, nothing left to pay",
       changed: "On 14 bills, some changed after the link was made",
       taken: "Someone already used it",
+      refunded: "Got the money back, nothing to pay",
     },
     load: () => import("./pages/claim"),
   },

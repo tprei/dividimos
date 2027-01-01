@@ -5,6 +5,7 @@ import { selectMoneyRead, type MoneyRead } from "@/groups/application/money-read
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { acceptedMembers } from "@/groups/domain/membership";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
+import { isRefundBill } from "@/ledger/domain/refund-bill";
 import { displayNames } from "@/people/domain/display-name";
 import { useMe } from "@/people/ui/use-me";
 import { billLeftCents, billPaymentState, billSide, type OwnBill } from "@/settlements/domain/bill-payment";
@@ -81,7 +82,8 @@ export function BillPayment({ expenseId, completedVersionNo }: { expenseId: stri
   const groupId = detail?.group.id;
   const snapshot = useAppStore((state) => (groupId === undefined ? undefined : state.groups[groupId]));
   const read = useAppStore((state) => (groupId === undefined ? "loading" : selectMoneyRead(state, groupId)));
-  if (!me || !detail || detail.expense.status === "deleted") return null;
+  // A record of money given back is not a debt of its own: whoever got it pays nothing back for it.
+  if (!me || !detail || detail.expense.status === "deleted" || isRefundBill(expenseId)) return null;
   const versions = read === "ready" ? snapshot?.expenseVersions : undefined;
   const outdated =
     (versions !== undefined && versions[expenseId] !== detail.expense.currentVersionNo) ||

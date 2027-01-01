@@ -21,20 +21,24 @@ const base = sampleGroup("floripa", "Viagem Floripa", members, {
   payer: marina,
 });
 
-const dinnerBalances: BalanceRow[] = [
-  { kind: "user", participantId: marina.id, netCents: DINNER_CENTS - DINNER_PART_CENTS },
-  ...[caio, bia, rafa, duda].map(({ id }) => ({
-    kind: "user" as const,
-    participantId: id,
-    netCents: -DINNER_PART_CENTS,
-  })),
-  { kind: "guest", participantId: joao.id, netCents: -DINNER_PART_CENTS },
-  { kind: "guest", participantId: lu.id, netCents: -DINNER_PART_CENTS },
-];
+function dinnerBalancesPaidBy(payerId: string): BalanceRow[] {
+  return [
+    ...members.map(({ id }) => ({
+      kind: "user" as const,
+      participantId: id,
+      netCents: (id === payerId ? DINNER_CENTS : 0) - DINNER_PART_CENTS,
+    })),
+    { kind: "guest", participantId: joao.id, netCents: -DINNER_PART_CENTS },
+    { kind: "guest", participantId: lu.id, netCents: -DINNER_PART_CENTS },
+  ];
+}
+
+const dinnerBalances = dinnerBalancesPaidBy(marina.id);
+const caioDinnerBalances = dinnerBalancesPaidBy(caio.id);
 
 /** João paid what he owed to this person. */
-function balancesPaidTo(receiverId: string): BalanceRow[] {
-  return dinnerBalances.map((row) => {
+function balancesPaidTo(receiverId: string, rows: readonly BalanceRow[]): BalanceRow[] {
+  return rows.map((row) => {
     if (row.participantId === joao.id) return { ...row, netCents: 0 };
     return row.participantId === receiverId ? { ...row, netCents: row.netCents - DINNER_PART_CENTS } : row;
   });
@@ -49,7 +53,7 @@ export const trip: GroupSnapshot = {
   ],
   guests: [joao, lu],
   lastBillPeople: [...members.map(({ id }) => id), joao.id, lu.id],
-  balances: balancesPaidTo(marina.id),
+  balances: balancesPaidTo(marina.id, dinnerBalances),
   expenseBalances: { [DINNER_ID]: dinnerBalances },
   payments: [
     {
@@ -63,9 +67,11 @@ export const trip: GroupSnapshot = {
   ],
 };
 
+/** Caio paid the dinner, and João paid him what he owed. */
 export const joaoPaidCaio: GroupSnapshot = {
   ...trip,
-  balances: balancesPaidTo(caio.id),
+  balances: balancesPaidTo(caio.id, caioDinnerBalances),
+  expenseBalances: { [DINNER_ID]: caioDinnerBalances },
   payments: trip.payments?.map((payment) => ({ ...payment, toUserId: caio.id })),
 };
 
@@ -93,44 +99,48 @@ function guestParticipant(participantIndex: number, { id, displayName }: typeof 
   };
 }
 
-const diners = [
-  ...members.map((person, index) =>
-    userParticipant(index, person, DINNER_PART_CENTS, person === marina ? DINNER_CENTS : 0),
-  ),
-  guestParticipant(5, joao),
-  guestParticipant(6, lu),
-];
+function dinnerPaidBy(payer: (typeof members)[number]): ExpenseDetail {
+  const diners = [
+    ...members.map((person, index) =>
+      userParticipant(index, person, DINNER_PART_CENTS, person === payer ? DINNER_CENTS : 0),
+    ),
+    guestParticipant(5, joao),
+    guestParticipant(6, lu),
+  ];
+  return sampleDetail({
+    id: DINNER_ID,
+    daysAgo: 1,
+    creator: marina,
+    participants: diners,
+    group: { id: trip.group.id, name: trip.group.name, kind: trip.group.kind },
+    versions: [
+      {
+        expenseId: DINNER_ID,
+        versionNo: 1,
+        authorId: marina.id,
+        createdAt: timeDaysAgo(1, 23),
+        occurredOn: dateDaysAgo(1),
+        title: "Jantar no Ribeirão",
+        merchantName: null,
+        expenseType: "single_amount",
+        totalCents: DINNER_CENTS,
+        serviceFeeBasisPoints: 0,
+        fixedFeeCents: 0,
+        discountCents: 0,
+        payload: { ...userPayload(diners, members.indexOf(payer), DINNER_CENTS), splitMethod: "equal" },
+        changeSummary: null,
+      },
+    ],
+  });
+}
 
-export const dinner: ExpenseDetail = sampleDetail({
-  id: DINNER_ID,
-  daysAgo: 1,
-  creator: marina,
-  participants: diners,
-  group: { id: trip.group.id, name: trip.group.name, kind: trip.group.kind },
-  versions: [
-    {
-      expenseId: DINNER_ID,
-      versionNo: 1,
-      authorId: marina.id,
-      createdAt: timeDaysAgo(1, 23),
-      occurredOn: dateDaysAgo(1),
-      title: "Jantar no Ribeirão",
-      merchantName: null,
-      expenseType: "single_amount",
-      totalCents: DINNER_CENTS,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-      payload: { ...userPayload(diners, 0, DINNER_CENTS), splitMethod: "equal" },
-      changeSummary: null,
-    },
-  ],
-});
+export const dinner = dinnerPaidBy(marina);
+export const caioDinner = dinnerPaidBy(caio);
 
-export function dinnerState(group: GroupSnapshot): Partial<AppState> {
+export function dinnerState(group: GroupSnapshot, detail: ExpenseDetail = dinner): Partial<AppState> {
   return {
     ...groupsState(group),
-    expenseDetails: { [DINNER_ID]: dinner },
+    expenseDetails: { [DINNER_ID]: detail },
     expenseHealth: {
       [DINNER_ID]: {
         invalidLatest: false,
