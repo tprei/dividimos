@@ -12,6 +12,8 @@ import {
   createE2eeActor,
   createTestUsers,
   expectRpcError,
+  guestChangedAtSeq,
+  queryRows,
   requireGroupRotation,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -59,6 +61,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room completion and guest re
       const anonymous = actorRpcValue(
         await anon.rpc("get_assignment_room_ledger_completion", {
           p_room_id: roomId,
+          p_completion_version: 2,
           p_member_token: token,
         }),
         decodeRoomLedgerCompletion,
@@ -153,8 +156,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room completion and guest re
         })
       ).bill,
     ).toMatchObject({ status: "deleted", items: [], totalCents: 0 });
+    const [{ id }] = await queryRows<{ id: string }>("SELECT id FROM public.ledger_guests WHERE group_id = $1", [
+      groupId,
+    ]);
+    const forged = { roomId: room.roomId, memberToken: guestToken, roomKey: room.roomKey };
     await expect(
-      claimant.redeemRoomLedgerGuest({ roomId: room.roomId, memberToken: guestToken, roomKey: room.roomKey }),
+      claimant.redeemRoomLedgerGuest({ ...forged, shownAtSeq: await guestChangedAtSeq(id) }),
     ).rejects.toMatchObject({ code: "invalid_token" });
   });
 });

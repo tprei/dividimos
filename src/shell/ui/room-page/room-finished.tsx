@@ -42,6 +42,13 @@ function settlesWithSomeone({ bill, selfParticipantIndex }: RoomCompletion): boo
   return bill.participants.some(({ participantIndex, isGuest }) => !isGuest && nets[participantIndex] * mine < 0);
 }
 
+/** How many bills a claim would take, when the one on screen is not all of them. */
+function claimNoteOf({ guestBills, selfParticipantIndex }: RoomCompletion): string | undefined {
+  if (guestBills === null) return undefined;
+  if (guestBills.count > 1) return `Sua parte está em ${guestBills.count} contas do grupo.`;
+  return selfParticipantIndex === null ? "Sua parte está em outra conta do grupo." : undefined;
+}
+
 type RoomFinishedProps = {
   view: RoomView;
   finished: RoomCompletionState;
@@ -71,6 +78,7 @@ export function RoomFinished({ view, finished, pageError, justRecorded, onBack }
         selfParticipantIndex={completion.selfParticipantIndex}
         heading={headingFor(view)}
         actionLabel={ACTION_LABELS[completion.action.kind]}
+        actionNote={claimNoteOf(completion)}
         actionDisabled={pending}
         actionPending={actionPending}
         onAction={completion.action.kind === "unavailable" ? undefined : finished.runAction}

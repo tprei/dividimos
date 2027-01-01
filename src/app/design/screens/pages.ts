@@ -100,6 +100,7 @@ export const PAGES: readonly PageScreens[] = [
       ended: "Recorded, with your part still open",
       "ended-settled": "Recorded, with nothing left to pay",
       "ended-guest": "Recorded, for somebody new without an account",
+      "ended-guest-bills": "Recorded, for somebody new who is on another bill too",
       "ended-tied": "Recorded, for somebody the host tied to a guest from before the room",
       "ended-locked": "Recorded, and the group's key has not arrived yet",
       "ended-discount": "Recorded, a delivery with a voucher and a fee",

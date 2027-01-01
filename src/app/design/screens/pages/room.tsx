@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import RoomLayout from "@/app/room/layout";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { RoomView } from "@/rooms/domain/room";
+import type { GuestBills, RoomView } from "@/rooms/domain/room";
 import { roomGuestsOf, type RoomGuestPicks } from "@/rooms/domain/room-guests";
 import { RoomGuide } from "@/rooms/ui/guide/room-guide";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
@@ -81,7 +81,7 @@ function endedScreen(group: GroupSnapshot, bill: ExpenseDetail = endedBill): Ren
   };
 }
 
-function guestEndedScreen(kind: "claim_guest" | "unavailable"): RenderedScreen {
+function guestEndedScreen(kind: "claim_guest" | "unavailable", guestBills?: GuestBills): RenderedScreen {
   return {
     ...address,
     shell: "none",
@@ -89,7 +89,7 @@ function guestEndedScreen(kind: "claim_guest" | "unavailable"): RenderedScreen {
       <RoomLayout>
         <RoomFinished
           view={endedRoom}
-          finished={guestCompletionOf(endedBill, kind)}
+          finished={guestCompletionOf(endedBill, kind, guestBills)}
           pageError={null}
           justRecorded={false}
           onBack={undefined}
@@ -173,7 +173,8 @@ export const screens: Screens = {
   ended: endedScreen(roomOwed),
   "ended-settled": endedScreen(roomSettled),
   "ended-locked": { ...endedScreen(roomOwed), prepare: undefined },
-  "ended-guest": guestEndedScreen("claim_guest"),
+  "ended-guest": guestEndedScreen("claim_guest", { count: 1, changedAtSeq: 1 }),
+  "ended-guest-bills": guestEndedScreen("claim_guest", { count: 2, changedAtSeq: 2 }),
   "ended-tied": guestEndedScreen("unavailable"),
   "ended-discount": endedScreen(roomSettled, discountedBill),
   review: {
