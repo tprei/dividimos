@@ -26,7 +26,7 @@ supabase db reset --local
 npm run test:integration
 ```
 
-**What to test here:** RPC behavior (`append_expense_version` and its `stale_version` guard, `append_settlement`/`append_settlement_void`, `send_nudge`, the ledger guest-claim RPCs), keyring/epoch authorization, the verified fold after each append (cent-exact, per viewer), zero-policy RLS (tables reject direct access from `anon`/`authenticated`), realtime authorization, and constraint enforcement.
+**What to test here:** RPC behavior (`append_expense_version` and its `stale_version` guard, `append_settlement`/`append_settlement_void`/`correct_payments`, `send_nudge`, the ledger guest-claim RPCs), keyring/epoch authorization, the verified fold after each append (cent-exact, per viewer), zero-policy RLS (tables reject direct access from `anon`/`authenticated`), realtime authorization, and constraint enforcement.
 
 **What NOT to test here:** UI rendering, browser navigation, multi-step user journeys.
 

@@ -5,6 +5,7 @@ import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
 import { decodeLedgerExpenseContext } from "@/ledger/infrastructure/ledger-wire";
+import { guestsOf } from "@/ledger/domain/ledger-views";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
@@ -13,6 +14,7 @@ import {
   createTestUsers,
   equalSplitPayload,
   expectRpcError,
+  withPg,
 } from "@/test/integration-helpers";
 import type { RoomVersionInput } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
@@ -247,6 +249,57 @@ describe.skipIf(!isIntegrationTestReady)("encrypted recorded assignment room exp
     expect((await expectActorsAgree([host, member], groupId)).expenses).toEqual([
       expect.objectContaining({ expenseId: room.roomId, versionNo: 3, lifecycle: "active" }),
     ]);
+  });
+
+  it("corrects a guest's payment and changes the room's bill in one write, only for its host", async () => {
+    const { host, member, groupId, room, roomEdit } = await finalizedLedgerRoom();
+    const guest = guestsOf(await host.sync(groupId))[0];
+    const settlementId = crypto.randomUUID();
+    const paid = await host.recordSettlement({
+      groupId,
+      settlementId,
+      operationId: settlementId,
+      fromKind: "guest",
+      fromId: guest.id,
+      toUserId: host.userId,
+      amountCents: 33,
+      allowOverpay: false,
+    });
+    const edit = await host.prepareRoomVersion(
+      roomEdit(1, { shares: [40, 30, 30], itemAssignments: EDITED_ASSIGNMENTS }),
+    );
+    const args = {
+      p_room_id: room.roomId,
+      p_version: edit.args,
+      p_room_bill_ct: "\\xab",
+      p_expected_last_seq: paid.ledgerVersion,
+      p_corrections: [
+        {
+          p_settlement_id: settlementId,
+          p_author_generation: 1,
+          p_signature: `\\x${"ab".repeat(64)}`,
+          p_payment: null,
+        },
+      ],
+    };
+    const undone = () =>
+      withPg(async (db) => {
+        const { rows } = await db.query<{ undone: boolean }>(
+          "select void_seq is not null as undone from public.ledger_settlements where id = $1",
+          [settlementId],
+        );
+        return rows[0].undone;
+      });
+
+    const send = (client: typeof host.client, change = {}) =>
+      client.rpc("append_corrected_expense_version", { ...args, ...change });
+    expect(await expectRpcError(send(member.client))).toBe("settlement_not_found");
+    expect(await expectRpcError(send(host.client, { p_room_id: crypto.randomUUID() }))).toBe("room_host_required");
+    expect(await undone()).toBe(false);
+
+    expect((await send(host.client)).error).toBeNull();
+    expect(await undone()).toBe(true);
+    expect(await host.roomLedgerCompletion({ roomId: room.roomId })).toMatchObject({ versionNo: 2, billCt: "\\xab" });
   });
 
   it("keeps ordinary expense party edits unchanged", async () => {

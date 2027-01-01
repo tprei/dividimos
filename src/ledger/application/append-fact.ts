@@ -31,9 +31,13 @@ export async function appendStaged<T>(input: {
   groupId: string;
   fact: DecryptedFact;
   content?: ExpenseContent;
+  /** Facts written in the same request, right before this one. */
+  before?: readonly DecryptedFact[];
   append: () => Promise<T>;
 }): Promise<T> {
-  const unstage = stageLedgerFact(input.groupId, input.fact, input.content);
+  const staged = (input.before ?? []).map((fact) => stageLedgerFact(input.groupId, fact));
+  staged.push(stageLedgerFact(input.groupId, input.fact, input.content));
+  const unstage = () => staged.forEach((remove) => remove());
   // This only previews; the read after every write publishes what the server kept.
   const preview = () => void input.show(input.groupId, input.session).catch(() => undefined);
   preview();

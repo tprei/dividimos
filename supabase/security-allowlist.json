@@ -701,6 +701,16 @@
       "authenticated": true,
       "note": "Authenticated RPC for settlement voids; under the group lock it checks membership before authorizing a party."
     },
+    "public.correct_payments(p_group_id uuid, p_corrections jsonb, p_expected_last_seq bigint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC that voids payments the caller received and records what stays of them in one transaction; under the group lock it checks membership, that no fact landed since the device checked, the receiver and that the payer is the same, and both appends authorize the actor again."
+    },
+    "public.append_corrected_expense_version(p_version jsonb, p_corrections jsonb, p_expected_last_seq bigint, p_room_id uuid, p_room_bill_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC that corrects payments and appends the bill version that called for it in one transaction; correct_payments and the shared expense writers apply every guard."
+    },
     "public.assert_dm_open(p_group_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -909,7 +919,7 @@
     "public.redeem_ledger_guest_claim(p_token text)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated bearer redemption; unclaimed capabilities are rechecked under the group lock, and the claimant replays the stored acknowledgement without a lock."
+      "note": "Redemption for apps that only show the bill a link was made for; a first claim is refused under the group lock once the guest is on other bills or that bill changed."
     },
     "public.redeem_ledger_guest_claim(p_token text, p_shown_at_seq bigint)": {
       "anon": false,

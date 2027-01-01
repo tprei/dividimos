@@ -1,6 +1,7 @@
 import { deepFreeze } from "@/shared/kernel/deep-freeze";
 import { RequestError, isUnknownOutcome } from "@/shared/kernel/request-error";
 import type { AppendExpenseEditInput } from "@/ledger/application/write-inputs";
+import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { currentSession, type Session } from "@/shared/backend/session";
 
@@ -15,8 +16,11 @@ type IntentBase<Kind extends string> = Readonly<{
   targetId: string;
 }>;
 
-export type EditIntent = IntentBase<"edit_expense"> & Readonly<{ snapshot: EditSnapshot }>;
-export type DeleteIntent = IntentBase<"delete_expense">;
+/** Payments corrected in the same write as the bill, so there is never one without the other. */
+type WithCorrections = Readonly<{ corrections: AgreedCorrections | null }>;
+
+export type EditIntent = IntentBase<"edit_expense"> & WithCorrections & Readonly<{ snapshot: EditSnapshot }>;
+export type DeleteIntent = IntentBase<"delete_expense"> & WithCorrections;
 export type RestoreIntent = IntentBase<"restore_expense">;
 export type VoidIntent = IntentBase<"void_settlement">;
 export type WriteIntent = EditIntent | DeleteIntent | RestoreIntent | VoidIntent;
@@ -40,6 +44,7 @@ export function newEditIntent(input: {
   expectedVersionNo: number;
   header: AppendExpenseEditInput["header"];
   payload: AppendExpenseEditInput["payload"];
+  corrections?: AgreedCorrections | null;
 }): EditIntent {
   const snapshot = structuredClone({
     expectedVersionNo: input.expectedVersionNo,
@@ -47,11 +52,22 @@ export function newEditIntent(input: {
     payload: input.payload,
   });
   deepFreeze(snapshot);
-  return { ...intentBase("edit_expense", input.groupId, input.expenseId), snapshot };
+  return {
+    ...intentBase("edit_expense", input.groupId, input.expenseId),
+    snapshot,
+    corrections: input.corrections ?? null,
+  };
 }
 
-export function newDeleteIntent(input: { groupId: string; expenseId: string }): DeleteIntent {
-  return intentBase("delete_expense", input.groupId, input.expenseId);
+export function newDeleteIntent(input: {
+  groupId: string;
+  expenseId: string;
+  corrections?: AgreedCorrections | null;
+}): DeleteIntent {
+  return {
+    ...intentBase("delete_expense", input.groupId, input.expenseId),
+    corrections: input.corrections ?? null,
+  };
 }
 
 export function newRestoreIntent(input: { groupId: string; expenseId: string }): RestoreIntent {
