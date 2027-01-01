@@ -17,6 +17,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { balancesOf } from "@/ledger/domain/group-balances";
 import { useAppStore } from "@/store/app-store";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "./save-expense";
+import { rpc } from "@/shared/backend/rpc";
+import { decodeExpenseAppendAck } from "@/ledger/infrastructure/append-wire";
 import { RequestError } from "@/shared/kernel/request-error";
 import { optimisticLedgerState } from "@/ledger/application/pending-facts";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/application/write-intent";
@@ -153,6 +155,55 @@ describe("encrypted mutations under interleaved responses", () => {
       { kind: "guest", guestId: uuid(7, 1), displayName: "Zé" },
       { kind: "guest", guestId: uuid(7, 3), displayName: "Ivo" },
     ]);
+  });
+
+  it("does not delete a version raised after the delete was confirmed", async () => {
+    const { groupId, expenseId, server } = await openBill();
+    const guests = [{ guestId: uuid(7, 4), displayName: "João" }];
+    await edit({ groupId, expenseId, totalCents: 10_000, guests });
+    await awaitProjectionRefreshes();
+    // The other person's raise is sealed now and reaches the server while the delete is on its way.
+    server.rejectIds.add(`edit:${expenseId}:3`);
+    const raise = editExpense(
+      newEditIntent({
+        groupId,
+        expenseId,
+        expectedVersionNo: 2,
+        header: headerFor(14_000),
+        payload: {
+          ...payloadFor(14_000),
+          participants: [...payloadFor(14_000).participants, { kind: "guest", ...guests[0] }],
+          shares: [7000, 7000, 0],
+        },
+      }),
+    );
+    await expect(raise).rejects.toMatchObject({ code: "network" });
+    await awaitProjectionRefreshes();
+    const raised = vi.mocked(rpc).mock.calls.findLast(([fn]) => fn === "append_corrected_expense_version")?.[1];
+    if (!raised || !("p_version" in raised) || !("p_corrections" in raised)) throw new Error("no raise was sent");
+    let racing = true;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn !== "append_corrected_expense_version" || !racing) return;
+        racing = false;
+        const { p_version, p_corrections } = raised;
+        const args = { p_version, p_corrections, p_expected_last_seq: server.lastSeq };
+        await rpc("append_corrected_expense_version", args, decodeExpenseAppendAck);
+      },
+    });
+
+    await expect(deleteExpense(newDeleteIntent({ groupId, expenseId }))).rejects.toMatchObject({
+      code: "stale_version",
+    });
+
+    await awaitProjectionRefreshes();
+    expect(server.expenses.get(expenseId)?.versions.map(({ lifecycle }) => lifecycle)).toEqual([
+      "active",
+      "active",
+      "active",
+    ]);
+    expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ status: "active", totalCents: 14_000 });
   });
 
   it("does not put an older save that arrives late over the correction", async () => {
