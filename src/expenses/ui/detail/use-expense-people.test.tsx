@@ -48,12 +48,13 @@ it("names an account by its profile, and a guest by the name on the bill", () =>
 
   const { result } = renderHook(() => useExpensePeople({ expenseId: "e1", detail, snapshot: snapshot("g1") }));
 
-  expect(result.current.participantId(0)).toBe("user-9");
-  expect(result.current.participantName(0)).toBe("Tobias Neri");
-  expect(result.current.participantAvatarUrl(0)).toBe("https://example.com/tobias.png");
-  expect(result.current.participantIsGuest(0)).toBe(false);
-  expect(result.current.participantName(1)).toBe("Lia");
-  expect(result.current.participantIsGuest(1)).toBe(true);
+  expect(result.current.personAt(0)).toEqual({
+    id: "user-9",
+    name: "Tobias Neri",
+    avatarUrl: "https://example.com/tobias.png",
+    isGuest: false,
+  });
+  expect(result.current.personAt(1)).toMatchObject({ name: "Lia", isGuest: true });
 });
 
 it("names a guest who is no longer on the bill by the last name they had there", () => {

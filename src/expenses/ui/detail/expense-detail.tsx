@@ -69,18 +69,14 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
   const inviting = detail.participants.find((p) => p.guest !== null && p.guest.id === invited?.guest?.id) ?? invited;
   const names = displayNames(
     detail.participants.map((p) => ({
-      id: people.participantId(p.participantIndex),
-      name: people.participantName(p.participantIndex),
+      ...people.personAt(p.participantIndex),
       handle: p.user?.handle,
       isGuest: p.kind === "guest",
     })),
     { style: "short", viewerId: me?.id },
   );
-  const paidBy =
-    payers.length === 1
-      ? (names.get(people.participantId(payers[0].participantIndex)) ??
-        people.participantName(payers[0].participantIndex))
-      : `${payers.length} pessoas`;
+  const onlyPayer = payers.length === 1 ? people.personAt(payers[0].participantIndex) : null;
+  const paidBy = onlyPayer ? (names.get(onlyPayer.id) ?? onlyPayer.name) : `${payers.length} pessoas`;
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-lg flex-col md:max-w-2xl">
