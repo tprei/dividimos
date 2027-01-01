@@ -1,10 +1,12 @@
 "use client";
 
 import { Plus, type LucideIcon } from "lucide-react";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { Chip } from "@/shared/ui/chip";
 import type { Person } from "@/people/domain/person";
+import type { GroupGuestOption } from "./people-picker";
 
 export const PERSON_ROW_CLASS =
   "h-auto min-h-14 w-full justify-start gap-2.5 rounded-none border-0 px-3 py-2 text-left whitespace-normal focus-visible:ring-inset motion-safe:active:scale-100";
@@ -34,6 +36,39 @@ export function PersonRow({
       variant="ghost"
       aria-label={`Adicionar ${profile.name}`}
       onClick={() => onAdd(profile)}
+      className={PERSON_ROW_CLASS}
+    >
+      {content}
+    </Button>
+  );
+}
+
+export function GroupGuestRow({
+  guest,
+  selected,
+  onAdd,
+}: {
+  guest: GroupGuestOption;
+  selected: boolean;
+  onAdd: (guest: GroupGuestOption) => void;
+}) {
+  const { id, name, label } = guest;
+  const content = (
+    <>
+      <GuestAvatar id={id} name={name} size="sm" />
+      <PersonRowText title={label} detail="Convidado existente" />
+      {selected ? <Chip>Na conta</Chip> : <RowMark icon={Plus} />}
+    </>
+  );
+
+  return selected ? (
+    <div className="flex min-h-14 items-center gap-2.5 px-3 py-2">{content}</div>
+  ) : (
+    <Button
+      type="button"
+      variant="ghost"
+      aria-label={`Adicionar ${label}, convidado existente`}
+      onClick={() => onAdd(guest)}
       className={PERSON_ROW_CLASS}
     >
       {content}

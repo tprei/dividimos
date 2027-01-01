@@ -8,9 +8,19 @@ import { matchPeople, parseHandleQuery } from "@/people/domain/person-search";
 import { useAppStore } from "@/store/app-store";
 import { rankKnownPeople } from "@/groups/application/known-people";
 import type { Person } from "@/people/domain/person";
-import type { PeoplePickerProps } from "./people-picker";
+import type { GroupGuestOption, PeoplePickerProps } from "./people-picker";
 
-export function usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson, onAddGuest }: PeoplePickerProps) {
+const NO_GUESTS: readonly GroupGuestOption[] = [];
+
+export function usePeoplePicker({
+  me,
+  selectedIds,
+  showSuggestions,
+  groupGuests = NO_GUESTS,
+  onAddPerson,
+  onAddGuest,
+  onAddGroupGuest,
+}: PeoplePickerProps) {
   const [query, setQuery] = useState("");
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,6 +36,14 @@ export function usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson,
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   const blockedIds = useMemo(() => new Set(blockedUsers.map((profile) => profile.id)), [blockedUsers]);
   const localMatches = useMemo(() => matchPeople(knownPeople, query), [knownPeople, query]);
+  const guestMatches = useMemo(
+    () =>
+      matchPeople(
+        groupGuests.map((guest) => ({ ...guest, handle: "" })),
+        query,
+      ),
+    [groupGuests, query],
+  );
   const suggestions = useMemo(
     () => knownPeople.filter((profile) => !selected.has(profile.id)),
     [knownPeople, selected],
@@ -52,7 +70,12 @@ export function usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson,
     visiblePeople = suggestions.slice(0, 6);
   }
   const hasResults =
-    visiblePeople.length > 0 || isMyHandle || lookup.status !== "idle" || showGuest || showHandleAction;
+    guestMatches.length > 0 ||
+    visiblePeople.length > 0 ||
+    isMyHandle ||
+    lookup.status !== "idle" ||
+    showGuest ||
+    showHandleAction;
 
   const focusInput = () => {
     const input = inputRef.current;
@@ -67,6 +90,14 @@ export function usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson,
     if (profile.id === me.id || selected.has(profile.id) || blockedIds.has(profile.id)) return;
     haptics.selectionChanged();
     onAddPerson(profile);
+    setQuery("");
+    focusInput();
+  };
+
+  const addGroupGuest = ({ id }: GroupGuestOption) => {
+    if (selected.has(id)) return;
+    haptics.selectionChanged();
+    onAddGroupGuest?.(id);
     setQuery("");
     focusInput();
   };
@@ -100,6 +131,7 @@ export function usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson,
     retry,
     foundProfile,
     showGuest,
+    guestMatches,
     showHandleAction,
     idleSuggestions,
     visiblePeople,
@@ -107,6 +139,7 @@ export function usePeoplePicker({ me, selectedIds, showSuggestions, onAddPerson,
     focusInput,
     addPerson,
     addGuest,
+    addGroupGuest,
   };
 }
 
