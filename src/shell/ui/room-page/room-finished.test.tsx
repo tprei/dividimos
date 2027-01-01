@@ -232,7 +232,7 @@ describe("paying from a finished room", () => {
     expect(mocks.loadExpense).not.toHaveBeenCalled();
     expect(mocks.loadGroup).not.toHaveBeenCalled();
 
-    key.resolve();
+    await act(async () => key.resolve());
     expect(await screen.findByRole("button", { name: /^Pagar R\$\s42,00 pra Caio$/ })).toBeInTheDocument();
     expect(mocks.loadExpense).toHaveBeenCalledExactlyOnceWith("exp-1");
     expect(mocks.loadGroup).toHaveBeenCalledExactlyOnceWith("g1");
