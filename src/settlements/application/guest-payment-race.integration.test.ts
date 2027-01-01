@@ -110,13 +110,26 @@ describe.skipIf(!isIntegrationTestReady)("a guest's bill lowered while something
 
   it("is saved by itself when what landed is another bill", async () => {
     const { ana, groupId, anaActor, lowerTheBill, shown } = await joaoUnpaid();
+    const before = (await anaActor.sync(groupId)).lastSeq;
+    const other = splitExpense(groupId, [ana.id], [900]);
+    let afterTheOther = before;
     host.onWrite = async () => {
-      await anaActor.createExpense(splitExpense(groupId, [ana.id], [900]));
+      await anaActor.createExpense(other);
+      afterTheOther = (await anaActor.sync(groupId)).lastSeq;
       return "arrives";
     };
+    const requests = vi.spyOn(anaActor.client, "rpc");
 
     await lowerTheBill();
 
+    const sentOn = requests.mock.calls.flatMap(([name, args]) =>
+      name === "append_corrected_expense_version" && args && "p_expected_last_seq" in args
+        ? [args.p_expected_last_seq]
+        : [],
+    );
+    expect(sentOn).toEqual([before, afterTheOther]);
+    expect(afterTheOther).toBeGreaterThan(before);
+    expect((await anaActor.sync(groupId)).expenses.get(other.expenseId)?.current?.money.totalCents).toBe(900);
     expect(await shown()).toEqual({ part: 5000, payments: [], owes: 5000 });
   });
 });

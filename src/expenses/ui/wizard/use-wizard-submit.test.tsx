@@ -246,7 +246,9 @@ describe("useWizardSubmit", () => {
   ] as const)("%s the edit it sent after %s", async (_name, code, kept) => {
     setupValidSingleExpense("exp-edit-1");
     let keptWhileSending: unknown;
-    mockEditExpense.mockImplementationOnce(async () => {
+    mockEditExpense.mockImplementationOnce(async (_intent: unknown, beforeSend: (hash: Uint8Array) => void) => {
+      beforeSend(new Uint8Array([1, 2]));
+      beforeSend(new Uint8Array([3, 4]));
       keptWhileSending = useDraftStore.getState().expense?.sentEdit;
       throw new RequestError(code);
     });
@@ -255,9 +257,33 @@ describe("useWizardSubmit", () => {
     await submit();
 
     const sent = { header: { title: "Jantar", totalCents: 10_000 }, payload: { shares: [5000, 5000] } };
-    expect(keptWhileSending).toMatchObject(sent);
-    if (kept) expect(useDraftStore.getState().expense?.sentEdit).toMatchObject(sent);
+    const both = [
+      { versionHash: "\\x0102", ...sent },
+      { versionHash: "\\x0304", ...sent },
+    ];
+    expect(keptWhileSending).toMatchObject(both);
+    if (kept) expect(useDraftStore.getState().expense?.sentEdit).toMatchObject(both);
     else expect(useDraftStore.getState().expense?.sentEdit).toBeUndefined();
+  });
+
+  it("keeps the versions still unanswered when a later send is refused", async () => {
+    setupValidSingleExpense("exp-edit-1");
+    for (const [hash, code] of [
+      [1, "network"],
+      [2, "not_expense_party"],
+    ] as const) {
+      mockEditExpense.mockImplementationOnce(async (_intent: unknown, beforeSend: (hash: Uint8Array) => void) => {
+        beforeSend(new Uint8Array([hash]));
+        throw new RequestError(code);
+      });
+    }
+
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    await submit();
+    await submit();
+
+    expect(useDraftStore.getState().expense?.sentEdit).toMatchObject([{ versionHash: "\\x01" }]);
+    expect(useDraftStore.getState().expense?.sentEdit).toHaveLength(1);
   });
 
   it("edit path with no recorded base calls onStaleVersion and does not save", async () => {

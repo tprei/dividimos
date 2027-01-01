@@ -6,6 +6,11 @@ export interface SentEdit {
   payload: ExpensePayload;
 }
 
+/** One version sent for an edit, known by its hash. The same edit sealed again is another one. */
+export interface SentVersion extends SentEdit {
+  versionHash: string;
+}
+
 export interface DraftHeader {
   id: string;
   groupId: string;
@@ -23,8 +28,8 @@ export interface DraftHeader {
   /** The version an edit started from. Only a draft that changes a recorded bill has one. */
   recordedVersionNo?: number;
   recordedContents?: string;
-  /** The edit last sent from this draft, until its answer comes. */
-  sentEdit?: SentEdit;
+  /** Every version sent from this draft that may still be stored, because no answer came. */
+  sentEdit?: SentVersion[];
 }
 
 /** An edit left open is never the start of a new bill. */
