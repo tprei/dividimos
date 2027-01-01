@@ -68,9 +68,10 @@ function StripSlot({ id, unit, people }: { id: string; unit: StripUnit; people: 
       <span {...spot} className="flex size-5 rounded-full">
         <span data-face={participantId} className="flex">
           <RoomFace
-            face={{ participantId, marked: false }}
+            face={{ participantId, marked }}
             people={people}
-            className={cn("size-5 text-2xs", marked && "ring-1 ring-primary")}
+            markClass="ring-1 ring-primary"
+            className="size-5 text-2xs"
           />
         </span>
       </span>

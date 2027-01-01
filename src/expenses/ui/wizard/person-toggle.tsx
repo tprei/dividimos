@@ -47,7 +47,6 @@ function ShareRing({ selected, arc }: { selected: boolean; arc: RingArc }) {
       <circle
         {...circle}
         strokeWidth={selected ? RING_STROKE : 1.25}
-        strokeDasharray={selected ? undefined : "3 3"}
         className={selected ? "stroke-primary/20" : "stroke-muted-foreground/45"}
       />
       <circle
@@ -73,7 +72,7 @@ function PersonRingButton({
   pressed,
   onClick,
 }: PersonBase & { pressed?: boolean; onClick: () => void }) {
-  const tone = cn("size-8 transition-[opacity,filter]", !selected && "opacity-40 grayscale");
+  const tone = cn("transition-[opacity,filter]", !selected && "opacity-40 grayscale");
   return (
     <button
       type="button"
@@ -84,14 +83,16 @@ function PersonRingButton({
       className="group/person flex size-11 shrink-0 items-center justify-center outline-none"
     >
       <span className="relative flex size-10 items-center justify-center rounded-full group-focus-visible/person:ring-3 group-focus-visible/person:ring-ring/50">
-        <ShareRing
-          selected={selected}
-          arc={selected ? (arc ?? FULL_RING) : { startDegrees: arc?.startDegrees ?? 0, sweepDegrees: 0 }}
-        />
         {isGuest ? (
-          <GuestAvatar id={id} name={name} size="sm" className={tone} />
+          <GuestAvatar id={id} name={name} size="sm" lit={selected && (arc ?? true)} className={cn("size-10", tone)} />
         ) : (
-          <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size="sm" className={tone} />
+          <>
+            <ShareRing
+              selected={selected}
+              arc={selected ? (arc ?? FULL_RING) : { startDegrees: arc?.startDegrees ?? 0, sweepDegrees: 0 }}
+            />
+            <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size="sm" className={tone} />
+          </>
         )}
       </span>
     </button>

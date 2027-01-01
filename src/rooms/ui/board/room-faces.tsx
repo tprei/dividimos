@@ -6,6 +6,7 @@ import { cn } from "@/shared/ui/cn";
 
 export type RoomFacesSize = "large" | "small";
 
+/** Around a member. A guest's own circle turns amber instead, and grows to where this ring would be. */
 export const LIT_RING = "ring-3 ring-primary ring-offset-2 ring-offset-background";
 
 const MOST_FACES = 4;
@@ -15,7 +16,15 @@ const ALONE: Record<RoomFacesSize, string> = { large: "size-10 text-sm", small: 
 const PILL: Record<RoomFacesSize, string> = { large: "h-10 px-1.5", small: "h-9 px-1" };
 const IN_PILL: Record<RoomFacesSize, string> = { large: "size-7", small: "size-6.5" };
 
-export function RoomFace({ face, people, className }: { face: PickFace; people: RoomPeople; className?: string }) {
+interface RoomFaceProps {
+  face: PickFace;
+  people: RoomPeople;
+  className?: string;
+  /** How a marked member is shown. A marked guest has their own circle lit instead. */
+  markClass?: string;
+}
+
+export function RoomFace({ face, people, className, markClass = "z-10 ring-2 ring-primary" }: RoomFaceProps) {
   const person = people.active.find(({ id }) => id === face.participantId);
   if (!person) return null;
   return (
@@ -23,10 +32,11 @@ export function RoomFace({ face, people, className }: { face: PickFace; people: 
       id={person.id}
       person={person}
       size="md"
+      lit={face.marked}
       className={cn(
-        "animate-in duration-150 fade-in-0 zoom-in-75 motion-reduce:zoom-in-100",
+        "relative animate-in duration-150 fade-in-0 zoom-in-75 motion-reduce:zoom-in-100",
         className,
-        face.marked && "relative z-10 ring-2 ring-primary",
+        face.marked && !people.byId.get(person.id)?.isGuest && markClass,
       )}
     />
   );
@@ -90,17 +100,13 @@ function FacePill({ group, people, size, chevron }: RoomFacesProps) {
             <span
               key={face.participantId}
               data-face={face.participantId}
-              className="relative flex rounded-full ring-2 ring-(--pill)"
+              className="relative flex rounded-full bg-(--pill) ring-2 ring-(--pill)"
             >
               <RoomFace
-                face={{ participantId: face.participantId, marked: false }}
+                face={face}
                 people={people}
-                className={cn(
-                  "text-2xs tracking-tight",
-                  IN_PILL[size],
-                  index < shown.length - 1 && "pr-1.5",
-                  face.marked && "outline-2 -outline-offset-2 outline-primary",
-                )}
+                markClass="outline-2 -outline-offset-2 outline-primary"
+                className={cn("text-2xs tracking-tight", IN_PILL[size], index < shown.length - 1 && "pr-1.5")}
               />
             </span>
           ))}

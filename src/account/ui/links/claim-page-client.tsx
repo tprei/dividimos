@@ -9,7 +9,7 @@ import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { Button } from "@/shared/ui/button";
-import { InviteExit, InviteFace, InviteScreen, InviteScreenSkeleton } from "@/shared/ui/invite-screen";
+import { InviteExit, InviteScreen, InviteScreenSkeleton } from "@/shared/ui/invite-screen";
 import { InviteUnavailable } from "@/shared/ui/invite-unavailable";
 import { Money } from "@/shared/ui/money";
 
@@ -145,11 +145,11 @@ export function ClaimPageClient() {
 
   if (view === "reopen")
     return <InviteUnavailable problem="reopen" signedIn={false} onBack={() => router.push("/app")} />;
-  if (recipient === null) return <InviteScreenSkeleton />;
+  if (recipient === null) return <InviteScreenSkeleton ownCircle />;
 
   const signedIn = recipient.userId !== null;
   const onBack = signedIn ? () => router.push("/app") : undefined;
-  if (preview === null) return <InviteScreenSkeleton onBack={onBack} />;
+  if (preview === null) return <InviteScreenSkeleton onBack={onBack} ownCircle />;
   if (preview.kind === "not_found") return <InviteUnavailable problem="expired" signedIn={signedIn} onBack={onBack} />;
   if (preview.kind === "invalid_link")
     return <InviteUnavailable problem="incomplete" signedIn={signedIn} onBack={onBack} />;
@@ -183,11 +183,8 @@ export function ClaimPageClient() {
   const { title, from, body } = inviteOf(preview);
   return (
     <InviteScreen
-      face={
-        <InviteFace>
-          <GuestAvatar id={preview.guestId} name={preview.displayName} className="size-22 text-3xl" />
-        </InviteFace>
-      }
+      face={<GuestAvatar id={preview.guestId} name={preview.displayName} size="lg" lit className="size-26" />}
+      ownCircle
       title={title}
       from={from}
       error={current?.error}
