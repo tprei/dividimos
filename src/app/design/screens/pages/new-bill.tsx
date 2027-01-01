@@ -11,7 +11,7 @@ import { groupsState, truco } from "../sample/groups";
 import { bia, caio, marina, rafa } from "../sample/people";
 import { discountedReceipt, leftOverReceipt, missingItemReceipt, receipt } from "../sample/receipts";
 import { exampleOrder, shareSample } from "../sample/shared-images";
-import { trip, tripAfterLunch, tripAfterRoom, tripWithoutGuests } from "../sample/trip";
+import { dinner, dinnerState, trip, tripAfterLunch, tripAfterRoom, tripWithoutGuests } from "../sample/trip";
 import { oneOfTwoGuestsOnLastBill } from "../sample/truco-balances";
 import type { RenderedScreen, Screens } from "../screen";
 import { Tapped, type Tap } from "../tapped";
@@ -164,4 +164,22 @@ export const screens: Screens = {
   ),
   "after-a-room": { ...nextBill(startBreakfast, changeGroup), state: groupsState(tripAfterRoom) },
   "loose-guest": { path, search: "resume=1", shell: "app", prepare: startLooseBill, render: () => <NewBillPage /> },
+  "guest-paid-more": {
+    path,
+    search: `edit=${dinner.expense.id}`,
+    shell: "app",
+    state: dinnerState(trip),
+    render: () => (
+      <Tapped
+        buttons={[
+          /^Mudar Jantar no Ribeirão/,
+          { type: "420,00", into: "input[aria-label='Valor total']" },
+          "OK",
+          "Salvar alterações",
+        ]}
+      >
+        <NewBillPage />
+      </Tapped>
+    ),
+  },
 };

@@ -32,6 +32,7 @@ export const NEW_BILL_PAGE: SamplePage = {
     "group-people-unread": "Picking people while the group's guests could not be read",
     "known-guest": "Searching for a guest: one from the group, or a new one",
     "loose-guest": "A bill with no group yet, with a guest",
+    "guest-paid-more": "Lowering a bill after a guest paid their part",
   },
   load: () => import("./pages/new-bill"),
 };

@@ -8,6 +8,7 @@ import { playSound } from "@/shared/device/sounds";
 import { buildExpensePayload, withoutBystanders } from "@/expenses/domain/draft-to-expense";
 import { createExpense, editExpense, expenseGroupId, isExpenseRecorded } from "@/expenses/application/save-expense";
 import { createWriteSlot, newEditIntent, type EditIntent } from "@/ledger/application/write-intent";
+import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 import { endsAttempt } from "@/ledger/infrastructure/attempt-storage";
 import { createExpenseWithGroup } from "@/expenses/application/create-expense-with-group";
 import { dmErrorMessage, startDirectMessage } from "@/groups/application/start-direct-message";
@@ -253,7 +254,7 @@ export function useWizardSubmit({
   const inFlight = useRef(false);
 
   const submit = useCallback(
-    async (planGroup: () => Promise<GroupPlan>): Promise<boolean> => {
+    async (planGroup: () => Promise<GroupPlan>, corrections: AgreedCorrections | null = null): Promise<boolean> => {
       if (inFlight.current) return false;
 
       const session = currentSession();
@@ -288,7 +289,7 @@ export function useWizardSubmit({
             await inviteMissingMembers(groupId, newcomers(involved.participants, state.expense, true), isStillWanted);
             if (!isStillWanted()) return false;
             await editSlot.run(
-              JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload }),
+              JSON.stringify({ expenseId: editExpenseId, expectedVersionNo: versionNo, header, payload, corrections }),
               async () =>
                 newEditIntent({
                   groupId,
@@ -296,6 +297,7 @@ export function useWizardSubmit({
                   expectedVersionNo: versionNo,
                   header,
                   payload,
+                  corrections,
                 }),
               editExpense,
             );
@@ -371,6 +373,8 @@ export function useWizardSubmit({
           const mayStillArrive = state.pendingCreate !== null && !isIdUsedUp(error);
           if (!mayStillArrive) useDraftStore.getState().rotateDraftKey();
         }
+        // Whoever showed the numbers asks again with the new ones.
+        if (error instanceof RequestError && error.code === "refund_changed") throw error;
         if (error instanceof RequestError && error.code === "stale_version") {
           if (isCurrentDraft(session, state.draftKey, editExpenseId)) {
             onStaleVersion();

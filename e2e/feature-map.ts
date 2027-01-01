@@ -751,10 +751,13 @@ export const features: Feature[] = [
     name: "Corrigir o pagamento do convidado que ficou pago a mais",
     area: "guests",
     reach: [
+      { route: "/app/bill/new", controls: ["Mudar <conta>", "OK", "Salvar alterações", "Salvar"] },
       { route: "/app/bill/[id]", controls: ["<conta>", "Mais opções", "Excluir conta"] },
       { route: "/app/bills", controls: ["Mostrar ações da conta", "Excluir conta"] },
     ],
     proofs: [
+      vitest("src/app/app/bill/new/guest-paid-more.test.tsx", "gives a guest back what a lowered bill no longer asks, and saves it with their payment corrected"),
+      vitest("src/settlements/ui/pay/use-guest-correction.test.tsx", "sends the viewer to whoever has the money, and corrects nothing"),
       vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "corrects the payment and deletes in one write, and changes neither when it fails"),
       vitest("src/settlements/ui/pay/use-delete-bill.test.tsx", "corrects only the viewer's part while somebody else has the rest, and keeps the bill"),
       vitest("src/test/oracle/guest-refund.property.test.ts", "is found exactly when the app would not send the change, which goes through once the payment is corrected"),
