@@ -78,7 +78,7 @@ export function useRoomCompletion(roomId: string, { setPageError, view }: RoomEn
     let leaving = false;
     try {
       if (action.kind === "claim_guest") {
-        if (completion.guestBills === null) return;
+        if (completion.guestBills === null) throw new RequestError("invalid_wire");
         const ack = await claimRoomGuest(roomId, completion.guestBills.changedAtSeq);
         if (!session.isCurrent()) return;
         const updated = await loadRoomCompletion(roomId);
