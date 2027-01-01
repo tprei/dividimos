@@ -398,6 +398,22 @@ describe("useDeleteBill", () => {
     expect(dialog.getByRole("button", { name: "Tentando…" })).toHaveAttribute("aria-busy", "true");
   });
 
+  it("reads the bill again and says it changed when somebody saved it during the deletion", async () => {
+    const read = Promise.withResolvers<void>();
+    mocks.deleteExpense.mockRejectedValueOnce(new RequestError("stale_version"));
+    mocks.loadGroup.mockReturnValueOnce(read.promise);
+    publish([]);
+    const { user, dialog } = await askToDelete();
+
+    await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+    expect(await dialog.findByRole("button", { name: "Excluindo…" })).toHaveAttribute("aria-busy", "true");
+    await act(async () => read.resolve());
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Essa conta mudou agora. Confira antes de excluir.");
+    expect(mocks.loadGroup).toHaveBeenCalledExactlyOnceWith("g1");
+    expect(mocks.deleteExpense).toHaveBeenCalledOnce();
+  });
+
   it("says why a deletion failed even when the group could not be read again", async () => {
     mocks.deleteExpense.mockRejectedValueOnce(new RequestError("network"));
     publish([]);

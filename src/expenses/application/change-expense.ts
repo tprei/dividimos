@@ -173,9 +173,16 @@ async function sendExpenseIntent(
   intent: ExpenseIntent,
   buildBase: (state: GroupLedgerState) => Promise<ExpenseBase>,
 ): Promise<ExpenseAppendAck> {
+  let refusedOn: number | undefined;
+  // A retry is for other facts. On another version of the bill it would change what nobody was shown.
+  const onSameVersion = (state: GroupLedgerState) => {
+    if (refusedOn !== undefined && currentEntry(state, intent.targetId).lastVersionNo !== refusedOn)
+      throw new RequestError("stale_version");
+    return buildBase(state);
+  };
   for (let tries = 1; ; tries += 1) {
     try {
-      return await sendExpense(intent, buildBase);
+      return await sendExpense(intent, onSameVersion);
     } catch (error) {
       const refused = expenseFrozen.get(intent.intentId);
       if (!keepsFrozenWrite(error)) expenseFrozen.delete(intent.intentId);
@@ -183,6 +190,7 @@ async function sendExpenseIntent(
       // on the new one, which fails before anything is sent when the bill or what goes back to a guest changed.
       const ledgerMoved = error instanceof RequestError && error.code === "stale_version" && refused?.corrections;
       if (!ledgerMoved) throw error;
+      refusedOn = refused.base.expectedVersionNo;
       // A `stale_version` here would wait for a newer version of the bill, and there may be none.
       if (tries === MAX_LEDGER_TRIES) throw new RequestError("refund_changed", { cause: error });
     }
