@@ -75,7 +75,7 @@ O saldo de cada pessoa é o que ela pagou menos a parte dela. Para definir quem 
 
 ### Convidados
 
-Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quem estava na última conta já vem na próxima, e os outros convidados do grupo ficam a um toque. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
+Um convidado é alguém que está nas contas mas ainda não tem cadastro. Ele é do grupo, e não de uma conta: qualquer conta do grupo pode incluir o mesmo convidado, e o que ele deve se soma. Quem estava na última conta já vem na próxima, e os outros convidados do grupo ficam a um toque. Em uma sala, quem entrou sem conta é sempre um convidado novo, mesmo que o grupo já tenha alguém com esse nome, a não ser que quem fecha a conta escolha um convidado do grupo. Se esse convidado criar a conta dele antes do registro, o app pergunta de novo só sobre ele. Uma segunda Ana é gravada como "Ana 2" na conta, então todo aparelho mostra o mesmo nome. Pelo celular que estava na sala só dá para assumir um convidado que nasceu naquela sala, porque assumir leva todas as contas dele e não tem volta: quem foi ligado a um convidado de antes assume pelo link que recebe. Quando a pessoa assume o convidado pelo link, ela passa a contar em todas essas contas como se tivesse cadastro desde o início, inclusive para editar, apagar e receber.
 
 O link do convidado é um só, e vale pra todas as contas dele no grupo, inclusive as que forem criadas depois. Ele dura 30 dias, contados da última vez que o convite foi aberto no celular que gerou o link, e para de funcionar antes disso se alguém desativar, gerar outro ou sair do grupo. O servidor não lê valores, então eles vão cifrados no link. Quem abre vê quanto falta acertar se nada mudou desde que o convite foi aberto pela última vez. Se mudou, a página diz em quantas contas a pessoa está e deixa os valores pro grupo. Confirmar vale só pras contas que a página mostrou: se alguma mudou nesse meio-tempo, ela mostra de novo antes.
 
@@ -161,6 +161,7 @@ Os caminhos são relativos a `src/`.
 | Toque em um item da sala | `rooms/domain/pick-line.ts` |
 | Salvar o que foi marcado na sala | `rooms/application/save-item-edits.ts` |
 | Quanto cada um paga na sala | `rooms/domain/room-division.ts` |
+| Quem da sala já é convidado do grupo | `rooms/domain/room-guests.ts` |
 | Texto das notificações | `notifications/domain/notification-copy.ts` |
 | Mensagens de erro | `shared/kernel/request-error.ts` |
 | Startup do app | `account/application/start-up.ts` |

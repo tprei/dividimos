@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
 import { finalizeRoom, readRoomFinalizationRoutes } from "@/rooms/application/finalize-room";
 import { mayBeLostResponse } from "@/rooms/application/load-room";
+import { loadRoomGroup } from "@/rooms/application/load-room-group";
 import type { RoomFinalizationParticipant } from "@/rooms/domain/room";
 import { buildAssignmentExpense } from "@/rooms/domain/room-division";
+import type { KnownRoomGuest, RoomGuest, RoomGuestPicks } from "@/rooms/domain/room-guests";
 import {
   buildRoomFailureMessage,
   keepEligiblePayers,
@@ -14,12 +16,13 @@ import {
   type RoomPayerDraft,
 } from "@/rooms/domain/room-payers";
 import { haptics } from "@/shared/device/haptics";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { logSyncFailure, requestErrorMessage } from "@/shared/kernel/request-error";
 import { preloadMiniature } from "@/shared/ui/miniature";
 import type { RoomEntry } from "./use-room-entry";
 
 const FIRST_RETRY_MS = 250;
 const SLOWEST_RETRY_MS = 4_000;
+const NO_PICKS: RoomGuestPicks = new Map();
 
 /** The host closed the room and says who paid before the expense is recorded. */
 export function useRoomReview(roomId: string, { accountId, view, setPageError }: RoomEntry) {
@@ -32,6 +35,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
   const [recordedHere, setRecordedHere] = useState(false);
   const [editingClosed, setEditingClosed] = useState(false);
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
+  const [guestPicks, setGuestPicks] = useState(NO_PICKS);
   const host = view?.role === "host" ? view : null;
 
   // Draft payers belong to one account; when it changes the next render must
@@ -41,6 +45,7 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
   if (payersAccountId !== accountId) {
     setPayersAccountId(accountId);
     setPayers([]);
+    setGuestPicks(NO_PICKS);
     setRecordedHere(false);
   } else if (host && payers.length > 0) {
     const kept = keepEligiblePayers(host, payers);
@@ -100,7 +105,15 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     [setPayerFull, splitEqually, setPayerAmount, removePayerEntry],
   );
 
-  async function finalize() {
+  const pickGuest = useCallback(
+    (participantId: string, known: KnownRoomGuest | null) =>
+      setGuestPicks((picks) =>
+        new Map(picks).set(participantId, known && { guestId: known.guest.id, claimed: known.claimer !== null }),
+      ),
+    [],
+  );
+
+  async function finalize(guests: readonly RoomGuest[]) {
     if (!host || finalizePending) return;
     const built = buildAssignmentExpense(host, payerPayload(host, payers));
     if (!built.ok) {
@@ -111,12 +124,27 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     setRecordedHere(true);
     setPageError(null);
     try {
-      await finalizeRoom({ roomId, expectedRevision: host.room.revision, payload: built.value });
+      await finalizeRoom({
+        roomId,
+        expectedRevision: host.room.revision,
+        payload: built.value,
+        knownGuests: new Map(
+          guests.flatMap(({ participantId, place }) =>
+            place.kind === "known" ? [[participantId, { ...place.guest, claimed: place.claimer !== null }]] : [],
+          ),
+        ),
+      });
       haptics.success();
       setPayers([]);
     } catch (error) {
       haptics.error();
       setPageError(requestErrorMessage(error));
+      // The group may have changed since the host said who is who, so the next try starts from what it is now.
+      if (host.groupTarget.kind === "existing" && !mayBeLostResponse(error)) {
+        await loadRoomGroup(host.groupTarget.groupId).catch((failure: unknown) =>
+          logSyncFailure("[assignment-room] the group could not be read after a refusal:", failure),
+        );
+      }
     } finally {
       setFinalizePending(false);
     }
@@ -135,6 +163,8 @@ export function useRoomReview(roomId: string, { accountId, view, setPageError }:
     recordedHere,
     payers,
     payerActions,
+    guestPicks,
+    pickGuest,
   };
 }
 

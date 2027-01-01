@@ -703,6 +703,20 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "rooms.known-guests",
+    name: "Dizer quem da sala já é convidado do grupo",
+    area: "rooms",
+    reach: [{ route: "/room/[roomId]", controls: ["Fechar conta", "Quem é <nome>?", "<convidado do grupo>", "Registrar conta"] }],
+    proofs: [
+      synthetic("group-room-finalize", "records somebody who comes into the room without an account as the guest the host picks, who then has nothing to claim there"),
+      vitest("src/shell/ui/room-page/room-reviewing.test.tsx", "records everybody as somebody new with only the save tapped, told apart from a guest called the same"),
+      vitest("src/shell/ui/room-page/room-reviewing.test.tsx", "ties somebody to a guest of the group only when the host picks them, and to one person only"),
+      vitest("src/shell/ui/room-page/room-reviewing.test.tsx", "asks again about the one person whose guest made an account during the review"),
+      vitest("src/rooms/application/finalize-room.integration.test.ts", "makes another Ana when the host only records the bill, and leaves the first one as she was"),
+      vitest("src/test/database/rooms/room-guest-claims.integration.test.ts", "refuses the phone of somebody tied to a guest from before the room, whose own link still takes every bill once"),
+    ],
+  },
+  {
     id: "guests.add-to-bill",
     name: "Incluir na conta quem não usa o app",
     area: "guests",
@@ -744,6 +758,8 @@ export const features: Feature[] = [
       vitest("src/expenses/application/draft-store.test.ts", "gives each new guest an animal that nobody on the bill or in its group has"),
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "shows two guests as different animals, even when both came in with the same one"),
       vitest("src/rooms/ui/board/claimer-avatars.test.tsx", "shows a guest's initials, because the room may have given them another animal"),
+      vitest("src/rooms/domain/room-bill.test.ts", "keep the animal and the color they had in the room, under a new id"),
+      vitest("src/rooms/domain/room-bill.test.ts", "get another animal when a guest of the group already has theirs"),
     ],
   },
   {
