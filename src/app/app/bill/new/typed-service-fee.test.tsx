@@ -39,6 +39,14 @@ async function openBillLine(user: UserEvent) {
   await user.click(await screen.findByRole("button", { name: /^Mudar Barraca da Dalva,/ }));
 }
 
+async function openKeptBill() {
+  keepDraft();
+  const user = userEvent.setup();
+  const page = render(<NewBillPage />);
+  await openBillLine(user);
+  return { user, page };
+}
+
 function expectToWaitForFee() {
   expect(button("Salvar conta")).toBeDisabled();
   expect(screen.getByText("Confira a taxa de serviço.")).toBeInTheDocument();
@@ -100,10 +108,7 @@ describe("a service fee typed as a number that is not a percentage", () => {
   });
 
   it("is not saved as the percentage that was read halfway through typing", async () => {
-    keepDraft();
-    const user = userEvent.setup();
-    render(<NewBillPage />);
-    await openBillLine(user);
+    const { user } = await openKeptBill();
 
     await typeFee(user, "1255");
     await user.click(button("Salvar conta"));
@@ -122,10 +127,7 @@ describe("a service fee typed as a number that is not a percentage", () => {
   });
 
   it("still waits to be corrected after the bill moves to another group", async () => {
-    keepDraft();
-    const user = userEvent.setup();
-    render(<NewBillPage />);
-    await openBillLine(user);
+    const { user } = await openKeptBill();
     await typeFee(user, "1000");
 
     await user.click(button(/^Com Viagem/));
@@ -137,10 +139,7 @@ describe("a service fee typed as a number that is not a percentage", () => {
   });
 
   it("still waits to be corrected after the draft is left and opened again", async () => {
-    keepDraft();
-    const user = userEvent.setup();
-    const page = render(<NewBillPage />);
-    await openBillLine(user);
+    const { user, page } = await openKeptBill();
     await typeFee(user, "1000");
     page.unmount();
 
@@ -152,10 +151,7 @@ describe("a service fee typed as a number that is not a percentage", () => {
   });
 
   it("can be corrected on the first screen", async () => {
-    keepDraft();
-    const user = userEvent.setup();
-    render(<NewBillPage />);
-    await openBillLine(user);
+    const { user } = await openKeptBill();
     await typeFee(user, "1255");
     await user.click(button(/^Com Viagem/));
     await openBillLine(user);
@@ -171,10 +167,7 @@ describe("a service fee typed as a number that is not a percentage", () => {
   });
 
   it("does not hold back a bill that went back to one total", async () => {
-    keepDraft();
-    const user = userEvent.setup();
-    render(<NewBillPage />);
-    await openBillLine(user);
+    const { user } = await openKeptBill();
     await typeFee(user, "1255");
 
     await user.click(button("Só o total"));

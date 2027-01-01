@@ -5,21 +5,13 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupGuest } from "@/ledger/domain/spending";
 import { useAppStore } from "@/store/app-store";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { mocks } from "./new-bill-page-test-support";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
 import { router } from "@/test/next-navigation";
 
-const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), loadGroup: vi.fn() }));
-vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
-vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
-vi.mock("@/expenses/application/save-expense", () => ({
-  createExpense: mocks.createExpense,
-  editExpense: vi.fn(),
-  expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
-vi.mock("@/groups/application/start-direct-message", () => ({ dmErrorMessage: String, startDirectMessage: vi.fn() }));
-vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
+const { loadGroup } = vi.hoisted(() => ({ loadGroup: vi.fn() }));
+vi.mock("@/groups/application/load-group", () => ({ loadGroup }));
 
 const JOAO = "10000000-0000-4000-8000-000000000001";
 const BIA = "10000000-0000-4000-8000-000000000002";
@@ -58,7 +50,7 @@ function holdGroupRead() {
   const answer = Promise.withResolvers<void>();
   const { g1 } = useAppStore.getState().groups;
   useAppStore.setState({ groups: { g1: { ...g1, guests: [], lastBillPeople: [] } }, ledgerRead: {} });
-  mocks.loadGroup.mockReturnValue(answer.promise);
+  loadGroup.mockReturnValue(answer.promise);
   return {
     arrive: () =>
       act(async () => {
@@ -69,11 +61,13 @@ function holdGroupRead() {
   };
 }
 
-async function openBill(user: UserEvent, amount: string) {
+async function openBill(amount: string) {
+  const user = userEvent.setup();
   render(<NewBillPage />);
   await user.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Barco");
   await user.type(screen.getByRole("textbox", { name: "Valor total" }), amount);
   await user.click(button("OK"));
+  return user;
 }
 
 async function savedPayload(user: UserEvent) {
@@ -84,8 +78,7 @@ async function savedPayload(user: UserEvent) {
 
 describe("a new bill in a group with guests", () => {
   it("comes with who was on the last one, as the same guest, who needs no new link", async () => {
-    const user = userEvent.setup();
-    await openBill(user, "90");
+    const user = await openBill("90");
 
     expect(await savedPayload(user)).toMatchObject({
       participants: [
@@ -100,8 +93,7 @@ describe("a new bill in a group with guests", () => {
 
   it("waits to know who was on the last one before it can be saved", async () => {
     const read = holdGroupRead();
-    const user = userEvent.setup();
-    await openBill(user, "90");
+    const user = await openBill("90");
 
     expect(screen.getByText(WAITING)).toBeVisible();
     expect(button("Salvar conta")).toBeDisabled();
@@ -114,14 +106,13 @@ describe("a new bill in a group with guests", () => {
 
   it("cannot be saved while the group's guests could not be read, until the host tries again", async () => {
     const read = holdGroupRead();
-    const user = userEvent.setup();
-    await openBill(user, "90");
+    const user = await openBill("90");
     await read.fail();
 
     expect(screen.getByRole("alert")).toHaveTextContent(UNREAD);
     expect(button("Salvar conta")).toBeDisabled();
 
-    mocks.loadGroup.mockReturnValue(new Promise(() => undefined));
+    loadGroup.mockReturnValue(new Promise(() => undefined));
     await user.click(button("Tentar de novo"));
     expect(button("Tentando…")).toHaveAttribute("aria-busy", "true");
     await read.arrive();
@@ -134,8 +125,7 @@ describe("a new bill in a group with guests", () => {
     { where: "where the people are picked", goOn: [/^Com Viagem/, "Continuar só com Bob"] },
   ])("goes on without the group's guests only when the host says so $where", async ({ goOn }) => {
     const read = holdGroupRead();
-    const user = userEvent.setup();
-    await openBill(user, "90");
+    const user = await openBill("90");
     await read.fail();
     for (const name of goOn) await user.click(button(name));
     // The guests are read right before the save, and still nobody comes in alone.
@@ -146,8 +136,7 @@ describe("a new bill in a group with guests", () => {
 
   it("leaves a division the host made alone when the guests are read later", async () => {
     const read = holdGroupRead();
-    const user = userEvent.setup();
-    await openBill(user, "90");
+    const user = await openBill("90");
     act(() =>
       useDraftStore.getState().splitBillByFixed([
         { userId: me.id, amountCents: 6000 },
@@ -167,8 +156,7 @@ describe("a new bill in a group with guests", () => {
 
   it("shows the guests loading next to the members", async () => {
     const read = holdGroupRead();
-    const user = userEvent.setup();
-    await openBill(user, "90");
+    const user = await openBill("90");
     await user.click(button(/^Com Viagem/));
 
     expect(screen.getByText("Carregando os convidados do grupo")).toBeInTheDocument();
@@ -180,8 +168,7 @@ describe("a new bill in a group with guests", () => {
   });
 
   it("keeps who is in it while the group is read again", async () => {
-    const user = userEvent.setup();
-    await openBill(user, "90");
+    const user = await openBill("90");
     await act(async () => useAppStore.setState({ ledgerRead: { g1: { kind: "stale", lastSeq: 1 } } }));
 
     expect(screen.queryByText(WAITING)).not.toBeInTheDocument();
@@ -189,8 +176,7 @@ describe("a new bill in a group with guests", () => {
   });
 
   it("hands a link only to the guest who is new in the group", async () => {
-    const user = userEvent.setup();
-    await openBill(user, "120");
+    const user = await openBill("120");
     await user.click(button(/^Com Viagem/));
     await user.click(button("Novo convidado"));
     await user.type(screen.getByRole("textbox", { name: "Novo convidado" }), "Mari");

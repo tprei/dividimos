@@ -152,6 +152,22 @@ function invitedGroupSnapshot(): GroupSnapshot {
   });
 }
 
+function iOweCarol(cents: number): GroupSnapshot {
+  return snapshot({ balances: [balance(me.id, -cents), balance(carol.id, cents)] });
+}
+
+function carolOwesMe(cents: number): GroupSnapshot {
+  return snapshot({ balances: [balance(me.id, cents), balance(carol.id, -cents)] });
+}
+
+function daveOwesMe(group: { id: string; name: string }, cents: number): GroupSnapshot {
+  return snapshot({
+    group,
+    members: acceptedMembers(group.id, me, dave),
+    balances: [balance(me.id, cents), balance(dave.id, -cents)],
+  });
+}
+
 function seedStore(snapshots: GroupSnapshot[], user: Me = me) {
   const groups = Object.fromEntries(snapshots.map((item) => [item.group.id, item]));
   useAppStore.setState({
@@ -212,16 +228,37 @@ function MobileDashboard({
   );
 }
 
-const sharedBill = summary("e1", "g1", {
-  creatorId: me.id,
-  occurredOn: "2026-09-10",
-  createdAt: "2026-09-10T00:00:00Z",
+function myBill(id: string, occurredOn: string, fields: Parameters<typeof summary>[2]) {
+  return summary(id, "g1", { creatorId: me.id, occurredOn, createdAt: `${occurredOn}T00:00:00Z`, ...fields });
+}
+
+const sharedBill = myBill("e1", "2026-09-10", {
   title: "Almoço",
   totalCents: 1000,
   myShareCents: 500,
   myPaidCents: 1000,
   participantCount: 2,
 });
+
+function seedWithSharedBill() {
+  seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+}
+
+const openCarolReceivable = () => fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
+
+function remindCarol() {
+  openCarolReceivable();
+  fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
+}
+
+function nudgeAnswers(eventId: number, delivery: "delivered" | "failed") {
+  groupMutations.sendNudge.mockResolvedValue({ ack: { groupId: "g1", ledgerVersion: 1, eventId }, delivery });
+}
+
+async function markPaid(cents: number, operationId: string) {
+  const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
+  await onMarkPaid(cents, operationId);
+}
 
 describe("DashboardContent", () => {
   beforeEach(() => {
@@ -276,7 +313,7 @@ describe("DashboardContent", () => {
       render(<MobileDashboard start={start} />);
       expect(screen.queryByText(INSTALL_HINT)).toBeNull();
 
-      act(() => seedStore([snapshot({ recentExpenses: [sharedBill] })]));
+      act(() => seedWithSharedBill());
       expect(screen.getByText(INSTALL_HINT)).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
       expect(await screen.findByTestId("quick-charge-modal")).toBeVisible();
@@ -285,7 +322,7 @@ describe("DashboardContent", () => {
     });
 
     it("holds the notification row until start-up says whether the hint is due, and keeps the hint through a refresh", () => {
-      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      seedWithSharedBill();
       const { rerender } = render(<MobileDashboard start={start} settled={false} free={false} />);
       expect(screen.queryByTestId("notification-row")).toBeNull();
       expect(screen.queryByText(INSTALL_HINT)).toBeNull();
@@ -298,7 +335,7 @@ describe("DashboardContent", () => {
     });
 
     it("saves the hint for the next visit to Início when something else needs an answer", () => {
-      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      seedWithSharedBill();
       const busy = render(<MobileDashboard start={start} free={false} />);
       expect(screen.getByTestId("notification-row")).toBeInTheDocument();
       busy.rerender(<MobileDashboard start={start} />);
@@ -320,7 +357,7 @@ describe("DashboardContent", () => {
     });
 
     it("waits for the answer to a copied Pix before introducing install", () => {
-      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      seedWithSharedBill();
       useAppStore.setState({
         copiedPix: [
           { groupId: "g1", counterpartyId: carol.id, copiedAt: new Date().toISOString(), billExpenseId: "e1" },
@@ -331,7 +368,7 @@ describe("DashboardContent", () => {
     });
 
     it("never swaps a visible notification row for the hint", () => {
-      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      seedWithSharedBill();
       const offered = (visit: "returning" | null) => (
         <InstallMomentContext value={visit && { visit, settled: true, free: true }}>
           <DashboardContent />
@@ -346,7 +383,7 @@ describe("DashboardContent", () => {
 
     it("does not follow the tour with the hint", () => {
       localStorage.clear();
-      seedStore([snapshot({ recentExpenses: [sharedBill] })]);
+      seedWithSharedBill();
       const { rerender } = render(<MobileDashboard start={start} />);
       rememberTourFinished(me.id);
       rerender(<MobileDashboard start={start} />);
@@ -427,9 +464,7 @@ describe("DashboardContent", () => {
 
   it("does not read as settled when open debts cancel each other out", () => {
     seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
+      iOweCarol(5000),
       snapshot({
         group: { id: "g2", name: "Almoço" },
         balances: [balance(me.id, 5000), balance(dave.id, -5000)],
@@ -444,16 +479,7 @@ describe("DashboardContent", () => {
   });
 
   it("lists what to pay before what to collect, each with its action", () => {
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
-      snapshot({
-        group: { id: "g2", name: "Almoço" },
-        members: acceptedMembers("g2", me, dave),
-        balances: [balance(me.id, 3000), balance(dave.id, -3000)],
-      }),
-    ]);
+    seedStore([iOweCarol(5000), daveOwesMe({ id: "g2", name: "Almoço" }, 3000)]);
     render(<DashboardContent />);
 
     expect(screen.getByRole("heading", { name: "Pra acertar 2" })).toBeInTheDocument();
@@ -473,49 +499,34 @@ describe("DashboardContent", () => {
     ]);
     useAppStore.setState({
       expenses: {
-        e1: summary("e1", "g1", {
-          creatorId: me.id,
-          occurredOn: "2026-09-10",
-          createdAt: "2026-09-10T00:00:00Z",
+        e1: myBill("e1", "2026-09-10", {
           title: "Churrasco",
           totalCents: 23690,
           myShareCents: 7897,
           myPaidCents: 23690,
           participantCount: 3,
         }),
-        e2: summary("e2", "g1", {
-          creatorId: me.id,
+        e2: myBill("e2", "2026-09-11", {
           status: "deleted",
-          occurredOn: "2026-09-11",
-          createdAt: "2026-09-11T00:00:00Z",
           title: "Cancelado",
           totalCents: 4850,
           myShareCents: 2425,
           participantCount: 2,
         }),
-        e3: summary("e3", "g1", {
-          creatorId: me.id,
-          occurredOn: "2026-09-12",
-          createdAt: "2026-09-12T00:00:00Z",
+        e3: myBill("e3", "2026-09-12", {
           title: "Uber",
           totalCents: 4850,
           myShareCents: 2425,
           participantCount: 2,
         }),
-        e4: summary("e4", "g1", {
-          creatorId: me.id,
-          occurredOn: "2026-09-13",
-          createdAt: "2026-09-13T00:00:00Z",
+        e4: myBill("e4", "2026-09-13", {
           title: "Padaria",
           totalCents: 2000,
           myShareCents: 1000,
           myPaidCents: 2000,
           participantCount: 2,
         }),
-        e5: summary("e5", "g1", {
-          creatorId: me.id,
-          occurredOn: "2026-09-14",
-          createdAt: "2026-09-14T00:00:00Z",
+        e5: myBill("e5", "2026-09-14", {
           title: "Cinema",
           totalCents: 6000,
           myShareCents: 3000,
@@ -602,16 +613,7 @@ describe("DashboardContent", () => {
   });
 
   it("matches net and direction totals to the displayed debt rows", () => {
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
-      snapshot({
-        group: { id: "g2", name: "Almoço" },
-        members: acceptedMembers("g2", me, dave),
-        balances: [balance(me.id, 3000), balance(dave.id, -3000)],
-      }),
-    ]);
+    seedStore([iOweCarol(5000), daveOwesMe({ id: "g2", name: "Almoço" }, 3000)]);
     render(<DashboardContent />);
 
     expect(screen.getByRole("heading", { name: "Início", level: 1 })).toBeInTheDocument();
@@ -624,16 +626,7 @@ describe("DashboardContent", () => {
   });
 
   it("holds the hero total while a group loads and lists debts only from ready groups", () => {
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
-      snapshot({
-        group: { id: "g2", name: "Almoço" },
-        members: acceptedMembers("g2", me, dave),
-        balances: [balance(me.id, 3000), balance(dave.id, -3000)],
-      }),
-    ]);
+    seedStore([iOweCarol(5000), daveOwesMe({ id: "g2", name: "Almoço" }, 3000)]);
     useAppStore.setState({ ledgerRead: { g1: READY } });
     render(<DashboardContent />);
 
@@ -657,11 +650,7 @@ describe("DashboardContent", () => {
     ["error", FAILED],
     ["locked", LOCKED],
   ] as const)("shows no total and no debt rows while a group's money is %s", (_kind, read) => {
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
-    ]);
+    seedStore([iOweCarol(5000)]);
     useAppStore.setState({ ledgerRead: { g1: read } });
     render(<DashboardContent />);
 
@@ -688,11 +677,7 @@ describe("DashboardContent", () => {
 
   it("opens the pay Pix flow from a payable row and records its direction", async () => {
     mutations.recordSettlement.mockResolvedValue({});
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
-    ]);
+    seedStore([iOweCarol(5000)]);
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: /Carol Souza, você deve/ }));
@@ -704,8 +689,7 @@ describe("DashboardContent", () => {
     expect(pixProps.current?.recipientName).toBe(carol.name);
     expect(pixProps.current?.mode).toBe("pay");
 
-    const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
-    await onMarkPaid(3000, "pix-operation");
+    await markPaid(3000, "pix-operation");
     expect(mutations.recordSettlement).toHaveBeenCalledWith({
       groupId: "g1",
       operationId: "pix-operation",
@@ -716,11 +700,7 @@ describe("DashboardContent", () => {
   });
 
   it("asks about a copied Pix until it was paid or sent away", async () => {
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
-    ]);
+    seedStore([iOweCarol(5000)]);
     useAppStore.getState().noteCopiedPix({
       groupId: "g1",
       counterpartyId: carol.id,
@@ -748,11 +728,7 @@ describe("DashboardContent", () => {
     ["the copied amount is known, to that bill", { cents: 2500 }, "bill-1"],
     ["the copied amount is unknown, to no bill", {}, undefined],
   ])("records a confirmed copied Pix, when %s", async (_when, amount, billId) => {
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, -5000), balance(carol.id, 5000)],
-      }),
-    ]);
+    seedStore([iOweCarol(5000)]);
     useAppStore.getState().noteCopiedPix({
       groupId: "g1",
       counterpartyId: carol.id,
@@ -764,8 +740,7 @@ describe("DashboardContent", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Já paguei" }));
     await waitFor(() => expect(pixProps.current).not.toBeNull());
-    const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
-    await onMarkPaid(2500, "pix-operation");
+    await markPaid(2500, "pix-operation");
 
     expect(mutations.recordSettlement).toHaveBeenCalledWith({
       groupId: "g1",
@@ -778,14 +753,10 @@ describe("DashboardContent", () => {
   });
 
   it("opens collect Pix with the viewer as merchant", async () => {
-    seedStore([
-      snapshot({
-        balances: [balance(me.id, 5000), balance(carol.id, -5000)],
-      }),
-    ]);
+    seedStore([carolOwesMe(5000)]);
     render(<DashboardContent />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
+    openCarolReceivable();
     fireEvent.click(screen.getByRole("button", { name: "Cobrar via Pix" }));
 
     await waitFor(() => expect(pixProps.current).not.toBeNull());
@@ -795,21 +766,11 @@ describe("DashboardContent", () => {
   });
 
   it("exposes nudge and quick charge from a receivable dialog", async () => {
-    groupMutations.sendNudge.mockResolvedValue({
-      ack: { groupId: "g1", ledgerVersion: 1, eventId: 10 },
-      delivery: "delivered",
-    });
-    seedStore(
-      [
-        snapshot({
-          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
-        }),
-      ],
-      meWithPixKey,
-    );
+    nudgeAnswers(10, "delivered");
+    seedStore([carolOwesMe(5000)], meWithPixKey);
     render(<DashboardContent />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
+    openCarolReceivable();
     expect(screen.getByRole("button", { name: "Cobrar via Pix" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
     await waitFor(() => {
@@ -846,22 +807,11 @@ describe("DashboardContent", () => {
   );
 
   it("does not claim success when the nudge reached nobody", async () => {
-    groupMutations.sendNudge.mockResolvedValue({
-      ack: { groupId: "g1", ledgerVersion: 1, eventId: 11 },
-      delivery: "failed",
-    });
-    seedStore(
-      [
-        snapshot({
-          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
-        }),
-      ],
-      meWithPixKey,
-    );
+    nudgeAnswers(11, "failed");
+    seedStore([carolOwesMe(5000)], meWithPixKey);
     render(<DashboardContent />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
+    remindCarol();
 
     await waitFor(() => {
       expect(groupMutations.sendNudge).toHaveBeenCalledWith("g1", carol.id);
@@ -871,24 +821,13 @@ describe("DashboardContent", () => {
   });
 
   it("shows the reminder as sending while its retry from the toast runs", async () => {
-    groupMutations.sendNudge.mockResolvedValue({
-      ack: { groupId: "g1", ledgerVersion: 1, eventId: 12 },
-      delivery: "failed",
-    });
+    nudgeAnswers(12, "failed");
     const retry = Promise.withResolvers<"delivered">();
     groupMutations.retryNudgeDispatch.mockReturnValueOnce(retry.promise);
-    seedStore(
-      [
-        snapshot({
-          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
-        }),
-      ],
-      meWithPixKey,
-    );
+    seedStore([carolOwesMe(5000)], meWithPixKey);
     render(<DashboardContent />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
+    remindCarol();
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
 
     const retryToast = vi.mocked(toast.error).mock.lastCall?.[0];
@@ -905,18 +844,10 @@ describe("DashboardContent", () => {
 
   it("keeps the reminder spent when the server reports a cooldown", async () => {
     groupMutations.sendNudge.mockRejectedValue(new RequestError("nudge_cooldown"));
-    seedStore(
-      [
-        snapshot({
-          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
-        }),
-      ],
-      meWithPixKey,
-    );
+    seedStore([carolOwesMe(5000)], meWithPixKey);
     render(<DashboardContent />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
+    remindCarol();
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Você já lembrou essa pessoa hoje.");
@@ -928,11 +859,7 @@ describe("DashboardContent", () => {
     "opens the missing-key dialog from Cobrar rápido when own Pix is $kind",
     (status) => {
       useAppStore.setState({ ownPix: status });
-      seedStore([
-        snapshot({
-          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
-        }),
-      ]);
+      seedStore([carolOwesMe(5000)]);
       render(<DashboardContent />);
 
       const charge = screen.getByRole("button", { name: "Cobrar rápido" });
@@ -951,11 +878,7 @@ describe("DashboardContent", () => {
     "opens quick charge from Cobrar rápido when own Pix is $kind",
     async (status) => {
       useAppStore.setState({ ownPix: status });
-      seedStore([
-        snapshot({
-          balances: [balance(me.id, 5000), balance(carol.id, -5000)],
-        }),
-      ]);
+      seedStore([carolOwesMe(5000)]);
       render(<DashboardContent />);
 
       fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));

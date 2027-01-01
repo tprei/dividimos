@@ -51,6 +51,20 @@ function renderSheet(
   return { onConfirm, onDismiss, onLeavePending, user: userEvent.setup() };
 }
 
+function sheetFor(counterparty: GroupPaymentCounterparty, onConfirm: () => void, status?: GroupPaymentStatus) {
+  return (
+    <GroupRegisterPaymentSheet
+      groupId="group-1"
+      currentUser={ME}
+      counterparties={[counterparty]}
+      onConfirm={onConfirm}
+      onDismiss={vi.fn()}
+      onLeavePending={vi.fn()}
+      status={status}
+    />
+  );
+}
+
 function setAmountText(value: string) {
   fireEvent.click(screen.getByRole("button", { name: /^Outro valor/ }));
   fireEvent.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
@@ -59,6 +73,8 @@ function setAmountText(value: string) {
 
 const direction = (name: string) =>
   within(screen.getByRole("radiogroup", { name: "Quem pagou?" })).getByRole("radio", { name });
+const person = (name: string) =>
+  within(screen.getByRole("radiogroup", { name: "Com quem?" })).getByRole("radio", { name });
 const NBSP = "\u00a0";
 
 describe("GroupRegisterPaymentSheet", () => {
@@ -130,9 +146,8 @@ describe("GroupRegisterPaymentSheet", () => {
       { ...MEMBERS[1], owedByMeCents: 0, owedToMeCents: 9000 },
     ]);
 
-    const people = screen.getByRole("radiogroup", { name: "Com quem?" });
-    expect(within(people).getByRole("radio", { name: "Carol Dias" })).toBeChecked();
-    expect(within(people).getByRole("radio", { name: "Bob Santos" })).not.toBeChecked();
+    expect(person("Carol Dias")).toBeChecked();
+    expect(person("Bob Santos")).not.toBeChecked();
     expect(direction("Carol pagou")).toBeChecked();
     expect(screen.getByRole("button", { name: `Registrar R$${NBSP}90,00` })).toBeEnabled();
   });
@@ -151,9 +166,7 @@ describe("GroupRegisterPaymentSheet", () => {
     await user.click(await screen.findByRole("button", { name: "Continuar editando" }));
     expect(onDismiss).not.toHaveBeenCalled();
 
-    await user.click(
-      within(screen.getByRole("radiogroup", { name: "Com quem?" })).getByRole("radio", { name: "Carol Dias" }),
-    );
+    await user.click(person("Carol Dias"));
     await user.keyboard("{Escape}");
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -161,8 +174,7 @@ describe("GroupRegisterPaymentSheet", () => {
   it("reports the chosen member, direction, and amount in cents", async () => {
     const { onConfirm, user } = renderSheet();
 
-    const people = screen.getByRole("radiogroup", { name: "Com quem?" });
-    await user.click(within(people).getByRole("radio", { name: "Carol Dias" }));
+    await user.click(person("Carol Dias"));
     expect(direction("Você pagou")).toBeChecked();
     setAmountText("3,00");
     await user.click(screen.getByTestId("group-payment-confirm"));
@@ -208,24 +220,12 @@ describe("GroupRegisterPaymentSheet", () => {
   });
 
   it("keeps the sent amount on screen while the optimistic ledger already reads as settled", async () => {
-    const props = {
-      groupId: "group-1",
-      currentUser: ME,
-      onConfirm: vi.fn(),
-      onDismiss: vi.fn(),
-      onLeavePending: vi.fn(),
-    };
-    const view = render(<GroupRegisterPaymentSheet {...props} counterparties={[MEMBERS[0]]} />);
+    const onConfirm = vi.fn();
+    const view = render(sheetFor(MEMBERS[0], onConfirm));
     fireEvent.click(screen.getByRole("button", { name: /^Metade/ }));
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
 
-    view.rerender(
-      <GroupRegisterPaymentSheet
-        {...props}
-        status="confirming"
-        counterparties={[{ ...MEMBERS[0], owedByMeCents: 0 }]}
-      />,
-    );
+    view.rerender(sheetFor({ ...MEMBERS[0], owedByMeCents: 0 }, onConfirm, "confirming"));
 
     expect(screen.getByRole("button", { name: `Metade R$${NBSP}25,00` })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByTestId("group-payment-settled")).not.toBeInTheDocument();
@@ -306,23 +306,13 @@ describe("GroupRegisterPaymentSheet", () => {
   it("registers the typed amount once the debt that arrives allows it, and never puts another in its place", async () => {
     oweInGroup(3000);
     const onConfirm = vi.fn();
-    const sheet = (counterparty: GroupPaymentCounterparty) => (
-      <GroupRegisterPaymentSheet
-        groupId="group-1"
-        currentUser={ME}
-        counterparties={[counterparty]}
-        onConfirm={onConfirm}
-        onDismiss={vi.fn()}
-        onLeavePending={vi.fn()}
-      />
-    );
     const user = userEvent.setup();
-    const { rerender } = render(sheet(DAVE));
+    const { rerender } = render(sheetFor(DAVE, onConfirm));
     await user.type(screen.getByRole("textbox", { name: "Valor do pagamento" }), "30,01");
     expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
 
     act(() => oweInGroup(5000));
-    rerender(sheet({ ...DAVE, owedByMeCents: 2000 }));
+    rerender(sheetFor({ ...DAVE, owedByMeCents: 2000 }, onConfirm));
     expect(screen.getByRole("textbox", { name: "Valor do pagamento" })).toHaveValue("30,01");
     await user.click(screen.getByRole("button", { name: `Registrar R$${NBSP}30,01` }));
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith({
@@ -352,8 +342,7 @@ describe("GroupRegisterPaymentSheet", () => {
     const { onConfirm, user } = renderSheet();
     await user.click(screen.getByRole("button", { name: `Metade R$${NBSP}25,00` }));
 
-    const people = screen.getByRole("radiogroup", { name: "Com quem?" });
-    await user.click(within(people).getByRole("radio", { name: "Carol Dias" }));
+    await user.click(person("Carol Dias"));
 
     await user.click(screen.getByRole("button", { name: `Registrar R$${NBSP}30,00` }));
     expect(onConfirm).toHaveBeenCalledWith({
@@ -366,9 +355,8 @@ describe("GroupRegisterPaymentSheet", () => {
 
   it("moves the people selection and focus with arrow keys, Home, and End", async () => {
     const { user } = renderSheet();
-    const people = screen.getByRole("radiogroup", { name: "Com quem?" });
-    const bob = within(people).getByRole("radio", { name: "Bob Santos" });
-    const carol = within(people).getByRole("radio", { name: "Carol Dias" });
+    const bob = person("Bob Santos");
+    const carol = person("Carol Dias");
 
     expect(bob).toHaveAttribute("tabindex", "0");
     expect(carol).toHaveAttribute("tabindex", "-1");

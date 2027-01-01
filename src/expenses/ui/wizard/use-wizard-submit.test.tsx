@@ -45,7 +45,7 @@ vi.mock("react-hot-toast");
 
 const meAlice: Me = signedInUser({ id: userAlice.id, handle: "alice", name: "Alice Souza" });
 
-function setupValidSingleExpense(expenseId?: string) {
+function splitSingleExpense(expenseId?: string) {
   const store = useDraftStore.getState();
   store.setCurrentUser(userAlice);
   store.createExpense("Jantar", "single_amount");
@@ -53,12 +53,22 @@ function setupValidSingleExpense(expenseId?: string) {
   store.updateExpense({ totalAmountInput: 10000 });
   store.addParticipant(userBob);
   store.splitBillEqually(["user-alice", "user-bob"]);
+}
+
+function setupValidSingleExpense(expenseId?: string) {
+  splitSingleExpense(expenseId);
+  const store = useDraftStore.getState();
   store.setPayerFull("user-alice");
   store.setOccurredOn("2026-09-06");
 }
 
+function saved(expenseId: string, answer: { ledgerVersion: number; eventId: number | null }) {
+  return { groupId: "group-1", expenseId, ...answer };
+}
+
 type Plan = Parameters<ReturnType<typeof useWizardSubmit>["submit"]>[0];
 const toGroup: Plan = async () => ({ kind: "existing", groupId: "group-1" });
+const toViagemWithBob = async () => ({ kind: "create" as const, name: "Viagem", memberIds: ["user-bob"] });
 
 describe("useWizardSubmit", () => {
   const router = { replace: vi.fn() };
@@ -94,12 +104,7 @@ describe("useWizardSubmit", () => {
   it("create path calls createExpense with payload from buildExpensePayload and resets store", async () => {
     setupValidSingleExpense();
     const draftKey = useDraftStore.getState().draftKey;
-    mockCreateExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 1,
-      eventId: 42,
-      expenseId: "exp-created-1",
-    });
+    mockCreateExpense.mockResolvedValueOnce(saved("exp-created-1", { ledgerVersion: 1, eventId: 42 }));
 
     const submit = openSubmit();
     const ok = await submit();
@@ -139,12 +144,7 @@ describe("useWizardSubmit", () => {
     store.addGuest("Mari", "11988887777");
     const [, mari] = useDraftStore.getState().guests;
     store.splitBillEqually(["user-alice", mari.id]);
-    mockCreateExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 1,
-      eventId: 42,
-      expenseId: "exp-guest",
-    });
+    mockCreateExpense.mockResolvedValueOnce(saved("exp-guest", { ledgerVersion: 1, eventId: 42 }));
 
     const submit = openSubmit();
     await submit();
@@ -165,12 +165,7 @@ describe("useWizardSubmit", () => {
 
   it("edit path passes expectedVersionNo to editExpense and navigates to the bill", async () => {
     setupValidSingleExpense("exp-edit-1");
-    mockEditExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 3,
-      eventId: 43,
-      expenseId: "exp-edit-1",
-    });
+    mockEditExpense.mockResolvedValueOnce(saved("exp-edit-1", { ledgerVersion: 3, eventId: 43 }));
 
     const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
     const ok = await submit();
@@ -190,12 +185,7 @@ describe("useWizardSubmit", () => {
     setupValidSingleExpense(expenseId);
     useDraftStore.getState().updateExpense({ recordedVersionNo: 5 });
 
-    mockEditExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 6,
-      eventId: 44,
-      expenseId,
-    });
+    mockEditExpense.mockResolvedValueOnce(saved(expenseId, { ledgerVersion: 6, eventId: 44 }));
 
     const submit = openSubmit({ expenseId, expectedVersionNo: null });
     const ok = await submit();
@@ -264,7 +254,7 @@ describe("useWizardSubmit", () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockImplementationOnce(async () => {
       useDraftStore.getState().rotateDraftKey();
-      return { groupId: "group-1", ledgerVersion: 3, eventId: 43, expenseId: "exp-edit-1" };
+      return saved("exp-edit-1", { ledgerVersion: 3, eventId: 43 });
     });
 
     const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
@@ -293,7 +283,7 @@ describe("useWizardSubmit", () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockImplementationOnce(async () => {
       useDraftStore.getState().updateExpense({ id: "exp-other" });
-      return { groupId: "group-1", ledgerVersion: 3, eventId: 43, expenseId: "exp-edit-1" };
+      return saved("exp-edit-1", { ledgerVersion: 3, eventId: 43 });
     });
 
     const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
@@ -320,13 +310,8 @@ describe("useWizardSubmit", () => {
 
   it("validation failure toasts and does not call the RPC", async () => {
     // Incomplete expense: no payer assigned, shares don't match payer total.
-    const store = useDraftStore.getState();
-    store.setCurrentUser(userAlice);
-    store.createExpense("Jantar", "single_amount");
-    store.updateExpense({ totalAmountInput: 10000 });
-    store.addParticipant(userBob);
-    store.splitBillEqually(["user-alice", "user-bob"]);
     // deliberately omit setPayerFull so payer total (0) !== total (10000)
+    splitSingleExpense();
 
     const submit = openSubmit();
     const ok = await submit();
@@ -357,7 +342,7 @@ describe("useWizardSubmit", () => {
     });
     mockCreateExpense.mockImplementation(async () => {
       await gate;
-      return { groupId: "group-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
+      return saved("exp-1", { ledgerVersion: 1, eventId: 1 });
     });
 
     const result = renderSubmit();
@@ -381,12 +366,7 @@ describe("useWizardSubmit", () => {
     setupValidSingleExpense();
     const draftKey = useDraftStore.getState().draftKey;
     mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
-    mockCreateExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 1,
-      eventId: 1,
-      expenseId: "exp-1",
-    });
+    mockCreateExpense.mockResolvedValueOnce(saved("exp-1", { ledgerVersion: 1, eventId: 1 }));
 
     const submit = openSubmit();
 
@@ -403,12 +383,7 @@ describe("useWizardSubmit", () => {
     useDraftStore.getState().addGuest("Bia");
     const [bia] = useDraftStore.getState().guests;
     useDraftStore.getState().splitBillEqually(["user-alice", bia.id]);
-    mockCreateExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 1,
-      eventId: null,
-      expenseId: "exp-1",
-    });
+    mockCreateExpense.mockResolvedValueOnce(saved("exp-1", { ledgerVersion: 1, eventId: null }));
 
     const submit = openSubmit();
     await submit();
@@ -433,7 +408,7 @@ describe("useWizardSubmit", () => {
     mockIsExpenseRecorded.mockResolvedValueOnce(true);
 
     const submit = openSubmit();
-    await submit(async () => ({ kind: "create", name: "Viagem", memberIds: ["user-bob"] }));
+    await submit(toViagemWithBob);
 
     expect(mockIsExpenseRecorded).toHaveBeenCalledWith(draftKey);
     expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
@@ -493,12 +468,7 @@ describe("useWizardSubmit", () => {
       expect(toast.error).toHaveBeenLastCalledWith(requestErrorMessage(refusal));
       useDraftStore.getState().updateExpense({ title: "Almoço" });
 
-      mockCreateExpense.mockResolvedValueOnce({
-        groupId: "group-1",
-        ledgerVersion: 2,
-        eventId: null,
-        expenseId: "exp-1",
-      });
+      mockCreateExpense.mockResolvedValueOnce(saved("exp-1", { ledgerVersion: 2, eventId: null }));
       await save();
 
       const [[first], , [last]] = mockCreateExpense.mock.calls;
@@ -516,7 +486,7 @@ describe("useWizardSubmit", () => {
       ],
     ])("starts over with a new id once %s", async (_what, ending) => {
       const save = await loseThenRefuse(ending);
-      mockCreateExpense.mockResolvedValueOnce({ groupId: "group-1", ledgerVersion: 2, eventId: 2, expenseId: "exp-2" });
+      mockCreateExpense.mockResolvedValueOnce(saved("exp-2", { ledgerVersion: 2, eventId: 2 }));
       await save();
 
       const [[first], , [last]] = mockCreateExpense.mock.calls;
@@ -527,12 +497,7 @@ describe("useWizardSubmit", () => {
   it("opens the recorded bill when a retry finds it stored, since another tab may have stored it", async () => {
     setupValidSingleExpense();
     mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
-    mockCreateExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 1,
-      eventId: null,
-      expenseId: "exp-1",
-    });
+    mockCreateExpense.mockResolvedValueOnce(saved("exp-1", { ledgerVersion: 1, eventId: null }));
 
     const submit = openSubmit();
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -550,11 +515,7 @@ describe("useWizardSubmit", () => {
     mockCreateFirstGroupExpense.mockResolvedValue({ expenseId: "exp-1", groupId: "g-new", eventId: 1 });
 
     const submit = openSubmit();
-    const ok = await submit(async () => ({
-      kind: "create",
-      name: "Viagem",
-      memberIds: ["user-bob"],
-    }));
+    const ok = await submit(toViagemWithBob);
 
     expect(ok).toBe(true);
     expect(mockCreateExpense).not.toHaveBeenCalled();
@@ -575,11 +536,7 @@ describe("useWizardSubmit", () => {
     mockCreateFirstGroupExpense.mockRejectedValue(new RequestError("unknown"));
 
     const submit = openSubmit();
-    const ok = await submit(async () => ({
-      kind: "create",
-      name: "Viagem",
-      memberIds: ["user-bob"],
-    }));
+    const ok = await submit(toViagemWithBob);
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
@@ -592,11 +549,7 @@ describe("useWizardSubmit", () => {
     mockCreateFirstGroupExpense
       .mockRejectedValueOnce(new RequestError("network"))
       .mockResolvedValueOnce({ expenseId: "exp-1", groupId: "g-new" });
-    const planNewGroup = vi.fn(async () => ({
-      kind: "create" as const,
-      name: "Viagem",
-      memberIds: ["user-bob"],
-    }));
+    const planNewGroup = vi.fn(toViagemWithBob);
 
     const submit = openSubmit();
 
@@ -622,11 +575,7 @@ describe("useWizardSubmit", () => {
     mockCreateExpense.mockResolvedValueOnce({ expenseId: "exp-2", groupId: "g-new" });
 
     const submit = openSubmit();
-    let ok = await submit(async () => ({
-      kind: "create",
-      name: "Viagem",
-      memberIds: ["user-bob"],
-    }));
+    let ok = await submit(toViagemWithBob);
 
     expect(ok).toBe(false);
     expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
@@ -670,12 +619,7 @@ describe("useWizardSubmit", () => {
   it("retries a frozen create with the same content and client id without planning again", async () => {
     setupValidSingleExpense();
     mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
-    mockCreateExpense.mockResolvedValueOnce({
-      groupId: "group-1",
-      ledgerVersion: 1,
-      eventId: 1,
-      expenseId: "exp-1",
-    });
+    mockCreateExpense.mockResolvedValueOnce(saved("exp-1", { ledgerVersion: 1, eventId: 1 }));
     const resolveGroup = vi.fn(async () => ({ kind: "existing" as const, groupId: "group-1" }));
 
     const submit = openSubmit();
@@ -727,7 +671,7 @@ describe("useWizardSubmit", () => {
     setupValidSingleExpense();
     mockCreateExpense.mockImplementationOnce(async () => {
       startNewSession();
-      return { groupId: "group-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
+      return saved("exp-1", { ledgerVersion: 1, eventId: 1 });
     });
 
     const submit = openSubmit();
