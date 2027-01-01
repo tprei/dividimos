@@ -22,6 +22,15 @@ const restrict = (selectors, message) => ({
   },
 });
 
+const objectWithKeys = (...keys) =>
+  `ObjectExpression${keys.map((key) => `:has(> Property[key.name="${key}"])`).join("")}`;
+
+const mocksOf = (module, rest) =>
+  ["arguments.0.value", "arguments.0.source.value"].map(
+    (specifier) =>
+      `CallExpression[callee.object.name="vi"][callee.property.name=/^(mock|doMock)$/][${specifier}=${module}]${rest}`,
+  );
+
 const locationKey = (candidate) =>
   `${candidate.loc.start.line}:${candidate.loc.start.column}:${candidate.raw}`;
 
@@ -1057,6 +1066,66 @@ export const dividimos = {
         'JSXOpeningElement[name.name="input"]:has(JSXAttribute[name.name="type"] > Literal[value="range"]):has(JSXAttribute[name.name="className"])',
       ],
       "Range inputs take their styling from globals.css, not classes (AGENTS.md, Frontend Rules). Move these classes into an input[type=range] rule there, or select the input with a data attribute.",
+    ),
+    "no-inline-platform-mock": restrict(
+      [
+        ...mocksOf(
+          "/^react-hot-toast$|^([.]+|@\\u002Fshared\\u002Fdevice)\\u002Fhaptics$/",
+          "[arguments.1.type=/FunctionExpression$/]",
+        ),
+        ...mocksOf("/^(server-only|next\\u002Flink)$/", ""),
+        ...mocksOf('"next/navigation"', ':has(Property[key.name="useRouter"])'),
+        ...mocksOf('"next/navigation"', "[arguments.1.body.type=/^(Identifier|MemberExpression)$/]"),
+      ],
+      "Use the shared mock (TESTING.md, Unit Tests). Mock react-hot-toast and @/shared/device/haptics without a factory, and take router from @/test/next-navigation. The setup file already mocks server-only, and next/link works in a test without a mock.",
+    ),
+    "no-sample-literal": restrict(
+      [
+        objectWithKeys(
+          "id",
+          "handle",
+          "name",
+          "avatarUrl",
+          "isBot",
+          "email",
+          "onboarded",
+          "notificationPreferences",
+        ),
+        objectWithKeys(
+          "group",
+          "dmState",
+          "dmCounterparty",
+          "members",
+          "balances",
+          "guests",
+          "settlements",
+          "recentExpenses",
+          "expenseCount",
+          "lastEventId",
+          "unreadCount",
+          "lastMessage",
+          "lastActivityAt",
+          "pairwiseEdges",
+          "archivedAt",
+        ),
+        objectWithKeys(
+          "expenseId",
+          "versionNo",
+          "authorId",
+          "createdAt",
+          "occurredOn",
+          "title",
+          "merchantName",
+          "expenseType",
+          "totalCents",
+          "serviceFeeBasisPoints",
+          "fixedFeeCents",
+          "discountCents",
+          "payload",
+          "changeSummary",
+        ),
+      ],
+      "Build sample data with signedInUser or snapshot from src/test/store-fixtures.ts, or makeExpenseVersion from src/test/fixtures.ts, and state only the values the test depends on (TESTING.md, Unit Tests).",
     ),
   },
 };
