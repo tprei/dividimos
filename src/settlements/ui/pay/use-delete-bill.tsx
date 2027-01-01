@@ -1,19 +1,23 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type JSX } from "react";
 import toast from "react-hot-toast";
 import { deleteExpense } from "@/expenses/application/save-expense";
+import { loadGroup } from "@/groups/application/load-group";
 import { selectMoneyRead } from "@/groups/application/money-read";
 import { shortNamesIn } from "@/groups/domain/event-names";
 import { useRefreshGroups } from "@/groups/ui/use-refresh-groups";
 import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/ledger/application/write-intent";
 import { useMe } from "@/people/ui/use-me";
+import { correctPayments } from "@/settlements/application/correct-payments";
 import { billDeletion, type BillDeletion } from "@/settlements/domain/bill-deletion";
+import { agreedCorrections } from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { DeleteBillDialog } from "@/settlements/ui/pay/delete-bill-dialog";
 import { useUndoBillPayments } from "@/settlements/ui/pay/use-undo-bill-payments";
 import { haptics } from "@/shared/device/haptics";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
 export interface BillToDelete {
@@ -28,6 +32,7 @@ export function useDeleteBill(): {
   deleteBillDialog: JSX.Element | null;
 } {
   const me = useMe();
+  const router = useRouter();
   const [bill, setBill] = useState<BillToDelete | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,14 +78,24 @@ export function useDeleteBill(): {
   const deletion = deleting ?? billDeletion(snapshot, bill.id, me.id);
   const payments = withUndos(deletion?.payments ?? [], bill.id);
   const names = shortNamesIn(snapshot, me.id);
+  const nameOf = (personId: string) => names.get(personId) ?? personOf(snapshot, personId).name;
 
   const deleteBill = async () => {
     setDeleting(deletion);
     setError(null);
+    const refunds = deletion?.refunds ?? [];
+    const corrections =
+      refunds.length === 0 ? null : agreedCorrections(refunds, me.id, { expenseId: bill.id, shares: new Map() });
     try {
+      if (deletion?.waitsFor && corrections !== null) {
+        await correctPayments(bill.groupId, corrections);
+        haptics.success();
+        setDeleting(null);
+        return;
+      }
       await deleteSlot.run(
-        `delete:${bill.id}`,
-        () => newDeleteIntent({ groupId: bill.groupId, expenseId: bill.id }),
+        `delete:${bill.id}:${JSON.stringify(corrections)}`,
+        () => newDeleteIntent({ groupId: bill.groupId, expenseId: bill.id, corrections }),
         deleteExpense,
       );
       haptics.success();
@@ -89,6 +104,9 @@ export function useDeleteBill(): {
     } catch (cause) {
       const message = requestErrorMessage(cause);
       haptics.error();
+      // The dialog follows the group, so it shows the new numbers by the time it asks again.
+      if (cause instanceof RequestError && cause.code === "refund_changed")
+        await loadGroup(bill.groupId).catch(() => undefined);
       setDeleting(null);
       if (askedId.current === bill.id) setError(message);
       else toast.error(message);
@@ -106,7 +124,7 @@ export function useDeleteBill(): {
         open={open}
         title={bill.title}
         viewerId={me.id}
-        nameOf={(personId) => names.get(personId) ?? personOf(snapshot, personId).name}
+        nameOf={nameOf}
         read={read}
         retrying={refreshing}
         onRetry={() => {
@@ -115,6 +133,8 @@ export function useDeleteBill(): {
         }}
         block={deletion?.block ?? null}
         payments={payments}
+        refunds={deletion?.refunds ?? []}
+        waitsFor={deletion?.waitsFor ?? null}
         debtsAfter={deletion?.debtsAfter ?? []}
         deleting={deleting !== null}
         error={error ?? refusalAmong(deletion?.payments ?? [])}
@@ -126,6 +146,7 @@ export function useDeleteBill(): {
         }}
         onCancel={close}
         onDelete={() => void deleteBill()}
+        onTalk={(personId) => router.push(`/app/conversations/${personId}`)}
       />
     ),
   };
