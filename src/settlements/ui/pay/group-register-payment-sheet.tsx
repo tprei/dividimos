@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { displayNames, firstNameOf } from "@/people/domain/display-name";
 import { selectMemberDebtCents } from "@/settlements/application/amount-owed";
 import { unansweredPayment } from "@/settlements/application/landed-payments";
+import type { PaymentPerson } from "@/settlements/domain/settlement-people";
 import { haptics } from "@/shared/device/haptics";
 import { Dialog, DialogContent } from "@/shared/ui/dialog";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
@@ -20,13 +21,7 @@ import { useLandedPayment } from "./use-landed-payment";
 
 export type GroupPaymentStatus = "idle" | "confirming" | "error";
 
-export interface GroupPaymentPerson {
-  id: string;
-  name: string;
-  avatarUrl: string | null;
-}
-
-export interface GroupPaymentCounterparty extends GroupPaymentPerson {
+export interface GroupPaymentCounterparty extends PaymentPerson {
   handle: string;
   owedByMeCents: number;
   owedToMeCents: number;
@@ -46,7 +41,7 @@ export interface GroupGuestReceipt {
 /** The comprovante that brought the person here. It comes with who sent the Pix, so the sheet does not ask again. */
 export interface GroupPaymentProof {
   url: string;
-  me: GroupPaymentPerson;
+  me: PaymentPerson;
 }
 
 export interface GroupPaymentResult {
@@ -60,7 +55,7 @@ type GroupRegisterPaymentSheetProps = (
   | {
       guestReceipt?: never;
       groupId: string;
-      currentUser: GroupPaymentPerson;
+      currentUser: PaymentPerson;
       counterparties: GroupPaymentCounterparty[];
       initialPayerIsSelf?: boolean;
     }

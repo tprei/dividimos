@@ -1,6 +1,9 @@
 import { personIn, type GroupPerson } from "@/groups/domain/event-names";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Transfer } from "@/ledger/domain/balances";
+import type { Person } from "@/people/domain/person";
+
+export type PaymentPerson = Pick<Person, "id" | "name" | "avatarUrl">;
 
 export interface SettlementPerson {
   id: string;

@@ -6,16 +6,11 @@ import { guestCannotPay } from "@/people/domain/guest-payer";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { TapNote, useTapNote } from "@/people/ui/person-tile";
 import { UserAvatar } from "@/people/ui/user-avatar";
+import type { PaymentPerson } from "@/settlements/domain/settlement-people";
 import { cn } from "@/shared/ui/cn";
 import { handleRadioNav } from "./group-radio-keyboard";
 
-interface Person {
-  id: string;
-  name: string;
-  avatarUrl: string | null;
-}
-
-interface PaymentCounterpartyPickerProps<P extends Person> {
+interface PaymentCounterpartyPickerProps<P extends PaymentPerson> {
   title?: string;
   people: readonly P[];
   /** People without an account, who show faded because they cannot be picked. A tap says why under the row. */
@@ -45,7 +40,7 @@ function ShortName({ selected, children }: { selected: boolean; children: ReactN
   );
 }
 
-export function PaymentCounterpartyPicker<P extends Person>({
+export function PaymentCounterpartyPicker<P extends PaymentPerson>({
   title = "Com quem?",
   people,
   guests = [],
