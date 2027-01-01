@@ -1,7 +1,12 @@
 import { readGroup } from "@/groups/application/read-group";
-import { confirmAcknowledgedWrite, freshState, withLedgerWrite } from "@/ledger/application/append-fact";
+import {
+  confirmAcknowledgedWrite,
+  freshState,
+  onLatestLedger,
+  withLedgerWrite,
+} from "@/ledger/application/append-fact";
 import { loadLedgerThrough } from "@/ledger/application/load-ledger";
-import { MAX_CORRECTION_TRIES, prepareCorrections } from "@/ledger/application/prepare-corrections";
+import { prepareCorrections } from "@/ledger/application/prepare-corrections";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
 import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 import { decodeSettlementVoidAck } from "@/ledger/infrastructure/append-wire";
@@ -9,7 +14,6 @@ import { notify } from "@/notifications/application/announce-event";
 import { reconcileAndThrow } from "@/shared/backend/rollback";
 import { rpc } from "@/shared/backend/rpc";
 import { currentSession, type Session } from "@/shared/backend/session";
-import { RequestError } from "@/shared/kernel/request-error";
 
 /** The version of a bill somebody is editing. */
 export interface EditedVersion {
@@ -40,17 +44,6 @@ async function correctOnce(
   });
 }
 
-async function correctOnLatest(groupId: string, agreed: AgreedCorrections, edited: EditedVersion | undefined) {
-  for (let tries = 1; ; tries += 1) {
-    try {
-      return await withLedgerWrite(groupId, (session) => correctOnce(groupId, agreed, edited, session));
-    } catch (error) {
-      const moved = error instanceof RequestError && error.code === "stale_version";
-      if (!moved || tries === MAX_CORRECTION_TRIES) throw error;
-    }
-  }
-}
-
 /**
  * Corrects payments this person received without changing a bill, all of them or none. A bill that also needs another
  * receiver to give money back waits for them. Resolves once the store shows the corrected payments, or with
@@ -63,7 +56,9 @@ export async function correctPayments(
 ): Promise<"corrected" | "bill_changed"> {
   const session = currentSession();
   try {
-    const ack = await correctOnLatest(groupId, agreed, edited);
+    const ack = await onLatestLedger(() =>
+      withLedgerWrite(groupId, (session) => correctOnce(groupId, agreed, edited, session)),
+    );
     if (ack === null) return "bill_changed";
     if (ack.eventId !== null) notify(ack.eventId, { groupId, kind: "settlement_recorded" });
   } catch (error) {

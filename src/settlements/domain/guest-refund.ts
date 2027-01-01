@@ -32,6 +32,9 @@ export interface BillShares {
   shares: ReadonlyMap<string, number>;
 }
 
+/** The server corrects at most this many payments in one write. */
+export const MAX_CORRECTED_PAYMENTS = 200;
+
 /** The corrections, payment by payment. Only the last one keeps something, because the refund takes the others whole. */
 export function paymentChanges(refunds: readonly GuestRefund[]): PaymentChange[] {
   return refunds.flatMap(

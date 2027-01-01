@@ -273,6 +273,23 @@ describe("useDeleteBill", () => {
       expect(mocks.correct).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [200, false],
+      [201, true],
+    ])("deletes with %i payments to correct only up to the server's limit", async (count, locked) => {
+      const oneCent = Array.from({ length: count }, (_, place) => ({ ...joaoPaid(me.id, 1), id: `cent-${place}` }));
+      publish(oneCent, {
+        guests: [joao],
+        expenseBalances: { teste: [balance(me.id, count), joaoRow(-count)] },
+        balances: [joaoRow(0)],
+      });
+      const { dialog } = await askToDelete();
+
+      const why = "São pagamentos demais pra corrigir de uma vez. Desfaça alguns deles antes.";
+      expect(dialog.getByRole("button", { name: "Excluir conta" }).hasAttribute("disabled")).toBe(locked);
+      expect(dialog.queryByText(why) !== null).toBe(locked);
+    });
+
     it("shows the new numbers and asks again when another bill landed meanwhile", async () => {
       const read = Promise.withResolvers<void>();
       mocks.deleteExpense.mockRejectedValueOnce(new RequestError("refund_changed"));
@@ -379,6 +396,22 @@ describe("useDeleteBill", () => {
     await user.click(dialog.getByRole("button", { name: "Tentar de novo" }));
     expect(mocks.loadGroup).toHaveBeenCalledExactlyOnceWith("g1");
     expect(dialog.getByRole("button", { name: "Tentando…" })).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("reads the bill again and says it changed when somebody saved it during the deletion", async () => {
+    const read = Promise.withResolvers<void>();
+    mocks.deleteExpense.mockRejectedValueOnce(new RequestError("stale_version"));
+    mocks.loadGroup.mockReturnValueOnce(read.promise);
+    publish([]);
+    const { user, dialog } = await askToDelete();
+
+    await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
+    expect(await dialog.findByRole("button", { name: "Excluindo…" })).toHaveAttribute("aria-busy", "true");
+    await act(async () => read.resolve());
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Essa conta mudou agora. Confira antes de excluir.");
+    expect(mocks.loadGroup).toHaveBeenCalledExactlyOnceWith("g1");
+    expect(mocks.deleteExpense).toHaveBeenCalledOnce();
   });
 
   it("says why a deletion failed even when the group could not be read again", async () => {

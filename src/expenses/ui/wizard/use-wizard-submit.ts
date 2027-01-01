@@ -378,7 +378,7 @@ export function useWizardSubmit({
           if (!mayStillArrive) useDraftStore.getState().rotateDraftKey();
         }
         // Whoever showed the numbers asks again with the new ones.
-        if (error instanceof RequestError && error.code === "refund_changed") throw error;
+        if (corrections !== null && error instanceof RequestError && error.code === "refund_changed") throw error;
         if (error instanceof RequestError && error.code === "stale_version") {
           if (isCurrentDraft(session, state.draftKey, editExpenseId)) {
             onStaleVersion();

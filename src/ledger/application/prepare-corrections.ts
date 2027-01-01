@@ -20,9 +20,6 @@ import {
 import { sealSettlement, sealSettlementVoid } from "@/ledger/infrastructure/fact-envelope";
 import { RequestError } from "@/shared/kernel/request-error";
 
-/** How often the ledger may move between the check and the write before the person is told. */
-export const MAX_CORRECTION_TRIES = 3;
-
 export interface PreparedCorrections {
   /** The ledger with the payments corrected. A bill saved along with them is checked against this one. */
   state: GroupLedgerState;

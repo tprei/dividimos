@@ -313,7 +313,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
     const { ana, bruno, groupId, debtor, actors, lunch } = await lunchGroup();
 
     const crossing = payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 1000 });
-    await debtor.recordSettlement({ ...crossing, allowOverpay: true });
+    await (await debtor.prepareSettlement({ ...crossing, allowOverpay: true })).send();
     const crossed = await expectActorsAgree(actors, groupId, [expenseFact(lunch), paymentFact(crossing)]);
     expect(Object.fromEntries(crossed.balances.map((row) => [row.participantId, row.netCents] as const))).toEqual({
       [bruno.id]: 200,
@@ -328,7 +328,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
     await debtor.recordSettlement(settle);
     const extra = payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 500 });
     await expect(debtor.recordSettlement(extra)).rejects.toMatchObject({ code: "amount_exceeds_debt" });
-    await debtor.recordSettlement({ ...extra, allowOverpay: true });
+    await (await debtor.prepareSettlement({ ...extra, allowOverpay: true })).send();
     const settledUp = await expectActorsAgree(actors, groupId, [
       expenseFact(lunch),
       paymentFact(settle),
@@ -387,10 +387,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: former members 
 
     const withValid = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const brunoActor = await createE2eeActor(bruno);
-    await brunoActor.recordSettlement({
-      ...payment({ groupId: withValid, fromId: bruno.id, toUserId: ana.id, amountCents: 800 }),
-      allowOverpay: true,
-    });
+    await (
+      await brunoActor.prepareSettlement({
+        ...payment({ groupId: withValid, fromId: bruno.id, toUserId: ana.id, amountCents: 800 }),
+        allowOverpay: true,
+      })
+    ).send();
     expect(await expectRpcError(owner.client.rpc("delete_group", { p_group_id: withValid }))).toBe("group_has_history");
 
     const withInvalid = await createKeyedGroup({ owner: ana, accepted: [bruno] });

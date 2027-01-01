@@ -1,6 +1,7 @@
 import type { DecryptedExpenseVersion, DecryptedSettlement } from "./facts";
 import {
   accountsOn,
+  displayedUserNet,
   guestIdsOf,
   invalid,
   isAccepted,
@@ -70,9 +71,10 @@ export function checkNewExpenseVersion(state: GroupLedgerState, fact: DecryptedE
   return verdict.ok && leavesGuestOwed(state, fact) ? invalid("guest_would_be_owed") : verdict;
 }
 
-/** Whether this device may write a payment. `allowOverpay` lifts the limit between members, never for a guest. */
+/** Whether this device may write a payment. Nobody pays more than they owe in the group, whoever they pay. */
 export function checkNewSettlement(state: GroupLedgerState, fact: DecryptedSettlement): FactValidation {
   const verdict = validateSettlement(state, fact);
-  if (!verdict.ok || fact.fromKind === "user" || fact.money === null) return verdict;
-  return fact.money.amountCents > -guestNet(state, fact.fromId) ? invalid("settlement_overpay") : verdict;
+  if (!verdict.ok || fact.money === null) return verdict;
+  const payerNet = fact.fromKind === "user" ? displayedUserNet(state, fact.fromId) : guestNet(state, fact.fromId);
+  return fact.money.amountCents > -payerNet ? invalid("settlement_overpay") : verdict;
 }

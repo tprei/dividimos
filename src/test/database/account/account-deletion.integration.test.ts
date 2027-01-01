@@ -220,10 +220,12 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     ]);
     const [owner, debtor] = await Promise.all([createE2eeActor(ana), createE2eeActor(leaver)]);
     await owner.createExpense(lunchExpense(byExpense, [ana.id, leaver.id]));
-    await debtor.recordSettlement({
-      ...payment({ groupId: byPayment, fromId: leaver.id, toUserId: ana.id, amountCents: 500 }),
-      allowOverpay: true,
-    });
+    await (
+      await debtor.prepareSettlement({
+        ...payment({ groupId: byPayment, fromId: leaver.id, toUserId: ana.id, amountCents: 500 }),
+        allowOverpay: true,
+      })
+    ).send();
     const guestId = crypto.randomUUID();
     await owner.createExpense(lunchExpenseWithGuest({ groupId: byGuest, guestId, payerId: ana.id }));
     await debtor.claimGuest(

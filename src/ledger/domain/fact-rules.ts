@@ -201,7 +201,7 @@ export function validateExpenseVersion(state: GroupLedgerState, fact: DecryptedE
   return ok;
 }
 
-function displayedUserNet(state: GroupLedgerState, userId: string): number {
+export function displayedUserNet(state: GroupLedgerState, userId: string): number {
   let net = state.rawNets.get(foldKey("user", userId)) ?? 0;
   for (const [guestId, claimerId] of state.guestClaims) {
     if (claimerId === userId) net += state.rawNets.get(foldKey("guest", guestId)) ?? 0;

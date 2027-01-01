@@ -12,13 +12,16 @@ import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/ledger/ap
 import { useMe } from "@/people/ui/use-me";
 import { correctPayments } from "@/settlements/application/correct-payments";
 import { billDeletion, type BillDeletion } from "@/settlements/domain/bill-deletion";
-import { agreedCorrections } from "@/settlements/domain/guest-refund";
+import { agreedCorrections, MAX_CORRECTED_PAYMENTS, paymentChanges } from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { DeleteBillDialog } from "@/settlements/ui/pay/delete-bill-dialog";
 import { useUndoBillPayments } from "@/settlements/ui/pay/use-undo-bill-payments";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+
+/** The shared message for this refusal talks about an edit. */
+const BILL_CHANGED_MESSAGE = "Essa conta mudou agora. Confira antes de excluir.";
 
 export interface BillToDelete {
   id: string;
@@ -102,11 +105,11 @@ export function useDeleteBill(): {
       toast.success("Conta excluída");
       close();
     } catch (cause) {
-      const message = requestErrorMessage(cause);
+      const code = cause instanceof RequestError ? cause.code : null;
+      const message = code === "stale_version" ? BILL_CHANGED_MESSAGE : requestErrorMessage(cause);
       haptics.error();
       // The dialog follows the group, so it shows the new numbers by the time it asks again.
-      if (cause instanceof RequestError && cause.code === "refund_changed")
-        await loadGroup(bill.groupId).catch(() => undefined);
+      if (code === "refund_changed" || code === "stale_version") await loadGroup(bill.groupId).catch(() => undefined);
       setDeleting(null);
       if (askedId.current === bill.id) setError(message);
       else toast.error(message);
@@ -135,6 +138,7 @@ export function useDeleteBill(): {
         payments={payments}
         refunds={deletion?.refunds ?? []}
         waitsFor={deletion?.waitsFor ?? null}
+        tooMany={paymentChanges(deletion?.refunds ?? []).length > MAX_CORRECTED_PAYMENTS}
         debtsAfter={deletion?.debtsAfter ?? []}
         deleting={deleting !== null}
         error={error ?? refusalAmong(deletion?.payments ?? [])}

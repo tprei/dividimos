@@ -10,7 +10,7 @@ import type { DebtAfterDeletion, DeletionBlock, RecordedPayment } from "@/settle
 import type { GuestRefund } from "@/settlements/domain/guest-refund";
 import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
 import { CORRECT_MINE, CORRECTING_MINE, GuestCorrectionDialog } from "@/settlements/ui/pay/guest-correction-dialog";
-import { hasOwnReturn, refundLinesOf } from "@/settlements/ui/pay/guest-refund-copy";
+import { hasOwnReturn, refundLinesOf, TOO_MANY_PAYMENTS } from "@/settlements/ui/pay/guest-refund-copy";
 import { RefundSums } from "@/settlements/ui/pay/refund-sums";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
@@ -39,6 +39,8 @@ export interface DeleteBillDialogProps {
   refunds: readonly GuestRefund[];
   /** Somebody else who has to give money back. The viewer corrects only their part then, and the bill stays. */
   waitsFor: GroupPerson | null;
+  /** The refunds take more payments than one write corrects. */
+  tooMany: boolean;
   /** What whoever the deletion leaves worse off will owe once every payment is undone or corrected. */
   debtsAfter: readonly DebtAfterDeletion[];
   deleting: boolean;
@@ -190,6 +192,7 @@ export function DeleteBillDialog({
   payments,
   refunds,
   waitsFor,
+  tooMany,
   debtsAfter,
   deleting,
   error,
@@ -210,6 +213,7 @@ export function DeleteBillDialog({
         open={open}
         lines={toReturn}
         waitsFor={nameOf(waitsFor.id)}
+        tooMany={tooMany}
         pending={deleting}
         error={error}
         onConfirm={onDelete}
@@ -271,9 +275,13 @@ export function DeleteBillDialog({
     <ConfirmationDialog
       open={open}
       title={`Excluir “${title}”?`}
-      description={(countedPayments > 0 || waitsFor === null) && <p role="status">{whatIsLeft(countedPayments)}</p>}
+      description={
+        tooMany
+          ? TOO_MANY_PAYMENTS
+          : (countedPayments > 0 || waitsFor === null) && <p role="status">{whatIsLeft(countedPayments)}</p>
+      }
       confirmLabel={waitsFor === null ? "Excluir conta" : CORRECT_MINE}
-      confirmDisabled={countedPayments > 0}
+      confirmDisabled={tooMany || countedPayments > 0}
       cancelLabel={countedPayments < payments.length ? "Fechar" : undefined}
       pending={deleting}
       pendingLabel={waitsFor === null ? "Excluindo…" : CORRECTING_MINE}

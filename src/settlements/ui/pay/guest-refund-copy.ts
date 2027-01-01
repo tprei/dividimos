@@ -27,6 +27,8 @@ export function refundLinesOf(
   }));
 }
 
+export const TOO_MANY_PAYMENTS = "São pagamentos demais pra corrigir de uma vez. Desfaça alguns deles antes.";
+
 export function hasOwnReturn(lines: readonly RefundLine[]): boolean {
   return lines.some(({ returns }) => returns.some(({ mine }) => mine));
 }

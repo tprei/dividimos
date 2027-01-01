@@ -66,7 +66,10 @@ function payment(
 }
 
 interface DialogExampleProps extends Partial<
-  Pick<DeleteBillDialogProps, "title" | "read" | "block" | "refunds" | "waitsFor" | "deleting" | "error" | "debtsAfter">
+  Pick<
+    DeleteBillDialogProps,
+    "title" | "read" | "block" | "refunds" | "waitsFor" | "tooMany" | "deleting" | "error" | "debtsAfter"
+  >
 > {
   viewer: GroupPerson;
   payments?: readonly DeleteBillPayment[];
@@ -80,6 +83,7 @@ function DialogExample({
   block = null,
   refunds = [],
   waitsFor = null,
+  tooMany = false,
   debtsAfter = [],
   deleting: startsDeleting = false,
   error = null,
@@ -120,6 +124,7 @@ function DialogExample({
         payments={payments}
         refunds={refunds}
         waitsFor={waitsFor}
+        tooMany={tooMany}
         debtsAfter={debtsAfter}
         deleting={deleting}
         error={error}
@@ -226,6 +231,12 @@ export const deleteBillDialogExamples: ExampleSet = {
       title: "Correcting the payment and deleting",
       frame: "screen",
       render: () => <DialogExample viewer={marina} refunds={[joaoPaid]} deleting />,
+    },
+    {
+      id: "too-many",
+      title: "A guest paid in more payments than one write corrects",
+      frame: "screen",
+      render: () => <DialogExample viewer={marina} refunds={[joaoPaid]} tooMany />,
     },
     {
       id: "own-part",

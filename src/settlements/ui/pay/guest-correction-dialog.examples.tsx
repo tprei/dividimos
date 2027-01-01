@@ -19,9 +19,9 @@ const longName: RefundLine = {
   returns: [byMe(234_567)],
 };
 
-type AskProps = Partial<Pick<GuestCorrectionDialogProps, "lines" | "waitsFor" | "pending" | "error">>;
+type AskProps = Partial<Pick<GuestCorrectionDialogProps, "lines" | "waitsFor" | "tooMany" | "pending" | "error">>;
 
-function Ask({ lines = [joao], waitsFor, pending = false, error = null }: AskProps) {
+function Ask({ lines = [joao], waitsFor, tooMany = false, pending = false, error = null }: AskProps) {
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -32,6 +32,7 @@ function Ask({ lines = [joao], waitsFor, pending = false, error = null }: AskPro
         open={open}
         lines={lines}
         waitsFor={waitsFor}
+        tooMany={tooMany}
         pending={pending}
         error={error}
         onConfirm={() => setOpen(false)}
@@ -55,6 +56,12 @@ export const guestCorrectionDialogExamples: ExampleSet = {
     { id: "two-guests", title: "Two guests", frame: "screen", render: () => <Ask lines={[joao, lu]} /> },
     { id: "three-guests", title: "Three guests", frame: "screen", render: () => <Ask lines={[joao, lu, gui]} /> },
     { id: "saving", title: "Saving it", frame: "screen", render: () => <Ask pending /> },
+    {
+      id: "too-many",
+      title: "More payments than one write corrects",
+      frame: "screen",
+      render: () => <Ask tooMany />,
+    },
     {
       id: "own-part",
       title: "Somebody else received part of the money",

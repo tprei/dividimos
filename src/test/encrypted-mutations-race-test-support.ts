@@ -392,6 +392,10 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
         if (existing.voidSeq !== null) throw new RequestError("settlement_voided");
         return { settlementId: existing.id, ledgerVersion: existing.seq, eventId: null };
       }
+      // A write inside `append_corrected_expense_version` sends none: that one checked the ledger already.
+      if (args.p_expected_last_seq !== undefined && args.p_expected_last_seq !== server.lastSeq) {
+        throw new RequestError("stale_version");
+      }
       if (server.rejectIds.delete(operationId)) throw new RequestError("network");
       const seq = (server.lastSeq += 1);
       const eventId = (server.eventSeq += 1);

@@ -7,11 +7,7 @@ import {
   type ExpenseDispatch,
 } from "@/expenses/application/append-expense";
 import { loadExpenseHistory } from "@/ledger/application/load-ledger";
-import {
-  MAX_CORRECTION_TRIES,
-  prepareCorrections,
-  type PreparedCorrections,
-} from "@/ledger/application/prepare-corrections";
+import { prepareCorrections, type PreparedCorrections } from "@/ledger/application/prepare-corrections";
 import {
   type EditIntent,
   type DeleteIntent,
@@ -39,9 +35,12 @@ import {
   assertConfirmed,
   accountOrThrow,
   assertValid,
+  MAX_LEDGER_TRIES,
 } from "@/ledger/application/append-fact";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
+import { guestIdsOf } from "@/ledger/domain/fact-rules";
 import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
+import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 
 function currentEntry(
   state: GroupLedgerState,
@@ -174,23 +173,46 @@ async function sendExpenseIntent(
   intent: ExpenseIntent,
   buildBase: (state: GroupLedgerState) => Promise<ExpenseBase>,
 ): Promise<ExpenseAppendAck> {
+  let refusedOn: number | undefined;
+  // A retry is for other facts. On another version of the bill it would change what nobody was shown.
+  const onSameVersion = (state: GroupLedgerState) => {
+    if (refusedOn !== undefined && currentEntry(state, intent.targetId).lastVersionNo !== refusedOn)
+      throw new RequestError("stale_version");
+    return buildBase(state);
+  };
   for (let tries = 1; ; tries += 1) {
     try {
-      return await sendExpense(intent, buildBase);
+      return await sendExpense(intent, onSameVersion);
     } catch (error) {
       const refused = expenseFrozen.get(intent.intentId);
       if (!keepsFrozenWrite(error)) expenseFrozen.delete(intent.intentId);
       // Corrections go against one exact ledger, so any fact that landed meanwhile refuses them. They are sealed again
       // on the new one, which fails before anything is sent when the bill or what goes back to a guest changed.
       const ledgerMoved = error instanceof RequestError && error.code === "stale_version" && refused?.corrections;
-      if (!ledgerMoved || tries === MAX_CORRECTION_TRIES) throw error;
+      if (!ledgerMoved) throw error;
+      refusedOn = refused.base.expectedVersionNo;
+      // A `stale_version` here would wait for a newer version of the bill, and there may be none.
+      if (tries === MAX_LEDGER_TRIES) throw new RequestError("refund_changed", { cause: error });
     }
   }
 }
 
-function correctionsOf(intent: ExpenseIntent, state: GroupLedgerState): Promise<PreparedCorrections> | null {
-  if (intent.kind === "restore_expense" || intent.corrections === null) return null;
-  return prepareCorrections(state, intent.corrections);
+const NO_CORRECTIONS: AgreedCorrections = { changes: [], shown: "", holdOn: () => true };
+
+/** A payment that lands before the save could leave a guest with money to receive, so the bill goes on one exact ledger. */
+function listsOpenGuest(state: GroupLedgerState, moneys: readonly (MoneyV1 | undefined)[]): boolean {
+  return moneys.some((money) => money !== undefined && guestIdsOf(money).some((id) => !state.guestClaims.has(id)));
+}
+
+function correctionsOf(
+  intent: ExpenseIntent,
+  base: ExpenseBase,
+  state: GroupLedgerState,
+): Promise<PreparedCorrections> | null {
+  if (intent.kind === "restore_expense") return null;
+  if (intent.corrections !== null) return prepareCorrections(state, intent.corrections);
+  const before = state.expenses.get(intent.targetId)?.current?.money;
+  return listsOpenGuest(state, [before, base.money]) ? prepareCorrections(state, NO_CORRECTIONS) : null;
 }
 
 async function sendExpense(
@@ -255,7 +277,7 @@ function dispatchExpense(intent: ExpenseIntent, frozen: FrozenExpense): Promise<
 }
 
 async function resealExpense(intent: ExpenseIntent, frozen: FrozenExpense, state: GroupLedgerState): Promise<void> {
-  const corrections = await correctionsOf(intent, state);
+  const corrections = await correctionsOf(intent, frozen.base, state);
   const { candidate, sealed } = await sealExpense(intent, frozen.base, corrections?.state ?? state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: frozen.base.expectedVersionNo });
   frozen.candidate = candidate;
@@ -344,7 +366,7 @@ async function freezeExpense(
   base: ExpenseBase,
   state: GroupLedgerState,
 ): Promise<FrozenExpense> {
-  const corrections = await correctionsOf(intent, state);
+  const corrections = await correctionsOf(intent, base, state);
   const { candidate, sealed } = await sealExpense(intent, base, corrections?.state ?? state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: base.expectedVersionNo });
   const dispatch = await prepareExpenseDispatch({

@@ -127,6 +127,7 @@ describe("rpc failures", () => {
             p_money_ct: "\\x00",
             p_signature: "\\x00",
             p_allow_overpay: false,
+            p_expected_last_seq: 1,
           },
           acceptAnything,
         ),
