@@ -5,15 +5,13 @@ import toast from "react-hot-toast";
 import type { ExpenseHeader } from "@/ledger/domain/expense-record";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
-import { router } from "@/test/next-navigation";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { useGuestCorrection } from "./use-guest-correction";
 import { expenseHeader } from "@/test/fixtures";
 
-const mocks = vi.hoisted(() => ({ correct: vi.fn(), save: vi.fn(), read: vi.fn(), otherVersion: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), read: vi.fn() }));
 vi.mock("react-hot-toast");
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.read }));
-vi.mock("@/settlements/application/correct-payments", () => ({ correctPayments: mocks.correct }));
 
 const guest = (id: string, displayName: string) => ({ id, displayName, expenseId: "boat", billCount: 1 });
 const guestRow = (participantId: string, netCents: number) => ({ kind: "guest" as const, participantId, netCents });
@@ -26,6 +24,9 @@ const paid = (fromId: string, toUserId: string, amountCents = 5000) => ({
   createdAt: "2026-12-20T10:00:00Z",
 });
 
+/** Who paid for the boat. */
+let boatPayer = me.id;
+
 /** Each guest's part of the boat is R$ 50,00. What they did not pay of it is still a debt. */
 function publish(payments: ReturnType<typeof paid>[]) {
   const guests = [guest("joao", "João"), guest("lu", "Lu")].filter(({ id }) =>
@@ -33,6 +34,9 @@ function publish(payments: ReturnType<typeof paid>[]) {
   );
   const paidBy = (id: string) =>
     payments.filter(({ fromId }) => fromId === id).reduce((sum, { amountCents }) => sum + amountCents, 0);
+  const receivedBy = (id: string) =>
+    payments.filter(({ toUserId }) => toUserId === id).reduce((sum, { amountCents }) => sum + amountCents, 0);
+  const frontedBy = (id: string) => (id === boatPayer ? 5000 * guests.length : 0);
   act(() => {
     useAppStore.setState({
       me,
@@ -40,8 +44,13 @@ function publish(payments: ReturnType<typeof paid>[]) {
         g1: snapshot("g1", {
           members: [member(me.id, "accepted"), namedMember("caio", "accepted", "Caio Lima")],
           guests,
-          balances: guests.map(({ id }) => guestRow(id, paidBy(id) - 5000)),
-          expenseBalances: { boat: [balance(me.id, 5000), ...guests.map(({ id }) => guestRow(id, -5000))] },
+          balances: [
+            ...[me.id, "caio"].map((id) => balance(id, frontedBy(id) - receivedBy(id))),
+            ...guests.map(({ id }) => guestRow(id, paidBy(id) - 5000)),
+          ],
+          expenseBalances: {
+            boat: [balance(boatPayer, 5000 * guests.length), ...guests.map(({ id }) => guestRow(id, -5000))],
+          },
           payments,
         }),
       },
@@ -56,14 +65,20 @@ const boat: ExpenseHeader = expenseHeader({ occurredOn: "2026-12-19", title: "Ba
 const draft = { shares: {} as Record<string, number> };
 
 function readBill() {
-  const participants = Object.keys(draft.shares).map((guestId) => ({
-    kind: "guest" as const,
-    guestId,
-    displayName: guestId,
-  }));
-  const payload = { items: [], participants, shares: Object.values(draft.shares), payers: [], itemAssignments: null };
-  const bill = { groupId: "g1", expenseId: "boat", versionNo: 3, header: boat, payload };
-  return { ...bill, save: mocks.save, onOtherVersion: mocks.otherVersion };
+  const participants = [
+    { kind: "user" as const, userId: boatPayer },
+    ...Object.keys(draft.shares).map((guestId) => ({ kind: "guest" as const, guestId, displayName: guestId })),
+  ];
+  const shares = Object.values(draft.shares);
+  const amountCents = shares.reduce((sum, share) => sum + share, 0);
+  const payload = {
+    items: [],
+    participants,
+    shares: [0, ...shares],
+    payers: [{ participantIndex: 0, amountCents }],
+    itemAssignments: null,
+  };
+  return { groupId: "g1", expenseId: "boat", versionNo: 3, header: boat, payload, save: mocks.save };
 }
 
 function EditScreen() {
@@ -96,7 +111,7 @@ const agreedTo = (...changes: { paymentId: string; keptCents: number }[]) => exp
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.correct.mockResolvedValue("corrected");
+  boatPayer = me.id;
   mocks.save.mockResolvedValue(true);
   mocks.read.mockResolvedValue(undefined);
   useAppStore.getState().reset();
@@ -124,7 +139,24 @@ describe("saving a bill that guests already paid", () => {
 
     await act(async () => saved.resolve(true));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(mocks.correct).not.toHaveBeenCalled();
+  });
+
+  it("gives back what somebody else received in the same write, and says who will owe", async () => {
+    boatPayer = "caio";
+    publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
+    const user = await saveWith({ joao: 1000 });
+    const dialog = await dialogNamed(/^João já pagou R\$\s50,00$/);
+    expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/40,00/);
+    expect(dialog.getByText("Caio te deve").closest("li")).toHaveTextContent(/15,00/);
+
+    await user.click(dialog.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        changes: [{ paymentId: "joao-paid-user-1", keptCents: 0 }],
+        handedBack: [{ guestId: "joao", cents: 1500 }],
+      }),
+    );
   });
 
   it("asks again with the numbers of then when the bill could not be saved", async () => {
@@ -216,90 +248,9 @@ describe("saving a bill that guests already paid", () => {
     await saveWith({ joao: 0 });
     const dialog = await dialogNamed(/^João já pagou/);
     const save = dialog.getByRole("button", { name: "Salvar" });
-    const why = "São pagamentos demais pra corrigir de uma vez. Desfaça alguns deles antes.";
+    const why = "São pagamentos demais pra mudar de uma vez. Desfaça alguns no grupo antes.";
     expect(save.hasAttribute("disabled")).toBe(locked);
     expect(dialog.queryByText(why) !== null).toBe(locked);
-  });
-
-  describe("when somebody else also received the money", () => {
-    const biggerRefund = { joao: 1000 };
-
-    it("corrects the viewer's part first, and then sends them to who has the rest", async () => {
-      const written = Promise.withResolvers<"corrected">();
-      mocks.correct.mockReturnValueOnce(written.promise);
-      publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
-      const user = await saveWith(biggerRefund);
-      const dialog = await dialogNamed(/^João já pagou/);
-      expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/25,00/);
-      expect(dialog.getByText("Caio devolve").closest("div")).toHaveTextContent(/15,00/);
-      expect(dialog.getByText("Pagamento fica em").closest("div")).toHaveTextContent(/10,00/);
-
-      await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
-      expect(dialog.getByRole("button", { name: "Corrigindo…" })).toHaveAttribute("aria-busy", "true");
-      const mine = agreedTo({ paymentId: "joao-paid-user-1", keptCents: 0 });
-      expect(mocks.correct).toHaveBeenCalledExactlyOnceWith("g1", mine, { expenseId: "boat", versionNo: 3 });
-
-      publish([paid("joao", "caio", 2500)]);
-      await act(async () => written.resolve("corrected"));
-      const next = await dialogNamed(/^João já pagou R\$\s25,00$/);
-      expect(next.getByRole("button", { name: "Falar com Caio" })).toBeEnabled();
-      expect(next.queryByText("Você devolve")).not.toBeInTheDocument();
-      expect(mocks.save).not.toHaveBeenCalled();
-    });
-
-    it("saves the bill when the other person corrected theirs meanwhile", async () => {
-      publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
-      mocks.correct.mockImplementationOnce(async () => {
-        publish([paid("joao", "caio", 1000)]);
-        return "corrected";
-      });
-      const user = await saveWith(biggerRefund);
-      await user.click((await dialogNamed(/^João já pagou/)).getByRole("button", { name: "Corrigir minha parte" }));
-      await waitFor(() => expect(mocks.save).toHaveBeenCalledExactlyOnceWith(undefined));
-    });
-
-    it("corrects nothing when the bill changed while the question was open", async () => {
-      publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
-      const user = await saveWith(biggerRefund);
-      const dialog = await dialogNamed(/^João já pagou/);
-      draft.shares = { joao: 2000 };
-      await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
-      expect(await dialog.findByRole("alert")).toHaveTextContent("As contas mudaram agora. Confira de novo.");
-      expect(dialog.getByText("Caio devolve").closest("div")).toHaveTextContent(/5,00/);
-      expect(mocks.correct).not.toHaveBeenCalled();
-      expect(mocks.save).not.toHaveBeenCalled();
-    });
-
-    it("closes and shows the other version when somebody else saved the bill meanwhile", async () => {
-      mocks.correct.mockResolvedValueOnce("bill_changed");
-      publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
-      const user = await saveWith(biggerRefund);
-      await user.click((await dialogNamed(/^João já pagou/)).getByRole("button", { name: "Corrigir minha parte" }));
-      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-      expect(mocks.otherVersion).toHaveBeenCalledOnce();
-      expect(mocks.save).not.toHaveBeenCalled();
-    });
-
-    it("says so when the viewer's part could not be corrected, and leaves the bill alone", async () => {
-      mocks.correct.mockRejectedValueOnce(new RequestError("network"));
-      publish([paid("joao", me.id, 2500), paid("joao", "caio", 2500)]);
-      const user = await saveWith(biggerRefund);
-      const dialog = await dialogNamed(/^João já pagou/);
-      await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
-
-      expect(await dialog.findByRole("alert")).toBeInTheDocument();
-      expect(dialog.getByRole("button", { name: "Corrigir minha parte" })).toBeEnabled();
-      expect(mocks.save).not.toHaveBeenCalled();
-    });
-
-    it("lets the viewer go first when each of two guests paid somebody else", async () => {
-      publish([paid("joao", "caio"), paid("lu", me.id)]);
-      const user = await saveWith({ joao: 3000, lu: 1000 });
-      const dialog = await dialogNamed(/^João e Lu já pagaram$/);
-      await user.click(dialog.getByRole("button", { name: "Corrigir minha parte" }));
-      const mine = agreedTo({ paymentId: "lu-paid-user-1", keptCents: 1000 });
-      expect(mocks.correct).toHaveBeenCalledExactlyOnceWith("g1", mine, { expenseId: "boat", versionNo: 3 });
-    });
   });
 
   it("asks about two guests at once, and undoes a payment with nothing left", async () => {
@@ -315,17 +266,5 @@ describe("saving a bill that guests already paid", () => {
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
       agreedTo({ paymentId: "joao-paid-user-1", keptCents: 3000 }, { paymentId: "lu-paid-user-1", keptCents: 0 }),
     );
-  });
-
-  it("sends the viewer to whoever has the money, and corrects nothing", async () => {
-    publish([paid("joao", "caio")]);
-    const user = await saveWith({ joao: 3000 });
-    const dialog = await dialogNamed(/^João já pagou/);
-    expect(dialog.getByText("Caio devolve").closest("div")).toHaveTextContent(/20,00/);
-
-    await user.click(dialog.getByRole("button", { name: "Falar com Caio" }));
-    expect(router.push).toHaveBeenCalledWith("/app/conversations/caio");
-    expect(mocks.correct).not.toHaveBeenCalled();
-    expect(mocks.save).not.toHaveBeenCalled();
   });
 });

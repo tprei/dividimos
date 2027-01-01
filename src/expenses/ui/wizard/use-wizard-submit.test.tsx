@@ -215,8 +215,13 @@ describe("useWizardSubmit", () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockRejectedValueOnce(new RequestError("refund_changed"));
     const result = renderSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
-    const changes = [{ paymentId: "p1", keptCents: 3000 }];
-    const corrections = { changes, handedBack: [], shown: "João R$ 20,00", holdOn: () => true };
+    // Somebody else received part of what João gets back, so it goes on a record of money given back.
+    const corrections = {
+      changes: [{ paymentId: "p1", keptCents: 0 }],
+      handedBack: [{ guestId: "joao", cents: 3000 }],
+      shown: "João R$ 50,00",
+      holdOn: () => true,
+    };
 
     await act(async () => {
       await expect(result.current.submit(toGroup, corrections)).rejects.toMatchObject({ code: "refund_changed" });

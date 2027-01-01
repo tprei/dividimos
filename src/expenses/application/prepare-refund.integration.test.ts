@@ -25,6 +25,9 @@ vi.mock("@supabase/ssr", async () => {
 
 const REFUND_TITLE = "Devolução pra João";
 
+/** In these trips everybody ends even, so the dialog says nobody will owe. */
+const NO_DEBTS = { shown: [], on: () => [] };
+
 /**
  * On Ana's bill of R$ 100,00 João owes R$ 80,00. On Bia's he owes R$ 20,00 and Ana R$ 30,00. João, a guest, paid
  * R$ 50,00 to each of them, so everybody is even. Ana is about to delete her bill, or to take João off it.
@@ -57,7 +60,7 @@ async function everybodyEven() {
   const askAbout = (shares: ReadonlyMap<string, number>) => {
     const changed = { expenseId: bill.expenseId, shares };
     const refunds = guestRefunds(useAppStore.getState().groups[groupId], ana.id, changed);
-    return agreedCorrections(refunds, ana.id, changed);
+    return agreedCorrections(refunds, ana.id, changed, NO_DEBTS);
   };
   const deletion = newDeleteIntent({ groupId, expenseId: bill.expenseId, corrections: askAbout(new Map()) });
   const without = splitExpense(groupId, [ana.id, guest], [2000, 0]);

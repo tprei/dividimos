@@ -47,7 +47,7 @@ async function guestWhoPaid(paid: readonly number[] = [8000]) {
   const ask = (shares: ReadonlyMap<string, number>) => {
     const changed = { expenseId: bill.expenseId, shares };
     const refunds = guestRefunds(useAppStore.getState().groups[groupId], ana.id, changed);
-    return refunds.length === 0 ? null : agreedCorrections(refunds, ana.id, changed);
+    return refunds.length === 0 ? null : agreedCorrections(refunds, ana.id, changed, NO_DEBTS);
   };
   const askToLower = () =>
     newEditIntent({
@@ -96,6 +96,8 @@ async function guestWhoPaid(paid: readonly number[] = [8000]) {
     shownToJoao: () => shownTo(joaoActor, joao.id),
   };
 }
+
+const NO_DEBTS = { shown: [], on: () => [] };
 
 beforeEach(() => {
   host.offline = false;
@@ -279,6 +281,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
       guestRefunds(useAppStore.getState().groups[groupId], ana.id, changed),
       ana.id,
       changed,
+      NO_DEBTS,
     );
     const higher = splitExpense(groupId, people, [0, 0, 11_000]);
     await biaActor.editExpense({ ...higher, expenseId: bill.expenseId, expectedVersionNo: 1 });
@@ -330,12 +333,11 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
           await anaActor.voidSettlement({ groupId, settlementId: anas.id });
           return "arrives";
         };
-        await expect(correctPayments(groupId, agreedCorrections(biasFirst, bia.id, changed))).rejects.toMatchObject({
-          code: "refund_changed",
-        });
+        const agreed = agreedCorrections(biasFirst, bia.id, changed, NO_DEBTS);
+        await expect(correctPayments(groupId, agreed)).rejects.toMatchObject({ code: "refund_changed" });
         expect(paymentsOf(await biaActor.sync(groupId))).toMatchObject([{ toUserId: bia.id, amountCents: 5000 }]);
       } else {
-        await correctPayments(groupId, agreedCorrections(anasPart, ana.id, changed));
+        await correctPayments(groupId, agreedCorrections(anasPart, ana.id, changed, NO_DEBTS));
         expect(refundsFor(ana.id)).toMatchObject([
           { correction: null, returns: [{ receiverId: bia.id, cents: 3000 }] },
         ]);
@@ -352,7 +354,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
           expectedVersionNo: 1,
           header: lower.header,
           payload: lower.payload,
-          corrections: agreedCorrections(biasPart, bia.id, changed),
+          corrections: agreedCorrections(biasPart, bia.id, changed, NO_DEBTS),
         }),
       );
       for (const actor of [anaActor, biaActor]) {

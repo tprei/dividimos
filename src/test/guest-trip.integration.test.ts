@@ -126,7 +126,9 @@ describe.skipIf(!isIntegrationTestReady)("a trip with somebody who has no accoun
       },
     };
     await expect(editExpense(newEditIntent(cheaper))).rejects.toMatchObject({ code: "guest_would_be_owed" });
-    await editExpense(newEditIntent({ ...cheaper, corrections: agreedCorrections(refunds, marina.userId, lowered) }));
+    const noDebts = { shown: [], on: () => [] };
+    const corrections = agreedCorrections(refunds, marina.userId, lowered, noDebts);
+    await editExpense(newEditIntent({ ...cheaper, corrections }));
     expect(await netOf(joao.guestId)).toBe(0);
     await assertLedgerInvariants([marina, caio], groupId);
 

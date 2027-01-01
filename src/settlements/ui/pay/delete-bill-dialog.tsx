@@ -9,9 +9,15 @@ import { sentenceStart } from "@/people/domain/display-name";
 import type { DebtAfterDeletion, DeletionBlock, RecordedPayment } from "@/settlements/domain/bill-deletion";
 import type { GuestRefund } from "@/settlements/domain/guest-refund";
 import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
-import { CORRECT_MINE, CORRECTING_MINE, GuestCorrectionDialog } from "@/settlements/ui/pay/guest-correction-dialog";
-import { hasOwnReturn, refundLinesOf, TOO_MANY_PAYMENTS } from "@/settlements/ui/pay/guest-refund-copy";
-import { RefundSums } from "@/settlements/ui/pay/refund-sums";
+import { TOO_MANY_PAYMENTS } from "@/settlements/ui/pay/guest-refund-copy";
+import {
+  CORRECT_MINE,
+  CORRECTING_MINE,
+  hasOwnReturn,
+  returnLinesOf,
+  ReturnSums,
+  WaitingDialog,
+} from "@/settlements/ui/pay/waiting-refund";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
@@ -205,18 +211,14 @@ export function DeleteBillDialog({
   const labelOf: LabelOf = ({ id }) => (id === viewerId ? "você" : nameOf(id));
   const countedPayments = payments.filter(({ state }) => state !== "undone").length;
   const canStillUndo = payments.some(({ canUndo, state }) => canUndo && state !== "undone");
-  const toReturn = refundLinesOf(refunds, viewerId, nameOf);
+  const toReturn = returnLinesOf(refunds, viewerId, nameOf);
 
   if (read === "ready" && block === null && waitsFor !== null && !hasOwnReturn(toReturn)) {
     return (
-      <GuestCorrectionDialog
+      <WaitingDialog
         open={open}
         lines={toReturn}
         waitsFor={nameOf(waitsFor.id)}
-        tooMany={tooMany}
-        pending={deleting}
-        error={error}
-        onConfirm={onDelete}
         onTalk={() => onTalk(waitsFor.id)}
         onCancel={onCancel}
       />
@@ -292,7 +294,7 @@ export function DeleteBillDialog({
       }}
       onCancel={onCancel}
     >
-      {toReturn.length > 0 && <RefundSums lines={toReturn} />}
+      {toReturn.length > 0 && <ReturnSums lines={toReturn} />}
       {payments.length > 0 && (
         <ul
           aria-label="Pagamentos dessa conta"
