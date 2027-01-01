@@ -85,6 +85,7 @@ interface Seed {
   status?: ExpenseStatus;
   read?: LedgerReadStatus;
   groupMembers?: GroupMember[];
+  expenseId?: string;
 }
 
 function show({
@@ -93,15 +94,16 @@ function show({
   status = "active",
   read = READY,
   groupMembers = members,
+  expenseId = "exp-1",
 }: Seed) {
   useAppStore.setState({
     me,
-    expenseDetails: { "exp-1": detail(participants, status) },
+    expenseDetails: { [expenseId]: detail(participants, status) },
     groups: { g1: snapshot("g1", { members: groupMembers, balances }) },
     groupOrder: ["g1"],
     ledgerRead: { g1: read },
   });
-  return render(<BillPayment expenseId="exp-1" />);
+  return render(<BillPayment expenseId={expenseId} />);
 }
 
 const owesCaio = (cents: number) => [balance(me.id, -cents), balance("caio", cents)];
@@ -159,6 +161,14 @@ beforeEach(() => {
 });
 
 describe("BillPayment", () => {
+  it.each([
+    ["pay", owesCaio(10000)],
+    ["charge", [balance(me.id, 10000), balance("caio", -10000)]],
+  ])("never offers to %s on a record of money given back", (_offer, balances) => {
+    const { container } = show({ balances, expenseId: "00000000-0000-8000-8000-000000000001" });
+
+    expect(container).toBeEmptyDOMElement();
+  });
   it.each([
     ["the bill part", 4200],
     ["more than the bill part", 10000],

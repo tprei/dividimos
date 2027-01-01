@@ -83,6 +83,20 @@ it("says there is nothing left to pay", async () => {
   expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
 });
 
+it("says there is nothing to pay to a guest whose only bill records money they got back", async () => {
+  vi.mocked(previewGuestClaim).mockResolvedValue({
+    ...preview,
+    billCount: 1,
+    numbers: { expenseTitle: "Devolução pra Dani", shareCents: 0, owedCents: 0 },
+  });
+  render(<ClaimPageClient />);
+
+  expect(await screen.findByText("Tudo acertado")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Praia" })).toBeVisible();
+  expect(screen.getByRole("term")).toHaveTextContent("1 conta");
+  expect(screen.queryByText(/R\$|Devolução|Sua parte/)).not.toBeInTheDocument();
+});
+
 it.each([
   { billCount: 3, bills: "3 contas", landing: "/app/groups/g1" },
   { billCount: 1, bills: "1 conta", landing: "/app/bill/bill" },

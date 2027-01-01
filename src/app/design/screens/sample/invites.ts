@@ -50,6 +50,14 @@ export const settledClaim = {
     "\\x01022e34712480263733ff2b86554896e5059ba0e91c7979f4e7db148ebdceb4b4409d75176f66904c96d3221c539300a01a21b71b49861ec9c65e14b76dbdbcf69ce9f771c8d26f62dcd734e30925e2c91e7ebc7f174c9051b61c873cd3d71ac13a692387f1fdfd3688686cec527846e83334c14ace0ed4215617806b303fbc219ff0502d3dca9040703b42ae88da9f1a47e23a74867931433287a1987c25",
 };
 
+/** João got back all he paid, and his only bill left records it. */
+export const refundedClaim = {
+  ...floripaClaim,
+  sealedPreview:
+    "\\x1aae0a84cfed5ab082d43d5893a06523e74fb44f4334bc6ba826c83e6e86af549a38f521414050414be1a6633de185b257174e45eac94b5ff2188523d7df7bee76112b2beba821c1ec813d4c105cf6bcd58f8bc5840a67dc701be4570f471b19d84235f3aa32267cbbcd3556c1ac64b1d30bd98c7bbed09bc7cf114d3af7084191df0bb16b30e3f332fd792660f2730476fab76a0020b87cce60945493f633c92f8c7cf906df67d92296",
+  billCount: 1,
+};
+
 export function visitLink(address: string): void {
   window.history.replaceState(window.history.state, "", address);
 }
