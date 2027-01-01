@@ -40,9 +40,7 @@ vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
   ),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: mocks.findPersonByHandle,

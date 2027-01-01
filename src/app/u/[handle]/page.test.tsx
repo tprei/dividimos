@@ -4,8 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PersonProfileProps } from "@/shell/ui/person-page/person-profile";
 import { AppError } from "@/shared/backend/api-error";
 
-vi.mock("server-only", () => ({}));
-
 const mocks = vi.hoisted(() => ({
   lookupProfile: vi.fn(),
   getClaims: vi.fn(),
@@ -19,14 +17,6 @@ vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: async () => ({ auth: { getClaims: mocks.getClaims } }),
 }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("next/image", () => ({
-  default: (props: Record<string, unknown>) => {
-    const { fill, priority, ...rest } = props;
-    void fill;
-    void priority;
-    return <img alt="" {...rest} />;
-  },
-}));
 
 vi.mock("@/shell/ui/frame/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/shell/ui/person-page/person-profile", () => ({

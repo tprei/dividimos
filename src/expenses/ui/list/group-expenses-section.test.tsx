@@ -22,9 +22,7 @@ vi.mock("@/expenses/application/load-expenses", () => ({
   loadMoreExpenses: vi.fn(),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 const groupId = "g1";
 

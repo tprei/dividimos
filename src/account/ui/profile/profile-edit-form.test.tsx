@@ -1,18 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { ProfileEditForm } from "./profile-edit-form";
 
-const mocks = vi.hoisted(() => ({
-  findPersonByHandle: vi.fn(),
-  updateProfile: vi.fn(),
-  toastError: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ findPersonByHandle: vi.fn(), updateProfile: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: mocks.findPersonByHandle }));
 vi.mock("@/account/application/update-profile", () => ({ updateProfile: mocks.updateProfile }));
-vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
+vi.mock("react-hot-toast");
 
 const me: Me = {
   id: "u1",
@@ -75,9 +72,7 @@ describe("ProfileEditForm", () => {
     unmount();
     await act(async () => lookup.resolve({ id: "u2", handle: "bia", name: "Bia", avatarUrl: null, isBot: false }));
 
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("@bia já está em uso. Seu @ não mudou."),
-    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith("@bia já está em uso. Seu @ não mudou."));
     expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 
@@ -132,7 +127,7 @@ describe("ProfileEditForm", () => {
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     vi.useRealTimers();
 
-    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("Não deu para verificar @ana_souza. Seu @ não mudou.");
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Não deu para verificar @ana_souza. Seu @ não mudou.");
     expect(mocks.updateProfile).not.toHaveBeenCalled();
   });
 });

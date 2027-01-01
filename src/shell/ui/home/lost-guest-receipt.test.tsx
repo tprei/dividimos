@@ -14,6 +14,7 @@ import {
 } from "@/test/encrypted-mutations-race-test-support";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { createExpense, editExpense } from "@/expenses/application/save-expense";
 import { newEditIntent } from "@/ledger/application/write-intent";
 import { balancesOf } from "@/ledger/domain/group-balances";
@@ -25,10 +26,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/app",
 }));
-const toastSuccess = vi.hoisted(() => vi.fn());
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { error: vi.fn(), success: toastSuccess, dismiss: vi.fn() }),
-}));
+vi.mock("react-hot-toast");
 
 const PATIENCE = { timeout: 15_000 };
 
@@ -42,7 +40,6 @@ const enabled = (name: RegExp) =>
 beforeAll(setupMutationRaceKeys);
 beforeEach(async () => {
   await resetMutationRace();
-  toastSuccess.mockReset();
   vi.stubGlobal("navigator", { ...navigator, onLine: true });
 });
 afterEach(cleanupMutationRace);
@@ -103,7 +100,7 @@ it("stores a guest's half once when its answer is lost and the next try finds th
   await waitFor(() => expect(screen.queryByTestId("group-payment-sheet")).not.toBeInTheDocument(), PATIENCE);
   signal.resolve();
 
-  expect(toastSuccess).toHaveBeenCalledExactlyOnceWith("Pagamento registrado");
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("Pagamento registrado");
   expect(server.settlements.size).toBe(1);
   const balances = balancesOf(await foldServer(server));
   expect(balances.map(({ kind, netCents }) => ({ kind, netCents }))).toEqual(
@@ -182,7 +179,7 @@ it("records what the guest owes now when an earlier receipt never arrived and th
   fireEvent.click(await enabled(/^Seu Valdir, te deve R\$\s75,89/));
   fireEvent.click(await enabled(/^Recebi do convidado$/));
   fireEvent.click(await enabled(/^Registrar R\$\s75,89$/));
-  await waitFor(() => expect(toastSuccess).toHaveBeenCalledExactlyOnceWith("Pagamento registrado"), PATIENCE);
+  await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith("Pagamento registrado"), PATIENCE);
 
   expect(server.settlements.size).toBe(1);
   const balances = balancesOf(await foldServer(server));

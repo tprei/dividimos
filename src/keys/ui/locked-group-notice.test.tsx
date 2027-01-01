@@ -2,10 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LockedGroupNotice } from "./locked-group-notice";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
-
 describe("LockedGroupNotice", () => {
   it("says why the device is closed and who can open it, and asks through the button", () => {
     const onAsk = vi.fn();

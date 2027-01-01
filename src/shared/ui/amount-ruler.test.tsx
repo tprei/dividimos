@@ -2,8 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/shared/device/haptics", () => ({ haptics: { selectionChanged: vi.fn() } }));
-
 import { AmountRuler } from "./amount-ruler";
 
 /** R$ 172,38 has a tick every R$ 1,00, seven pixels apart. */

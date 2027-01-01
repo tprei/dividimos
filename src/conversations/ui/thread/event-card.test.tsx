@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import type { GroupEvent } from "@/conversations/domain/message";
 import {
   readConfirmationPreferences,
@@ -25,23 +26,10 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
     targetId: settlementId,
   }),
 }));
-
-const toastMocks = vi.hoisted(() => ({
-  success: vi.fn(),
-  error: vi.fn(),
-}));
-vi.mock("react-hot-toast", () => ({ default: toastMocks }));
+vi.mock("react-hot-toast");
 
 const loadSettlement = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/settlements/application/load-payment", () => ({ loadSettlement }));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
 
 const meId = "ana";
 const names: Record<string, string> = { ana: "você", bia: "Bia", caio: "Caio", beto: "Beto" };
@@ -207,7 +195,7 @@ describe("EventCard payments", () => {
     const dialog = screen.getByRole("alertdialog", { name: /Desfazer/ });
     fireEvent.click(within(dialog).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(mutations.voidSettlement).toHaveBeenCalledExactlyOnceWith(sentVoid));
-    await waitFor(() => expect(toastMocks.success).toHaveBeenCalledWith("Pagamento desfeito"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento desfeito"));
   });
 
   it("remembers the choice not to be asked again", async () => {
@@ -244,7 +232,7 @@ describe("EventCard payments", () => {
     fireEvent.click(
       within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),
     );
-    await waitFor(() => expect(toastMocks.error).toHaveBeenCalled());
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(
       within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),
     ).toBeEnabled();

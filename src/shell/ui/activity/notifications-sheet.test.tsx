@@ -28,14 +28,6 @@ vi.mock("@/groups/application/answer-invitation", () => ({
   readInvitationNetForConsent: vi.fn(() => Promise.resolve(0)),
 }));
 
-vi.mock("next/link", () => ({
-  default: ({ children, href, onClick }: { children: React.ReactNode; href: string; onClick?: () => void }) => (
-    <a href={href} onClick={onClick}>
-      {children}
-    </a>
-  ),
-}));
-
 const me: Me = {
   id: "user-1",
   handle: "alice",

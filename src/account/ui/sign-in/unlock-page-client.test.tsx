@@ -45,10 +45,6 @@ vi.mock("@/keys/application/back-up-account", () => ({
 }));
 const BACKUP = { id: "backup", createdAt: "2026-11-26T12:00:00.000Z" };
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
-
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { UnlockPageClient } from "./unlock-page-client";

@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import "@/account/application/connect-contexts";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { handleLedgerBroadcast } from "@/account/application/live-broadcasts";
 import NewBillPage from "@/app/app/bill/new/page";
 import { resetChatCatchUp } from "@/conversations/application/catch-up-chat";
@@ -296,11 +297,7 @@ vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof PixKeysModule>()),
   openPixCode: async () => (cents: number) => `pix-${cents}`,
 }));
-const toastSuccess = vi.hoisted(() => vi.fn());
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { error: toastError, success: toastSuccess, dismiss: vi.fn() }),
-}));
+vi.mock("react-hot-toast");
 
 async function osvaldoPays(
   title: string,
@@ -408,8 +405,6 @@ async function storedAndBroadcast(): Promise<void> {
 
 beforeEach(async () => {
   Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-  toastSuccess.mockReset();
-  toastError.mockReset();
   nav.router.push.mockReset();
   nav.router.replace.mockReset();
   chargeAttempts.setState({ entries: {} });
@@ -499,7 +494,7 @@ describe("a payment whose request never gets an answer", () => {
     await jandiraOwes(/R\$\s129,42$/);
     expect(stored("settlement")).toBe(0);
     await sendHalfFromTheSheet();
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Pagamento registrado"), SOON);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento registrado"), SOON);
     await jandiraOwes(/R\$\s64,71$/);
     await server.arrivesLate?.();
     expect(stored("settlement")).toBe(1);
@@ -525,7 +520,7 @@ describe("a payment whose request never gets an answer", () => {
 
   it("offers to undo a payment again when the first request never reached the server", async () => {
     await sendHalfFromTheSheet();
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Pagamento registrado"), SOON);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento registrado"), SOON);
     fireEvent.click(await screen.findByTestId("event-settlement-card", {}, SOON));
     fireEvent.click(await enabled(/^Desfazer pagamento$/));
     const dialog = await screen.findByRole("alertdialog", {}, SOON);
@@ -536,7 +531,7 @@ describe("a payment whose request never gets an answer", () => {
     await wait(60_000);
 
     fireEvent.click(await enabled(/^Desfazer$/, dialog));
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Pagamento desfeito"), SOON);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento desfeito"), SOON);
     await jandiraOwes(/R\$\s129,42$/);
     expect(stored("settlement_void")).toBe(1);
   });
@@ -582,7 +577,7 @@ describe("a bill whose request never gets an answer", () => {
       () => expect(nav.router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/app\/bill\/.+/)),
       SOON,
     );
-    expect(toastError.mock.calls).toEqual([
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
       ["Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar."],
     ]);
     await server.arrivesLate?.();

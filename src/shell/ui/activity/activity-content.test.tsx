@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import toast from "react-hot-toast";
 import { ActivityContent } from "./activity-content";
 import { voidSettlement } from "@/settlements/application/save-payment";
 import { loadActivity } from "@/shell/application/load-activity";
@@ -33,16 +34,7 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
     targetId: settlementId,
   }),
 }));
-
-const toastMocks = vi.hoisted(() => ({
-  success: vi.fn(),
-  error: vi.fn(),
-}));
-vi.mock("react-hot-toast", () => ({ default: toastMocks }));
-
-vi.mock("next/link", () => ({
-  default: (props: React.ComponentProps<"a">) => <a {...props} />,
-}));
+vi.mock("react-hot-toast");
 
 const me: Me = {
   id: "me-id",
@@ -525,7 +517,7 @@ describe("ActivityContent", () => {
         targetId: "sett-789",
       });
     });
-    expect(toastMocks.success).toHaveBeenCalledWith("Pagamento desfeito");
+    expect(toast.success).toHaveBeenCalledWith("Pagamento desfeito");
   });
 
   it("handles error gracefully when voidSettlement fails from activity dialog", async () => {
@@ -548,7 +540,7 @@ describe("ActivityContent", () => {
       });
     });
     await waitFor(() => {
-      expect(toastMocks.error).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
     expect(
       within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),

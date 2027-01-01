@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { SettlementMutationAck } from "@/settlements/application/save-payment";
@@ -14,14 +15,13 @@ import SharePage from "./page";
 const URL_CHANGE = "test:url-change";
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 const recordSettlement = vi.hoisted(() => vi.fn());
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribeToUrl, () => window.location.search)),
 }));
 vi.mock("@/settlements/application/save-payment", () => ({ recordSettlement }));
-vi.mock("react-hot-toast", () => ({ default: toast }));
+vi.mock("react-hot-toast");
 
 function subscribeToUrl(changed: () => void) {
   window.addEventListener("popstate", changed);

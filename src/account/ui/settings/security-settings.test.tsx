@@ -2,10 +2,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SecuritySettings, type SecuritySettingsProps } from "./security-settings";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
-
 const thisPhone = { id: "d-1", label: "Pixel 9", lastSeenAt: "2026-11-02T12:00:00Z", current: true };
 const oldPhone = { id: "d-2", label: "iPhone 12", lastSeenAt: "2026-10-01T12:00:00Z", current: false };
 

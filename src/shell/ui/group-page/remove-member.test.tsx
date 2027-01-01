@@ -32,7 +32,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const GROUP_ID = uuid(2, 1);
 const PATIENCE = { timeout: 15_000 };

@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
+vi.mock("react-hot-toast");
 vi.mock("@/settlements/application/save-payment", () => ({ voidSettlement: mocks.voidSettlement }));
 vi.mock("@/settlements/application/correct-payments", () => ({ correctPayments: mocks.correct }));
 vi.mock("@/expenses/application/save-expense", () => ({ deleteExpense: mocks.deleteExpense }));

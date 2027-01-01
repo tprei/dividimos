@@ -2,6 +2,7 @@ import { type DecodeFn, resetKeysTest, useLocalAccount } from "@/test/keys-test-
 import "@/account/application/connect-contexts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { createGroup } from "@/groups/application/create-group";
 import { deleteGroup } from "@/groups/application/delete-group";
 import { loadGroup } from "@/groups/application/load-group";
@@ -22,8 +23,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(),
 }));
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock("react-hot-toast", () => ({ default: { error: toastError, success: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const AT = "2026-12-27T19:20:00.000Z";
 const SOON = { timeout: 10_000 };
@@ -217,8 +217,8 @@ async function tapCreate(): Promise<void> {
 }
 
 async function expectRefusal(times: number, message = NO_ANSWER): Promise<void> {
-  await waitFor(() => expect(toastError).toHaveBeenCalledTimes(times), SOON);
-  expect(toastError).toHaveBeenLastCalledWith(message);
+  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(times), SOON);
+  expect(toast.error).toHaveBeenLastCalledWith(message);
 }
 
 async function expectOpened(name: string): Promise<void> {
@@ -387,7 +387,7 @@ it("makes a new group on the first tap after the one whose answer was lost is de
   await tapCreate();
 
   await expectOpened("Rancho da Zuleide");
-  expect(toastError).toHaveBeenCalledTimes(1);
+  expect(toast.error).toHaveBeenCalledTimes(1);
   expect(server.size).toBe(1);
 });
 

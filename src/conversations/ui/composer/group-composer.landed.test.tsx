@@ -17,7 +17,7 @@ vi.mock("@/settlements/application/append-payment", () => ({
 }));
 vi.mock("@/groups/application/read-group", () => ({ readGroup: vi.fn(async () => undefined) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const GROUP = "group-1";
 const group = snapshot(GROUP, {

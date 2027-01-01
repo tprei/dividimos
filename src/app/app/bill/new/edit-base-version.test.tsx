@@ -72,10 +72,6 @@ vi.mock("@/expenses/application/create-expense-with-group", () => ({
   createExpenseWithGroup: vi.fn(),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
-
 const EDIT_ID = "exp-edit-1";
 
 async function renameBill(user: ReturnType<typeof userEvent.setup>, from: string, to: string) {

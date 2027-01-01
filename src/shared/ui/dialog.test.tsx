@@ -1,13 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, act, screen } from "@testing-library/react";
-import React from "react";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
 import { Dialog, DialogContent } from "./dialog";
-
-vi.mock("@base-ui/react/dialog", async () => {
-  const actual = await vi.importActual<typeof import("@base-ui/react/dialog")>("@base-ui/react/dialog");
-  return actual;
-});
 
 beforeEach(() => {
   __resetBackHandlerStackForTests();

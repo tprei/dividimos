@@ -1,13 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-
-vi.mock("next/image", () => ({
-  default: (props: Record<string, unknown>) => {
-    const { unoptimized, ...imageProps } = props;
-    void unoptimized;
-    return <img alt="" {...imageProps} />;
-  },
-}));
 
 import { ItemIcon } from "./item-icon";
 

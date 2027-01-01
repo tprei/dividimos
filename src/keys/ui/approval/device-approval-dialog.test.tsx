@@ -2,10 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DeviceApprovalDialog, type DeviceApprovalDialogProps } from "./device-approval-dialog";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
-
 function props(overrides: Partial<DeviceApprovalDialogProps> = {}): DeviceApprovalDialogProps {
   return {
     open: true,

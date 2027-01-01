@@ -25,7 +25,7 @@ const blocks = vi.hoisted(() => ({
 }));
 vi.mock("@/account/application/block-person", () => blocks);
 
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const profile: UserProfileWithKey = {
   id: "user-123",

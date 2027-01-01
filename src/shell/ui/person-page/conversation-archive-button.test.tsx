@@ -7,12 +7,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import { ConversationArchiveButton } from "./conversation-archive-button";
 
 vi.mock("@/groups/application/archive-group", () => ({ archiveGroup: vi.fn(), unarchiveGroup: vi.fn() }));
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
-}));
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 const ME = "user-1";
 const onDone = vi.fn();

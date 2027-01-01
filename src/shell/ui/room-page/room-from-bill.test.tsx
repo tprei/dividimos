@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { ExpenseDetail } from "@/expenses/ui/detail/expense-detail";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
@@ -58,7 +59,6 @@ const router = vi.hoisted(() => ({
   replace: vi.fn(),
   prefetch: vi.fn(),
 }));
-const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 
 function accept(data: unknown) {
   return { data, error: null, status: 200 };
@@ -111,7 +111,7 @@ function openChannel() {
 }
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("react-hot-toast", () => ({ default: toast }));
+vi.mock("react-hot-toast");
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => ({
     rpc: (name: string, args: Record<string, unknown>) => {
@@ -374,7 +374,7 @@ describe("Ver sala, for someone who took part in a room opened in their group", 
 
     answered.resolve();
     await vi.waitFor(
-      () => expect(toast.error.mock.calls).toEqual([["Não deu para falar com o servidor. Tente de novo."]]),
+      () => expect(vi.mocked(toast.error).mock.calls).toEqual([["Não deu para falar com o servidor. Tente de novo."]]),
       WITHIN,
     );
     expect(router.push).not.toHaveBeenCalled();
@@ -427,7 +427,10 @@ describe("Ver sala, for someone who took part in a room opened in their group", 
 
     await tapVerSala(user);
 
-    await vi.waitFor(() => expect(toast.error.mock.calls).toEqual([["A escolha de itens já foi encerrada."]]), WITHIN);
+    await vi.waitFor(
+      () => expect(vi.mocked(toast.error).mock.calls).toEqual([["A escolha de itens já foi encerrada."]]),
+      WITHIN,
+    );
     expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Ver sala" })).toBeEnabled();
   });

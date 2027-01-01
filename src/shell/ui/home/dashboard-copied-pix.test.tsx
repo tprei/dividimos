@@ -23,14 +23,6 @@ vi.mock("@/settlements/infrastructure/copied-amount", () => ({
   openCopiedCents: mocks.openCopiedCents,
   sealCopiedCents: vi.fn(),
 }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
 vi.mock("@/shared/ui/animated-checkmark", () => ({ AnimatedCheckmark: () => null }));
 vi.mock("@/shared/ui/celebration", () => ({ Celebration: () => null, preloadCelebration: () => undefined }));
 vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: () => false }));

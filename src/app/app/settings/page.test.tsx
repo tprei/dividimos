@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import toast from "react-hot-toast";
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Me } from "@/people/domain/person";
 import type { PushPermission } from "@/notifications/application/push-state";
@@ -72,14 +73,7 @@ const { updateProfileMock } = vi.hoisted(() => ({
 vi.mock("@/account/application/update-profile", () => ({
   updateProfile: updateProfileMock,
 }));
-
-const mockToastError = vi.fn();
-vi.mock("react-hot-toast", () => ({
-  default: {
-    error: (msg: string) => mockToastError(msg),
-    success: vi.fn(),
-  },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/notifications/ui/use-push-notifications", () => ({
   usePushNotifications: () => mockPushState,
@@ -544,7 +538,7 @@ describe("SettingsPage notification deltas", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
 
     expect(useAppStore.getState().me?.notificationPreferences?.expenses).toBe(true);
@@ -570,7 +564,7 @@ describe("SettingsPage notification deltas", () => {
     await waitFor(() => {
       expect(updateProfileMock).toHaveBeenCalledTimes(2);
     });
-    expect(mockToastError).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(updateProfileMock.mock.calls[1][0]).toEqual({
       notificationPreferences: { expenses: true },
     });
@@ -597,7 +591,7 @@ describe("SettingsPage notification deltas", () => {
 
     firstDeferred.resolve(makeMe("user-a", { expenses: false }));
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
     expect(updateProfileMock).toHaveBeenCalledTimes(2);
     expect(useAppStore.getState().me?.notificationPreferences?.expenses).toBe(true);

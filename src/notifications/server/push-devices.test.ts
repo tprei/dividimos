@@ -1,8 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createMockSupabase } from "@/test/mock-supabase";
 import { readPushDevices } from "./push-devices";
-
-vi.mock("server-only", () => ({}));
 
 function row(userId: string, id: string) {
   return { id, user_id: userId, subscription_encrypted: "sealed", channel: "web", endpoint_digest: "\\xab" };

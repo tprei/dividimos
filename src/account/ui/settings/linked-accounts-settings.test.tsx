@@ -24,10 +24,6 @@ vi.mock("@/account/application/store-apple-credential", () => ({
   storeAppleAuthorization: (code: string | null) => mockStoreAppleAuthorization(code),
 }));
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { success: vi.fn(), error: vi.fn(), tap: vi.fn() },
-}));
-
 beforeEach(() => {
   mockIsAppleSignInAvailable.mockReturnValue(true);
   mockFetchLinkedProviders.mockResolvedValue({ apple: false, google: true });

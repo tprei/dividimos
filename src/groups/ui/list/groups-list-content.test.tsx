@@ -41,9 +41,7 @@ vi.mock("@/groups/application/load-group", () => ({
   loadGroup: loadGroup,
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 import toast from "react-hot-toast";
 import {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import toast from "react-hot-toast";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { useAppStore } from "@/store/app-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
@@ -63,18 +64,7 @@ vi.mock("@/expenses/application/create-expense-with-group", () => ({
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
 
-const mockToast = vi.hoisted(() =>
-  Object.assign(vi.fn(), {
-    error: vi.fn(),
-    custom: vi.fn(),
-    dismiss: vi.fn(),
-    success: vi.fn(),
-  }),
-);
-
-vi.mock("react-hot-toast", () => ({
-  default: mockToast,
-}));
+vi.mock("react-hot-toast");
 
 const meAlice: Me = {
   id: userAlice.id,
@@ -292,8 +282,8 @@ describe("useWizardSubmit", () => {
 
     expect(ok).toBe(false);
     expect(onStaleVersion).toHaveBeenCalledOnce();
-    expect(mockToast.custom).not.toHaveBeenCalled();
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.custom).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(playSound).not.toHaveBeenCalled();
   });
 
@@ -313,7 +303,7 @@ describe("useWizardSubmit", () => {
 
     expect(mockEditExpense.mock.calls[0][0].corrections).toBe(corrections);
     expect(result.current.submitting).toBe(false);
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(onStaleVersion).not.toHaveBeenCalled();
     expect(useDraftStore.getState().expense).not.toBeNull();
   });
@@ -496,7 +486,7 @@ describe("useWizardSubmit", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith("O pagamento não bate com o total da conta.");
+    expect(toast.error).toHaveBeenCalledWith("O pagamento não bate com o total da conta.");
     expect(mockCreateExpense).not.toHaveBeenCalled();
     expect(mockEditExpense).not.toHaveBeenCalled();
     expect(useDraftStore.getState().expense).not.toBeNull();
@@ -521,7 +511,7 @@ describe("useWizardSubmit", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith("Falta escolher o grupo da conta.");
+    expect(toast.error).toHaveBeenCalledWith("Falta escolher o grupo da conta.");
     expect(mockCreateExpense).not.toHaveBeenCalled();
   });
 
@@ -619,7 +609,7 @@ describe("useWizardSubmit", () => {
       await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
     });
 
-    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
     expect(onSaved).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
     expect(useDraftStore.getState().expense).toBeNull();
@@ -652,8 +642,8 @@ describe("useWizardSubmit", () => {
     });
 
     expect(mockIsExpenseRecorded).toHaveBeenCalledWith(draftKey);
-    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(toast.error).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith(`/app/bill/${draftKey}`);
     expect(useDraftStore.getState().expense).toBeNull();
   });
@@ -677,7 +667,7 @@ describe("useWizardSubmit", () => {
       await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
     });
 
-    expect(mockToast.error).toHaveBeenCalledWith(
+    expect(toast.error).toHaveBeenCalledWith(
       "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.",
     );
     expect(router.replace).not.toHaveBeenCalled();
@@ -705,7 +695,7 @@ describe("useWizardSubmit", () => {
     });
 
     expect(mockIsExpenseRecorded).toHaveBeenCalledWith(draftKey);
-    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
+    expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
     expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
     expect(useDraftStore.getState().expense?.title).toBe("Jantar");
@@ -733,7 +723,7 @@ describe("useWizardSubmit", () => {
 
     it("keeps its id for what is saved next, so the first request cannot be stored next to it", async () => {
       const save = await loseThenRefuse(refusal);
-      expect(mockToast.error).toHaveBeenLastCalledWith(requestErrorMessage(refusal));
+      expect(toast.error).toHaveBeenLastCalledWith(requestErrorMessage(refusal));
       useDraftStore.getState().updateExpense({ title: "Almoço" });
 
       mockCreateExpense.mockResolvedValueOnce({
@@ -747,7 +737,7 @@ describe("useWizardSubmit", () => {
       const [[first], , [last]] = mockCreateExpense.mock.calls;
       expect(last.header.title).toBe("Almoço");
       expect(last.clientId).toBe(first.clientId);
-      expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+      expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
       expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
     });
 
@@ -792,7 +782,7 @@ describe("useWizardSubmit", () => {
       });
     }
 
-    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
     expect(onSaved).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
   });
@@ -932,7 +922,7 @@ describe("useWizardSubmit", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
+    expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
     expect(useDraftStore.getState().pendingCreate).toBeNull();
     expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
@@ -976,7 +966,7 @@ describe("useWizardSubmit", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(
+    expect(toast.error).toHaveBeenCalledWith(
       "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.",
     );
     expect(router.replace).not.toHaveBeenCalled();
@@ -1047,7 +1037,7 @@ describe("useWizardSubmit", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
+    expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
     expect(useDraftStore.getState().pendingCreate).toBeNull();
     expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
@@ -1147,7 +1137,7 @@ describe("useWizardSubmit", () => {
     useDraftStore.getState().addGuest("Caio");
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id] });
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
   });
 
@@ -1157,7 +1147,7 @@ describe("useWizardSubmit", () => {
     useDraftStore.getState().addParticipant(userCarlos);
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id, userCarlos.id] });
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
   });
 });

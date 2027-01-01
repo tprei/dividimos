@@ -12,21 +12,9 @@ import type {
 } from "@/rooms/domain/room";
 import { HomeOpenRoomsCard } from "./home-open-rooms-card";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), selectionChanged: vi.fn() },
-}));
-
 vi.mock("framer-motion", async (importOriginal) => ({
   ...(await importOriginal<typeof FramerMotion>()),
   useReducedMotion: () => true,
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href, ...rest }: { children: React.ReactNode; href: string } & React.ComponentProps<"a">) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
 }));
 
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };

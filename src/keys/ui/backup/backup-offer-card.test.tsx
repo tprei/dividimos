@@ -2,10 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { BackupOfferCard } from "./backup-offer-card";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
-
 describe("BackupOfferCard", () => {
   it("creates a passkey with one tap", () => {
     const onCreate = vi.fn();

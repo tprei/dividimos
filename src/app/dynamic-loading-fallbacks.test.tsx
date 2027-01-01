@@ -22,9 +22,6 @@ vi.mock("next/dynamic", () => ({
 }));
 
 vi.mock("@/shared/ui/miniature", () => ({ Miniature: () => null }));
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { success: vi.fn(), error: vi.fn() },
-}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
 }));

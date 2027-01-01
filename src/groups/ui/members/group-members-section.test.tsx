@@ -31,9 +31,7 @@ vi.mock("qrcode", () => ({
   default: { toCanvas: vi.fn() },
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),

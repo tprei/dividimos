@@ -38,7 +38,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => mocks.router,
   useSearchParams: () => mocks.search,
 }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("react-hot-toast");
 
 const GROUP = uuid(2, 254);
 const BILL = uuid(3, 497);

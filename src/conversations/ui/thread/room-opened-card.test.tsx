@@ -4,14 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { RoomOpenedCard } from "./room-opened-card";
 import type { RoomStatus, LockedRoomSummary, OpenedRoomSummary } from "@/rooms/domain/room";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-}));
-
 const viewerId = "me";
 
 function summary(overrides: Partial<OpenedRoomSummary> = {}): OpenedRoomSummary {

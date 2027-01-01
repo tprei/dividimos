@@ -29,7 +29,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
 vi.mock("@/groups/application/start-direct-message", () => ({ dmErrorMessage: String, startDirectMessage: vi.fn() }));
 vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const JOAO = "10000000-0000-4000-8000-000000000001";
 const BIA = "10000000-0000-4000-8000-000000000002";

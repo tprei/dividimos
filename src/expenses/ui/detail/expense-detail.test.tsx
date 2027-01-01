@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import toast from "react-hot-toast";
 import { ExpenseDetail } from "./expense-detail";
 import { RequestError } from "@/shared/kernel/request-error";
 import { createGuestClaimToken } from "@/groups/application/claim-guest";
@@ -25,9 +26,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
 }));
 
-const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
-
-vi.mock("react-hot-toast", () => ({ default: toastMock }));
+vi.mock("react-hot-toast");
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn().mockResolvedValue(undefined),
@@ -459,8 +458,8 @@ describe("ExpenseDetail", () => {
       useAppStore.setState({ expenseDetails: { e1: deleted } });
     });
 
-    expect(toastMock).toHaveBeenCalledTimes(1);
-    expect(toastMock).toHaveBeenCalledWith("Carol Souza excluiu essa conta");
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith("Carol Souza excluiu essa conta");
   });
 
   it("resolves a former member's name for the deletion toast", () => {
@@ -486,8 +485,8 @@ describe("ExpenseDetail", () => {
       useAppStore.setState({ expenseDetails: { e1: deleted } });
     });
 
-    expect(toastMock).toHaveBeenCalledTimes(1);
-    expect(toastMock).toHaveBeenCalledWith("Duda Lima excluiu essa conta");
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith("Duda Lima excluiu essa conta");
   });
 
   it("does not toast when the first ready read delivers the cached bill as deleted", () => {
@@ -504,7 +503,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("does not toast the transition when the viewer deleted the bill", () => {
@@ -522,7 +521,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("does not toast when opening an already-deleted bill", () => {
@@ -536,7 +535,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("does not toast again when a failed restore republishes the same deletion", () => {
@@ -565,7 +564,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("marks the deletion as yours with Restaurar enabled", () => {

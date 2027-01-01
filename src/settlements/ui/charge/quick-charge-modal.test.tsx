@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import toast from "react-hot-toast";
 import { qrShape } from "@/shared/ui/qr-shape";
 import { QuickChargeModal } from "./quick-charge-modal";
 import { useAppStore } from "@/store/app-store";
@@ -8,30 +9,11 @@ import type { Charge } from "@/settlements/domain/charge";
 import { cancelCharge, confirmCharge, recordCharge } from "@/settlements/application/charge-someone";
 import { generateSelfPixCode } from "@/settlements/application/pix-keys";
 import { haptics } from "@/shared/device/haptics";
-import type * as Qr from "@/shared/ui/qr-shape";
 
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<typeof Qr>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
+vi.mock("@/shared/ui/qr-shape", { spy: true });
+vi.mock("@/shared/device/haptics");
 
-const toastError = vi.fn();
-const toastSuccess = vi.fn();
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-    tap: vi.fn(),
-  },
-}));
-
-vi.mock("react-hot-toast", () => ({
-  default: {
-    error: (message: string) => toastError(message),
-    success: (message: string) => toastSuccess(message),
-  },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/settlements/application/charge-someone", () => ({
   cancelCharge: vi.fn(async () => {}),
@@ -370,7 +352,7 @@ describe("QuickChargeModal", () => {
     fireEvent.click(copyButton);
 
     await waitFor(() => {
-      expect(toastError).toHaveBeenCalledWith("Não foi possível copiar. Use o código abaixo para copiar manualmente.");
+      expect(toast.error).toHaveBeenCalledWith("Não foi possível copiar. Use o código abaixo para copiar manualmente.");
     });
     expect(haptics.error).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("textbox", { name: "Código Pix copia e cola" })).toHaveValue(

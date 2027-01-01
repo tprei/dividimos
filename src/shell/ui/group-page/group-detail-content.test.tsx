@@ -76,9 +76,7 @@ const { mockAccept, mockDecline } = vi.hoisted(() => ({
   mockDecline: vi.fn(),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/groups/application/load-group", () => ({
   loadGroup: vi.fn(),
@@ -130,16 +128,6 @@ const enterRoomMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/rooms/application/enter-group-room", () => ({
   enterGroupRoom: enterRoomMock,
-}));
-
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
 }));
 
 vi.mock("@/settlements/ui/balances/group-settlement-view", () => ({

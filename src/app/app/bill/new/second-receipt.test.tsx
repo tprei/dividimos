@@ -22,7 +22,6 @@ vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   ...(await importOriginal<typeof ScanReceiptModule>()),
   scanReceipt: mocks.scanReceipt,
 }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const receipt: ScannedReceipt = {
   merchant: "Bar do Tião",

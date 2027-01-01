@@ -12,7 +12,6 @@ import { me, namedMember, snapshot } from "@/test/store-fixtures";
 import { SavedBillScreen } from "./saved-bill-screen";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() }));
 vi.mock("@/groups/application/claim-guest", () => ({
   createGuestClaimToken: vi.fn(),

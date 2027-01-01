@@ -23,7 +23,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   editExpense: vi.fn(),
   expenseGroupId: vi.fn(async () => "g1"),
 }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const jurema = namedMember("user-2", "accepted", "Jurema Prado");
 

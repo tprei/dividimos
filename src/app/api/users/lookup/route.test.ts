@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "@/shared/backend/api-error";
 
-vi.mock("server-only", () => ({}));
-
 const mockLookupProfile = vi.fn();
 vi.mock("@/people/server/find-person", async (importOriginal) => {
   const actual = await importOriginal<object>();

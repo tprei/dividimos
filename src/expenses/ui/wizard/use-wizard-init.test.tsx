@@ -9,8 +9,6 @@ import { ensureDraftOwnedBy, useWizardInit } from "./use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { loadExpense } from "@/expenses/application/load-expenses";
-
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn(),
 }));

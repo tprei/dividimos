@@ -35,16 +35,6 @@ import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type * as ScanReceiptModule from "@/expenses/application/scan-receipt";
 import { RequestError } from "@/shared/kernel/request-error";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
-
 const stopTracks = vi.fn();
 function stubCamera(): Mock<() => Promise<MediaStream>> {
   const getUserMedia = vi.fn(() => {

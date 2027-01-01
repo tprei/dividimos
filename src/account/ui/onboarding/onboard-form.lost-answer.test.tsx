@@ -2,6 +2,7 @@ import { resetKeysTest, useLocalAccount as openLocalAccount } from "@/test/keys-
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { correctOnboarding } from "@/account/application/correct-onboarding";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Me } from "@/people/domain/person";
@@ -14,9 +15,9 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { ME } from "@/test/keys-test-fixtures";
 import { OnboardVaultForm } from "./onboard-form-vault";
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
-vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
+vi.mock("react-hot-toast");
 vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: () => () => {} }));
 vi.mock("@/account/application/delete-account", () => ({ deleteAccount: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: async () => null }));
@@ -92,7 +93,6 @@ async function storedPix(): Promise<PixVaultV1 | null> {
 beforeEach(async () => {
   await resetKeysTest();
   mocks.replace.mockReset();
-  mocks.toastError.mockReset();
   stored = { name: me.name, handle: me.handle, pixCt: null, onboarded: false };
   answersToLose = ["complete_onboarding"];
   pixRead = null;
@@ -191,7 +191,7 @@ describe("signing up from an invite after a save was stored but its answer was l
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5521998765432" });
-    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
     );
   });
@@ -217,7 +217,7 @@ describe("signing up from an invite after a save was stored but its answer was l
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: kept });
-    expect(mocks.toastError.mock.calls).toEqual(
+    expect(vi.mocked(toast.error).mock.calls).toEqual(
       isToldSo ? [["Sua chave Pix mudou em outro aparelho. Confira no seu perfil."]] : [],
     );
   });

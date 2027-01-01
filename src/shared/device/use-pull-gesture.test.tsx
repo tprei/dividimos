@@ -4,9 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { haptics } from "@/shared/device/haptics";
 import { PULL_IGNORE_CONTROLS, PULL_IGNORE_FIELDS, usePullGesture } from "./use-pull-gesture";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { impact: vi.fn(), selectionChanged: vi.fn() },
-}));
+vi.mock("@/shared/device/haptics");
 
 interface HostProps {
   ignore: string;

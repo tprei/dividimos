@@ -27,10 +27,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
-
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
 }));

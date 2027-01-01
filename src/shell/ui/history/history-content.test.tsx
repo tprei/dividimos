@@ -27,17 +27,11 @@ vi.mock("@/expenses/application/load-expenses", () => ({
   refreshMyExpenses: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
-
 const navigation = vi.hoisted(() => ({
   push: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: navigation.push, prefetch: vi.fn(), replace: vi.fn() }),
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const me: Me = {

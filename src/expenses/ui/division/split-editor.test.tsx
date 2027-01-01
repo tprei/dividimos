@@ -4,15 +4,7 @@ import { haptics } from "@/shared/device/haptics";
 import { SplitEditor, type SplitPerson } from "./split-editor";
 import { useSplitDraft, type SplitDraft } from "./use-split-draft";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
+vi.mock("@/shared/device/haptics");
 
 const PEOPLE: SplitPerson[] = [
   { id: "a", label: "Ana", name: "Ana", avatarUrl: null, isGuest: false },

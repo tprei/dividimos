@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
 import type * as ReceiveModule from "@/settlements/application/receive-from-guest";
 import { runBackHandlers, __resetBackHandlerStackForTests } from "@/shared/device/back-handler";
@@ -13,8 +14,7 @@ vi.mock("@/settlements/application/receive-from-guest", async (importOriginal) =
   ...(await importOriginal<typeof ReceiveModule>()),
   receiveFromGuest: vi.fn(),
 }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: toast }));
+vi.mock("react-hot-toast");
 
 const ME = { id: "user-alice", name: "Alice Lima", avatarUrl: null };
 const proof = { url: "blob:proof", me: ME };

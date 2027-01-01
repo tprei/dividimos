@@ -5,8 +5,6 @@ vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("server-only", () => ({}));
-
 vi.mock("@/shared/backend/server-secrets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/backend/server-secrets")>()),
   openServerSecret: vi.fn(),

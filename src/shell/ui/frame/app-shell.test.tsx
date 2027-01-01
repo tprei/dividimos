@@ -82,15 +82,7 @@ vi.mock("@/shared/device/use-app-viewport", () => ({
   useAppViewport: () => ({ keyboardOpen: mockKeyboardVisible() }),
 }));
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
+vi.mock("@/shared/device/haptics");
 
 const mockRunBootstrap = vi.fn(() => Promise.resolve());
 const mockAttachVisibilityRefresh = vi.fn<(onError: (error: unknown) => void) => () => void>(() => vi.fn());

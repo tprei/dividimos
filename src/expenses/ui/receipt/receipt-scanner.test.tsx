@@ -7,6 +7,7 @@ import { runBackHandlers } from "@/shared/device/back-handler";
 import { __resetAiConsentForTests, grantAiConsent } from "@/expenses/infrastructure/ai-consent";
 import { useAppStore } from "@/store/app-store";
 import type { Me } from "@/people/domain/person";
+import { haptics } from "@/shared/device/haptics";
 
 const mockGetPlatform = vi.fn(() => "web");
 
@@ -27,11 +28,7 @@ vi.mock("@/shared/device/app-settings", () => ({
   openAppSettings: () => mockOpenAppSettings(),
 }));
 
-const mockHapticsError = vi.fn();
-
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { success: vi.fn(), error: () => mockHapticsError() },
-}));
+vi.mock("@/shared/device/haptics");
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
@@ -117,7 +114,6 @@ beforeEach(() => {
   mockGetPlatform.mockReturnValue("web");
   mockTakeNativePhoto.mockReset();
   mockPickNativeGalleryPhoto.mockReset();
-  mockHapticsError.mockReset();
   vi.stubGlobal(
     "URL",
     Object.assign(originalUrlConstructor, {
@@ -463,7 +459,7 @@ describe("ReceiptScanner", () => {
       expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
       expect(screen.getByText("Galeria")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
-      expect(mockHapticsError).not.toHaveBeenCalled();
+      expect(haptics.error).not.toHaveBeenCalled();
 
       await userEvent.click(screen.getByText("Tentar novamente"));
       await flushMicrotasks();

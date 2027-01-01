@@ -39,7 +39,7 @@ vi.mock("@/groups/application/start-direct-message", () => ({
   startDirectMessage: mocks.startDirectMessage,
 }));
 vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("react-hot-toast");
 
 const alice = namedMember(me.id, "accepted", me.name);
 const nair = namedMember("user-2", "accepted", "Nair Bastos");

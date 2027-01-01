@@ -1,6 +1,7 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { RequestError } from "@/shared/kernel/request-error";
 import { makeGroupMember } from "@/test/fixtures";
 import { useAppStore } from "@/store/app-store";
@@ -8,11 +9,10 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 import { useInvitationActions } from "./use-invitation-actions";
 
-const { mockAccept, mockDecline, mockPreviewNet, mockToast } = vi.hoisted(() => ({
+const { mockAccept, mockDecline, mockPreviewNet } = vi.hoisted(() => ({
   mockAccept: vi.fn(),
   mockDecline: vi.fn(),
   mockPreviewNet: vi.fn(),
-  mockToast: { error: vi.fn(), success: vi.fn() },
 }));
 
 vi.mock("@/groups/application/answer-invitation", () => ({
@@ -21,9 +21,7 @@ vi.mock("@/groups/application/answer-invitation", () => ({
   readInvitationNetForConsent: mockPreviewNet,
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: mockToast,
-}));
+vi.mock("react-hot-toast");
 
 const me: Me = {
   id: "user-1",
@@ -117,14 +115,14 @@ describe("useInvitationActions", () => {
 
     expect(mockAccept).toHaveBeenCalledWith("g1");
     expect(result.current.pendingGroupId).toBe("g1");
-    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
 
     await act(async () => {
       resolveAccept({ eventId: 1 });
       await accept;
     });
 
-    expect(mockToast.success).toHaveBeenCalledWith("Convite aceito");
+    expect(toast.success).toHaveBeenCalledWith("Convite aceito");
     expect(await accept).toBe(true);
     expect(result.current.pendingGroupId).toBeNull();
   });
@@ -141,8 +139,8 @@ describe("useInvitationActions", () => {
     });
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith("Essa pessoa não tem convite pendente.");
-    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("Essa pessoa não tem convite pendente.");
+    expect(toast.success).not.toHaveBeenCalled();
     expect(useAppStore.getState().groups).toBe(groupsBefore);
     expect(useAppStore.getState().groups.g1?.members).toEqual(
       expect.arrayContaining([expect.objectContaining({ userId: me.id, status: "invited" })]),
@@ -168,7 +166,7 @@ describe("useInvitationActions", () => {
     declining.resolve({ eventId: 2 });
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(onDeclined).toHaveBeenCalledOnce();
-    expect(mockToast.success).toHaveBeenCalledExactlyOnceWith("Convite recusado");
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Convite recusado");
   });
 
   it("keeps the invite when the question is cancelled", async () => {
@@ -219,7 +217,7 @@ describe("useInvitationActions", () => {
 
     expect(await within(question).findByRole("alert")).toHaveTextContent(message);
     expect(within(question).getByRole("button", { name: "Recusar convite" })).toBeEnabled();
-    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
     expect(onDeclined).not.toHaveBeenCalled();
     expect(useAppStore.getState().groups).toBe(groupsBefore);
   });
