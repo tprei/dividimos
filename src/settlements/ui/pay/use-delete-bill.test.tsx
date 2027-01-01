@@ -285,7 +285,7 @@ describe("useDeleteBill", () => {
       });
       const { dialog } = await askToDelete();
 
-      const why = "São pagamentos demais pra corrigir de uma vez. Desfaça alguns deles antes.";
+      const why = "São pagamentos demais pra mudar de uma vez. Desfaça alguns no grupo antes.";
       expect(dialog.getByRole("button", { name: "Excluir conta" }).hasAttribute("disabled")).toBe(locked);
       expect(dialog.queryByText(why) !== null).toBe(locked);
     });

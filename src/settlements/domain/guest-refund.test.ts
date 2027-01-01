@@ -29,6 +29,7 @@ const paidInFull = {
 } satisfies Partial<GroupSnapshot>;
 
 const boatFor = (shares: Record<string, number>) => ({ expenseId: "boat", shares: new Map(Object.entries(shares)) });
+const NO_DEBTS = { shown: [], on: () => [] };
 
 describe("who gets money back when a bill changes", () => {
   it("is a guest whose part got lower than what they paid", () => {
@@ -190,7 +191,7 @@ describe("what goes back beyond what the viewer received", () => {
     const refunds = guestRefunds(deleted, viewerId, boatFor({}));
     return {
       beyondReceivedCents: refunds[0].beyondReceivedCents,
-      handedBack: agreedCorrections(refunds, viewerId, boatFor({})).handedBack,
+      handedBack: agreedCorrections(refunds, viewerId, boatFor({}), NO_DEBTS).handedBack,
     };
   };
 
@@ -210,7 +211,7 @@ describe("what goes back beyond what the viewer received", () => {
 
   it("is nothing when the viewer received enough", () => {
     expect(
-      agreedCorrections(guestRefunds(paidInFull, "marina", boatFor({})), "marina", boatFor({})).handedBack,
+      agreedCorrections(guestRefunds(paidInFull, "marina", boatFor({})), "marina", boatFor({}), NO_DEBTS).handedBack,
     ).toEqual([]);
   });
 });

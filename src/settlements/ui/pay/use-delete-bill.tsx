@@ -87,8 +87,9 @@ export function useDeleteBill(): {
     setDeleting(deletion);
     setError(null);
     const refunds = deletion?.refunds ?? [];
+    const changed = { expenseId: bill.id, shares: new Map<string, number>() };
     const corrections =
-      refunds.length === 0 ? null : agreedCorrections(refunds, me.id, { expenseId: bill.id, shares: new Map() });
+      refunds.length === 0 ? null : agreedCorrections(refunds, me.id, changed, { shown: [], on: () => [] });
     try {
       if (deletion?.waitsFor && corrections !== null) {
         await correctPayments(bill.groupId, corrections);

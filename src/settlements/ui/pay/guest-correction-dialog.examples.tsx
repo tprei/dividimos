@@ -1,27 +1,64 @@
 "use client";
 
 import { useState } from "react";
+import type { GroupPerson } from "@/groups/domain/event-names";
 import { GuestCorrectionDialog, type GuestCorrectionDialogProps } from "@/settlements/ui/pay/guest-correction-dialog";
 import type { RefundLine } from "@/settlements/ui/pay/guest-refund-copy";
+import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { Button } from "@/shared/ui/button";
 import type { ExampleSet } from "@/shared/ui/example";
 
-const byMe = (cents: number) => ({ receiverId: "marina", label: "Você devolve", cents, mine: true });
-const by = (name: string, cents: number) => ({ receiverId: name, label: `${name} devolve`, cents, mine: false });
+function member(id: string, name: string): GroupPerson {
+  return { id, name, avatarUrl: null, isBot: false, isGuest: false };
+}
 
-const joao: RefundLine = { guestId: "guest-joao", name: "João", paidCents: 8_000, returns: [byMe(2_000)] };
-const lu: RefundLine = { guestId: "guest-lu", name: "Lu", paidCents: 8_000, returns: [byMe(8_000)] };
-const gui: RefundLine = { guestId: "guest-gui", name: "Gui", paidCents: 12_050, returns: [byMe(2_000)] };
-const longName: RefundLine = {
-  guestId: "guest-maria",
-  name: "Maria Aparecida dos Santos Albuquerque",
-  paidCents: 1_234_567,
-  returns: [byMe(234_567)],
+const ana = member("ana", "Ana Prado");
+const caio = member("caio", "Caio Nunes");
+const bia = member("bia", "Bia Ferraz");
+const maximiliano = member("maximiliano", "Maximiliano Fontoura de Vasconcelos");
+
+const SHORT_NAMES: Record<string, string> = {
+  caio: "Caio",
+  bia: "Bia",
+  maximiliano: "Maximiliano Fontoura de Vasconcelos",
 };
 
-type AskProps = Partial<Pick<GuestCorrectionDialogProps, "lines" | "waitsFor" | "tooMany" | "pending" | "error">>;
+const owesAna = (from: GroupPerson, amountCents: number) => ({ from, to: ana, amountCents });
 
-function Ask({ lines = [joao], waitsFor, tooMany = false, pending = false, error = null }: AskProps) {
+const joao: RefundLine = {
+  guestId: "guest-joao",
+  name: "João",
+  paidCents: 8_000,
+  refundCents: 2_000,
+  beyondReceivedCents: 0,
+};
+const joaoPaidTwo: RefundLine = { ...joao, paidCents: 10_000, refundCents: 8_000, beyondReceivedCents: 3_000 };
+const joaoPaidCaio: RefundLine = { ...joao, refundCents: 8_000, beyondReceivedCents: 8_000 };
+const lu: RefundLine = {
+  guestId: "guest-lu",
+  name: "Lu",
+  paidCents: 8_000,
+  refundCents: 8_000,
+  beyondReceivedCents: 0,
+};
+const gui: RefundLine = {
+  guestId: "guest-gui",
+  name: "Gui",
+  paidCents: 12_050,
+  refundCents: 2_000,
+  beyondReceivedCents: 0,
+};
+const maria: RefundLine = {
+  guestId: "guest-maria",
+  name: "Maria Aparecida dos Santos Albuquerque",
+  paidCents: MAX_EXPENSE_CENTS,
+  refundCents: 23_456_789,
+  beyondReceivedCents: 12_345_678,
+};
+
+type AskProps = Partial<Pick<GuestCorrectionDialogProps, "lines" | "debtsAfter" | "tooMany" | "pending" | "error">>;
+
+function Ask({ lines = [joao], debtsAfter = [], tooMany = false, pending = false, error = null }: AskProps) {
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -30,13 +67,14 @@ function Ask({ lines = [joao], waitsFor, tooMany = false, pending = false, error
       </Button>
       <GuestCorrectionDialog
         open={open}
+        viewerId={ana.id}
+        nameOf={(personId) => SHORT_NAMES[personId]}
         lines={lines}
-        waitsFor={waitsFor}
+        debtsAfter={debtsAfter}
         tooMany={tooMany}
         pending={pending}
         error={error}
         onConfirm={() => setOpen(false)}
-        onTalk={() => setOpen(false)}
         onCancel={() => setOpen(false)}
       />
     </>
@@ -51,11 +89,72 @@ export const guestCorrectionDialogExamples: ExampleSet = {
   useWhen:
     "Use it when saving a changed bill leaves a guest who already paid with money to receive, and use DeleteBillDialog when the bill is being deleted.",
   examples: [
-    { id: "save", title: "Saving a smaller bill", frame: "screen", render: () => <Ask /> },
+    { id: "save", title: "You received all the money", frame: "screen", render: () => <Ask /> },
     { id: "undone", title: "The whole payment goes back", frame: "screen", render: () => <Ask lines={[lu]} /> },
-    { id: "two-guests", title: "Two guests", frame: "screen", render: () => <Ask lines={[joao, lu]} /> },
-    { id: "three-guests", title: "Three guests", frame: "screen", render: () => <Ask lines={[joao, lu, gui]} /> },
-    { id: "saving", title: "Saving it", frame: "screen", render: () => <Ask pending /> },
+    {
+      id: "part",
+      title: "Somebody else received part of it, and nobody will owe you",
+      frame: "screen",
+      render: () => <Ask lines={[joaoPaidTwo]} />,
+    },
+    {
+      id: "somebody-else",
+      title: "Caio received all of it, and will owe you",
+      frame: "screen",
+      render: () => <Ask lines={[joaoPaidCaio]} debtsAfter={[owesAna(caio, 8_000)]} />,
+    },
+    { id: "two-guests", title: "Two guests who paid you", frame: "screen", render: () => <Ask lines={[joao, lu]} /> },
+    {
+      id: "two-elsewhere",
+      title: "Two guests who paid somebody else",
+      frame: "screen",
+      render: () => (
+        <Ask
+          lines={[joaoPaidCaio, { ...lu, beyondReceivedCents: 8_000 }]}
+          debtsAfter={[owesAna(caio, 8_000), owesAna(bia, 8_000)]}
+        />
+      ),
+    },
+    {
+      id: "three-guests",
+      title: "Three guests, and somebody else received part of it",
+      frame: "screen",
+      render: () => (
+        <Ask
+          lines={[joaoPaidTwo, { ...lu, beyondReceivedCents: 8_000 }, gui]}
+          debtsAfter={[owesAna(caio, 8_000), owesAna(bia, 3_000)]}
+        />
+      ),
+    },
+    {
+      id: "saving",
+      title: "Saving it",
+      frame: "screen",
+      render: () => <Ask lines={[joaoPaidCaio]} debtsAfter={[owesAna(caio, 8_000)]} pending />,
+    },
+    {
+      id: "failed",
+      title: "It could not be saved",
+      frame: "screen",
+      render: () => (
+        <Ask
+          lines={[joaoPaidCaio]}
+          debtsAfter={[owesAna(caio, 8_000)]}
+          error="Sem conexão. Você pode tentar de novo quando a internet voltar."
+        />
+      ),
+    },
+    {
+      id: "changed",
+      title: "The numbers changed while it was open",
+      frame: "screen",
+      render: () => (
+        <Ask
+          lines={[{ ...joaoPaidTwo, refundCents: 6_000, beyondReceivedCents: 1_000 }]}
+          error="As contas mudaram agora. Confira de novo."
+        />
+      ),
+    },
     {
       id: "too-many",
       title: "More payments than one write corrects",
@@ -63,45 +162,10 @@ export const guestCorrectionDialogExamples: ExampleSet = {
       render: () => <Ask tooMany />,
     },
     {
-      id: "own-part",
-      title: "Somebody else received part of the money",
-      frame: "screen",
-      render: () => <Ask lines={[{ ...joao, returns: [byMe(2_000), by("Bia", 3_000)] }]} waitsFor="Bia" />,
-    },
-    {
-      id: "one-each",
-      title: "Each of two guests paid somebody else",
-      frame: "screen",
-      render: () => <Ask lines={[joao, { ...lu, returns: [by("Maximiliano", 8_000)] }]} waitsFor="Maximiliano" />,
-    },
-    {
-      id: "somebody-else",
-      title: "Somebody else received the money",
-      frame: "screen",
-      render: () => <Ask lines={[{ ...joao, returns: [by("Bia", 2_000)] }]} waitsFor="Bia" />,
-    },
-    {
-      id: "failed",
-      title: "The viewer's part was not corrected",
-      frame: "screen",
-      render: () => (
-        <Ask
-          lines={[{ ...joao, returns: [byMe(2_000), by("Bia", 3_000)] }]}
-          waitsFor="Bia"
-          error="Sem conexão. Nada mudou. Tente de novo quando a internet voltar."
-        />
-      ),
-    },
-    {
       id: "long-names",
       title: "Long names and large amounts",
       frame: "screen",
-      render: () => (
-        <Ask
-          lines={[{ ...longName, returns: [byMe(234_567), by("Maximiliano Fontoura de Vasconcelos", 100_000)] }, joao]}
-          waitsFor="Maximiliano"
-        />
-      ),
+      render: () => <Ask lines={[maria, joao]} debtsAfter={[owesAna(maximiliano, 12_345_678)]} />,
     },
   ],
 };
