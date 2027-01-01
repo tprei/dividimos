@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDraftStore } from "@/expenses/application/draft-store";
@@ -37,7 +37,8 @@ const guests: GroupGuest[] = [
   { id: JOAO, displayName: "João", expenseId: "boat", billCount: 2 },
   { id: BIA, displayName: "Bia", expenseId: "breakfast", billCount: 1 },
 ];
-const WAITING = "Vendo quem estava na última conta…";
+const WAITING = "Carregando as pessoas…";
+const UNREAD = "Não deu pra carregar os convidados";
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
@@ -98,7 +99,6 @@ describe("a new bill in a group with guests", () => {
     const user = userEvent.setup();
     await openBill(user, "90");
 
-    expect(screen.queryByText(/mandar o link/)).not.toBeInTheDocument();
     expect(await savedPayload(user)).toMatchObject({
       participants: [
         { kind: "user", userId: me.id },
@@ -124,6 +124,73 @@ describe("a new bill in a group with guests", () => {
     expect((await savedPayload(user)).shares).toEqual([3000, 3000, 3000]);
   });
 
+  it("cannot be saved while the group's guests could not be read, until the host tries again", async () => {
+    const read = holdGroupRead();
+    const user = userEvent.setup();
+    await openBill(user, "90");
+    await read.fail();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(UNREAD);
+    expect(button("Salvar conta")).toBeDisabled();
+
+    mocks.loadGroup.mockReturnValue(new Promise(() => undefined));
+    await user.click(button("Tentar de novo"));
+    expect(button("Tentando…")).toHaveAttribute("aria-busy", "true");
+    await read.arrive();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect((await savedPayload(user)).shares).toEqual([3000, 3000, 3000]);
+  });
+
+  it.each([
+    { where: "on the bill", goOn: ["Seguir sem eles"] },
+    { where: "where the people are picked", goOn: [/^Com Viagem/, "Continuar só com Bob"] },
+  ])("goes on without the group's guests only when the host says so $where", async ({ goOn }) => {
+    const read = holdGroupRead();
+    const user = userEvent.setup();
+    await openBill(user, "90");
+    await read.fail();
+    for (const name of goOn) await user.click(button(name));
+    // The guests are read right before the save, and still nobody comes in alone.
+    await read.arrive();
+
+    expect((await savedPayload(user)).shares).toEqual([4500, 4500]);
+  });
+
+  it("leaves a division the host made alone when the guests are read later", async () => {
+    const read = holdGroupRead();
+    const user = userEvent.setup();
+    await openBill(user, "90");
+    act(() =>
+      useDraftStore.getState().splitBillByFixed([
+        { userId: me.id, amountCents: 6000 },
+        { userId: "user-2", amountCents: 3000 },
+      ]),
+    );
+    await read.arrive();
+
+    expect(await savedPayload(user)).toMatchObject({
+      participants: [
+        { kind: "user", userId: me.id },
+        { kind: "user", userId: "user-2" },
+      ],
+      shares: [6000, 3000],
+    });
+  });
+
+  it("shows the guests loading next to the members", async () => {
+    const read = holdGroupRead();
+    const user = userEvent.setup();
+    await openBill(user, "90");
+    await user.click(button(/^Com Viagem/));
+
+    expect(screen.getByText("Carregando os convidados do grupo")).toBeInTheDocument();
+    await read.arrive();
+    expect(screen.queryByText("Carregando os convidados do grupo")).not.toBeInTheDocument();
+    const known = within(screen.getByRole("list", { name: "Convidados" }));
+    expect(known.getByRole("button", { name: /^João/ })).toHaveAttribute("aria-pressed", "true");
+    expect(known.getByRole("button", { name: /^Bia/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("keeps who is in it while the group is read again", async () => {
     const user = userEvent.setup();
     await openBill(user, "90");
@@ -131,5 +198,19 @@ describe("a new bill in a group with guests", () => {
 
     expect(screen.queryByText(WAITING)).not.toBeInTheDocument();
     expect((await savedPayload(user)).shares).toEqual([3000, 3000, 3000]);
+  });
+
+  it("hands a link only to the guest who is new in the group", async () => {
+    const user = userEvent.setup();
+    await openBill(user, "120");
+    await user.click(button(/^Com Viagem/));
+    await user.click(button("Novo convidado"));
+    await user.type(screen.getByRole("textbox", { name: "Novo convidado" }), "Mari");
+    await user.click(button("Continuar com 3 pessoas"));
+
+    await user.click(button("Salvar conta"));
+    const linkRows = within(await screen.findByRole("list", { name: "Convidados" })).getAllByRole("listitem");
+    expect(linkRows).toHaveLength(1);
+    expect(linkRows[0]).toHaveTextContent(/Mari.*parte de R\$\s30,00/);
   });
 });

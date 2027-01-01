@@ -9,7 +9,7 @@ import { inviteMember } from "@/groups/application/invite-member";
 import type { DivisionMethod, ExpenseType, ExpenseVersion, ParticipantRef } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -57,6 +57,7 @@ function setGroup(members = [alice, bob, carla], formerMembers = [] as (typeof c
       g1: snapshot("g1", { group: { ...snapshot("g1").group, name: "Viagem" }, members, formerMembers }),
     },
     groupOrder: ["g1"],
+    ledgerRead: readyReads("g1"),
   });
 }
 
@@ -200,7 +201,7 @@ describe("who is in a bill", () => {
     render(<NewBillPage />);
     await screen.findByRole("list", { name: "Quem participou" });
     await user.click(tile("Quem participou", "Carla"));
-    expect(tile("Quem participou", "Carla")).toHaveAccessibleDescription("fora");
+    expect(tile("Quem participou", "Carla")).toHaveAttribute("aria-pressed", "false");
     await user.click(button("Tudo igual pra todos"));
 
     const { groupId, payload } = await savedNew(user);
@@ -256,7 +257,7 @@ describe("who is in a bill", () => {
     const user = userEvent.setup();
     render(<NewBillPage />);
     await user.click(await screen.findByRole("button", { name: /^Com Viagem/ }));
-    await user.click(tile("Pessoas", "Carla"));
+    await user.click(tile("Membros", "Carla"));
 
     expect(useDraftStore.getState().expense?.groupId).toBe("g1");
     expect(useDraftStore.getState().participants.map((person) => person.id)).toEqual(["user-1", "user-2"]);
@@ -487,7 +488,7 @@ describe("a guest whose part was claimed", () => {
     expect(screen.queryByText(/^mais /)).not.toBeInTheDocument();
 
     await user.click(tile("Quem participou", "Carla"));
-    expect(inBill()).toEqual([expect.stringMatching(/Bob/), expect.stringMatching(/Carla.*fora$/)]);
+    expect(inBill()).toEqual([expect.stringMatching(/Bob/), expect.stringMatching(/Carla$/)]);
     await user.click(tile("Quem participou", "Carla"));
     await user.click(button("Tudo igual pra todos"));
     const { payload } = await savedEdit(user);

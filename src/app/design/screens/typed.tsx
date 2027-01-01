@@ -9,7 +9,7 @@ interface TypedProps {
   children: ReactNode;
 }
 
-function typeInto(field: HTMLInputElement, text: string): void {
+export function typeInto(field: HTMLInputElement, text: string): void {
   const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
   value?.set?.call(field, text);
   field.dispatchEvent(new Event("input", { bubbles: true }));

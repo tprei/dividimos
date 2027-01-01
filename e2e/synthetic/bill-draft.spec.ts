@@ -166,6 +166,7 @@ test.describe("Bill draft", () => {
     await second.goto("/app/bill/new");
     await second.getByRole("button", { name: "Continuar", exact: true }).click();
     await second.getByRole("button", { name: /^Com Rancho do Peri/ }).click();
+    await second.getByRole("button", { name: /^Rancho do Peri/ }).click();
     await second.getByRole("button", { name: "Sítio do Tatu" }).click();
     await expect(second.getByRole("button", { name: /^Com Sítio do Tatu/ })).toBeVisible();
 
@@ -200,6 +201,7 @@ test.describe("Bill draft", () => {
     await total.pressSequentially("1,352.68");
     await expect(page.getByRole("button", { name: "Salvar conta" })).toBeDisabled();
     await page.getByRole("button", { name: /^Com Almoço da firma/ }).click();
+    await page.getByRole("button", { name: /^Almoço da firma/ }).click();
     await page.getByRole("button", { name: "Vizinhos do bloco" }).click();
 
     await expect(total).toHaveValue("1,352.68");

@@ -2,11 +2,13 @@
 
 import { useState, type ReactNode } from "react";
 import { SplitEditor } from "@/expenses/ui/division/split-editor";
+import type { BillRoster } from "@/expenses/ui/wizard/bill-roster";
 import { CheckLine } from "@/expenses/ui/wizard/check-line";
 import { ItemParticipants } from "@/expenses/ui/wizard/item-participants";
 import { eachPart } from "@/expenses/ui/wizard/share-text";
 import { SplitSection } from "@/expenses/ui/wizard/split-section";
 import type { BillForm } from "@/expenses/ui/wizard/use-bill-form";
+import { WhoIsIn } from "@/expenses/ui/wizard/who-is-in";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { formatBRL } from "@/shared/kernel/cents";
@@ -20,21 +22,31 @@ export interface DivisionLineProps {
   /** Null when nobody else can come in, as in a saved bill of a conversation. */
   onAddPerson: (() => void) | null;
   group: GroupSnapshot | null;
+  roster: BillRoster;
 }
 
 /** "Divide": how the total becomes each part, changed right under the answer. */
-export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, group }: DivisionLineProps) {
+export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, group, roster }: DivisionLineProps) {
   const { itemized, consumption, people, store } = form;
   const { draft } = consumption;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   useBackHandler(open && expandedId !== null, () => setExpandedId(null));
-  const { value, note } = divisionAnswer(form);
-  const details: ReactNode = form.awaitsGuests ? <Skeleton className="h-5 w-32" /> : note;
+  const { value, note } = divisionAnswer(form, roster);
+  let details: ReactNode = note;
+  if (form.awaitedGuests === "reading") details = <Skeleton className="h-5 w-32" />;
+  else if (group && !open) {
+    details = (
+      <>
+        {note}
+        <WhoIsIn people={roster.people} includedIds={roster.includedIds} />
+      </>
+    );
+  }
   return (
     <CheckLine label="Divide" value={value} note={details} action="Mudar" open={open} onAct={() => onOpenChange(!open)}>
       {itemized ? (
         <div className="space-y-3">
-          {group && <ItemParticipants form={form} meId={meId} group={group} />}
+          {group && <ItemParticipants shareOf={form.shareOf} meId={meId} roster={roster} />}
           <SplitSection
             items={store.items}
             people={people.splitPeople}
@@ -56,11 +68,12 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
       ) : (
         <SplitEditor
           label="Quem consumiu"
-          people={people.splitPeople}
+          people={roster.people}
           mode={draft.mode}
           onModeChange={consumption.setMode}
           included={draft.included}
-          onToggle={consumption.toggle}
+          onToggle={roster.toggle}
+          onIncludeAll={group ? roster.includeAll : null}
           basisPointsById={draft.percent.shares}
           centsById={consumption.centsById}
           onShareChange={consumption.setShare}
@@ -70,7 +83,7 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
           emptyText="Escolha quem consumiu."
           shareVerb="consumiu"
           remainderCents={consumption.remainderCents}
-          outText="fora"
+          fadesOut
           onAddPerson={onAddPerson ?? undefined}
         />
       )}
@@ -78,9 +91,9 @@ export function DivisionLine({ form, meId, open, onOpenChange, onAddPerson, grou
   );
 }
 
-function divisionAnswer(form: BillForm): { value: string; note: string | null } {
+function divisionAnswer(form: BillForm, roster: BillRoster): { value: string; note: string | null } {
   const { itemized, consumption, people, unassignedCount, mineCents } = form;
-  const myPart = mineCents > 0 ? `sua parte ${formatBRL(mineCents)}` : "você está fora";
+  const myPart = mineCents > 0 ? `sua parte ${formatBRL(mineCents)}` : null;
   if (itemized) {
     if (form.totalCents === 0) return { value: "Por item", note: null };
     if (unassignedCount === 0) return { value: "Por item", note: myPart };
@@ -100,7 +113,7 @@ function divisionAnswer(form: BillForm): { value: string; note: string | null } 
     };
   }
   return {
-    value: included.length === people.peopleIds.length ? "Igual" : `Igual entre ${included.length}`,
+    value: included.length === roster.people.length ? "Igual" : `Igual entre ${included.length}`,
     note: eachPart(included, consumption.centsById),
   };
 }

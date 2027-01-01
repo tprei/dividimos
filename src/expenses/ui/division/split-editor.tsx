@@ -44,8 +44,8 @@ export interface SplitEditorProps {
   shareVerb: string;
   /** Total minus what the shares add up to; shown only when nonzero. */
   remainderCents: number;
-  /** Under a person who takes no part, when everyone starts in, e.g. "fora". */
-  outText?: string;
+  /** Fades who takes no part, when everyone starts in. */
+  fadesOut?: boolean;
   /** Brings in someone who is not in the bill yet. */
   onAddPerson?: () => void;
   /** Shown only while somebody is out and one tap should bring all in. */
@@ -99,7 +99,7 @@ function SplitShortcut({ text, onClick }: { text: string; onClick: () => void })
   );
 }
 
-function EqualTiles({ label, people, included, centsById, outText, onToggle, onAddPerson }: SplitEditorProps) {
+function EqualTiles({ label, people, included, centsById, fadesOut, onToggle, onAddPerson }: SplitEditorProps) {
   const amounts = included.map((id) => formatBRL(centsById[id] ?? 0));
   return (
     <PersonTileGrid label={label} size="sm" words={[...people.map((person) => person.label), ...amounts]}>
@@ -110,9 +110,9 @@ function EqualTiles({ label, people, included, centsById, outText, onToggle, onA
             key={person.id}
             {...person}
             size="sm"
-            fadesOut={outText !== undefined}
+            fadesOut={fadesOut}
             selected={selected}
-            detail={selected ? formatBRL(centsById[person.id] ?? 0) : outText}
+            detail={selected ? formatBRL(centsById[person.id] ?? 0) : ""}
             onPress={() => onToggle(person.id)}
           />
         );

@@ -5,7 +5,7 @@ import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
 import { useAppStore } from "@/store/app-store";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -81,6 +81,7 @@ beforeEach(() => {
       }),
     },
     groupOrder: ["g1", "g2"],
+    ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
 });
@@ -141,6 +142,7 @@ describe("a service fee typed as a number that is not a percentage", () => {
     await typeFee(user, "1000");
 
     await user.click(button(/^Com Viagem/));
+    await user.click(button(/Trocar$/));
     await user.click(button("Sítio"));
     await user.click(button("Tudo igual pra todos"));
 

@@ -21,6 +21,23 @@ export const FLOWS: readonly Flow[] = [
     screens: ["home/filled", "new-bill/receipt", "new-bill/with-whom", "room/invite", "room/filled", "room/review"],
   },
   {
+    slug: "next-bill-with-guests",
+    title: "Start the next bill from the last one's people",
+    screens: [
+      "new-bill/next-bill",
+      "new-bill/group-people",
+      "new-bill/new-guest",
+      "new-bill/new-guest-added",
+      "new-bill/after-a-room",
+      "new-bill/known-guest",
+      "new-bill/next-bill-division",
+      "new-bill/next-bill-items",
+      "new-bill/guests-unread",
+      "new-bill/group-people-unread",
+      "new-bill/loose-guest",
+    ],
+  },
+  {
     slug: "pix-from-comprovante",
     title: "Register a Pix from a shared comprovante",
     screens: ["share/filled", "share/paid", "share/check-paid", "share/registered"],

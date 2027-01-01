@@ -7,12 +7,18 @@ import { billBlocker } from "@/expenses/domain/bill-progress";
 import { peopleWithItems } from "@/expenses/domain/division";
 import { hasUnreadTotal } from "@/expenses/domain/expense-draft";
 import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
+import type { AwaitedGuests } from "@/expenses/domain/group-people";
 import { usePayerSplit } from "@/expenses/ui/division/use-payer-split";
 import { useBillPeople } from "@/expenses/ui/wizard/use-bill-people";
 import { useConsumptionSplit } from "@/expenses/ui/wizard/use-consumption-split";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
 import { todayIsoDate } from "@/shared/kernel/dates";
 import { parseDiscountCents } from "@/shared/kernel/discount";
+
+const AWAITED_TEXT: Record<AwaitedGuests, string> = {
+  reading: "Carregando as pessoas…",
+  failed: "Não deu pra carregar os convidados",
+};
 
 function useBillDraft() {
   return useDraftStore(
@@ -33,6 +39,7 @@ function useBillDraft() {
       removeParticipant: state.removeParticipant,
       addGuest: state.addGuest,
       addGroupGuest: state.addGroupGuest,
+      stopAwaitingGuests: state.stopAwaitingGuests,
       removeGuest: state.removeGuest,
       addItem: state.addItem,
       updateItem: state.updateItem,
@@ -57,12 +64,12 @@ function useBillDraft() {
 export function useBillForm({
   meId,
   outsideReason,
-  awaitsGuests,
+  awaitedGuests,
 }: {
   meId: string;
   outsideReason: string | null;
   /** The group's guests are not known yet, so neither is how many people there are. */
-  awaitsGuests: boolean;
+  awaitedGuests: AwaitedGuests | null;
 }) {
   const store = useBillDraft();
   const itemized = store.expense?.expenseType === "itemized";
@@ -108,11 +115,11 @@ export function useBillForm({
     mineCents,
     involvedIds,
     unassignedCount,
-    awaitsGuests,
+    awaitedGuests,
     /** Above zero when I get money back, below when I owe. */
     netCents: paidBy(meId) - mineCents,
     blocker: billBlocker({
-      outsideReason: outsideReason ?? (awaitsGuests ? "Vendo quem estava na última conta…" : null),
+      outsideReason: outsideReason ?? (awaitedGuests && AWAITED_TEXT[awaitedGuests]),
       title,
       amountValid,
       totalCents,

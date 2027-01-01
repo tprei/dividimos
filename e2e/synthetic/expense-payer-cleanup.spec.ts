@@ -143,21 +143,22 @@ test.describe("Expense payer cleanup (browser)", () => {
     await company.click();
 
     const guestName = "Temporary Guest";
-    await page.getByRole("button", { name: "Outra pessoa" }).click();
-    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(guestName);
-    await page.getByRole("button", { name: `Adicionar ${guestName} como convidado`, exact: true }).click();
-    await page.getByRole("button", { name: "Continuar com Guest Cleanup Group, mais Temporary" }).click();
-    await expect(company).toContainText("mais Temporary");
+    await page.getByRole("button", { name: "Novo convidado" }).click();
+    await page.getByRole("textbox", { name: "Novo convidado" }).fill(guestName);
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await page.getByRole("button", { name: "Continuar com 2 pessoas" }).click();
+    await expect(page.getByRole("button", { name: /^Divide/ })).toContainText("Temporary");
 
     // Same visit: the guest is added and removed in one pass.
     await company.click();
-    await page.getByRole("button", { name: "Temporary", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Temporary", exact: true })).toHaveCount(0);
+    const guestTile = page.getByRole("list", { name: "Convidados" }).getByRole("button", { name: "Temporary", exact: true });
+    await guestTile.click();
+    await expect(guestTile).toHaveAttribute("aria-pressed", "false");
 
     // The form keeps the draft local: nothing is persisted before submit.
     expect(await seed.expenseIds(group.id)).toHaveLength(0);
 
-    await page.getByRole("button", { name: "Continuar com Guest Cleanup Group" }).click();
+    await page.getByRole("button", { name: "Continuar só com Bob" }).click();
     await page.getByRole("button", { name: /^Pagou/ }).click();
     await page.getByRole("list", { name: "Quem pagou" }).getByRole("button", { name: "Bob" }).click();
     await expect(page.getByRole("button", { name: /^Pagou.*Bob/ })).toBeVisible();

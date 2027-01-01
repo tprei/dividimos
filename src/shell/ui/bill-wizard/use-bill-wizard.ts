@@ -38,7 +38,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     flow,
   });
   useClaimedGuestPlace({ flow, pendingSave, guests: store.guests, billGroup: group.billGroup });
-  const awaitsGuests = useAwaitedGuests({ me, pendingSave, dispatch: flow.dispatch });
+  const awaitedGuests = useAwaitedGuests({ me, pendingSave, dispatch: flow.dispatch });
   const what = useWizardWhat({ modes, me, store, flow });
   const { leaveReceipt } = group.assignmentRoomEntry;
   const scan = useWizardScan({ me, flow, startGroup: group.startGroup, leaveReceipt });
@@ -62,7 +62,7 @@ export function useBillWizard({ router, modes }: UseBillWizardInput) {
     group,
   });
 
-  return { router, modes, data, flow, selection, group, awaitsGuests, what, scan, voice, resume, conflict, submit };
+  return { router, modes, data, flow, selection, group, awaitedGuests, what, scan, voice, resume, conflict, submit };
 }
 
 export type BillWizard = ReturnType<typeof useBillWizard>;

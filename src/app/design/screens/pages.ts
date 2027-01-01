@@ -1,3 +1,4 @@
+import { NEW_BILL_PAGE } from "./new-bill-page";
 import { screenEntries, type PageScreens, type ScreenEntry } from "./screen";
 
 const OPENING = "Opening the app";
@@ -52,25 +53,7 @@ export const PAGES: readonly PageScreens[] = [
     more: { invite: "Invited, not in the group yet" },
     load: () => import("./pages/group-chat"),
   },
-  {
-    kind: "sample",
-    slug: "new-bill",
-    title: "New bill",
-    page: "src/app/app/bill/new/page.tsx",
-    states: { filled: "Checking the split", empty: "Nothing answered yet", loading: OPENING },
-    more: {
-      receipt: "Receipt read from a photo",
-      "receipt-discount": "Receipt with a voucher and a service fee printed in reais",
-      "receipt-missing-item": "Receipt with a dish the scan did not read",
-      "receipt-left-over": "Receipt with a discount and a fee the scan did not read",
-      discount: "Handing out the dishes of a bill with a discount",
-      "guests-loading": "Waiting to know who was on the group's last bill",
-      "shared-reading": "Reading an image shared by another app",
-      "with-whom": "Choosing who splits it",
-      "room-with-whom": "Choosing the group before opening a room",
-    },
-    load: () => import("./pages/new-bill"),
-  },
+  NEW_BILL_PAGE,
   {
     kind: "sample",
     slug: "share",

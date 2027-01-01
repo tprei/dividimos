@@ -7,7 +7,7 @@ import "@/expenses/ui/wizard/type-step";
 import { runBackHandlers } from "@/shared/device/back-handler";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
-import { me, namedMember, snapshot } from "@/test/store-fixtures";
+import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -78,6 +78,7 @@ beforeEach(() => {
       g2: snapshot("g2", { group: { ...snapshot("g2").group, name: "Casa" }, members: [alice, nina] }),
     },
     groupOrder: ["g1", "g2"],
+    ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
 });
