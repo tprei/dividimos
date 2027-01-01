@@ -1,3 +1,4 @@
+import { UNREADABLE_PERSON_NAME } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
@@ -109,6 +110,17 @@ export const closedRoomWithGuests: HostView = {
       const displayName = NAMES_WITHOUT_ACCOUNT.get(person.id);
       return displayName === undefined ? person : { ...person, displayName, isGuest: true };
     }),
+  },
+};
+
+export const roomWithUnreadableName: HostView = {
+  ...busyRoom,
+  participantRefs: busyRoom.participantRefs.filter(({ participantId }) => participantId !== bia.id),
+  room: {
+    ...busyRoom.room,
+    participants: busyRoom.room.participants.map((person) =>
+      person.id === bia.id ? { ...person, displayName: UNREADABLE_PERSON_NAME, isGuest: true } : person,
+    ),
   },
 };
 

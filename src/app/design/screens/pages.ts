@@ -95,6 +95,7 @@ export const PAGES: readonly PageScreens[] = [
       "units-crowd": "Breakfast for eight",
       "guide-host": "How it works, for who opened the room",
       "guide-participant": "How it works, for who came through the link",
+      "unreadable-name": "Somebody came in with a broken link, so their name cannot be read",
       discount: "A delivery with a voucher and a fee, one dish still free",
       ended: "Recorded, with your part still open",
       "ended-settled": "Recorded, with nothing left to pay",
