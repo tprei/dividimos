@@ -113,7 +113,7 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   };
 }
 
-const guest = { id: "guest-1", displayName: "Bruno", expenseId: "e1" };
+const guest = { id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 };
 
 function guestDebt(overrides: Partial<GroupSnapshot> = {}) {
   return snapshot({
@@ -378,7 +378,7 @@ describe("GroupSettlementView", () => {
         { kind: "user", participantId: "user-3", netCents: -4000 },
         { kind: "guest", participantId: "guest-1", netCents: 4000 },
       ],
-      guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1" }],
+      guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1", billCount: 1 }],
       pairwiseEdges: [{ fromKind: "user", fromId: "user-3", toId: "guest-1", amountCents: 4000 }],
     });
     seed(guestSnapshot, "user-3");

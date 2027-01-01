@@ -152,7 +152,6 @@ export function ExpenseDetail({ expenseId, payment, onDelete }: ExpenseDetailPro
           shareCents={inviting.shareCents}
           expenseTitle={current.title}
           expenseId={expenseId}
-          billVersionNo={detail.expense.currentVersionNo}
           groupId={detail.group.id}
         />
       )}

@@ -20,9 +20,9 @@ const preview = {
   kind: "ready",
   guestId: "guest",
   displayName: "Dani",
-  expenseTitle: "Almoço",
   groupName: "Praia",
-  shareCents: 500,
+  billCount: 1,
+  numbers: { expenseTitle: "Almoço", shareCents: 500, owedCents: 500 },
   groupId: "g1",
   currentEpoch: 1,
   sealedKeyring: "\\x01",
@@ -50,6 +50,58 @@ it.each([
   expect(screen.getByRole("definition")).toHaveTextContent(/^R\$\s5,00$/);
   expect(screen.getByRole("button", { name: "Confirmar minha parte" })).toBeEnabled();
 });
+
+it("speaks for the group once the guest is on several bills, and takes them there", async () => {
+  vi.mocked(previewGuestClaim).mockResolvedValue({
+    ...preview,
+    billCount: 14,
+    numbers: { ...preview.numbers, owedCents: 32_000 },
+  });
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+
+  expect(await screen.findByRole("heading", { name: "Praia" })).toBeVisible();
+  expect(screen.getByText("Dani").closest("p")).toHaveTextContent("Te colocaram em 14 contas como Dani.");
+  expect(screen.getByRole("term")).toHaveTextContent("Falta acertar");
+  expect(screen.getByRole("definition")).toHaveTextContent(/^R\$\s320,00$/);
+  expect(screen.getByText("Ao confirmar, todas as contas passam pro seu nome.")).toBeVisible();
+  expect(screen.queryByText("Almoço")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
+  expect(mocks.replace).toHaveBeenCalledWith("/app/groups/g1");
+});
+
+it("says there is nothing left to pay", async () => {
+  vi.mocked(previewGuestClaim).mockResolvedValue({
+    ...preview,
+    billCount: 3,
+    numbers: { ...preview.numbers, owedCents: 0 },
+  });
+  render(<ClaimPageClient />);
+
+  expect(await screen.findByText("Tudo acertado")).toBeVisible();
+  expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+});
+
+it.each([
+  { billCount: 3, bills: "em 3 contas", taken: "todas as contas passam", landing: "/app/groups/g1" },
+  { billCount: 1, bills: "em uma conta", taken: "ela passa", landing: "/app/bill/bill" },
+])(
+  "shows no amount or bill once something changed after the link was made ($bills)",
+  async ({ billCount, bills, taken, landing }) => {
+    vi.mocked(previewGuestClaim).mockResolvedValue({ ...preview, billCount, numbers: null });
+    const user = userEvent.setup();
+    render(<ClaimPageClient />);
+
+    expect(await screen.findByRole("heading", { name: "Praia" })).toBeVisible();
+    expect(screen.getByText("Dani").closest("p")).toHaveTextContent(`Te colocaram ${bills} como Dani.`);
+    expect(screen.getByText(`Ao confirmar, ${taken} pro seu nome, e você vê quanto falta acertar.`)).toBeVisible();
+    expect(screen.queryByText(/R\$|Almoço|Tudo acertado/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
+    expect(mocks.replace).toHaveBeenCalledWith(landing);
+  },
+);
 
 it("tries the link again after the connection failed", async () => {
   vi.mocked(previewGuestClaim).mockRejectedValueOnce(new RequestError("network"));

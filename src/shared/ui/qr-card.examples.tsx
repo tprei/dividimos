@@ -87,7 +87,7 @@ export const qrCardExamples: ExampleSet = {
           face={<Face initials="DU" />}
           title="Duda"
           detail="Churrasco de domingo"
-          blank="Quem abrir o link assume a parte de Duda."
+          blank=""
         />
       ),
     },

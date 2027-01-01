@@ -176,7 +176,7 @@ describe("SettlementDetailPopover", () => {
       groups: {
         g1: {
           ...groupSnapshot(),
-          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1" }],
+          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1", billCount: 1 }],
         },
       },
     });
@@ -208,7 +208,7 @@ describe("SettlementDetailPopover", () => {
       groups: {
         g1: {
           ...groupSnapshot(),
-          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1" }],
+          guests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-1", billCount: 1 }],
         },
       },
     });

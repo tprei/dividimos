@@ -22,7 +22,7 @@ import {
   type RoomVersionInput,
 } from "../src/test/e2ee-actor";
 import { openActorChat, type ActorChat } from "../src/test/e2ee-actor-chat";
-import { prepareOneBillClaim } from "../src/test/e2ee-actor-claim";
+import { prepareActorClaim } from "../src/test/e2ee-actor-claim";
 import { deriveTestActorGenerationKeys } from "../src/test/e2ee-actor-keys";
 import { epochProofArgs } from "../src/test/e2ee-actor-keyring";
 import { actorRpcValue, openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
@@ -168,7 +168,7 @@ export class EncryptedSeedLedger {
     const participant = participants.find((row) => row.guest?.id === guestId);
     if (participant === undefined) throw new Error("No active guest to claim");
     const linkKey = newInviteSecret();
-    const pending = await prepareOneBillClaim(actor, {
+    const pending = await prepareActorClaim(actor, {
       groupId, guestId, versionNo: current.versionNo, epoch: currentEpoch,
       preview: {
         displayName: guest.displayName, expenseTitle: current.title, shareCents: participant.shareCents,

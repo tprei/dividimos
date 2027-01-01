@@ -118,9 +118,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(capability).toMatchObject({ status: "ready", groupId, guestId, versionNo: 1, currentEpoch: 1 });
     if (capability.status !== "ready") throw new Error("missing claim capability");
     expect(await openActorClaimPreview(capability, credential.linkKey)).toEqual({
-      v: 2,
+      v: 3,
       ...preview,
       groupName: "Viagem",
+      owedCents: 800,
+      countedAtSeq: ledgerVersion,
     });
     await expect(claimant.claimGuest({ ...credential, linkKey: toBase64Url(new Uint8Array(32)) })).rejects.toThrow();
     expect(await expectRpcError(claimant.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }))).toBe(
@@ -369,7 +371,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     await owner.createExpense(dinner);
     expect(await claimLinksOn(owner, dinner.expenseId)).toEqual([{ guestId, generation: 1 }]);
 
-    const now = { ...preview, shareCents: 1600 };
+    const now = { ...preview, owedCents: 1600 };
     const renewed = await renewActorClaim(owner, link, { ...issue, preview: now });
     expect(renewed.token).toBe(link.token);
     expect(Date.parse(renewed.expiresAt) - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);

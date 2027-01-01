@@ -18,7 +18,7 @@ const WHATSAPP_GLYPH =
 export type ShareLinkState =
   | { status: "ready"; url: string; replacing?: boolean; disabling?: boolean }
   | { status: "loading" }
-  | { status: "missing"; note: string; creating: boolean; disabled?: boolean; onCreate?: () => void };
+  | { status: "missing"; note?: string; creating: boolean; disabled?: boolean; onCreate?: () => void };
 
 interface ShareActionsProps {
   url: string | null;
@@ -198,7 +198,7 @@ export function SharePanel({
 }: SharePanelProps) {
   const url = link.status === "ready" && !link.replacing && !link.disabling ? link.url : null;
   let blank: string | undefined;
-  if (link.status === "missing" && !link.creating) blank = link.note;
+  if (link.status === "missing" && !link.creating) blank = link.note ?? "";
   if (link.status === "ready" && link.disabling) blank = "Desativando o link…";
 
   return (
