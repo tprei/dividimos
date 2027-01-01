@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { hex } from "@/test/e2ee-rpc-test-support";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
 import type { Database } from "@/shared/backend/database";
 
 export interface SettlementResult {
@@ -42,4 +43,15 @@ export function settlementArgs(
     p_signature: input.signature ?? hex(64),
     p_allow_overpay: false,
   };
+}
+
+export function appendSettlement(
+  client: SupabaseClient,
+  ...args: Parameters<typeof settlementArgs>
+): Promise<SettlementResult> {
+  return rpcOk(client, "append_settlement", settlementArgs(...args));
+}
+
+export function voidArgs(settlementId: string) {
+  return { p_settlement_id: settlementId, p_author_generation: 1, p_signature: hex(64) };
 }

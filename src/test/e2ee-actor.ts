@@ -33,7 +33,7 @@ import type { PixVaultV1 } from "@/settlements/domain/pix-key";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { decodeGroupPix } from "@/settlements/infrastructure/pix-key-wire";
 import { claimLinkCredentials, inviteLinkCredentials } from "@/groups/infrastructure/invite-credentials";
-import { decodeInvitePreview, decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
+import { decodeInvitePreview } from "@/groups/infrastructure/invite-wire";
 import {
   decodeLedgerRoomKey,
   decodeRoomLedgerCompletion,
@@ -71,7 +71,7 @@ import { sealCreationProfile } from "@/groups/application/group-profile";
 import type { Database } from "@/shared/backend/database";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
 import type { ExpensePayerPayload } from "@/ledger/domain/expense-record";
-import { openActorClaimPreview } from "./e2ee-actor-claim";
+import { openActorClaimPreview, resolveActorClaim } from "./e2ee-actor-claim";
 import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";
 import { createActorReader } from "./e2ee-actor-read";
@@ -438,10 +438,7 @@ export async function openE2eeActor(
       const link = await claimLinkCredentials(credential);
       if (link === null) throw new RequestError("invalid_token");
       const { token, key } = link;
-      const preview = actorRpcValue(
-        await client.rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 3 }),
-        decodeLedgerClaimCapability,
-      );
+      const preview = await resolveActorClaim(client, token);
       if (preview.status !== "ready") {
         throw new RequestError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
       }

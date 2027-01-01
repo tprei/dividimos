@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { PageCursor } from "@/shared/kernel/page";
 import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
@@ -23,41 +22,33 @@ import {
   sendSealedFixture,
 } from "@/test/chat-fixture";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { createKeyedGroup, expenseFact, lunchExpense, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
+import {
+  createDm,
+  createKeyedGroup,
+  expenseFact,
+  lunchExpense,
+  payment,
+  splitExpense,
+} from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, openActorGroupMetadata } from "@/test/e2ee-actor-rpc";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
 import {
   createTestUsers,
   authenticateAs,
   acceptInvitation,
   expectRpcError,
   withPg,
+  queryRows,
+  memberStatuses,
+  anonymousVisitor,
   resetRateLimit,
   createE2eeActor,
   createGroupArgs,
-  dmArgs,
   inviteArgs,
   rpcDecoded,
   type TestUser,
 } from "@/test/integration-helpers";
-
-type RpcResult<T> = {
-  data: T | null;
-  error: { message: string; code?: string } | null;
-};
-
-async function rpc<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<RpcResult<T>> {
-  return (await client.rpc(fn, args)) as RpcResult<T>;
-}
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = await rpc<T>(client, fn, args);
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
-  if (data === null || data === undefined) {
-    throw new Error(`${fn} returned no data`);
-  }
-  return data;
-}
 
 const ME_KEYS = ["id", "handle", "name", "avatarUrl", "isBot", "email", "onboarded", "notificationPreferences"];
 
@@ -107,9 +98,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
       await createGroupArgs(userA, "Leitura G2", [userB.id]),
     );
     g2 = g2Ack.groupId;
-    await rpcOk<unknown>(authenticateAs(userB), "decline_invitation", {
-      p_group_id: g2,
-    });
+    await rpcOk(authenticateAs(userB), "decline_invitation", { p_group_id: g2 });
   });
 
   it("get_ledger_conversation returns a newest-first envelope with the exact keys", async () => {
@@ -175,7 +164,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     const withoutReceipt = await conversationOf(userB);
     expect(withoutReceipt.readWatermark).toBeNull();
 
-    const { error } = await rpc(authenticateAs(userB), "mark_read", {
+    const { error } = await authenticateAs(userB).rpc("mark_read", {
       p_group_id: g1,
       p_last_read_message_id: msgA.id,
     });
@@ -232,9 +221,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
   });
 
   it("denies anon SELECT on users and groups with code 42501", async () => {
-    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      auth: { persistSession: false },
-    });
+    const anon = anonymousVisitor();
     for (const table of ["users", "groups"] as const) {
       const { error } = await anon.from(table).select("*").limit(1);
       expect(error).not.toBeNull();
@@ -454,7 +441,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     const newer = await sendFixtureMessage(userB, { groupId: g1, text: "watermark newer" });
 
     const mark = async (messageId: string) => {
-      const { error } = await rpc(authenticateAs(userA), "mark_read", {
+      const { error } = await authenticateAs(userA).rpc("mark_read", {
         p_group_id: g1,
         p_last_read_message_id: messageId,
       });
@@ -472,10 +459,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     // watermark: only then does the first mark advance and the second one
     // exercise the equal-timestamp UUID tie-break instead of being rejected
     // as a regression.
-    const sharedTimestamp = await withPg(async (pg) => {
-      const result = await pg.query<{ shared: string }>("select (now() + interval '1 hour')::text as shared");
-      return result.rows[0]!.shared;
-    });
+    const [{ shared: sharedTimestamp }] = await queryRows<{ shared: string }>(
+      "select (now() + interval '1 hour')::text as shared",
+    );
     await withPg((pg) =>
       pg.query("update chat_messages set created_at = $1 where id = any($2::uuid[])", [
         sharedTimestamp,
@@ -526,13 +512,8 @@ describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-s
       totalCents: 9000,
     };
     expense.payload = {
+      ...expense.payload,
       items: [{ description: "cappuccino", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 9000 }],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bob.id },
-      ],
-      shares: [4500, 4500],
-      payers: [{ participantIndex: 0, amountCents: 9000 }],
       itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 9000 }],
     };
     await expect(actor.prepareExpense(expense)).rejects.toMatchObject({ code: "invalid_payload" });
@@ -551,16 +532,11 @@ describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-s
       totalCents: 10000,
     };
     expense.payload = {
+      ...expense.payload,
       items: [
         { description: "arroz", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
         { description: "feijão", quantityMilliunits: 1000, unitPriceCents: 5000, totalPriceCents: 5000 },
       ],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bob.id },
-      ],
-      shares: [6000, 4000],
-      payers: [{ participantIndex: 0, amountCents: 10000 }],
       itemAssignments: [
         { itemIndex: 0, participantIndex: 0, amountCents: 3000 },
         { itemIndex: 0, participantIndex: 1, amountCents: 2000 },
@@ -590,16 +566,11 @@ describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-s
       serviceFeeBasisPoints: 1000,
     };
     expense.payload = {
+      ...expense.payload,
       items: [
         { description: "tomate", quantityMilliunits: 1500, unitPriceCents: 4000, totalPriceCents: 6000 },
         { description: "cebola", quantityMilliunits: 3333, unitPriceCents: 1200, totalPriceCents: 4000 },
       ],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bob.id },
-      ],
-      shares: [6600, 4400],
-      payers: [{ participantIndex: 0, amountCents: 11000 }],
       itemAssignments: [
         { itemIndex: 0, participantIndex: 0, amountCents: 2500 },
         { itemIndex: 0, participantIndex: 1, amountCents: 3500 },
@@ -615,10 +586,6 @@ describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-s
     const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
     const actor = await createE2eeActor(alice);
     const base = splitExpense(groupId, [alice.id, bob.id], [100, 0]);
-    const participants: AppendNewExpenseInput["payload"]["participants"] = [
-      { kind: "user", userId: alice.id },
-      { kind: "user", userId: bob.id },
-    ];
     const cases: {
       name: string;
       expenseType: AppendNewExpenseInput["header"]["expenseType"];
@@ -627,44 +594,24 @@ describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-s
       {
         name: "share above int4 range",
         expenseType: "single_amount",
-        payload: {
-          items: [],
-          participants,
-          shares: [3000000000, 100],
-          payers: [{ participantIndex: 0, amountCents: 100 }],
-          itemAssignments: null,
-        },
+        payload: { ...base.payload, shares: [3000000000, 100] },
       },
       {
         name: "payer amount above int4 range",
         expenseType: "single_amount",
-        payload: {
-          items: [],
-          participants,
-          shares: [100, 0],
-          payers: [{ participantIndex: 0, amountCents: 3000000000 }],
-          itemAssignments: null,
-        },
+        payload: { ...base.payload, payers: [{ participantIndex: 0, amountCents: 3000000000 }] },
       },
       {
         name: "payer participantIndex above int4 range",
         expenseType: "single_amount",
-        payload: {
-          items: [],
-          participants,
-          shares: [100, 0],
-          payers: [{ participantIndex: 3000000000, amountCents: 100 }],
-          itemAssignments: null,
-        },
+        payload: { ...base.payload, payers: [{ participantIndex: 3000000000, amountCents: 100 }] },
       },
       {
         name: "item assignment amount above int4 range",
         expenseType: "itemized",
         payload: {
+          ...base.payload,
           items: [{ description: "x", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100 }],
-          participants,
-          shares: [100, 0],
-          payers: [{ participantIndex: 0, amountCents: 100 }],
           itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 3000000000 }],
         },
       },
@@ -672,10 +619,8 @@ describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-s
         name: "quantity above the milliunit cap",
         expenseType: "itemized",
         payload: {
+          ...base.payload,
           items: [{ description: "x", quantityMilliunits: 1e30, unitPriceCents: 0, totalPriceCents: 0 }],
-          participants,
-          shares: [100, 0],
-          payers: [{ participantIndex: 0, amountCents: 100 }],
           itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 100 }],
         },
       },
@@ -710,19 +655,13 @@ describe.skipIf(!isIntegrationTestReady)("expense payload integrity — server-s
       serviceFeeBasisPoints: 10000,
     };
     expense.payload = {
+      ...expense.payload,
       items: Array.from({ length: 100 }, (_, index) => ({
         description: `item ${index}`,
         quantityMilliunits: 1000,
         unitPriceCents: 99999999,
         totalPriceCents: 99999999,
       })),
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bob.id },
-      ],
-      shares: [1, 0],
-      payers: [{ participantIndex: 0, amountCents: 1 }],
-      itemAssignments: null,
     };
     await actor.createExpense(expense);
     expect(await expenseHealth(actor, groupId, expense.expenseId)).toMatchObject({
@@ -739,9 +678,11 @@ describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a 
     const groupId = await createKeyedGroup({ owner: ay, accepted: [bee, cee], name: "F4" });
     const [ayActor, beeActor, ceeActor] = await Promise.all([ay, bee, cee].map(createE2eeActor));
 
-    const balanceMap = async (actors: Array<typeof ayActor>) => {
-      const { balances } = await expectActorsAgree(actors, groupId);
-      return new Map(balances.map((row) => [row.participantId, row.netCents]));
+    const expectNets = async (actors: Array<typeof ayActor>, beeCents: number, ceeCents: number) => {
+      const nets = netsOf(await expectActorsAgree(actors, groupId));
+      expect(nets.get(bee.id)).toBe(beeCents);
+      expect(nets.get(cee.id)).toBe(ceeCents);
+      expect(nets.has(ay.id)).toBe(false);
     };
 
     const e1 = splitExpense(groupId, [ay.id, bee.id], [5000, 5000]);
@@ -756,21 +697,10 @@ describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a 
     const participantsOf = async () => (await ceeActor.history(e2.expenseId)).versions.at(-1)?.participantUserIds;
     const sortedPair = [ay.id, cee.id].sort();
 
-    let balances = await balanceMap([ayActor, beeActor, ceeActor]);
-    expect(balances.get(bee.id)).toBe(5000);
-    expect(balances.get(cee.id)).toBe(-5000);
-    expect(balances.has(ay.id)).toBe(false);
+    await expectNets([ayActor, beeActor, ceeActor], 5000, -5000);
 
     await rpcOk(authenticateAs(ay), "leave_group", { p_group_id: groupId });
-    const stillMember = await withPg((pg) =>
-      pg
-        .query("select 1 from group_members where group_id = $1 and user_id = $2 and status = 'accepted'", [
-          groupId,
-          ay.id,
-        ])
-        .then((r) => r.rowCount),
-    );
-    expect(stillMember).toBe(0);
+    expect((await memberStatuses(groupId)).get(ay.id)).not.toBe("accepted");
     await ceeActor.rotate(groupId);
 
     await ceeActor.editExpense({
@@ -785,19 +715,13 @@ describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a 
       versionNo: 2,
     });
     expect(await participantsOf()).toEqual(sortedPair);
-    balances = await balanceMap([beeActor, ceeActor]);
-    expect(balances.get(bee.id)).toBe(5000);
-    expect(balances.get(cee.id)).toBe(-5000);
-    expect(balances.has(ay.id)).toBe(false);
+    await expectNets([beeActor, ceeActor], 5000, -5000);
 
     await expect(ceeActor.deleteExpense({ expenseId: e2.expenseId, groupId })).rejects.toMatchObject({
       code: "former_member_balance",
     });
     expect(await participantsOf()).toEqual(sortedPair);
-    balances = await balanceMap([beeActor, ceeActor]);
-    expect(balances.get(bee.id)).toBe(5000);
-    expect(balances.get(cee.id)).toBe(-5000);
-    expect(balances.has(ay.id)).toBe(false);
+    await expectNets([beeActor, ceeActor], 5000, -5000);
 
     // Documented escape: reinvite the departed member, accept, delete and
     // repair in their presence, and they leave again at zero.
@@ -810,16 +734,8 @@ describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a 
     expect(await participantsOf()).toEqual(sortedPair);
 
     await rpcOk(authenticateAs(ay), "leave_group", { p_group_id: groupId });
-    const memberStatusAfterSecondDeparture = await withPg((pg) =>
-      pg
-        .query("select 1 from group_members where group_id = $1 and user_id = $2", [groupId, ay.id])
-        .then((r) => r.rowCount),
-    );
-    expect(memberStatusAfterSecondDeparture).toBe(0);
-    balances = await balanceMap([beeActor, ceeActor]);
-    expect(balances.get(bee.id)).toBe(5000);
-    expect(balances.get(cee.id)).toBe(-5000);
-    expect(balances.has(ay.id)).toBe(false);
+    expect((await memberStatuses(groupId)).has(ay.id)).toBe(false);
+    await expectNets([beeActor, ceeActor], 5000, -5000);
   });
 
   it("rejects participants outside the group but accepts a pending invitee", async () => {
@@ -844,16 +760,7 @@ describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a 
       expenseId: e3.expenseId,
       expectedVersionNo: 1,
       header: e3.header,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: carol.id },
-          { kind: "user", userId },
-        ],
-        shares: [500, 500],
-        payers: [{ participantIndex: 0, amountCents: 1000 }],
-        itemAssignments: null,
-      },
+      payload: splitExpense(groupId, [carol.id, userId], [500, 500]).payload,
     });
     await expect((await carolActor.prepareEdit(editAdding(alicia.id))).send()).rejects.toMatchObject({
       code: "participant_not_member",
@@ -870,12 +777,7 @@ describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a 
 
   it("rejects adding a third user to a DM expense payload on edit or create", async () => {
     const [alice, bob, carol] = await createTestUsers(3);
-    const { groupId } = await rpcDecoded(
-      authenticateAs(alice),
-      "get_or_create_dm",
-      await dmArgs(alice, bob.id),
-      decodeMutationAck,
-    );
+    const groupId = await createDm(alice, bob.id);
     await acceptInvitation(bob, groupId);
     const actor = await createE2eeActor(alice);
 
@@ -888,16 +790,7 @@ describe.skipIf(!isIntegrationTestReady)("historical re-materialisation after a 
       expenseId: expense.expenseId,
       expectedVersionNo: 1,
       header: { ...expense.header, title: "DM Solo Edited" },
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: alice.id },
-          { kind: "user", userId: carol.id },
-        ],
-        shares: [500, 500],
-        payers: [{ participantIndex: 0, amountCents: 1000 }],
-        itemAssignments: null,
-      },
+      payload: splitExpense(groupId, [alice.id, carol.id], [500, 500]).payload,
     };
     await expect((await actor.prepareEdit(editWithCarol)).send()).rejects.toMatchObject({
       code: "participant_not_member",
@@ -1133,16 +1026,16 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
   it("projects dmCounterparty on invited and accepted keyed DM metadata", async () => {
     const [alice, bob] = await createTestUsers(2);
     const opener = await createE2eeActor(alice);
-    const dm = await rpcDecoded(opener.client, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
-    expect(await ledgerMetadata(bob, dm.groupId)).toMatchObject({
+    const dmId = await createDm(alice, bob.id);
+    expect(await ledgerMetadata(bob, dmId)).toMatchObject({
       dmCounterparty: { id: alice.id },
       lastMessage: null,
     });
 
-    await acceptInvitation(bob, dm.groupId);
-    await expectActorsAgree([opener, await createE2eeActor(bob)], dm.groupId, []);
-    const sent = await sendFixtureMessage(bob, { groupId: dm.groupId, text: "olá da DM" });
-    expect(await ledgerMetadata(alice, dm.groupId)).toMatchObject({
+    await acceptInvitation(bob, dmId);
+    await expectActorsAgree([opener, await createE2eeActor(bob)], dmId, []);
+    const sent = await sendFixtureMessage(bob, { groupId: dmId, text: "olá da DM" });
+    expect(await ledgerMetadata(alice, dmId)).toMatchObject({
       dmCounterparty: { id: bob.id, handle: bob.handle, name: bob.name },
       lastMessage: {
         erased: false,

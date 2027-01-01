@@ -3,8 +3,7 @@ import { loseNextAnswer } from "../lost-answer";
 import type { Page } from "@playwright/test";
 
 async function seedCourtWithGuest(seed: SyntheticFixtures["seed"], hostName: string, groupName: string) {
-  const alice = await seed.createUser({ name: hostName });
-  const group = await seed.createGroup(alice.id, [], groupName);
+  const { users: [alice], group } = await seed.createGroupOf(groupName, hostName);
   const court = await seed.createExpense(group.id, alice.id, [alice.id], {
     title: "Quadra",
     totalCents: 10000,
@@ -45,9 +44,7 @@ test.describe("Guest receipt", () => {
     const { alice, group } = await seedCourtWithGuest(seed, "Alice Recebe", "Grupo Recebimento");
     await loseNextAnswer(page, "append_settlement");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}` });
 
     await receive(page, "30,00");
     await expect(page.getByText(/^Pagamento de R\$\s*30,00 registrado$/)).toBeVisible({ timeout: 15000 });
@@ -70,9 +67,7 @@ test.describe("Guest receipt", () => {
     const release = await holdFirstSettlementAnswer(page);
     const groupLink = page.getByRole("link", { name: /Grupo Pendente/ }).first();
 
-    await loginAs(alice, { navigate: false });
-    await page.goto("/app/groups");
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: "/app/groups" });
     await groupLink.click();
     await receive(page, "20,00");
     await expect.poll(() => seed.settlementIds(group.id), { timeout: 15000 }).toHaveLength(1);
@@ -102,9 +97,7 @@ test.describe("Guest receipt", () => {
     const { alice, group, court } = await seedCourtWithGuest(seed, "Alice Corrige", "Grupo Corrigido");
     await page.route("**/rest/v1/rpc/append_settlement", (route) => route.abort("connectionfailed"), { times: 1 });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}` });
 
     await page.getByRole("button", { name: /^Recebi do convidado/ }).click();
     const sheet = page.getByTestId("group-payment-sheet");

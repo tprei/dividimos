@@ -6,8 +6,16 @@ import { validateAccountBundle, type UnlockedAccount } from "@/keys/infrastructu
 import { openCharge, sealCharge, type ChargeV1 } from "@/settlements/infrastructure/charge-format";
 import type { Charge, ChargeStatus } from "@/settlements/domain/charge";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createE2eeActor, createTestUser, withPg } from "@/test/integration-helpers";
+import { isIntegrationTestReady } from "@/test/integration-setup";
+import {
+  authenticateAs,
+  createE2eeActor,
+  createTestUser,
+  queryRows,
+  serviceClient,
+  withPg,
+} from "@/test/integration-helpers";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
 
 type Obj = Record<string, unknown>;
 
@@ -70,28 +78,13 @@ function databaseUrl(): string {
   return url;
 }
 
-function serviceClient(): SupabaseClient {
-  if (!adminClient) throw new Error("service client needs the integration environment");
-  return adminClient;
-}
-
-async function callRpc(client: SupabaseClient, fn: string, args: Obj): Promise<unknown> {
-  const { data, error } = await client.rpc(fn, args);
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
-  return data;
-}
-
 async function callObject(client: SupabaseClient, fn: string, args: Obj): Promise<Obj> {
-  return asRecord(await callRpc(client, fn, args));
+  return asRecord(await rpcOk(client, fn, args));
 }
 
 async function outcomeOf(client: SupabaseClient, fn: string, args: Obj): Promise<string> {
   const { error } = await client.rpc(fn, args);
   return error ? error.message : "ok";
-}
-
-function rowsOf(sql: string, params: unknown[] = []): Promise<Obj[]> {
-  return withPg(async (client) => (await client.query<Obj>(sql, params)).rows);
 }
 
 async function runSql(sql: string, params: unknown[]): Promise<void> {
@@ -185,19 +178,23 @@ async function confirmCharge(owner: Owner, id: string): Promise<Obj> {
 }
 
 async function cancelCharge(owner: Owner, id: string): Promise<void> {
-  await callRpc(owner.client, "cancel_vendor_charge", chargeArgs(id));
+  await rpcOk(owner.client, "cancel_vendor_charge", chargeArgs(id));
+}
+
+async function recordedCharge(owner: Owner): Promise<Sealed> {
+  const charge = await sealNewCharge(owner);
+  await recordCharge(owner, charge);
+  return charge;
 }
 
 async function pendingCharge(owner: Owner, createdAt: string): Promise<Sealed> {
-  const charge = await sealNewCharge(owner);
-  await recordCharge(owner, charge);
+  const charge = await recordedCharge(owner);
   await setCreatedAt(charge.id, createdAt);
   return charge;
 }
 
 async function receivedCharge(owner: Owner, confirmedAt: string): Promise<Sealed> {
-  const charge = await sealNewCharge(owner);
-  await recordCharge(owner, charge);
+  const charge = await recordedCharge(owner);
   await confirmCharge(owner, charge.id);
   await setConfirmedAt(charge.id, confirmedAt);
   return charge;
@@ -233,7 +230,7 @@ function setConfirmedAt(id: string, at: string): Promise<void> {
 
 async function storedCharge(id: string): Promise<Obj> {
   return itemAt(
-    await rowsOf(
+    await queryRows<Obj>(
       "select user_id, account_generation, status, ct::text as ct, created_at, confirmed_at from public.vendor_charges where id = $1",
       [id],
     ),
@@ -242,7 +239,7 @@ async function storedCharge(id: string): Promise<Obj> {
 }
 
 function chargeRowsOf(userId: string): Promise<Obj[]> {
-  return rowsOf("select id from public.vendor_charges where user_id = $1", [userId]);
+  return queryRows<Obj>("select id from public.vendor_charges where user_id = $1", [userId]);
 }
 
 async function insertFailure(params: unknown[]): Promise<{ code: unknown; constraint: unknown }> {
@@ -291,8 +288,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("returns the received row when the same charge is retried after confirmation", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
       const confirmed = await confirmCharge(owner, charge.id);
 
       const retry = await recordCharge(owner, charge);
@@ -302,8 +298,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("refuses a reused id with a different payload or account generation", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
       const otherPayload = await sealOwnedCharge(owner, charge.id, 999, "Almoço");
 
       expect(
@@ -321,8 +316,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
     it("refuses a reused id owned by another user", async () => {
       const owner = await newOwner();
       const intruder = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
       const forged = await sealOwnedCharge(intruder, charge.id, 1200, "Almoço");
 
       expect(
@@ -333,8 +327,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("refuses a retry after cancellation with charge_cancelled", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
       await cancelCharge(owner, charge.id);
 
       expect(await outcomeOf(owner.client, "record_vendor_charge", recordArgs(owner, charge))).toBe("charge_cancelled");
@@ -407,8 +400,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
   describe("confirm_vendor_charge and cancel_vendor_charge", () => {
     it("confirms a pending charge once and repeats the received row", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
 
       const first = await confirmCharge(owner, charge.id);
       expect(first).toMatchObject({ id: charge.id, status: "received" });
@@ -418,8 +410,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("refuses to confirm a cancelled charge", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
       await cancelCharge(owner, charge.id);
 
       expect(await outcomeOf(owner.client, "confirm_vendor_charge", chargeArgs(charge.id))).toBe("charge_cancelled");
@@ -429,8 +420,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
     it("reports another user's charge as not_owner on confirm and not found on cancel", async () => {
       const owner = await newOwner();
       const intruder = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
 
       expect(await outcomeOf(intruder.client, "confirm_vendor_charge", chargeArgs(charge.id))).toBe("not_owner");
       expect(await outcomeOf(intruder.client, "cancel_vendor_charge", chargeArgs(charge.id))).toBe("charge_not_found");
@@ -449,8 +439,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("refuses any wire version other than 1 and leaves the charge pending", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
       const wires: (number | null)[] = [0, 2, null];
 
       const outcomes = await Promise.all(
@@ -465,8 +454,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("cancels a pending charge idempotently and keeps its ciphertext", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
 
       await cancelCharge(owner, charge.id);
       await cancelCharge(owner, charge.id);
@@ -478,8 +466,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("refuses to cancel a received charge", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
       await confirmCharge(owner, charge.id);
 
       expect(await outcomeOf(owner.client, "cancel_vendor_charge", chargeArgs(charge.id))).toBe(
@@ -490,8 +477,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
     it("serializes a confirm racing a cancel on the same pending charge", async () => {
       const owner = await newOwner();
-      const charge = await sealNewCharge(owner);
-      await recordCharge(owner, charge);
+      const charge = await recordedCharge(owner);
 
       const { result, contention } = await forceLockContentionRace(
         databaseUrl(),
@@ -708,7 +694,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
 
   describe("schema, grants and deletion", () => {
     it("stores sealed columns and drops the clear amount and description", async () => {
-      const rows = await rowsOf(
+      const rows = await queryRows<Obj>(
         "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'vendor_charges'",
       );
       const columns = rows.map((row) => stringOf(row.column_name));
@@ -719,7 +705,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
     });
 
     it("keeps exactly the sealed constraints, all validated", async () => {
-      const rows = await rowsOf(
+      const rows = await queryRows<Obj>(
         `select conname, convalidated from pg_constraint
          where conrelid = 'public.vendor_charges'::regclass
            and conname in (
@@ -738,7 +724,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
     });
 
     it("pins the five wire signatures and results", async () => {
-      const rows = await rowsOf(
+      const rows = await queryRows<Obj>(
         `select p.proname as name,
                 pg_get_function_identity_arguments(p.oid) as args,
                 pg_get_function_result(p.oid) as result
@@ -772,7 +758,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
     });
 
     it("grants the five RPCs to authenticated only and no grant on the row serializer", async () => {
-      const rows = await rowsOf(
+      const rows = await queryRows<Obj>(
         `select p.proname as name,
                 has_function_privilege('anon', p.oid, 'EXECUTE') as anon,
                 has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
@@ -818,7 +804,7 @@ describe.skipIf(!isIntegrationTestReady)("vendor charges sealed RPCs", () => {
       const kept = await pendingCharge(other, minuteAt(0));
       await pendingCharge(owner, minuteAt(0));
 
-      await callRpc(serviceClient(), "delete_account", { p_user_id: owner.id });
+      await rpcOk(serviceClient(), "delete_account", { p_user_id: owner.id });
 
       expect(await chargeRowsOf(owner.id)).toEqual([]);
       expect(idsOf(await chargeRowsOf(other.id))).toEqual([kept.id]);

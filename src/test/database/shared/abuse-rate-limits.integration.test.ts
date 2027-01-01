@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { validateAccountBundle, type UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { sealCharge } from "@/settlements/infrastructure/charge-format";
@@ -14,6 +13,7 @@ import {
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import type { ActorPublicKey } from "@/test/e2ee-actor-keyring";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady, registerTestUser } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -25,24 +25,12 @@ import {
   expectMembershipDenied,
   expectRpcError,
   inviteArgs,
+  memberStatuses,
+  queryRows,
   rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
-}
 
 async function vendorAccount(user: TestUser): Promise<UnlockedAccount> {
   const actor = await createE2eeActor(user);
@@ -198,14 +186,11 @@ describe.skipIf(!isIntegrationTestReady)("abuse rate limits and pending invitati
     );
     expect(friendGroup.groupId).toBeTruthy();
 
-    const pendingCount = await withPg(async (client) => {
-      const result = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.group_members where user_id = $1 and status = 'invited'",
-        [victim.id],
-      );
-      return Number(result.rows[0].count);
-    });
-    expect(pendingCount).toBe(11);
+    const [pending] = await queryRows<{ count: string }>(
+      "select count(*)::text as count from public.group_members where user_id = $1 and status = 'invited'",
+      [victim.id],
+    );
+    expect(Number(pending.count)).toBe(11);
   });
 
   it("allows 30 messages per 60s in one group (refuses 31st with message_rate_limited) while another group is unaffected", async () => {
@@ -283,28 +268,14 @@ describe.skipIf(!isIntegrationTestReady)("abuse rate limits and pending invitati
       decodeMutationAck,
     );
 
-    const invitedCountBefore = await withPg(async (client) => {
-      const res = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.group_members where group_id = $1 and user_id = $2 and status = 'invited'",
-        [groupId, victim.id],
-      );
-      return Number(res.rows[0].count);
-    });
-    expect(invitedCountBefore).toBe(1);
+    expect((await memberStatuses(groupId)).get(victim.id)).toBe("invited");
 
     const bootBefore = await readFixtureBootstrap(victimClient);
     expect(bootBefore.groups.some((g) => g.group.id === groupId)).toBe(true);
 
     await rpcOk(victimClient, "block_user", { p_user_id: attacker.id });
 
-    const invitedCountAfter = await withPg(async (client) => {
-      const res = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.group_members where group_id = $1 and user_id = $2",
-        [groupId, victim.id],
-      );
-      return Number(res.rows[0].count);
-    });
-    expect(invitedCountAfter).toBe(0);
+    expect((await memberStatuses(groupId)).has(victim.id)).toBe(false);
 
     const bootAfter = await readFixtureBootstrap(victimClient);
     expect(bootAfter.groups.some((g) => g.group.id === groupId)).toBe(false);
@@ -325,14 +296,7 @@ describe.skipIf(!isIntegrationTestReady)("abuse rate limits and pending invitati
 
     await rpcOk(victimClient, "block_user", { p_user_id: attacker.id });
 
-    const membership = await withPg(async (client) => {
-      const res = await client.query<{ status: string }>(
-        "select status::text as status from public.group_members where group_id = $1 and user_id = $2",
-        [groupId, victim.id],
-      );
-      return res.rows;
-    });
-    expect(membership).toEqual([{ status: "invited" }]);
+    expect((await memberStatuses(groupId)).get(victim.id)).toBe("invited");
 
     await rpcOk(victimClient, "decline_invitation", { p_group_id: groupId });
 

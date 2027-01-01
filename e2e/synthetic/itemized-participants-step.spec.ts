@@ -33,9 +33,7 @@ test.describe("Itemized bill, with whom", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Itens" });
-    const bob = await seed.createUser({ name: "Bob Itens" });
-    await seed.createGroup(alice.id, [bob.id], "Grupo Itens A");
+    const { users: [alice, bob] } = await seed.createGroupOf("Grupo Itens A", "Alice Itens", "Bob Itens");
     await seed.createGroup(alice.id, [bob.id], "Grupo Itens B");
 
     await loginAs(alice, { navigate: false });

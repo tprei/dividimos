@@ -6,7 +6,6 @@ import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } fro
 import {
   authenticateAs,
   createE2eeActor,
-  createGroupArgs,
   createTestUsers,
   expectRpcError,
   type TestUser,
@@ -23,16 +22,7 @@ import {
 } from "@/test/chat-fixture";
 import type { SealedChatRow } from "@/groups/infrastructure/message-wire";
 import type { PageCursor } from "@/shared/kernel/page";
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
 
 async function conversation(client: SupabaseClient, groupId: string, before?: PageCursor, limit = 50) {
   return readFixtureConversation(client, groupId, { limit, message: before });
@@ -40,6 +30,11 @@ async function conversation(client: SupabaseClient, groupId: string, before?: Pa
 
 async function send(user: TestUser, groupId: string, text: string): Promise<SealedChatRow> {
   return sendFixtureMessage(user, { groupId, text });
+}
+
+async function contents(user: TestUser, seen: { messages: SealedChatRow[] }) {
+  const opened = await Promise.all(seen.messages.map((message) => openFixtureMessage(user, message)));
+  return opened.map((message) => message.content);
 }
 
 interface SeededMessage {
@@ -82,16 +77,13 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
     const seenByAna = await conversation(anaClient, groupId);
-    const openedByAna = await Promise.all(seenByAna.messages.map((message) => openFixtureMessage(ana, message)));
-    expect(openedByAna.map((message) => message.content)).toEqual(["da carol", "da ana"]);
+    expect(await contents(ana, seenByAna)).toEqual(["da carol", "da ana"]);
 
     const seenByBruno = await conversation(brunoClient, groupId);
-    const openedByBruno = await Promise.all(seenByBruno.messages.map((message) => openFixtureMessage(bruno, message)));
-    expect(openedByBruno.map((message) => message.content)).toEqual(["da carol", "do bruno", "da ana"]);
+    expect(await contents(bruno, seenByBruno)).toEqual(["da carol", "do bruno", "da ana"]);
 
     const seenByCarol = await conversation(carolClient, groupId);
-    const openedByCarol = await Promise.all(seenByCarol.messages.map((message) => openFixtureMessage(carol, message)));
-    expect(openedByCarol.map((message) => message.content)).toEqual(["da carol", "do bruno", "da ana"]);
+    expect(await contents(carol, seenByCarol)).toEqual(["da carol", "do bruno", "da ana"]);
   });
 
   it("filters before pagination with equal timestamps and hidden rows across page boundaries", async () => {
@@ -178,8 +170,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
     expect(view.lastMessage?.content).toBe("segunda");
 
     const seen = await conversation(anaClient, groupId);
-    const openedByAna = await Promise.all(seen.messages.map((message) => openFixtureMessage(ana, message)));
-    expect(openedByAna.map((message) => message.content)).toEqual(["segunda", "primeira"]);
+    expect(await contents(ana, seen)).toEqual(["segunda", "primeira"]);
   });
 
   it("chooses the latest visible preview and ignores hidden chat-only activity ordering", async () => {
@@ -215,8 +206,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — history", () =>
     expect(new Date(view.lastActivityAt!).getTime()).toBe(visibleAt.getTime());
 
     const seen = await conversation(anaClient, groupId);
-    const openedByAna = await Promise.all(seen.messages.map((message) => openFixtureMessage(ana, message)));
-    expect(openedByAna.map((message) => message.content)).toEqual(["visível"]);
+    expect(await contents(ana, seen)).toEqual(["visível"]);
     expect(seen.messagesComplete).toBe(true);
   });
 });
@@ -251,29 +241,22 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — finance and inv
 
   it("keeps invited previews empty and rejects unauthorized conversation history", async () => {
     const [ana, bruno, dave] = await createTestUsers(3);
-    const anaClient = authenticateAs(ana);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo convite" });
 
     await send(bruno, groupId, "espiou não");
 
-    const invite = await rpcOk<{ groupId: string }>(
-      anaClient,
-      "create_group",
-      await createGroupArgs(ana, "Grupo só convite", [dave.id]),
-    );
+    const inviteOnly = await createKeyedGroup({ owner: ana, accepted: [], invited: [dave], name: "Grupo só convite" });
     const daveClient = authenticateAs(dave);
 
-    const invited = await readFixtureMetadata(daveClient, invite.groupId);
+    const invited = await readFixtureMetadata(daveClient, inviteOnly);
     expect(invited.lastMessage).toBeNull();
     expect(invited.unreadCount).toBe(0);
     expect(invited.lastEventId).toBe(0);
     expect(invited.members.map(({ userId }) => userId).sort()).toEqual([ana.id, dave.id].sort());
     const boot = await readFixtureBootstrap(daveClient);
-    expect(boot.groups.find(({ group }) => group.id === invite.groupId)).toEqual(invited);
+    expect(boot.groups.find(({ group }) => group.id === inviteOnly)).toEqual(invited);
 
-    expect(await expectRpcError(Promise.resolve(conversationRpc(daveClient, conversationArgs(groupId))))).toBe(
-      "not_a_member",
-    );
+    expect(await expectRpcError(conversationRpc(daveClient, conversationArgs(groupId)))).toBe("not_a_member");
   });
 });
 
@@ -297,8 +280,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — unblock", () =>
     expect(restored.unreadCount).toBe(2);
 
     const seen = await conversation(anaClient, groupId);
-    const openedByAna = await Promise.all(seen.messages.map((message) => openFixtureMessage(ana, message)));
-    expect(openedByAna.map((message) => message.content)).toEqual(["m2", "m1"]);
+    expect(await contents(ana, seen)).toEqual(["m2", "m1"]);
   });
 
   it("renders an erased unblocked message as a tombstone and never resurrects erased text", async () => {

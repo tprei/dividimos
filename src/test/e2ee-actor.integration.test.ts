@@ -23,9 +23,9 @@ import {
   rpcDecoded,
   requireGroupRotation,
   withPg,
-  wrapsForActive,
 } from "./integration-helpers";
 import { isIntegrationTestReady } from "./integration-setup";
+import { expenseHeader } from "@/test/fixtures";
 
 const seed = new Uint8Array(32).fill(42);
 
@@ -124,16 +124,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
       clientId: crypto.randomUUID(),
       assignmentRoomId: null,
       receiptAccessKey: "1".repeat(44),
-      header: {
-        title: "Almoço",
-        occurredOn: "2026-11-26",
-        expenseType: "single_amount" as const,
-        merchantName: null,
-        totalCents: 1600,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: expenseHeader({ title: "Almoço", totalCents: 1600 }),
       payload: equalSplitPayload([ana.id, bruno.id], 1600),
     };
     const model: ExpenseFact = {
@@ -223,16 +214,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
       clientId: crypto.randomUUID(),
       receiptAccessKey: null,
       assignmentRoomId: null,
-      header: {
-        title: "Pizza",
-        occurredOn: "2026-11-26",
-        expenseType: "single_amount",
-        merchantName: null,
-        totalCents: 900,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: expenseHeader({ title: "Pizza", totalCents: 900 }),
       payload: equalSplitPayload([ana.id, bruno.id], 900),
     });
     await expect(peer.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
@@ -284,7 +266,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     await expect(owner.rotate(groupId)).resolves.toBe(2);
     await upgraded.sync(groupId);
     expect((await upgraded.wrapEpochs(groupId, [upgraded.publicKey()])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
-    expect((await wrapsForActive(owner, groupId, [carla.id])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
+    expect((await owner.wrapsForActive(groupId, [carla.id])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
     const link = await inviteLinkArgs(owner, groupId, { maxUses: 1 });
     const { token } = await rpcDecoded(owner.client, "create_invite_link", link.args, decodeInviteLink);
     const linkJoiner = await createE2eeActor(diego);

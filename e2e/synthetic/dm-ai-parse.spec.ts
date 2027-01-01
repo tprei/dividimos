@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { test, expect } from "../fixtures";
+import { test, expect, type SyntheticFixtures } from "../fixtures";
+import type { SeededUser } from "../seed-helper";
 
 const MOCK_PARSE_RESULT = {
   title: "Uber",
@@ -19,15 +20,27 @@ async function enterAiMode(page: Page) {
   await expect(page.getByRole("button", { name: "Desativar IA", exact: true })).toHaveAttribute("aria-pressed", "true");
 }
 
+async function submitUberBill(page: Page, loginAs: SyntheticFixtures["loginAs"], user: SeededUser, peerId: string) {
+  await page.route("**/api/chat/parse", async (route) => {
+    await route.fulfill({ json: MOCK_PARSE_RESULT });
+  });
+
+  await loginAs(user);
+  await page.goto(`/app/conversations/${peerId}`);
+  await page.waitForLoadState("networkidle");
+
+  await enterAiMode(page);
+  await page.getByTestId("chat-input").fill("uber 25 eu paguei");
+  await page.keyboard.press("Enter");
+}
+
 test.describe("DM AI parse", () => {
   test("sparkle toggle visually activates AI mode", async ({
     page,
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice AI" });
-    const bob = await seed.createUser({ name: "Bob AI" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob] } = await seed.createDmOf("Alice AI", "Bob AI");
 
     await loginAs(alice);
     await page.goto(`/app/conversations/${bob.id}`);
@@ -36,8 +49,6 @@ test.describe("DM AI parse", () => {
     await expect(page.getByRole("textbox", { name: "Mensagem", exact: true })).toBeVisible();
     await enterAiMode(page);
     await expect(page.getByRole("textbox", { name: "Descrever conta com IA", exact: true })).toBeFocused();
-
-    void dm;
   });
 
   test("submitting in AI mode with a mocked parse shows the draft card", async ({
@@ -45,21 +56,9 @@ test.describe("DM AI parse", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Draft AI" });
-    const bob = await seed.createUser({ name: "Bob Draft AI" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob] } = await seed.createDmOf("Alice Draft AI", "Bob Draft AI");
 
-    await page.route("**/api/chat/parse", async (route) => {
-      await route.fulfill({ json: MOCK_PARSE_RESULT });
-    });
-
-    await loginAs(alice);
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
-
-    await enterAiMode(page);
-    await page.getByTestId("chat-input").fill("uber 25 eu paguei");
-    await page.keyboard.press("Enter");
+    await submitUberBill(page, loginAs, alice, bob.id);
 
     // Loading skeleton appears briefly
     // Wait for draft card to appear
@@ -72,8 +71,6 @@ test.describe("DM AI parse", () => {
     // Both action buttons must be visible
     await expect(page.getByTestId("draft-edit-button")).toBeVisible();
     await expect(page.getByTestId("draft-confirm-button")).toBeVisible();
-
-    void dm;
   });
 
   test("the Edit button navigates to the wizard with prefilled parameters", async ({
@@ -81,21 +78,9 @@ test.describe("DM AI parse", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Edit AI" });
-    const bob = await seed.createUser({ name: "Bob Edit AI" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice Edit AI", "Bob Edit AI");
 
-    await page.route("**/api/chat/parse", async (route) => {
-      await route.fulfill({ json: MOCK_PARSE_RESULT });
-    });
-
-    await loginAs(alice);
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
-
-    await enterAiMode(page);
-    await page.getByTestId("chat-input").fill("uber 25 eu paguei");
-    await page.keyboard.press("Enter");
+    await submitUberBill(page, loginAs, alice, bob.id);
 
     await expect(page.getByTestId("chat-draft-card")).toBeVisible({
       timeout: 5000,
@@ -115,21 +100,9 @@ test.describe("DM AI parse", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Confirm AI" });
-    const bob = await seed.createUser({ name: "Bob Confirm AI" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice Confirm AI", "Bob Confirm AI");
 
-    await page.route("**/api/chat/parse", async (route) => {
-      await route.fulfill({ json: MOCK_PARSE_RESULT });
-    });
-
-    await loginAs(alice);
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
-
-    await enterAiMode(page);
-    await page.getByTestId("chat-input").fill("uber 25 eu paguei");
-    await page.keyboard.press("Enter");
+    await submitUberBill(page, loginAs, alice, bob.id);
 
     await expect(page.getByTestId("chat-draft-card")).toBeVisible({
       timeout: 5000,
@@ -168,9 +141,7 @@ test.describe("DM AI parse", () => {
     seed,
     loginAs,
   }) => {
-    const raoni = await seed.createUser({ name: "Raoni Duas" });
-    const jurema = await seed.createUser({ name: "Jurema Duas" });
-    const dm = await seed.createDmGroup(raoni, jurema);
+    const { users: [raoni, jurema], dm } = await seed.createDmOf("Raoni Duas", "Jurema Duas");
     const parsed = [
       { title: "Açaí", amountCents: 1754 },
       { title: "Pousada", amountCents: 32750 },
@@ -211,9 +182,7 @@ test.describe("DM AI parse", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Escape AI" });
-    const bob = await seed.createUser({ name: "Bob Escape AI" });
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob] } = await seed.createDmOf("Alice Escape AI", "Bob Escape AI");
 
     await loginAs(alice);
     await page.goto(`/app/conversations/${bob.id}`);
@@ -230,7 +199,5 @@ test.describe("DM AI parse", () => {
     await expect(page.getByRole("button", { name: "Adicionar", exact: true })).toBeVisible();
     await expect(input).toHaveAttribute("placeholder", "Mensagem");
     await expect(input).toHaveValue("");
-
-    void dm;
   });
 });

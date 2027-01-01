@@ -1,48 +1,36 @@
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import { isIntegrationTestReady, adminClient, unregisterTestUser } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUser,
   createTestUsers,
   decodeRpcData,
   expectRpcError,
+  queryRows,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { joinToken, removeParticipantCall } from "@/test/room-rpc";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { CreateRoomInput } from "@/rooms/domain/room";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 type Participants = CreateRoomInput["participants"];
 
-const header = {
-  title: "Almoço",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 100,
-  discountCents: 0,
-};
+const header = roomHeader("Almoço", { serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 });
 
 const items: CreateRoomInput["items"] = [
-  {
-    description: "Prato",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 2_500,
-    totalPriceCents: 2_500,
-    splitMode: "per_unit",
-  },
+  roomLine("Prato", 2_500, { quantityMilliunits: 1_000, splitMode: "per_unit" }),
 ];
-
-function joinToken(fill = "A"): string {
-  return `armj1_${fill.repeat(43)}`;
-}
 
 function participants(host: TestUser, extra: Participants = []): Participants {
   return [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }, ...extra];
@@ -71,11 +59,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     hostActor = await createE2eeActor(host);
     hostClient = authenticateAs(host);
     outsiderClient = authenticateAs(outsider);
-    anonClient = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    anonClient = anonymousVisitor();
   });
 
   it("requires authentication and the strict armj1 token shape", async () => {
@@ -130,24 +114,18 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     });
 
     expect(await ledgerCounts(host.id)).toEqual(before);
-    const {
-      rows: [claims],
-    } = await withPg((db) =>
-      db.query<{ count: number }>("select count(*)::int from public.assignment_room_claims where room_id = $1", [
-        room.roomId,
-      ]),
+    const [claims] = await queryRows<{ count: number }>(
+      "select count(*)::int from public.assignment_room_claims where room_id = $1",
+      [room.roomId],
     );
     expect(claims.count).toBe(0);
   });
 
   it("exposes no room completion or bill breakdown read functions", async () => {
-    const retired = await withPg(async (db) => {
-      const result = await db.query(
-        `select to_regprocedure('public.get_assignment_room_completion(uuid,text)') is null as completion_gone,
+    const [retired] = await queryRows(
+      `select to_regprocedure('public.get_assignment_room_completion(uuid,text)') is null as completion_gone,
                 to_regprocedure('public.assignment_room_bill_breakdown(uuid)') is null as breakdown_gone`,
-      );
-      return result.rows[0];
-    });
+    );
     expect(retired).toEqual({ completion_gone: true, breakdown_gone: true });
   });
 
@@ -160,13 +138,11 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
 
     expect(retry).toEqual(first);
     expect(retry.view.room).not.toHaveProperty("currentBill");
-    const count = await withPg(async (db) => {
-      const result = await db.query("select count(*)::int as count from public.assignment_rooms where id = $1", [
-        room.roomId,
-      ]);
-      return result.rows[0]?.count;
-    });
-    expect(count).toBe(1);
+    const [rooms] = await queryRows<{ count: number }>(
+      "select count(*)::int as count from public.assignment_rooms where id = $1",
+      [room.roomId],
+    );
+    expect(rooms?.count).toBe(1);
 
     const otherHeader = await prepareRoom(hostActor, host, {
       header: { ...header, title: "Outro" },
@@ -181,16 +157,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("keeps each line's icon in the sealed draft and the draft immutable", async () => {
-    const iconItems: CreateRoomInput["items"] = [
-      { ...items[0], icon: "pizza" },
-      {
-        description: "Guaraná",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 700,
-        totalPriceCents: 700,
-        splitMode: "per_unit",
-      },
-    ];
+    const iconItems: CreateRoomInput["items"] = [{ ...items[0], icon: "pizza" }, roomLine("Guaraná", 700)];
     const room = await prepareRoom(hostActor, host, { items: iconItems });
     const { view } = await room.send();
     expect(view.room.items.map((item) => item.icon)).toEqual(["pizza", undefined]);
@@ -291,14 +258,11 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   it("rotates join access only for the host of an open room", async () => {
     const room = await prepareRoom(hostActor, host);
     const { view: first } = await room.send();
-    const before = await withPg(async (db) => {
-      const result = await db.query<{ digest: string; topic: string }>(
-        "select encode(join_digest, 'hex') as digest, broadcast_topic as topic " +
-          "from guest_credentials.assignment_room_access where room_id = $1",
-        [room.roomId],
-      );
-      return result.rows[0];
-    });
+    const [before] = await queryRows<{ digest: string; topic: string }>(
+      "select encode(join_digest, 'hex') as digest, broadcast_topic as topic " +
+        "from guest_credentials.assignment_room_access where room_id = $1",
+      [room.roomId],
+    );
 
     expect(
       await expectRpcError(
@@ -318,15 +282,12 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     expect(rotated.room.revision).toBe(first.room.revision + 1);
     expect(rotated.room.topic).toBe(before?.topic);
 
-    const after = await withPg(async (db) => {
-      const result = await db.query<{ digest: string; seconds: number }>(
-        "select encode(join_digest, 'hex') as digest, " +
-          "extract(epoch from (join_expires_at - now()))::int as seconds " +
-          "from guest_credentials.assignment_room_access where room_id = $1",
-        [room.roomId],
-      );
-      return result.rows[0];
-    });
+    const [after] = await queryRows<{ digest: string; seconds: number }>(
+      "select encode(join_digest, 'hex') as digest, " +
+        "extract(epoch from (join_expires_at - now()))::int as seconds " +
+        "from guest_credentials.assignment_room_access where room_id = $1",
+      [room.roomId],
+    );
     expect(after?.digest).not.toBe(before?.digest);
     expect(after?.seconds).toBeGreaterThan(6 * 24 * 60 * 60);
 
@@ -347,12 +308,10 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
 
   describe("a new code for a room", () => {
     const codeInForce = async (roomId: string) => {
-      const { rows } = await withPg((db) =>
-        db.query<{ digest: string; revision: string }>(
-          "select encode(a.join_digest, 'hex') as digest, r.revision from guest_credentials.assignment_room_access a " +
-            "join public.assignment_rooms r on r.id = a.room_id where a.room_id = $1",
-          [roomId],
-        ),
+      const rows = await queryRows<{ digest: string; revision: string }>(
+        "select encode(a.join_digest, 'hex') as digest, r.revision from guest_credentials.assignment_room_access a " +
+          "join public.assignment_rooms r on r.id = a.room_id where a.room_id = $1",
+        [roomId],
       );
       return rows[0];
     };
@@ -404,11 +363,10 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     it("is refused when it was asked for before a removal that changed the code", async () => {
       const guest = { id: crypto.randomUUID(), displayName: "Bia", userId: null };
       const { roomId, seen } = await openRoom([guest]);
-      const removed = await hostClient.rpc("remove_assignment_room_participant", {
-        p_room_id: roomId,
-        p_participant_id: guest.id,
-        p_expected_revision: seen,
-        p_join_token: joinToken("D"),
+      const removed = await removeParticipantCall(hostClient, roomId, {
+        participantId: guest.id,
+        revision: seen,
+        joinToken: joinToken("D"),
       });
       expect(removed.error).toBeNull();
 
@@ -485,34 +443,29 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     if (error) throw new Error(error.message);
     unregisterTestUser(disposable.id);
 
-    const counts = await withPg(async (db) => {
-      const result = await db.query(
-        "select (select count(*) from public.assignment_rooms where id = $1)::int as rooms, " +
-          "(select count(*) from public.assignment_room_items where room_id = $1)::int as items, " +
-          "(select count(*) from public.assignment_room_participants where room_id = $1)::int as participants, " +
-          "(select count(*) from guest_credentials.assignment_room_access where room_id = $1)::int as access",
-        [room.roomId],
-      );
-      return result.rows[0];
-    });
+    const [counts] = await queryRows(
+      "select (select count(*) from public.assignment_rooms where id = $1)::int as rooms, " +
+        "(select count(*) from public.assignment_room_items where room_id = $1)::int as items, " +
+        "(select count(*) from public.assignment_room_participants where room_id = $1)::int as participants, " +
+        "(select count(*) from guest_credentials.assignment_room_access where room_id = $1)::int as access",
+      [room.roomId],
+    );
     expect(counts).toEqual({ rooms: 0, items: 0, participants: 0, access: 0 });
   });
 });
 
 async function ledgerCounts(hostId: string) {
-  const { rows } = await withPg((db) =>
-    db.query<Record<string, number>>(
-      `with fixture_groups as (select id from public.groups where creator_id = $1)
+  const [counts] = await queryRows<Record<string, number>>(
+    `with fixture_groups as (select id from public.groups where creator_id = $1)
      select (select count(*)::int from fixture_groups) as groups,
             (select count(*)::int from public.ledger_expenses where group_id in (select id from fixture_groups)) as expenses,
             (select count(*)::int from public.ledger_expense_versions where group_id in (select id from fixture_groups)) as versions,
             (select count(*)::int from public.ledger_guests where group_id in (select id from fixture_groups)) as guests,
             (select count(*)::int from public.ledger_settlements where group_id in (select id from fixture_groups)) as settlements,
             (select count(*)::int from public.ledger_membership_facts where group_id in (select id from fixture_groups)) as memberships`,
-      [hostId],
-    ),
+    [hostId],
   );
-  return rows[0];
+  return counts;
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted assignment room storage", () => {
@@ -534,12 +487,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room storage", ()
     });
     expect(room.opened.room).not.toHaveProperty("currentBill");
     expect(await ledgerCounts(ana.id)).toEqual(before);
-    const { rows } = await withPg((db) =>
-      db.query(
-        `select room_owner_key_ct is not null as owner_wrap, room_key_ct, room_key_epoch, ledger_expense_id
+    const rows = await queryRows(
+      `select room_owner_key_ct is not null as owner_wrap, room_key_ct, room_key_epoch, ledger_expense_id
        from public.assignment_rooms where id = $1`,
-        [room.roomId],
-      ),
+      [room.roomId],
     );
     expect(rows).toEqual([{ owner_wrap: true, room_key_ct: null, room_key_epoch: null, ledger_expense_id: null }]);
   });

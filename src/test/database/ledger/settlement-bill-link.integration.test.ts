@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
-import { authenticateAs, withPg, type TestUser } from "@/test/integration-helpers";
+import { anonymousVisitor, authenticateAs, queryRows, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { anonymousClient, setupLedgerFactUsers } from "@/test/rpc-ledger-facts-test-support";
+import { setupLedgerFactUsers } from "@/test/rpc-ledger-facts-test-support";
 import { settlementArgs, type SettlementResult } from "@/test/rpc-ledger-settlement-test-support";
 
 type Fact = { kind: string; settlementId?: string; bill?: { ct: string; signature: string } | null };
@@ -47,15 +47,11 @@ function settlementsOf(page: LedgerPage): Fact[] {
 }
 
 async function storedLink(settlementId: string) {
-  return withPg(
-    async (db) =>
-      (
-        await db.query<{ bill_ct: string | null; bill_signature: string | null }>(
-          "select bill_ct::text, bill_signature::text from public.ledger_settlements where id = $1",
-          [settlementId],
-        )
-      ).rows[0],
+  const [link] = await queryRows<{ bill_ct: string | null; bill_signature: string | null }>(
+    "select bill_ct::text, bill_signature::text from public.ledger_settlements where id = $1",
+    [settlementId],
   );
+  return link;
 }
 
 describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
@@ -246,7 +242,7 @@ describe.skipIf(!isIntegrationTestReady)("settlement bill link", () => {
 
   it("denies anonymous callers the new signatures", async () => {
     const groupId = await newGroup();
-    const anonymous = anonymousClient();
+    const anonymous: SupabaseClient = anonymousVisitor();
     const calls = [
       anonymous.rpc("append_settlement", linkedArgs(groupId)),
       anonymous.rpc("get_ledger_since", { ...ledgerArgs(groupId), p_fact_version: 2 }),

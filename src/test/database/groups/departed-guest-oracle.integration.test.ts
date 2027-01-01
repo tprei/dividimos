@@ -5,12 +5,17 @@ import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
-import { authenticateAs, createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
+import {
+  authenticateAs,
+  createE2eeActor,
+  createTestUsers,
+  memberStatuses,
+  queryRows,
+  type TestUser,
+} from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { referenceBalances, referenceFold } from "@/test/oracle/reference-fold";
 import type { BalanceRow } from "@/ledger/domain/balances";
-
-type TestUser = Parameters<typeof authenticateAs>[0];
 
 const preview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 400 };
 
@@ -30,22 +35,20 @@ async function versionNumbers(owner: E2eeActor, expenseId: string): Promise<numb
 
 async function oracleBalances(groupId: string, owner: E2eeActor, expenseIds: readonly string[]): Promise<BalanceRow[]> {
   const histories = await Promise.all(expenseIds.map((expenseId) => owner.history(expenseId)));
-  const memberships = await withPg((pg) =>
-    pg.query<{ seq: string; user_id: string; change: DecryptedMembership["change"]; created_at: Date }>(
-      "SELECT seq, user_id, change, created_at FROM public.ledger_membership_facts WHERE group_id = $1",
-      [groupId],
-    ),
-  );
-  const claims = await withPg((pg) =>
-    pg.query<{ seq: string; guest_id: string; user_id: string; created_at: Date }>(
-      `SELECT claimed_seq AS seq, id AS guest_id, claimed_by AS user_id, claimed_at AS created_at
+  const memberships = await queryRows<{
+    seq: string;
+    user_id: string;
+    change: DecryptedMembership["change"];
+    created_at: Date;
+  }>("SELECT seq, user_id, change, created_at FROM public.ledger_membership_facts WHERE group_id = $1", [groupId]);
+  const claims = await queryRows<{ seq: string; guest_id: string; user_id: string; created_at: Date }>(
+    `SELECT claimed_seq AS seq, id AS guest_id, claimed_by AS user_id, claimed_at AS created_at
        FROM public.ledger_guests WHERE group_id = $1 AND claimed_seq IS NOT NULL`,
-      [groupId],
-    ),
+    [groupId],
   );
   const facts: DecryptedFact[] = [
     ...histories.flatMap((history) => history.versions),
-    ...memberships.rows.map((row): DecryptedFact => ({
+    ...memberships.map((row): DecryptedFact => ({
       kind: "membership",
       seq: Number(row.seq),
       groupId,
@@ -53,7 +56,7 @@ async function oracleBalances(groupId: string, owner: E2eeActor, expenseIds: rea
       change: row.change,
       createdAt: new Date(row.created_at).toISOString(),
     })),
-    ...claims.rows.map((row): DecryptedFact => ({
+    ...claims.map((row): DecryptedFact => ({
       kind: "guest_claim",
       seq: Number(row.seq),
       groupId,
@@ -200,17 +203,10 @@ describe.skipIf(!isIntegrationTestReady)("departed member and guest balances aga
     const secondClaimant = await createE2eeActor(intruder);
     await expect(secondClaimant.claimGuest(credential)).rejects.toMatchObject({ code: "already_claimed" });
 
-    const guestRow = await withPg((pg) =>
-      pg.query<{ claimed_by: string }>("SELECT claimed_by FROM public.ledger_guests WHERE id = $1", [guestId]),
-    );
-    expect(guestRow.rows).toEqual([{ claimed_by: claimant.id }]);
-    const intruderMembership = await withPg((pg) =>
-      pg.query<{ count: number }>(
-        "SELECT count(*)::int AS count FROM public.group_members WHERE group_id = $1 AND user_id = $2",
-        [groupId, intruder.id],
-      ),
-    );
-    expect(intruderMembership.rows).toEqual([{ count: 0 }]);
+    expect(await queryRows("SELECT claimed_by FROM public.ledger_guests WHERE id = $1", [guestId])).toEqual([
+      { claimed_by: claimant.id },
+    ]);
+    expect((await memberStatuses(groupId)).get(intruder.id)).toBeUndefined();
 
     const { balances } = await expectActorsAgree([owner, firstClaimant], groupId);
     expect(sortedRows(balances)).toEqual(sortedRows(await oracleBalances(groupId, owner, [bill.expenseId])));

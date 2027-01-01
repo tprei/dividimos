@@ -7,6 +7,7 @@ import { readFixtureMetadata } from "@/test/chat-fixture";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 describe.skipIf(!isIntegrationTestReady)("encrypted assignment_room_opened event visibility", () => {
   it("keeps an announced keyed room out of the ledger activity and the group's activity time", async () => {
@@ -17,22 +18,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment_room_opened event
     const room = await openActorRoom(host, {
       hostName: ana.name,
       groupTarget: { kind: "existing", groupId },
-      header: {
-        title: "Conta do grupo",
-        occurredOn: "2026-11-27",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
-      items: [
-        {
-          description: "Pizza",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 4_500,
-          totalPriceCents: 4_500,
-          splitMode: "per_unit",
-        },
-      ],
+      header: roomHeader("Conta do grupo", { occurredOn: "2026-11-27" }),
+      items: [roomLine("Pizza", 4_500)],
     });
     const { eventId } = actorRpcValue(
       await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }),

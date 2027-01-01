@@ -4,19 +4,18 @@ import {
   createTestUsers,
   authenticateAs,
   createE2eeActor,
-  dmArgs,
   equalSplitPayload,
   expectRpcError,
+  anonymousVisitor,
+  queryRows,
   withPg,
 } from "@/test/integration-helpers";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeLedgerClaimCapability } from "@/groups/infrastructure/invite-wire";
 import { readFixtureBootstrap } from "@/test/chat-fixture";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor } from "@/test/e2ee-actor-room";
+import { prepareActorClaim, resolveActorClaim } from "@/test/e2ee-actor-claim";
+import { createDm, createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 
 describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger guest claim RPCs integration tests", () => {
@@ -32,12 +31,16 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger guest claim RPCs integr
     const third = await prepared.send();
 
     for (const dead of [first.token, second.token]) {
-      expect(await resolveLedgerClaim(dead)).toEqual({ status: "not_found" });
+      expect(await resolveActorClaim(anonymousVisitor(), dead)).toEqual({ status: "not_found" });
       expect(await expectRpcError(claimant.client.rpc("redeem_ledger_guest_claim", { p_token: dead }))).toBe(
         "invalid_token",
       );
     }
-    expect(await resolveLedgerClaim(third.token)).toMatchObject({ status: "ready", currentEpoch: 1, versionNo: 1 });
+    expect(await resolveActorClaim(anonymousVisitor(), third.token)).toMatchObject({
+      status: "ready",
+      currentEpoch: 1,
+      versionNo: 1,
+    });
     expect((await ledgerTokenRow(issue.guestId))[0]?.generation).toBe(3);
   });
 
@@ -68,21 +71,11 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger guest claim RPCs integr
 
 const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
-async function resolveLedgerClaim(token: string) {
-  return actorRpcValue(
-    await anonymousVisitor().rpc("resolve_ledger_guest_claim", { p_token: token, p_preview_version: 3 }),
-    decodeLedgerClaimCapability,
-  );
-}
-
 async function ledgerTokenRow(guestId: string) {
-  const { rows } = await withPg((pg) =>
-    pg.query<{ token_digest: Buffer; generation: number; expires_at: Date }>(
-      "SELECT token_digest, generation, expires_at FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1",
-      [guestId],
-    ),
+  return queryRows<{ token_digest: Buffer; generation: number; expires_at: Date }>(
+    "SELECT token_digest, generation, expires_at FROM guest_credentials.ledger_claim_tokens WHERE guest_id = $1",
+    [guestId],
   );
-  return rows;
 }
 
 async function guestOnBill(owner: E2eeActor, groupId: string, userIds: readonly string[]) {
@@ -119,7 +112,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     expect(ttl).toBeLessThanOrEqual(30 * 24 * 60 * 60 * 1000);
     expect((await member.client.rpc("revoke_ledger_guest_claim", { p_guest_id: guestId })).error).toBeNull();
     const reissued = await (await prepareActorClaim(member, issue)).send();
-    expect(await resolveLedgerClaim(reissued.token)).toMatchObject({ status: "ready", guestId });
+    expect(await resolveActorClaim(anonymousVisitor(), reissued.token)).toMatchObject({ status: "ready", guestId });
     expect((await ledgerTokenRow(guestId)).map(({ generation }) => generation)).toEqual([2]);
   });
 
@@ -127,7 +120,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     const [ana] = await createTestUsers(1);
     const claimant = await createE2eeActor(ana);
     for (const token of ["", "   "]) {
-      expect(await resolveLedgerClaim(token)).toEqual({ status: "not_found" });
+      expect(await resolveActorClaim(anonymousVisitor(), token)).toEqual({ status: "not_found" });
       expect(await expectRpcError(claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token }))).toBe(
         "invalid_token",
       );
@@ -140,27 +133,18 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     const [owner, claimant] = await Promise.all([ana, bob].map(createE2eeActor));
     const { guestId, expense, issue } = await guestOnBill(owner, groupId, [ana.id]);
     const stored = () =>
-      withPg(
-        async (pg) =>
-          (
-            await pg.query(
-              `SELECT v.money_ct, v.content_ct, v.signature, v.version_hash, v.participant_user_ids, v.guest_ids, e.current_version_no
+      queryRows(
+        `SELECT v.money_ct, v.content_ct, v.signature, v.version_hash, v.participant_user_ids, v.guest_ids, e.current_version_no
        FROM public.ledger_expense_versions v JOIN public.ledger_expenses e ON e.id = v.expense_id WHERE v.expense_id = $1`,
-              [expense.expenseId],
-            )
-          ).rows,
+        [expense.expenseId],
       );
     const before = await stored();
 
     const ack = await claimant.claimGuest(await (await prepareActorClaim(owner, issue)).send());
     expect(await stored()).toEqual(before);
-    const {
-      rows: [claim],
-    } = await withPg((pg) =>
-      pg.query<{ claimed_by: string; claimed_seq: string }>(
-        "SELECT claimed_by, claimed_seq::text FROM public.ledger_guests WHERE id = $1",
-        [guestId],
-      ),
+    const [claim] = await queryRows<{ claimed_by: string; claimed_seq: string }>(
+      "SELECT claimed_by, claimed_seq::text FROM public.ledger_guests WHERE id = $1",
+      [guestId],
     );
     expect(claim).toEqual({ claimed_by: bob.id, claimed_seq: String(ack.ledgerVersion) });
     const bootstrap = await readFixtureBootstrap(claimant.client);
@@ -216,12 +200,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     );
     expect(await ledgerTokenRow(guestId)).toEqual(credential);
     expect(await owner.history(expense.expenseId)).toEqual(before);
-    const { rows } = await withPg((pg) =>
-      pg.query(
-        `SELECT (SELECT claimed_by FROM public.ledger_guests WHERE id = $1) AS claimed_by,
+    const rows = await queryRows(
+      `SELECT (SELECT claimed_by FROM public.ledger_guests WHERE id = $1) AS claimed_by,
         EXISTS (SELECT 1 FROM public.group_members WHERE group_id = $2 AND user_id = $3) AS member`,
-        [guestId, groupId, bruno.id],
-      ),
+      [guestId, groupId, bruno.id],
     );
     expect(rows).toEqual([{ claimed_by: null, member: false }]);
     const ack = actorRpcValue(
@@ -234,10 +216,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
   it("lets the other DM partner claim a DM guest and refuses an outsider", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     const [owner, partner] = await Promise.all([ana, bruno].map(createE2eeActor));
-    const { groupId } = actorRpcValue(
-      await owner.client.rpc("get_or_create_dm", await dmArgs(ana, bruno.id)),
-      decodeMutationAck,
-    );
+    const groupId = await createDm(ana, bruno.id);
     const { guestId, issue } = await guestOnBill(owner, groupId, [ana.id]);
     const credential = await (await prepareActorClaim(owner, issue)).send();
     expect(

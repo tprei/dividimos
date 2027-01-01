@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
 import { settlementsOf } from "@/ledger/domain/ledger-views";
 import type { LedgerFact } from "@/test/ledger-model";
 import { FOLD_VERSION } from "@/ledger/infrastructure/ledger-cache";
@@ -12,31 +10,33 @@ import {
   authenticateAs,
   createE2eeActor,
   createTestUsers,
-  dmArgs,
   expectRpcError,
-  rpcDecoded,
-  withPg,
+  queryRows,
 } from "@/test/integration-helpers";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } from "@/test/e2ee-actor-fixtures";
+import {
+  createDm,
+  createKeyedGroup,
+  expenseFact,
+  lunchExpense,
+  payment,
+  paymentFact,
+} from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, openActorGroupMetadata } from "@/test/e2ee-actor-rpc";
+import { rpcErrorCode } from "@/test/e2ee-rpc-test-support";
 
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
+async function lunchGroup() {
+  const [ana, bruno, carla] = await createTestUsers(3);
+  const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
+  const [owner, debtor, bystander] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
+  const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
+  await owner.createExpense(lunch);
+  return { ana, bruno, carla, groupId, owner, debtor, bystander, actors: [owner, debtor, bystander], lunch };
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted settlements: creditor and debtor paths", () => {
   it("lets the creditor record a payment, replay it, and void it to restore the debt", async () => {
-    const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
-    const actors = [owner, debtor, bystander];
-    const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
-    await owner.createExpense(lunch);
+    const { ana, bruno, groupId, owner, actors, lunch } = await lunchGroup();
 
     const pay = payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 500 });
     const { ledgerVersion } = await owner.recordSettlement(pay);
@@ -126,11 +126,7 @@ describe.skipIf(!isIntegrationTestReady)(
     it("refuses payments past the debt between members who owe nothing, and from a non-member", async () => {
       const [ana, bruno, carla, outsider] = await createTestUsers(4);
       const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-      const [owner, debtor, bystander] = await Promise.all([
-        createE2eeActor(ana),
-        createE2eeActor(bruno),
-        createE2eeActor(carla),
-      ]);
+      const [owner, debtor, bystander] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
       const actors = [owner, debtor, bystander];
       const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
       await owner.createExpense(lunch);
@@ -169,12 +165,7 @@ describe.skipIf(!isIntegrationTestReady)("settlement RPCs — group lifecycle gu
   it("rejects evicting the DM counterparty from a dm with cannot_leave_dm", async () => {
     const [dmCreator, dmCounterparty] = await createTestUsers(2);
     const owner = await createE2eeActor(dmCreator);
-    const { groupId } = await rpcDecoded(
-      owner.client,
-      "get_or_create_dm",
-      await dmArgs(dmCreator, dmCounterparty.id),
-      decodeMutationAck,
-    );
+    const groupId = await createDm(dmCreator, dmCounterparty.id);
     await expect(
       rpcErrorCode(owner.client, "remove_member", { p_group_id: groupId, p_user_id: dmCounterparty.id }),
     ).resolves.toBe("cannot_leave_dm");
@@ -210,11 +201,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
   it("records a payment once, acknowledges replays without appending, and voids it once", async () => {
     const [ana, bruno, carla, outsider] = await createTestUsers(4);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
+    const [owner, debtor, bystander] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
     const actors = [owner, debtor, bystander];
     const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
     await owner.createExpense(lunch);
@@ -272,16 +259,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
   });
 
   it("denies an overpay before send, folds a stored overpay as invalid, and refuses to void it", async () => {
-    const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
-    const actors = [owner, debtor, bystander];
-    const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
-    await owner.createExpense(lunch);
+    const { ana, bruno, groupId, owner, debtor, actors, lunch } = await lunchGroup();
     const base: LedgerFact[] = [expenseFact(lunch)];
     await expectActorsAgree(actors, groupId, base);
 
@@ -320,16 +298,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
   });
 
   it("folds a stored zero amount as invalid and rejects it at confirmation", async () => {
-    const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
-    const actors = [owner, debtor, bystander];
-    const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
-    await owner.createExpense(lunch);
+    const { ana, bruno, groupId, owner, debtor, actors, lunch } = await lunchGroup();
 
     const zero = payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 0 });
     await expect(debtor.recordSettlement(zero)).rejects.toMatchObject({ code: "fact_rejected" });
@@ -341,16 +310,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
   });
 
   it("moves balances to the crossing net when an override pays beyond the debt", async () => {
-    const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
-    const actors = [owner, debtor, bystander];
-    const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
-    await owner.createExpense(lunch);
+    const { ana, bruno, groupId, debtor, actors, lunch } = await lunchGroup();
 
     const crossing = payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 1000 });
     await debtor.recordSettlement({ ...crossing, allowOverpay: true });
@@ -362,16 +322,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
   });
 
   it("refuses a payment at zero balance without override and accepts it with override", async () => {
-    const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
-    const actors = [owner, debtor, bystander];
-    const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
-    await owner.createExpense(lunch);
+    const { ana, bruno, groupId, debtor, actors, lunch } = await lunchGroup();
 
     const settle = payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 800 });
     await debtor.recordSettlement(settle);
@@ -392,15 +343,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replay
 
 describe.skipIf(!isIntegrationTestReady)("encrypted settlements: former members and the history latch", () => {
   it("freezes a departed member's net: preflight refuses the void, the fold rejects a stored void, departed writes fail", async () => {
-    const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
-    const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
-    await owner.createExpense(lunch);
+    const { ana, bruno, groupId, owner, debtor, bystander, lunch } = await lunchGroup();
     const pay = payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 800 });
     await debtor.recordSettlement(pay);
     const voidOf = { groupId, settlementId: pay.settlementId };
@@ -437,9 +380,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: former members 
     const deleted = await owner.client.rpc("delete_group", { p_group_id: quiet });
     expect(deleted.error).toBeNull();
     expect(deleted.data).toEqual({ groupId: quiet });
-    const { rows } = await withPg((client) =>
-      client.query<{ count: number }>("select count(*)::int as count from public.groups where id = $1", [quiet]),
-    );
+    const rows = await queryRows<{ count: number }>("select count(*)::int as count from public.groups where id = $1", [
+      quiet,
+    ]);
     expect(rows[0].count).toBe(0);
 
     const withValid = await createKeyedGroup({ owner: ana, accepted: [bruno] });
@@ -472,11 +415,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: detail reads an
   it("keeps an older payment's detail in every member's fold past the recent bound, then voided", async () => {
     const [ana, bruno, carla, pending, outsider] = await createTestUsers(5);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla], invited: [pending] });
-    const [owner, debtor, bystander] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-    ]);
+    const [owner, debtor, bystander] = await Promise.all([ana, bruno, carla].map(createE2eeActor));
     const actors = [owner, debtor, bystander];
     const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
     await owner.createExpense(lunch);
@@ -599,12 +538,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: detail reads an
   it("serves the settled detail to a third member and refuses a nonmember's reads and writes", async () => {
     const [ana, bruno, carla, outsider] = await createTestUsers(4);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
-    const [owner, debtor, bystander, stranger] = await Promise.all([
-      createE2eeActor(ana),
-      createE2eeActor(bruno),
-      createE2eeActor(carla),
-      createE2eeActor(outsider),
-    ]);
+    const [owner, debtor, bystander, stranger] = await Promise.all([ana, bruno, carla, outsider].map(createE2eeActor));
     const actors = [owner, debtor, bystander];
     const lunch = lunchExpense(groupId, [ana.id, bruno.id]);
     await owner.createExpense(lunch);

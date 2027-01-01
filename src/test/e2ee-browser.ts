@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { vi } from "vitest";
 import "@/account/application/connect-contexts";
 import { fromBase64Url } from "@/shared/kernel/bytes";
 import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
@@ -10,8 +11,53 @@ import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Database } from "@/shared/backend/database";
+import { startNewSession } from "@/shared/backend/session";
+import { browser } from "./actor-browser";
 import type { E2eeActor } from "./e2ee-actor";
-import type { TestUser } from "./integration-helpers";
+import { createE2eeActor, type TestUser } from "./integration-helpers";
+
+/** Gives the app code a window of its own: an empty storage and the address `history.replaceState` last set. */
+export function openBrowser() {
+  let location = new URL("http://localhost:3100");
+  const items = new Map<string, string>();
+  const localStorage: Storage = {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => [...items.keys()][index] ?? null,
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    setItem: (key, value) => {
+      items.set(key, value);
+    },
+  };
+  const window = {
+    localStorage,
+    get location() {
+      return location;
+    },
+    history: {
+      state: null,
+      replaceState: (_state: unknown, _title: string, url: string) => {
+        location = new URL(url, location);
+      },
+    },
+  };
+  vi.stubGlobal("window", window);
+  return window;
+}
+
+/** From here on the app code runs as `user`. The caller mocks `@/shared/backend/rpc` with `browserRpc`. */
+export async function signInBrowser(user: TestUser): Promise<E2eeActor> {
+  startNewSession();
+  browser.client = await browserSession(user);
+  const actor = await createE2eeActor(user);
+  await enterBrowserAs(actor);
+  return actor;
+}
 
 /** A client holding the user's current auth session, the way the signed-in app's client does. */
 export async function browserSession(user: TestUser): Promise<SupabaseClient<Database>> {

@@ -1,3 +1,4 @@
+import { memberStatuses, wrapEpochs } from "../database-reads";
 import { loginInContext, test, expect } from "../fixtures";
 import { answerGoogleSignIn } from "../google-sign-in";
 import { loseNextAnswer } from "../lost-answer";
@@ -33,7 +34,7 @@ test.describe("Invite links carry the group keyring", () => {
     expect(sent.filter((request) => request.includes(link.hash.slice(1)))).toEqual([]);
   });
 
-  test("a joiner opens the link's keyring and keeps their own wraps", async ({ context, page, seed, adminClient }) => {
+  test("a joiner opens the link's keyring and keeps their own wraps", async ({ context, page, seed }) => {
     const ana = await seed.createUser({ name: "Ana Chaveiro" });
     const bruno = await seed.createUser({ name: "Bruno Pelo Link" });
     const group = await seed.createGroup(ana.id, [], "Grupo com chaveiro");
@@ -52,12 +53,7 @@ test.describe("Invite links carry the group keyring", () => {
     await page.getByRole("button", { name: "Entrar no grupo" }).click();
     await page.waitForURL(new RegExp(`/app/groups/${group.id}`), { timeout: 15000 });
 
-    const { data: wraps } = await adminClient
-      .from("keyring_wraps")
-      .select("epoch")
-      .eq("group_id", group.id)
-      .eq("recipient_id", bruno.id);
-    expect(wraps).toEqual([{ epoch: 1 }]);
+    expect(await wrapEpochs(seed, group.id, bruno.id)).toEqual([1]);
     expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(linkKey);
 
     await context.close();
@@ -66,7 +62,6 @@ test.describe("Invite links carry the group keyring", () => {
   test("a joiner without the fragment is asked for the complete link", async ({
     seed,
     newSession,
-    adminClient,
   }) => {
     const ana = await seed.createUser({ name: "Ana Sem Fragmento" });
     const bruno = await seed.createUser({ name: "Bruno Sem Fragmento" });
@@ -80,12 +75,7 @@ test.describe("Invite links carry the group keyring", () => {
     ).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole("button", { name: "Entrar no grupo" })).not.toBeVisible();
 
-    const { data: membership } = await adminClient
-      .from("group_members")
-      .select("status")
-      .eq("group_id", group.id)
-      .eq("user_id", bruno.id);
-    expect(membership).toEqual([]);
+    expect(await memberStatuses(seed, group.id, bruno.id)).toEqual([]);
 
     await context.close();
   });
@@ -93,7 +83,6 @@ test.describe("Invite links carry the group keyring", () => {
   test("a first-time joiner gets account keys before entering a keyringed group", async ({
     seed,
     newSession,
-    adminClient,
   }) => {
     const ana = await seed.createUser({ name: "Ana Estreia" });
     const bruno = await seed.createUser({ name: "Bruno Estreante", onboarded: false });
@@ -105,19 +94,7 @@ test.describe("Invite links carry the group keyring", () => {
     await page.goto(`/join/${token}#${linkKey}`);
     await page.getByRole("button", { name: "Entrar no grupo" }).click();
 
-    await expect
-      .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("keyring_wraps")
-            .select("epoch")
-            .eq("group_id", group.id)
-            .eq("recipient_id", bruno.id);
-          return data;
-        },
-        { timeout: 15000 },
-      )
-      .toEqual([{ epoch: 1 }]);
+    await expect.poll(() => wrapEpochs(seed, group.id, bruno.id), { timeout: 15000 }).toEqual([1]);
 
     await context.close();
   });
@@ -174,7 +151,6 @@ test.describe("Invite links carry the group keyring", () => {
   test("an account switch starts over and a replayed return asks for the link again", async ({
     seed,
     newSession,
-    adminClient,
   }) => {
     const ana = await seed.createUser({ name: "Ana Troca" });
     const bruno = await seed.createUser({ name: "Bruno Troca" });
@@ -193,11 +169,6 @@ test.describe("Invite links carry the group keyring", () => {
     await expect(page.getByRole("heading", { name: "Abra o convite de novo" })).toBeVisible({ timeout: 10000 });
     expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(linkKey);
 
-    const { data: wraps } = await adminClient
-      .from("keyring_wraps")
-      .select("epoch")
-      .eq("group_id", group.id)
-      .eq("recipient_id", carla.id);
-    expect(wraps).toEqual([]);
+    expect(await wrapEpochs(seed, group.id, carla.id)).toEqual([]);
   });
 });

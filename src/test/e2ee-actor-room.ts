@@ -1,9 +1,8 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { HostRoomView } from "@/rooms/domain/room-bill";
 import { ROOM_TICKS_PER_UNIT } from "@/rooms/domain/claim-ticks";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { randomBytes } from "@/keys/infrastructure/hash";
+import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import {
   type RoomBillIndex,
@@ -13,71 +12,29 @@ import {
   type RoomLedgerCompletion,
   type RoomView,
 } from "@/rooms/domain/room";
-import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type { Database } from "@/shared/backend/database";
-import type { E2eeActor } from "./e2ee-actor";
+import type { E2eeActor, PreparedRoomFinalize, RoomVersionInput } from "./e2ee-actor";
 import { actorRpcValue } from "./e2ee-actor-rpc";
-
-function randomRoomToken(): string {
-  return `armj1_${toBase64Url(randomBytes(32))}`;
-}
-
-function randomMemberToken(): string {
-  return `armm1_${toBase64Url(randomBytes(32))}`;
-}
+import { anonymousVisitor, createE2eeActor, type TestUser } from "./integration-helpers";
+import {
+  closeRoomCall,
+  enterRoomCall,
+  itemClaimsCall,
+  joinRoomCall,
+  randomJoinToken,
+  randomMemberToken,
+  sealedRoomView,
+} from "./room-rpc";
 
 // Sealed person names must be non-empty.
 const DEFAULT_ACTOR_NAME = "Participante";
 
-async function sealActorSlot(roomId: string, key: CryptoKey, displayName: string) {
-  const participantId = crypto.randomUUID();
-  const person = await sealRoomPerson({
-    roomId,
-    slotId: participantId,
-    key,
-    person: { v: 1, displayName, avatarUrl: null },
-  });
-  return { participantId, personCt: toPgBytea(person) };
-}
-
-async function joinActorRoom(
-  client: SupabaseClient<Database>,
-  input: {
-    roomId: string;
-    joinToken: string;
-    memberToken: string;
-    key: CryptoKey;
-    displayName: string;
-  },
-): Promise<RoomView> {
-  const slot = await sealActorSlot(input.roomId, input.key, input.displayName);
-  const wire = actorRpcValue(
-    await client.rpc("join_assignment_room", {
-      p_room_id: input.roomId,
-      p_join_token: input.joinToken,
-      p_member_token: input.memberToken,
-      p_participant_id: slot.participantId,
-      p_person_ct: slot.personCt,
-    }),
-    decodeSealedRoomView,
-  );
-  return openSealedRoomView(wire, input.key);
-}
-
-export function anonymousVisitor(): SupabaseClient<Database> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("an anonymous visitor needs the Supabase URL and anon key");
-  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
 export async function prepareActorKeyedRoom(actor: E2eeActor, input: CreateRoomInput) {
   const roomId = crypto.randomUUID();
-  const joinToken = randomRoomToken();
+  const joinToken = randomJoinToken();
   const { roomKey, ownerKeyCt, groupRoomKey } = await actor.sealRoomKey({
     roomId,
     groupId: input.groupTarget.kind === "existing" ? input.groupTarget.groupId : undefined,
@@ -91,8 +48,77 @@ export async function prepareActorKeyedRoom(actor: E2eeActor, input: CreateRoomI
     roomKey,
     groupRoomKey,
     async send(): Promise<{ view: RoomView; roomKey: Uint8Array }> {
-      const wire = actorRpcValue(await actor.client.rpc("create_assignment_room", args), decodeSealedRoomView);
+      const wire = await sealedRoomView(actor.client.rpc("create_assignment_room", args));
       return { view: await openSealedRoomView(wire, await importAeadKey(roomKey)), roomKey };
+    },
+  };
+}
+
+/** The arguments of a room `host` is about to create, with the host first among the participants. */
+export async function prepareHostRoom(
+  host: TestUser,
+  { named = [], ...input }: Omit<CreateRoomInput, "participants"> & { named?: CreateRoomInput["participants"] },
+) {
+  return prepareActorKeyedRoom(await createE2eeActor(host), {
+    ...input,
+    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }, ...named],
+  });
+}
+
+/** `prepareRoomFinalize` input for a bill the host paid alone. */
+export function hostPays(room: { roomKey: Uint8Array }, view: HostRoomView, amountCents: number) {
+  return { view, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents }] };
+}
+
+type RoomBillWrite = {
+  room: { roomId: string; roomKey: Uint8Array };
+  prepared: PreparedRoomFinalize;
+  groupId: string;
+  expectedVersionNo?: number;
+};
+
+/** The version that deletes a finalized bill: the sealed bill keeps its header and loses every line. */
+export function roomDeletion({ room, prepared, groupId, expectedVersionNo }: RoomBillWrite): RoomVersionInput {
+  return {
+    roomId: room.roomId,
+    roomKey: room.roomKey,
+    participantIndexes: [],
+    bill: {
+      ...prepared.bill,
+      items: [],
+      itemAssignments: null,
+      participants: [],
+      shares: [],
+      payers: [],
+      totalCents: 0,
+    },
+    write: {
+      kind: "lifecycle",
+      lifecycle: "deleted",
+      input: { groupId, expenseId: room.roomId, ...(expectedVersionNo === undefined ? {} : { expectedVersionNo }) },
+    },
+  };
+}
+
+/** The version that only renames a finalized bill. */
+export function roomRetitle(
+  title: string,
+  { room, prepared, groupId, expectedVersionNo }: RoomBillWrite & { expectedVersionNo: number },
+): RoomVersionInput {
+  return {
+    roomId: room.roomId,
+    roomKey: room.roomKey,
+    participantIndexes: prepared.participantIndexes,
+    bill: { ...prepared.bill, title },
+    write: {
+      kind: "edit",
+      input: {
+        groupId,
+        expenseId: room.roomId,
+        expectedVersionNo,
+        header: { ...prepared.header, title },
+        payload: prepared.payload,
+      },
     },
   };
 }
@@ -109,10 +135,10 @@ export async function closedActorRoom(
     groupTarget: AssignmentGroupTarget;
     accounts: readonly E2eeActor[];
     guests: readonly string[];
-    anon: SupabaseClient<Database>;
   },
 ) {
-  const room = await prepareActorKeyedRoom(host, {
+  const room = await openActorRoom(host, {
+    hostName: input.hostName,
     groupTarget: input.groupTarget,
     header: {
       title: "Rodízio",
@@ -130,52 +156,23 @@ export async function closedActorRoom(
         splitMode: "per_unit",
       },
     ],
-    participants: [{ id: crypto.randomUUID(), displayName: input.hostName, userId: host.userId }],
   });
-  const { view } = await room.send();
-  const key = await importAeadKey(room.roomKey);
-  const participantIds = [view.room.selfParticipantId];
-  const memberTokens: string[] = [];
-  const joiners = [
-    ...input.accounts.map(({ client }) => ({ client, displayName: DEFAULT_ACTOR_NAME })),
-    ...input.guests.map((displayName) => ({ client: input.anon, displayName })),
-  ];
-  for (const { client, displayName } of joiners) {
-    const token = `armm1_${toBase64Url(randomBytes(32))}`;
-    const joined = await joinActorRoom(client, {
-      roomId: room.roomId,
-      joinToken: room.joinToken,
-      memberToken: token,
-      key,
-      displayName,
-    });
-    participantIds.push(joined.room.selfParticipantId);
-    memberTokens.push(token);
-  }
-  const [item] = view.room.items;
-  const claimedWire = actorRpcValue(
-    await host.client.rpc("set_assignment_room_item_claims", {
-      p_room_id: room.roomId,
-      p_item_id: item.id,
-      p_expected_item_revision: item.revision,
-      p_claims: participantIds.map((participantId) => ({
-        participantId,
-        ticks: ROOM_TICKS_PER_UNIT / participantIds.length,
-      })),
-    }),
-    decodeSealedRoomView,
+  const [pizza] = room.opened.room.items;
+  const joined: ActorRoomSlot[] = [];
+  for (const { client } of input.accounts) joined.push(await room.join(client));
+  for (const displayName of input.guests) joined.push(await room.join(anonymousVisitor(), displayName));
+  const participantIds = [room.hostParticipantId, ...joined.map(({ participantId }) => participantId)];
+  const { roomId, roomKey } = room;
+  const claimed = await sealedRoomView(
+    itemClaimsCall(
+      host.client,
+      roomId,
+      pizza,
+      participantIds.map((participantId) => ({ participantId, ticks: ROOM_TICKS_PER_UNIT / participantIds.length })),
+    ),
   );
-  const claimed = await openSealedRoomView(claimedWire, key);
-  const closedWire = actorRpcValue(
-    await host.client.rpc("close_assignment_room", {
-      p_room_id: room.roomId,
-      p_expected_revision: claimed.room.revision,
-    }),
-    decodeSealedRoomView,
-  );
-  const closed = await openSealedRoomView(closedWire, key);
-  if (closed.role !== "host") throw new Error("expected the host view of the closed room");
-  return { roomId: room.roomId, roomKey: room.roomKey, memberTokens, view: closed };
+  room.track(await openSealedRoomView(claimed, await importAeadKey(roomKey)));
+  return { roomId, roomKey, memberTokens: joined.map(({ memberToken }) => memberToken), view: await room.close() };
 }
 
 export type ActorRoomSlot = { participantId: string; memberToken: string };
@@ -233,21 +230,13 @@ export async function openActorRoom(
     track,
     async join(client: SupabaseClient<Database>, displayName = DEFAULT_ACTOR_NAME): Promise<ActorRoomSlot> {
       const memberToken = randomMemberToken();
-      const joined = track(await joinActorRoom(client, { roomId, joinToken, memberToken, key, displayName }));
+      const wire = await sealedRoomView(joinRoomCall(client, prepared, { memberToken, displayName }));
+      const joined = track(await openSealedRoomView(wire, key));
       return { participantId: joined.room.selfParticipantId, memberToken };
     },
     async enter(client: SupabaseClient<Database>, displayName = DEFAULT_ACTOR_NAME): Promise<ActorRoomSlot> {
       const memberToken = randomMemberToken();
-      const slot = await sealActorSlot(roomId, key, displayName);
-      const wire = actorRpcValue(
-        await client.rpc("enter_group_assignment_room", {
-          p_room_id: roomId,
-          p_member_token: memberToken,
-          p_participant_id: slot.participantId,
-          p_person_ct: slot.personCt,
-        }),
-        decodeSealedRoomView,
-      );
+      const wire = await sealedRoomView(enterRoomCall(client, prepared, { memberToken, displayName }));
       const entered = track(await openSealedRoomView(wire, key));
       return { participantId: entered.room.selfParticipantId, memberToken };
     },
@@ -255,28 +244,13 @@ export async function openActorRoom(
       itemIndex: number,
       claims: ReadonlyArray<{ participantId: string; ticks: number }>,
     ): Promise<HostRoomView> {
-      const item = snapshot.items[itemIndex];
-      const wire = actorRpcValue(
-        await host.client.rpc("set_assignment_room_item_claims", {
-          p_room_id: roomId,
-          p_item_id: item.id,
-          p_expected_item_revision: item.revision,
-          p_claims: claims.map(({ participantId, ticks }) => ({ participantId, ticks })),
-        }),
-        decodeSealedRoomView,
-      );
+      const wire = await sealedRoomView(itemClaimsCall(host.client, roomId, snapshot.items[itemIndex], claims));
       const claimed = track(await openSealedRoomView(wire, key));
       if (claimed.role !== "host") throw new Error("expected the host view of the claimed room");
       return claimed;
     },
     async close(): Promise<HostRoomView> {
-      const wire = actorRpcValue(
-        await host.client.rpc("close_assignment_room", {
-          p_room_id: roomId,
-          p_expected_revision: snapshot.revision,
-        }),
-        decodeSealedRoomView,
-      );
+      const wire = await sealedRoomView(closeRoomCall(host.client, roomId, snapshot.revision));
       const closed = track(await openSealedRoomView(wire, key));
       if (closed.role !== "host") throw new Error("expected the host view of the closed room");
       return closed;

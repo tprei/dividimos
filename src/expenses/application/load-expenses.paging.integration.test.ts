@@ -16,7 +16,7 @@ import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, queryRows } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { WireIssue } from "@/shared/kernel/wire";
@@ -101,14 +101,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted my-expenses paging", () => {
       }
     }
     // Server DEFAULT now() reads wall-clock time, which can step backwards between RPCs.
-    const newestFirst = await withPg(async (db) =>
-      (
-        await db.query<{ id: string }>(
-          "select id::text as id from public.ledger_expenses where id = any($1::uuid[]) order by created_at desc, id desc",
-          [involved],
-        )
-      ).rows.map((row) => row.id),
-    );
+    const newestFirst = (
+      await queryRows<{ id: string }>(
+        "select id::text as id from public.ledger_expenses where id = any($1::uuid[]) order by created_at desc, id desc",
+        [involved],
+      )
+    ).map((row) => row.id);
 
     await signIn(anaActor);
     await unlock(anaActor);

@@ -9,6 +9,23 @@ export const RECEIPT_PHOTO = {
   ),
 };
 
+export interface ReceiptItem {
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents: number;
+}
+
+export function receiptFrom(merchant: string, items: ReceiptItem[]) {
+  return {
+    merchant,
+    items: items.map((item) => ({ ...item, splitMode: "per_unit" })),
+    printedSubtotalCents: 0,
+    adjustments: [],
+    totalCents: items.reduce((sum, item) => sum + item.totalCents, 0),
+  };
+}
+
 export async function scanReceipt(page: Page, path: string, receipt: object): Promise<void> {
   await page.route("**/api/receipt/ocr", (route) => route.fulfill({ json: receipt }));
   await page.goto(path);

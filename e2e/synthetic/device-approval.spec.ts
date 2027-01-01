@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import type { SeedHelper, SeededUser } from "../seed-helper";
-import { test, expect } from "../fixtures";
+import { test, expect, type SyntheticFixtures } from "../fixtures";
 
 const OTHER_DEVICE = "Aprovar em outro aparelho";
 const WAITING_TITLE = "Aprove no outro aparelho";
@@ -57,6 +57,19 @@ async function mountApprover(page: Page): Promise<void> {
   });
 }
 
+async function openApprovalDevices(seed: SeedHelper, newSession: SyntheticFixtures["newSession"], user: SeededUser) {
+  const approver = await registeredApprover(seed, user);
+  const requester = await seed.createDeviceSession(user);
+  const { page: approverPage } = await newSession(approver);
+  await mountApprover(approverPage);
+  const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+  return { approver, requester, approverPage, requesterPage };
+}
+
+function consumeApproval(seed: SeedHelper, requester: SeededUser, requestId: string) {
+  return seed.sessionClient(requester).rpc("consume_device_approval", { p_request_id: requestId });
+}
+
 async function sharedCode(requesterPage: Page, dialog: Locator): Promise<string> {
   await expect.poll(() => readCode(dialog), { timeout: 30000 }).toHaveLength(6);
   await expect.poll(() => readCode(requesterPage), { timeout: 30000 }).toHaveLength(6);
@@ -71,13 +84,8 @@ test.describe("Device approval", () => {
     newSession,
   }) => {
     test.setTimeout(120_000);
-    const ana = await seed.createUser({ name: "Ana Aprova" });
-    const group = await seed.createGroup(ana.id, [], "Grupo aprovado");
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { users: [ana], group } = await seed.createGroupOf("Grupo aprovado", "Ana Aprova");
+    const { requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await requesterPage.goto(`/auth/unlock?next=/app/groups/${group.id}`);
     const start = requesterPage.getByRole("button", { name: OTHER_DEVICE });
@@ -138,11 +146,7 @@ test.describe("Device approval", () => {
   }) => {
     test.setTimeout(120_000);
     const ana = await seed.createUser({ name: "Ana Cancela" });
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { approver, requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage);
     const listed = await createdRequest(seed, approver);
@@ -156,9 +160,7 @@ test.describe("Device approval", () => {
     expect(await pendingRequests(seed, approver)).toEqual([]);
     expect(await seed.deviceRowFor(requester)).toBeNull();
 
-    const { data: outcome } = await seed
-      .sessionClient(requester)
-      .rpc("consume_device_approval", { p_request_id: listed[0].id });
+    const { data: outcome } = await consumeApproval(seed, requester, listed[0].id);
     expect(outcome).toEqual({ status: "cancelled", sealedBundle: null });
     const { error: lateError } = await seed
       .sessionClient(approver)
@@ -176,11 +178,7 @@ test.describe("Device approval", () => {
   }) => {
     test.setTimeout(120_000);
     const ana = await seed.createUser({ name: "Ana Atrasada" });
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { approver, requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage);
     const listed = await createdRequest(seed, approver);
@@ -212,9 +210,7 @@ test.describe("Device approval", () => {
     await expect(approverPage.getByRole("button", { name: /^Notificações/ })).not.toHaveAccessibleName(/pendente/);
     await expect(requesterPage.getByRole("button", { name: OTHER_DEVICE })).toBeVisible({ timeout: 15000 });
     expect(await seed.deviceRowFor(requester)).toBeNull();
-    const { data: outcome } = await seed
-      .sessionClient(requester)
-      .rpc("consume_device_approval", { p_request_id: listed[0].id });
+    const { data: outcome } = await consumeApproval(seed, requester, listed[0].id);
     expect(outcome).toEqual({ status: "cancelled", sealedBundle: null });
   });
 
@@ -224,11 +220,7 @@ test.describe("Device approval", () => {
   }) => {
     test.setTimeout(120_000);
     const ana = await seed.createUser({ name: "Ana Recusa" });
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { approver, requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage);
     const listed = await createdRequest(seed, approver);
@@ -248,9 +240,7 @@ test.describe("Device approval", () => {
 
     expect(await pendingRequests(seed, approver)).toEqual([]);
     expect(await seed.deviceRowFor(requester)).toBeNull();
-    const { data: outcome } = await seed
-      .sessionClient(requester)
-      .rpc("consume_device_approval", { p_request_id: listed[0].id });
+    const { data: outcome } = await consumeApproval(seed, requester, listed[0].id);
     expect(outcome).toEqual({ status: "declined", sealedBundle: null });
   });
 
@@ -261,11 +251,7 @@ test.describe("Device approval", () => {
   }) => {
     test.setTimeout(120_000);
     const ana = await seed.createUser({ name: "Ana Diverge" });
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { approver, requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage);
     const listed = await createdRequest(seed, approver);
@@ -282,9 +268,7 @@ test.describe("Device approval", () => {
     expect(await readCode(dialog)).toBe("");
 
     await expect(requesterPage.getByRole("heading", { name: WAITING_TITLE })).toBeVisible();
-    const { data: outcome } = await seed
-      .sessionClient(requester)
-      .rpc("consume_device_approval", { p_request_id: listed[0].id });
+    const { data: outcome } = await consumeApproval(seed, requester, listed[0].id);
     expect(outcome).toEqual({ status: "pending", sealedBundle: null });
     expect(await seed.deviceRowFor(requester)).toBeNull();
   });
@@ -296,11 +280,7 @@ test.describe("Device approval", () => {
   }) => {
     test.setTimeout(120_000);
     const ana = await seed.createUser({ name: "Ana Expira" });
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { approver, requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage);
     await expect(approverPage.getByRole("button", { name: PENDING_BELL })).toBeVisible({
@@ -314,9 +294,7 @@ test.describe("Device approval", () => {
       .eq("user_id", ana.id);
     expect(expireError).toBeNull();
 
-    const { data: outcome, error: consumeError } = await seed
-      .sessionClient(requester)
-      .rpc("consume_device_approval", { p_request_id: listed[0].id });
+    const { data: outcome, error: consumeError } = await consumeApproval(seed, requester, listed[0].id);
     expect(consumeError).toBeNull();
     expect(outcome).toEqual({ status: "expired", sealedBundle: null });
 
@@ -333,13 +311,8 @@ test.describe("Device approval", () => {
     newSession,
   }) => {
     test.setTimeout(120_000);
-    const ana = await seed.createUser({ name: "Ana Retoma" });
-    const group = await seed.createGroup(ana.id, [], "Grupo retomado");
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { users: [ana], group } = await seed.createGroupOf("Grupo retomado", "Ana Retoma");
+    const { approver, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage, `/auth/unlock?next=/app/groups/${group.id}`);
     const listed = await createdRequest(seed, approver);
@@ -363,13 +336,8 @@ test.describe("Device approval", () => {
     newSession,
   }) => {
     test.setTimeout(120_000);
-    const ana = await seed.createUser({ name: "Ana Persiste" });
-    const group = await seed.createGroup(ana.id, [], "Grupo persistente");
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { users: [ana], group } = await seed.createGroupOf("Grupo persistente", "Ana Persiste");
+    const { requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage, `/auth/unlock?next=/app/groups/${group.id}`);
     const dialog = await openRequest(approverPage);
@@ -401,13 +369,8 @@ test.describe("Device approval", () => {
     adminClient,
   }) => {
     test.setTimeout(120_000);
-    const ana = await seed.createUser({ name: "Ana Recebe" });
-    const group = await seed.createGroup(ana.id, [], "Grupo recebido");
-    const approver = await registeredApprover(seed, ana);
-    const requester = await seed.createDeviceSession(ana);
-    const { page: approverPage } = await newSession(approver);
-    await mountApprover(approverPage);
-    const { page: requesterPage } = await newSession(requester, { installAccountKeys: false });
+    const { users: [ana], group } = await seed.createGroupOf("Grupo recebido", "Ana Recebe");
+    const { requester, approverPage, requesterPage } = await openApprovalDevices(seed, newSession, ana);
 
     await startRequest(requesterPage, `/auth/unlock?next=/app/groups/${group.id}`);
     const dialog = await openRequest(approverPage);

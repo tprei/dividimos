@@ -1,33 +1,17 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
-import { createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
+import { anonymousVisitor, createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { Database } from "@/shared/backend/database";
-
-function anonClient(): SupabaseClient<Database> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
-  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
+import { roomLine } from "@/test/room-domain-fixtures";
 
 async function openRoom(host: E2eeActor, displayName: string): Promise<string> {
   const room = await prepareActorKeyedRoom(host, {
     groupTarget: { kind: "new", name: "Jantar" },
     header: { title: "Jantar", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [
-      {
-        description: "Pizza",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 3_000,
-        totalPriceCents: 3_000,
-        splitMode: "per_unit",
-      },
-    ],
+    items: [roomLine("Pizza", 3_000)],
     participants: [{ id: crypto.randomUUID(), displayName, userId: host.userId }],
   });
   await room.send();
@@ -74,12 +58,12 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense append scope", () => {
       expect(await expectRpcError(host.client.rpc("append_expense_version", prepared.args))).toBe("invalid_argument");
     }
     expect(await expectRpcError(outsider.client.rpc("append_expense_version", asClientId.args))).toBe("not_a_member");
-    expect(await expectRpcError(anonClient().rpc("append_expense_version", asClientId.args))).toMatch(
+    expect(await expectRpcError(anonymousVisitor().rpc("append_expense_version", asClientId.args))).toMatch(
       /permission denied/i,
     );
 
     const bound = { ...asClientId.args, p_assignment_room_id: roomId, p_room_bill_ct: "\\xab" };
-    for (const client of [host.client, peer.client, anonClient()]) {
+    for (const client of [host.client, peer.client, anonymousVisitor()]) {
       expect(await expectRpcError(client.rpc("append_ledger_expense_version", bound))).toMatch(/permission denied/i);
     }
     expect((await expectActorsAgree([host, peer], groupId)).balances).toEqual([]);

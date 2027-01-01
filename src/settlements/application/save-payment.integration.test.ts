@@ -11,17 +11,18 @@ import { notify } from "@/notifications/application/announce-event";
 import { paymentsOf } from "@/ledger/domain/ledger-views";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
 import { useAppStore } from "@/store/app-store";
-import { forceLockContentionRace } from "@/test/db-race-barrier";
+import { raceOnGroupLock } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { enterBrowserAs } from "@/test/e2ee-browser";
-import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, equalSplitPayload, queryRows, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/shared/backend/database";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import { startNewSession } from "@/shared/backend/session";
+import { balance } from "@/test/store-fixtures";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
@@ -74,13 +75,11 @@ async function storedVoids(
 }
 
 async function storedEventIds(settlementId: string): Promise<number[]> {
-  return withPg(async (db) => {
-    const events = await db.query<{ id: string }>(
-      "SELECT id FROM public.group_events WHERE ledger_settlement_id = $1 ORDER BY id",
-      [settlementId],
-    );
-    return events.rows.map(({ id }) => Number(id));
-  });
+  const events = await queryRows<{ id: string }>(
+    "SELECT id FROM public.group_events WHERE ledger_settlement_id = $1 ORDER BY id",
+    [settlementId],
+  );
+  return events.map(({ id }) => Number(id));
 }
 
 beforeEach(() => {
@@ -150,10 +149,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
       [ordered[2], { groupId, kind: "settlement_voided" }],
       [ordered[3], { groupId, kind: "settlement_voided" }],
     ]);
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: ana.id, netCents: 2100 },
-      { kind: "user", participantId: bruno.id, netCents: -2100 },
-    ];
+    const balances: BalanceRow[] = [balance(ana.id, 2100), balance(bruno.id, -2100)];
     balances.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
     await expectActorsAgree([anaActor, brunoActor], groupId, {
       balances,
@@ -251,14 +247,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     await loadSettlement(settlementId, groupId);
     expect(useAppStore.getState().settlementDetails[settlementId]?.status).toBe("confirmed");
 
-    const { result, contention } = await forceLockContentionRace(
+    const { result, contention } = await raceOnGroupLock(
       process.env.SUPABASE_DB_URL ?? "",
-      {
-        lockSql: "select id from public.groups where id = $1 for update",
-        lockParams: [groupId],
-        queryContains: ["append_settlement_void"],
-        expectedRacers: 2,
-      },
+      { groupId, queryContains: ["append_settlement_void"] },
       () => Promise.allSettled([rival.send(), voidSettlement(newVoidIntent({ groupId, settlementId }))]),
     );
 

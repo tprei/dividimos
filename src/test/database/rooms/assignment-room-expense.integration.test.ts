@@ -9,33 +9,23 @@ import { guestsOf } from "@/ledger/domain/ledger-views";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
   equalSplitPayload,
   expectRpcError,
-  withPg,
+  queryRows,
 } from "@/test/integration-helpers";
 import type { RoomVersionInput } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
+import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
+import { hostPays, openActorRoom, roomDeletion } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const LEDGER_HEADER = {
-  title: "Prato compartilhado",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
-const LEDGER_ITEM: CreateRoomInput["items"][number] = {
-  description: "Prato",
-  quantityMilliunits: 1_000,
-  unitPriceCents: 100,
-  totalPriceCents: 100,
-  splitMode: "per_unit",
-};
+const LEDGER_HEADER = roomHeader("Prato compartilhado");
+const LEDGER_ITEM: CreateRoomInput["items"][number] = roomLine("Prato", 100);
 
 async function finalizedLedgerRoom() {
   const [ana, bruno] = await createTestUsers(2);
@@ -58,11 +48,7 @@ async function finalizedLedgerRoom() {
       ticks: 40_000,
     })),
   );
-  const prepared = await host.prepareRoomFinalize({
-    view: await room.close(),
-    roomKey: room.roomKey,
-    payers: [{ participantIndex: 0, amountCents: 100 }],
-  });
+  const prepared = await host.prepareRoomFinalize(hostPays(room, await room.close(), 100));
   await prepared.send();
   async function guestBill() {
     const completion = actorRpcValue(
@@ -195,20 +181,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted recorded assignment room exp
     ).rejects.toMatchObject({ code: "invalid_payload" });
 
     const roomBill = { roomId: room.roomId, roomKey: room.roomKey };
-    const deletion = await host.prepareRoomVersion({
-      ...roomBill,
-      participantIndexes: [],
-      bill: {
-        ...prepared.bill,
-        items: [],
-        itemAssignments: null,
-        participants: [],
-        shares: [],
-        payers: [],
-        totalCents: 0,
-      },
-      write: { kind: "lifecycle", lifecycle: "deleted", input: { groupId, expenseId: room.roomId } },
-    });
+    const deletion = await host.prepareRoomVersion(roomDeletion({ room, prepared, groupId }));
     expect(
       await expectRpcError(
         member.client.rpc("append_room_expense_version", {
@@ -254,17 +227,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted recorded assignment room exp
   it("corrects a guest's payment and changes the room's bill in one write, only for its host", async () => {
     const { host, member, groupId, room, roomEdit } = await finalizedLedgerRoom();
     const guest = guestsOf(await host.sync(groupId))[0];
-    const settlementId = crypto.randomUUID();
-    const paid = await host.recordSettlement({
+    const fromGuest = payment({
       groupId,
-      settlementId,
-      operationId: settlementId,
       fromKind: "guest",
       fromId: guest.id,
       toUserId: host.userId,
       amountCents: 33,
-      allowOverpay: false,
     });
+    const { settlementId } = fromGuest;
+    const paid = await host.recordSettlement({ ...fromGuest, operationId: settlementId });
     const edit = await host.prepareRoomVersion(
       roomEdit(1, { shares: [40, 30, 30], itemAssignments: EDITED_ASSIGNMENTS }),
     );
@@ -282,14 +253,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted recorded assignment room exp
         },
       ],
     };
-    const undone = () =>
-      withPg(async (db) => {
-        const { rows } = await db.query<{ undone: boolean }>(
-          "select void_seq is not null as undone from public.ledger_settlements where id = $1",
-          [settlementId],
-        );
-        return rows[0].undone;
-      });
+    const undone = async () => {
+      const [row] = await queryRows<{ undone: boolean }>(
+        "select void_seq is not null as undone from public.ledger_settlements where id = $1",
+        [settlementId],
+      );
+      return row.undone;
+    };
 
     const send = (client: typeof host.client, change = {}) =>
       client.rpc("append_corrected_expense_version", { ...args, ...change });

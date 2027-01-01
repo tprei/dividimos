@@ -333,6 +333,16 @@ export class SeedHelper {
     };
   }
 
+  async createGroupOf(
+    groupName: string,
+    creator: string,
+    ...others: string[]
+  ): Promise<{ users: SeededUser[]; group: SeededGroup }> {
+    const users = await Promise.all([creator, ...others].map((name) => this.createUser({ name })));
+    const [creatorId, ...memberIds] = users.map(({ id }) => id);
+    return { users, group: await this.createGroup(creatorId, memberIds, groupName) };
+  }
+
   async inviteMember(
     creatorId: string,
     groupId: string,
@@ -424,6 +434,15 @@ export class SeedHelper {
       creatorId: userA.id,
       memberIds: [userA.id, userB.id],
     };
+  }
+
+  async createDmOf(
+    nameA: string,
+    nameB: string,
+    options?: CreateDmGroupOptions,
+  ): Promise<{ users: [SeededUser, SeededUser]; dm: SeededGroup }> {
+    const users = await Promise.all([this.createUser({ name: nameA }), this.createUser({ name: nameB })]);
+    return { users, dm: await this.createDmGroup(...users, options) };
   }
 
   // -----------------------------------------------------------------------
@@ -540,6 +559,25 @@ export class SeedHelper {
 
   async rotateGroup(actorId: string, groupId: string): Promise<void> {
     await this.encrypted.rotateGroup(actorId, groupId);
+  }
+
+  /** A bill the host paid, divided with one person who has no account. */
+  async createGuestExpense(
+    groupId: string,
+    hostId: string,
+    bill: { title: string; guestName: string; hostShareCents: number; guestShareCents: number },
+  ): Promise<SeededExpense> {
+    const totalCents = bill.hostShareCents + bill.guestShareCents;
+    return this.createExpense(groupId, hostId, [hostId], {
+      title: bill.title,
+      totalCents,
+      participants: [
+        { kind: "user", userId: hostId },
+        { kind: "guest", guestId: null, displayName: bill.guestName },
+      ],
+      shares: [bill.hostShareCents, bill.guestShareCents],
+      payers: [{ participantIndex: 0, amountCents: totalCents }],
+    });
   }
 
   async createExpenseWithSettlements(

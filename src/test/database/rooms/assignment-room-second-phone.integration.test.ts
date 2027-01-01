@@ -3,13 +3,16 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { type ActorRoom, type ActorRoomSlot, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
+import { type ActorRoom, type ActorRoomSlot, hostPays, openActorRoom } from "@/test/e2ee-actor-room";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
+import { readRoomCall, removeParticipantCall } from "@/test/room-rpc";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
   expectRpcError,
+  queryRows,
   registerTestKeys,
   signInSecondSession,
   type TestUser,
@@ -18,6 +21,7 @@ import {
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 type Phone = { client: SupabaseClient<Database>; deviceId: string };
 
@@ -28,15 +32,7 @@ function openRoom(groupTarget: AssignmentGroupTarget = { kind: "new", name: "Bar
     hostName: "Ana",
     groupTarget,
     header: { title: "Bar", occurredOn: "2026-12-30", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [
-      {
-        description: "Porção",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 4_200,
-        totalPriceCents: 4_200,
-        splitMode: "per_unit",
-      },
-    ],
+    items: [roomLine("Porção", 4_200)],
   });
 }
 
@@ -74,7 +70,7 @@ async function read(
   room: ActorRoom,
   { memberToken }: ActorRoomSlot,
 ): Promise<string> {
-  const { error } = await client.rpc("get_assignment_room", { p_room_id: room.roomId, p_member_token: memberToken });
+  const { error } = await readRoomCall(client, room.roomId, memberToken);
   return error === null ? "open" : error.message;
 }
 
@@ -180,11 +176,10 @@ describe.skipIf(!isIntegrationTestReady)("a room opened on two phones of the sam
     const room = await openRoom();
     const here = await room.join(first.client);
     const there = await room.join(second.client);
-    const { error } = await host.client.rpc("remove_assignment_room_participant", {
-      p_room_id: room.roomId,
-      p_participant_id: here.participantId,
-      p_expected_revision: room.snapshot().revision,
-      p_join_token: room.joinToken,
+    const { error } = await removeParticipantCall(host.client, room.roomId, {
+      participantId: here.participantId,
+      revision: room.snapshot().revision,
+      joinToken: room.joinToken,
     });
     expect(error).toBeNull();
 
@@ -279,19 +274,11 @@ describe.skipIf(!isIntegrationTestReady)("a room after one of the person's phone
       { participantId: room.hostParticipantId, ticks: 60_000 },
       { participantId, ticks: 60_000 },
     ]);
-    const { ack } = await (
-      await host.prepareRoomFinalize({
-        view: await room.close(),
-        roomKey: room.roomKey,
-        payers: [{ participantIndex: 0, amountCents: 4_200 }],
-      })
-    ).send();
+    const { ack } = await (await host.prepareRoomFinalize(hostPays(room, await room.close(), 4_200))).send();
 
-    const { rows } = await withPg((db) =>
-      db.query<{ status: string }>(
-        "select status::text from public.group_members where group_id = $1 and user_id = $2",
-        [ack.groupId, user.id],
-      ),
+    const rows = await queryRows<{ status: string }>(
+      "select status::text from public.group_members where group_id = $1 and user_id = $2",
+      [ack.groupId, user.id],
     );
     expect(rows).toEqual([{ status: "accepted" }]);
   });

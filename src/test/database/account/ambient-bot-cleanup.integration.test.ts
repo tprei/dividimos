@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
-import { createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, expectRpcError, queryRows } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 
 async function fixture({ human = false, departed = false } = {}) {
@@ -40,14 +40,12 @@ describe.skipIf(!isIntegrationTestReady)("retire closed bot groups", () => {
     await expectActorsAgree([owner, peer], groupId, { balances: [], pairwiseEdges: [] });
     const args = await close();
     expect(await admin.rpc("retire_closed_bot_group", args)).toMatchObject({ data: true, error: null });
-    const { rows } = await withPg((db) =>
-      db.query(
-        `SELECT id FROM public.groups WHERE id = $1
+    const rows = await queryRows(
+      `SELECT id FROM public.groups WHERE id = $1
        UNION ALL SELECT group_id FROM public.ledger_membership_facts WHERE group_id = $1
        UNION ALL SELECT group_id FROM public.ledger_expense_versions WHERE group_id = $1
        UNION ALL SELECT group_id FROM public.ledger_settlements WHERE group_id = $1`,
-        [groupId],
-      ),
+      [groupId],
     );
     expect(rows).toEqual([]);
   });

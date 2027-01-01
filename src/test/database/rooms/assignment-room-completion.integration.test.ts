@@ -4,29 +4,16 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
+import { anonymousVisitor, createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
 import { decodeRoomLedgerCompletion } from "@/rooms/infrastructure/room-wire";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
-import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
+import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
+import { hostPays, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { memberToken, readRoomCall, sealedRoomView } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const HEADER = {
-  title: "Conta de conclusão",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-];
+const HEADER = roomHeader("Conta de conclusão");
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000)];
 
 async function billIndexOf(roomKey: Uint8Array, completion: RoomLedgerCompletion, participantId: string) {
   const { participantIndexes } = await openRoomBill({
@@ -60,11 +47,7 @@ async function finalizedGuestFirstRoom() {
     { participantId: guest.participantId, ticks: 30_000 },
     { participantId: account.participantId, ticks: 30_000 },
   ]);
-  const prepared = await host.prepareRoomFinalize({
-    view: await room.close(),
-    roomKey: room.roomKey,
-    payers: [{ participantIndex: 0, amountCents: 4_000 }],
-  });
+  const prepared = await host.prepareRoomFinalize(hostPays(room, await room.close(), 4_000));
   const { ack, room: finalized } = await prepared.send();
   return { host, joiner, claimer, anon, room, guest, account, groupId: ack.groupId, finalized };
 }
@@ -102,13 +85,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
       groupId,
       expenseId: roomId,
     });
-    const claimedRoom = actorRpcValue(
-      await anon.rpc("get_assignment_room", {
-        p_room_id: roomId,
-        p_member_token: guest.memberToken,
-      }),
-      decodeSealedRoomView,
-    );
+    const claimedRoom = await sealedRoomView(readRoomCall(anon, roomId, guest.memberToken));
     expect(claimedRoom.room.revision).toBe(finalized.room.revision + 1);
     expect((await claimer.roomLedgerCompletion({ roomId, memberToken: guest.memberToken })).action).toEqual({
       kind: "view_expense",
@@ -117,7 +94,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
     });
 
     const projection = await expectActorsAgree([host, joiner, claimer], groupId);
-    expect(new Map(projection.balances.map(({ participantId, netCents }) => [participantId, netCents]))).toEqual(
+    expect(netsOf(projection)).toEqual(
       new Map([
         [host.userId, 2_000],
         [joiner.userId, -1_000],
@@ -140,13 +117,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
     const joined = await room.join(invited.client, "ignorado");
     expect(joined.participantId).toBe(namedId);
     await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
-    const { ack } = await (
-      await host.prepareRoomFinalize({
-        view: await room.close(),
-        roomKey: room.roomKey,
-        payers: [{ participantIndex: 0, amountCents: 4_000 }],
-      })
-    ).send();
+    const { ack } = await (await host.prepareRoomFinalize(hostPays(room, await room.close(), 4_000))).send();
 
     const completion = await invited.roomLedgerCompletion({ roomId: room.roomId, memberToken: joined.memberToken });
     expect(completion.action).toEqual({ kind: "view_expense", expenseId: room.roomId, groupId: ack.groupId });
@@ -187,13 +158,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
     expect(room.snapshot().status).toBe("open");
 
     await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
-    await (
-      await host.prepareRoomFinalize({
-        view: await room.close(),
-        roomKey: room.roomKey,
-        payers: [{ participantIndex: 0, amountCents: 4_000 }],
-      })
-    ).send();
+    await (await host.prepareRoomFinalize(hostPays(room, await room.close(), 4_000))).send();
     expect(
       await expectRpcError(outsider.client.rpc("get_assignment_room_ledger_completion", { p_room_id: room.roomId })),
     ).toBe("not_a_member");
@@ -207,7 +172,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
 
   it("denies a member token that matches no room participant", async () => {
     const { claimer, anon, room } = await finalizedGuestFirstRoom();
-    const unknownToken = `armm1_${"Z".repeat(43)}`;
+    const unknownToken = memberToken("Z");
     expect(
       await expectRpcError(
         anon.rpc("get_assignment_room_ledger_completion", {

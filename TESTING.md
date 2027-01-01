@@ -106,15 +106,12 @@ import { test, expect } from "../fixtures";
 
 test("user can see their group", async ({ page, seed, loginAs }) => {
   // 1. Seed test data — each test creates its own users and groups
-  const alice = await seed.createUser({ handle: "alice" });
-  const bob = await seed.createUser({ handle: "bob" });
-  const group = await seed.createGroup(alice.id, [bob.id], "Almoço");
+  const { users: [alice], group } = await seed.createGroupOf("Almoço", "Alice", "Bob");
 
-  // 2. Authenticate as a seeded user (sets session cookies directly)
-  await loginAs(alice);
+  // 2. Authenticate as a seeded user (sets session cookies directly) and open a page
+  await loginAs(alice, { at: `/app/groups/${group.id}` });
 
   // 3. Interact with the UI and assert
-  await page.goto(`/app/groups/${group.id}`);
   await expect(page.getByText("Almoço")).toBeVisible();
 
   // Cleanup runs automatically in fixture teardown — no manual cleanup needed
@@ -127,7 +124,7 @@ test("user can see their group", async ({ page, seed, loginAs }) => {
 |---------|-------------|
 | `adminClient` | Supabase client with service role key. Bypasses RLS for test setup. |
 | `seed` | `SeedHelper` instance. Create users, groups, expenses. Money is written as signed facts by each user's test actor, and Pix is sealed via `put_my_pix`/`put_group_pix`. Auto-cleans up after test. |
-| `loginAs(user)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens, then install the user's account keys in the browser keystore. |
+| `loginAs(user, options?)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens, then install the user's account keys in the browser keystore. Opens `/app` and waits for the network to go idle; `{ at: path }` opens that page instead, `{ navigate: false }` opens none. |
 | `newSession(user, options?)` | Logs a second actor into a fresh context that inherits the project's device profile. Returns `{ context, page }`. |
 | `openContext(options?)` | Opens an extra browser context with the given options. It is watched by the invariants and closed after the test. Use `newSession` for a second actor; `openContext` is for a raw context. |
 
@@ -140,6 +137,7 @@ Playwright traces record every call's arguments and every network response, and 
 | `createUser(options)` | Create an auth user + profile. Returns `SeededUser` with tokens and the account-key bundle the browser keystore installs. `pixKey` seals a Pix key in the user's vault. |
 | `createUsers(count, baseOptions)` | Create multiple users in parallel. |
 | `createGroup(creatorId, memberIds, name)` | Create group with all members accepted. |
+| `createGroupOf(groupName, creator, ...others)` / `createDmOf(a, b, options?)` | Create the people by name, in order, then their group or DM. Returns `{ users, group }` or `{ users, dm }`. |
 | `createExpense(groupId, creatorId, participantIds, options)` | Create an active expense (the actor appends signed version 1). |
 | `createExpenseWithSettlements(...)` | Create an expense and record one settlement per payable edge (nets clear in the fold). |
 | `getExpense(actorId, expenseId)` | Read one expense as that user. |

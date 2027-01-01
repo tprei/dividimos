@@ -7,9 +7,7 @@ test.describe("Bills and charges", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Bills" });
-    const bob = await seed.createUser({ name: "Bob Bills" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Bills Test");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Bills Test", "Alice Bills", "Bob Bills");
 
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Jantar de sexta",
@@ -43,9 +41,7 @@ test.describe("Bills and charges", () => {
   });
 
   test("a bill someone else records joins the open list", async ({ page, seed, loginAs }) => {
-    const duda = await seed.createUser({ name: "Duda Estrada" });
-    const nando = await seed.createUser({ name: "Nando Estrada" });
-    const group = await seed.createGroup(duda.id, [nando.id], "Floripa de carro");
+    const { users: [duda, nando], group } = await seed.createGroupOf("Floripa de carro", "Duda Estrada", "Nando Estrada");
     await seed.createExpense(group.id, nando.id, [nando.id, duda.id], { title: "Café na serra" });
 
     await loginAs(nando);
@@ -64,9 +60,7 @@ test.describe("Bills and charges", () => {
   });
 
   test("an older bill someone else edits changes on the group's open list", async ({ page, seed, loginAs }) => {
-    const duda = await seed.createUser({ name: "Duda Sítio" });
-    const nando = await seed.createUser({ name: "Nando Sítio" });
-    const group = await seed.createGroup(duda.id, [nando.id], "Sítio em Ibiúna");
+    const { users: [duda, nando], group } = await seed.createGroupOf("Sítio em Ibiúna", "Duda Sítio", "Nando Sítio");
     const market = await seed.createExpense(group.id, duda.id, [duda.id, nando.id], {
       title: "Mercado em Ibiúna",
       totalCents: 12_968,

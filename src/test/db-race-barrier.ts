@@ -141,7 +141,65 @@ export async function forceLockContentionRace<T>(
   }
 }
 
-async function waitForLockWaiter(databaseUrl: string, queryContains: string): Promise<void> {
+const LOCK_GROUP_SQL = "select id from public.groups where id = $1 for update";
+
+type RowRaceOptions = Pick<ForceLockContentionRaceOptions, "queryContains" | "expectedLockWaiters">;
+
+/** Two racers that both need the room's row. */
+export function raceOnRoomLock<T>(
+  databaseUrl: string,
+  { roomId, ...options }: RowRaceOptions & { roomId: string },
+  startRace: () => Promise<T>,
+): Promise<{ result: T; contention: LockContentionProof }> {
+  const lockSql = "select id from public.assignment_rooms where id = $1 for update";
+  return forceLockContentionRace(
+    databaseUrl,
+    { ...options, lockSql, lockParams: [roomId], expectedRacers: 2 },
+    startRace,
+  );
+}
+
+/** Two racers that both need the group's row. */
+export function raceOnGroupLock<T>(
+  databaseUrl: string,
+  { groupId, ...options }: RowRaceOptions & { groupId: string },
+  startRace: () => Promise<T>,
+): Promise<{ result: T; contention: LockContentionProof }> {
+  return forceLockContentionRace(
+    databaseUrl,
+    { ...options, lockSql: LOCK_GROUP_SQL, lockParams: [groupId], expectedRacers: 2 },
+    startRace,
+  );
+}
+
+/**
+ * Holds the group's row while a backend running `queryContains`, dispatched by `send`, queues for it.
+ * `whileQueued` then changes what that call will find, through the holder's own transaction, which
+ * commits before the call goes on. Resolves with the call's answer.
+ */
+export async function whileHoldingGroupLock<T>(
+  databaseUrl: string,
+  { groupId, queryContains, send }: { groupId: string; queryContains: string; send: () => PromiseLike<T> },
+  whileQueued: (holder: Client) => Promise<unknown>,
+): Promise<T> {
+  const holder = new Client(databaseUrl);
+  await holder.connect();
+  try {
+    await holder.query("begin");
+    await holder.query(LOCK_GROUP_SQL, [groupId]);
+    const answer = Promise.resolve(send());
+    await waitForLockWaiter(databaseUrl, queryContains);
+    await whileQueued(holder);
+    await holder.query("commit");
+    return await answer;
+  } finally {
+    await holder.query("rollback").catch(() => {});
+    await holder.end();
+  }
+}
+
+/** Resolves once a backend running `queryContains` is blocked on a lock; throws when none is within 4 seconds. */
+export async function waitForLockWaiter(databaseUrl: string, queryContains: string): Promise<void> {
   const monitor = new Client(databaseUrl);
   await monitor.connect();
   try {

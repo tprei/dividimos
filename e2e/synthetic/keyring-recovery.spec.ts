@@ -8,9 +8,7 @@ test.describe("Group keys after starting without a backup", () => {
     newSession,
   }) => {
     test.setTimeout(120_000);
-    const ana = await seed.createUser({ name: "Ana Recupera" });
-    const bruno = await seed.createUser({ name: "Bruno Libera" });
-    const group = await seed.createGroup(ana.id, [bruno.id], "Grupo travado");
+    const { users: [ana, bruno], group } = await seed.createGroupOf("Grupo travado", "Ana Recupera", "Bruno Libera");
 
     const anaDevice = await seed.createDeviceSession(ana);
     const { context: anaContext, page: anaPage } = await newSession(anaDevice, {
@@ -56,9 +54,7 @@ test.describe("Group keys after starting without a backup", () => {
     newSession,
   }) => {
     test.setTimeout(120_000);
-    const ana = await seed.createUser({ name: "Ana Espera" });
-    const bruno = await seed.createUser({ name: "Bruno Atento" });
-    const group = await seed.createGroup(ana.id, [bruno.id], "Grupo ao vivo");
+    const { users: [ana, bruno], group } = await seed.createGroupOf("Grupo ao vivo", "Ana Espera", "Bruno Atento");
 
     const { page: brunoPage } = await newSession(bruno);
     await brunoPage.goto("/app");
@@ -78,9 +74,7 @@ test.describe("Group keys after starting without a backup", () => {
 
   test("a waiting bill opens by itself once another member opens the app", async ({ seed, newSession }) => {
     test.setTimeout(120_000);
-    const ana = await seed.createUser({ name: "Ana Conta" });
-    const bruno = await seed.createUser({ name: "Bruno Abre" });
-    const group = await seed.createGroup(ana.id, [bruno.id], "Grupo da conta");
+    const { users: [ana, bruno], group } = await seed.createGroupOf("Grupo da conta", "Ana Conta", "Bruno Abre");
     const expense = await seed.createExpense(group.id, bruno.id, [ana.id, bruno.id], { title: "Zao Hot Pot", totalCents: 15352 });
 
     const anaDevice = await seed.createDeviceSession(ana);

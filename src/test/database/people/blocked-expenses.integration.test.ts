@@ -1,23 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { AppendExpenseEditInput, AppendNewExpenseInput } from "@/ledger/application/write-inputs";
 import type { E2eeActor, RoomVersionInput } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, openActorRoom, readActorRoomBill } from "@/test/e2ee-actor-room";
-import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
+import { openActorRoom, readActorRoomBill } from "@/test/e2ee-actor-room";
+import { actorRpcVoid } from "@/test/e2ee-actor-rpc";
+import { readRoomCall, sealedRoomView } from "@/test/room-rpc";
 import {
+  anonymousVisitor,
   createE2eeActor,
   createGroupArgs,
   createTestUsers,
   equalSplitPayload,
   expectRpcError,
-  withPg,
+  queryRows,
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import { expenseHeader } from "@/test/fixtures";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 const preview = {
   displayName: "Convidada",
@@ -26,16 +29,7 @@ const preview = {
 };
 
 function header(title: string, totalCents: number): ExpenseHeader {
-  return {
-    title,
-    occurredOn: "2026-11-26",
-    expenseType: "single_amount",
-    merchantName: null,
-    totalCents,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-  };
+  return expenseHeader({ title, totalCents });
 }
 
 function newExpense(
@@ -261,8 +255,9 @@ describe.skipIf(!isIntegrationTestReady)("blocked expenses — participants", ()
 
     const args = await createGroupArgs(ana, "Grupo novo", [bruno.id]);
     expect(await expectRpcError(anaActor.client.rpc("create_group", args))).toBe("member_excluded");
-    const { rows } = await withPg((pg) =>
-      pg.query<{ count: string }>("select count(*)::text as count from public.groups where creator_id = $1", [ana.id]),
+    const rows = await queryRows<{ count: string }>(
+      "select count(*)::text as count from public.groups where creator_id = $1",
+      [ana.id],
     );
     expect(rows).toEqual([{ count: "0" }]);
   });
@@ -304,22 +299,8 @@ async function blockedRoomSetup() {
   const room = await openActorRoom(host, {
     hostName: ana.name,
     groupTarget: { kind: "existing", groupId },
-    header: {
-      title: "Rodízio",
-      occurredOn: "2026-11-27",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
-    items: [
-      {
-        description: "Rodízio",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 3_000,
-        totalPriceCents: 3_000,
-        splitMode: "per_unit",
-      },
-    ],
+    header: roomHeader("Rodízio", { occurredOn: "2026-11-27" }),
+    items: [roomLine("Rodízio", 3_000)],
   });
   const entered = await room.enter(seated.client);
   const guest = await room.join(anon, "Convidada");
@@ -375,13 +356,7 @@ async function blockedRoomSetup() {
       roomKey: room.roomKey,
       memberToken: guest.memberToken,
     });
-    const { room: view } = actorRpcValue(
-      await anon.rpc("get_assignment_room", {
-        p_room_id: room.roomId,
-        p_member_token: guest.memberToken,
-      }),
-      decodeSealedRoomView,
-    );
+    const { room: view } = await sealedRoomView(readRoomCall(anon, room.roomId, guest.memberToken));
     return { versionNo: completion.versionNo, revision: view.revision };
   }
   return { ana, bruno, carla, host, seated, member, outsider, groupId, room, guest, roomEdit, guestSees };

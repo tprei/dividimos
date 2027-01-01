@@ -1,17 +1,21 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
-import { adminClient } from "@/test/integration-setup";
 
-export function serviceClient(): SupabaseClient {
-  if (!adminClient) throw new Error("service role key missing");
-  return adminClient;
+export type KeyProposal = { identity: string; encryption: string; endorsement: string };
+
+export function keyProposal(): KeyProposal {
+  return { identity: hex(32), encryption: hex(32), endorsement: hex(64) };
 }
 
-export function anonClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) throw new Error("Supabase anon environment missing");
-  return createClient(url, anonKey, { auth: { persistSession: false } });
+/** `revoke_device` arguments: who is disconnected and the keys that replace theirs. */
+export function disconnectArgs(deviceId: string, next: KeyProposal, expectedGeneration: number) {
+  return {
+    p_device_id: deviceId,
+    p_identity_public_key: next.identity,
+    p_encryption_public_key: next.encryption,
+    p_endorsement: next.endorsement,
+    p_expected_generation: expectedGeneration,
+  };
 }
 
 export function registerKeys(

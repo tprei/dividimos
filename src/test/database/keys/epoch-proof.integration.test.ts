@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { rpcErrorCode } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createGroupArgs,
   createTestUsers,
-  expectRpcError,
   type KeyedCreateArgs,
   requireGroupRotation,
   testWraps,
@@ -34,17 +35,6 @@ async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string,
   if (error) throw new Error(`${fn} failed: ${error.message}`);
   if (data === null) throw new Error(`${fn} returned no data`);
   return data;
-}
-
-function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
-}
-
-function anonClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
 function pgBytes(length: number): string {
@@ -294,7 +284,7 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
       const [ana] = await createTestUsers(1);
       const groupId = crypto.randomUUID();
       const args = await createGroupArgs(ana, "Anônimo", [], groupId);
-      const message = await rpcErrorCode(anonClient(), "create_group", args);
+      const message = await rpcErrorCode(anonymousVisitor(), "create_group", args);
 
       expect(message).toMatch(/permission denied/i);
       expect(await groupCount(groupId)).toBe(0);
@@ -554,7 +544,7 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
       const [ana, bruno] = await createTestUsers(2);
       const groupId = crypto.randomUUID();
       const { args } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana, bruno] });
-      const message = await rpcErrorCode(anonClient(), "get_or_create_dm", {
+      const message = await rpcErrorCode(anonymousVisitor(), "get_or_create_dm", {
         p_user_id: bruno.id,
         ...args,
       });
@@ -773,7 +763,7 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
       { fn: "get_group_keyring_state", args: { p_group_id: groupId } },
       { fn: "get_my_keyring_state", args: {} },
     ])("denies anonymous callers of $fn", async ({ fn, args }) => {
-      expect(await rpcErrorCode(anonClient(), fn, args)).toMatch(/permission denied/i);
+      expect(await rpcErrorCode(anonymousVisitor(), fn, args)).toMatch(/permission denied/i);
     });
   });
 

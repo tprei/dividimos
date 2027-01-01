@@ -1,3 +1,4 @@
+import { savedExpenseIds } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 test.describe("DM first expense", () => {
@@ -6,14 +7,9 @@ test.describe("DM first expense", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Expense" });
-    const bob = await seed.createUser({ name: "Bob DM Expense" });
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Expense", "Bob DM Expense");
 
-    const dm = await seed.createDmGroup(alice, bob);
-
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     await expect(page.getByText(bob.name).first()).toBeVisible();
 
@@ -30,16 +26,7 @@ test.describe("DM first expense", () => {
 
     // Poll the DB for the expense — the save is async and may lag
     // slightly behind the navigation.
-    await expect
-      .poll(
-        async () => (await seed.expenseIds(dm.id)).length,
-        { timeout: 10000 },
-      )
-      .toBeGreaterThan(0);
-
-    const expenseIds = await seed.expenseIds(dm.id);
-    const expenseId = expenseIds[0];
-    if (typeof expenseId !== "string") throw new Error("No saved expense");
+    const [expenseId] = await savedExpenseIds(seed, dm.id);
     const detail = await seed.getExpense(alice.id, expenseId);
     expect(detail.expense.status).toBe("active");
 
@@ -57,12 +44,8 @@ test.describe("DM first expense", () => {
   });
 
   test("a charge opened in the wizard still charges the whole amount", async ({ page, seed, loginAs }) => {
-    const nara = await seed.createUser({ name: "Nara Inteira" });
-    const tome = await seed.createUser({ name: "Tomé Inteiro" });
-    const dm = await seed.createDmGroup(nara, tome);
-    await loginAs(nara, { navigate: false });
-    await page.goto(`/app/conversations/${tome.id}`);
-    await page.waitForLoadState("networkidle");
+    const { users: [nara, tome], dm } = await seed.createDmOf("Nara Inteira", "Tomé Inteiro");
+    await loginAs(nara, { at: `/app/conversations/${tome.id}` });
 
     await page.getByRole("button", { name: "Adicionar", exact: true }).click();
     await page.getByRole("button", { name: "Nova cobrança", exact: true }).click();
@@ -83,10 +66,7 @@ test.describe("DM first expense", () => {
     loginAs,
     newSession,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Both" });
-    const bob = await seed.createUser({ name: "Bob DM Both" });
-
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Both", "Bob DM Both");
 
     await seed.createExpense(dm.id, alice.id, [alice.id, bob.id], {
       title: "Lunch",
@@ -94,9 +74,7 @@ test.describe("DM first expense", () => {
       expenseType: "single_amount",
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     await expect(page.getByRole("link", { name: /Lunch/ })).toBeVisible({
       timeout: 5000,
@@ -123,10 +101,7 @@ test.describe("DM first expense", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Seed" });
-    const bob = await seed.createUser({ name: "Bob DM Seed" });
-
-    const dm = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice DM Seed", "Bob DM Seed");
 
     await seed.createExpense(dm.id, alice.id, [alice.id, bob.id], {
       title: "Seed Test",
@@ -138,9 +113,7 @@ test.describe("DM first expense", () => {
 
     expect(events).toHaveLength(1);
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     await expect(page.getByRole("link", { name: /Seed Test/ })).toBeVisible({
       timeout: 5000,

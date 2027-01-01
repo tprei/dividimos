@@ -31,9 +31,7 @@ const banner = (page: Page, title: string) => page.getByRole("status", { name: `
 
 test.describe("Bill draft", () => {
   test("a new bill starts empty after an edit was left open", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Edita" });
-    const bob = await seed.createUser({ name: "Bob Divide" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Quadra de quinta");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Quadra de quinta", "Alice Edita", "Bob Divide");
     const recorded = await seed.createExpense(group.id, alice.id, [alice.id], {
       title: "Aluguel da quadra",
       totalCents: 9000,
@@ -82,9 +80,7 @@ test.describe("Bill draft", () => {
   });
 
   test("changes left in an edit are still there when the bill is edited again", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Rodízio" });
-    const bob = await seed.createUser({ name: "Bob Rodízio" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Rodízio de sexta");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Rodízio de sexta", "Alice Rodízio", "Bob Rodízio");
     const recorded = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Rodízio de massas",
       totalCents: 18646,
@@ -113,10 +109,7 @@ test.describe("Bill draft", () => {
   });
 
   test("a draft open in two tabs is recorded once, in one new group", async ({ page, context, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Duas Abas" });
-    const bob = await seed.createUser({ name: "Bob Tenda" });
-    const carla = await seed.createUser({ name: "Carla Tenda" });
-    await seed.createGroup(alice.id, [bob.id, carla.id], "Vizinhos");
+    const { users: [alice] } = await seed.createGroupOf("Vizinhos", "Alice Duas Abas", "Bob Tenda", "Carla Tenda");
     await loginAs(alice, { navigate: false });
 
     await answerWhat(page, "Aluguel da tenda", "777,07");
@@ -152,9 +145,7 @@ test.describe("Bill draft", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Grupos" });
-    const bob = await seed.createUser({ name: "Bob Grupos" });
-    const first = await seed.createGroup(alice.id, [bob.id], "Rancho do Peri");
+    const { users: [alice, bob], group: first } = await seed.createGroupOf("Rancho do Peri", "Alice Grupos", "Bob Grupos");
     const other = await seed.createGroup(alice.id, [bob.id], "Sítio do Tatu");
     await loginAs(alice, { navigate: false });
 
@@ -220,9 +211,7 @@ test.describe("Bill draft", () => {
   });
 
   test("an edit left open stays an edit after another tab saves a new bill", async ({ page, context, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Campo" });
-    const bob = await seed.createUser({ name: "Bob Campo" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Pelada de terça");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Pelada de terça", "Alice Campo", "Bob Campo");
     const recorded = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Aluguel do campo",
       totalCents: 41865,
@@ -406,9 +395,7 @@ test.describe("Bill draft", () => {
     seed,
     loginAs,
   }) => {
-    const nina = await seed.createUser({ name: "Nina Pressa" });
-    const otavio = await seed.createUser({ name: "Otávio Pressa" });
-    const group = await seed.createGroup(nina.id, [otavio.id], "Samba de sábado");
+    const { users: [nina], group } = await seed.createGroupOf("Samba de sábado", "Nina Pressa", "Otávio Pressa");
     await loginAs(nina);
     const conversation = Promise.withResolvers<void>();
     await page.route("**/rest/v1/rpc/get_or_create_dm", async (route) => {
@@ -461,9 +448,7 @@ test.describe("Bill draft", () => {
     seed,
     loginAs,
   }) => {
-    const nair = await seed.createUser({ name: "Nair Sítio" });
-    const ivo = await seed.createUser({ name: "Ivo Sítio" });
-    const farm = await seed.createGroup(nair.id, [ivo.id], "Sítio em Itu");
+    const { users: [nair, ivo], group: farm } = await seed.createGroupOf("Sítio em Itu", "Nair Sítio", "Ivo Sítio");
     const volleyball = await seed.createGroup(nair.id, [ivo.id], "Vôlei de praia");
     await loginAs(nair, { navigate: false });
     await loseNextAnswer(page, "append_expense_version");

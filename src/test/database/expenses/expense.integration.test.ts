@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
-import { createClient } from "@supabase/supabase-js";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { openActorGroupMetadata } from "@/test/e2ee-actor-rpc";
@@ -20,6 +19,8 @@ import {
   acceptInvitation,
   equalSplitPayload,
   expectRpcError,
+  anonymousVisitor,
+  queryRows,
   withPg,
   rpcDecoded,
   resetRateLimit,
@@ -31,7 +32,6 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { decodeContent, decodeMoneyV1, encodeContent } from "@/ledger/domain/fact-codec";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/ledger/domain/ledger-views";
 import type { MoneyV1 } from "@/ledger/domain/facts";
-import type { Database } from "@/shared/backend/database";
 import type { ExpenseItemPayload } from "@/ledger/domain/expense-record";
 
 const OCCURRED_ON = "2026-09-01";
@@ -61,11 +61,9 @@ function newExpense(
 }
 
 async function expenseEvents({ groupId, expenseId }: AppendExpenseDeletionInput) {
-  const { rows } = await withPg((client) =>
-    client.query<{ kind: string }>(
-      "select kind from public.group_events where group_id = $1 and ledger_expense_id = $2 order by id",
-      [groupId, expenseId],
-    ),
+  const rows = await queryRows<{ kind: string }>(
+    "select kind from public.group_events where group_id = $1 and ledger_expense_id = $2 order by id",
+    [groupId, expenseId],
   );
   return rows.map(({ kind }) => kind);
 }
@@ -79,6 +77,13 @@ async function expectNets(actors: readonly E2eeActor[], groupId: string, nets: r
     ),
   );
   expect(balances.reduce((sum, { netCents }) => sum + netCents, 0)).toBe(0);
+}
+
+function expectPairNets(groupId: string, aliceNetCents: number) {
+  return expectNets([aliceActor, brunoActor], groupId, [
+    [alice.id, aliceNetCents],
+    [bruno.id, -aliceNetCents],
+  ]);
 }
 
 function editOf(input: AppendNewExpenseInput, expectedVersionNo: number): AppendExpenseEditInput {
@@ -217,10 +222,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       ledgerVersion: expect.any(Number),
       versionNo: 1,
     });
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1500],
-      [bruno.id, -1500],
-    ]);
+    await expectPairNets(groupId, 1500);
   });
 
   it("replaying the same p_client_id returns the same expense without a new version or event", async () => {
@@ -239,10 +241,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     });
     expect((await brunoActor.history(input.expenseId)).versions.map(({ versionNo }) => versionNo)).toEqual([1]);
     expect(await expenseEvents(input)).toEqual(["expense_created"]);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
   });
 
   it("persists a receipt digest and scopes duplicate detection to the creator", async () => {
@@ -251,11 +250,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     const input = newExpense(groupId, [alice.id, bruno.id], 2000, receiptKey);
     const write = await aliceActor.prepareExpense(input);
     const first = await write.send();
-    const { rows } = await withPg((client) =>
-      client.query<{ digest: string }>(
-        "select '\\x' || encode(receipt_digest, 'hex') as digest from public.ledger_expenses where id = $1",
-        [input.expenseId],
-      ),
+    const rows = await queryRows<{ digest: string }>(
+      "select '\\x' || encode(receipt_digest, 'hex') as digest from public.ledger_expenses where id = $1",
+      [input.expenseId],
     );
     expect(rows[0]?.digest).toBe(write.args.p_receipt_digest);
     expect(rows[0]?.digest).toMatch(/^\\x[0-9a-f]{64}$/);
@@ -284,10 +281,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       [bruno.id, 1000],
       [carla.id, -1000],
     ]);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
   });
 
   it("serializes the same receipt key across groups for one creator", async () => {
@@ -319,11 +313,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     const winningInput = inputs.find(({ expenseId }) => expenseId === winner?.expenseId);
     if (!winner || !winningInput) throw new Error("No winning receipt append");
 
-    const { rows } = await withPg((client) =>
-      client.query<{ id: string }>(
-        "select id from public.ledger_expenses where creator_id = $1 and receipt_digest = $2 and status = 'active'",
-        [alice.id, digest],
-      ),
+    const rows = await queryRows<{ id: string }>(
+      "select id from public.ledger_expenses where creator_id = $1 and receipt_digest = $2 and status = 'active'",
+      [alice.id, digest],
     );
     expect(rows).toEqual([{ id: winner.expenseId }]);
     expect(await aliceActor.createExpense(winningInput)).toEqual({ ...winner, eventId: null });
@@ -375,10 +367,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     ]);
     await aliceActor.deleteExpense(second);
     await aliceActor.restoreExpense(first);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
     expect(await expenseEvents(first)).toEqual(["expense_created", "expense_deleted", "expense_restored"]);
   });
 
@@ -437,10 +426,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     const detail = await encryptedDetail(brunoActor, input);
     expect(detail.current.changeSummary?.payersChanged).toBe(true);
     expect(detail.current.changeSummary?.totalCents).toBeNull();
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, -1000],
-      [bruno.id, 1000],
-    ]);
+    await expectPairNets(groupId, -1000);
   });
 
   it("edit adding a participant reports them in participantsAdded and balances", async () => {
@@ -519,10 +505,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       })
     ).send();
     await brunoActor.claimGuest(credential);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
 
     const edit = newExpense(groupId, [alice.id, bruno.id], 3000);
     await aliceActor.editExpense(editOf({ ...edit, expenseId: input.expenseId }, 1));
@@ -556,10 +539,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       ),
     ).toBe("stale_version");
     expect((await brunoActor.sync(groupId)).lastSeq).toBe(created.ledgerVersion);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
   });
 
   it("editing a deleted expense with new money cannot restore it", async () => {
@@ -584,10 +564,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     const input = newExpense(groupId, [alice.id, bruno.id], 2000);
     await aliceActor.createExpense(input);
     const before = await encryptedDetail(brunoActor, input);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
 
     await aliceActor.deleteExpense(input);
     await expectNets([aliceActor, brunoActor], groupId, []);
@@ -601,10 +578,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     expect(deleted.participants).toEqual(before.participants);
 
     await brunoActor.restoreExpense(input);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
     const restored = await encryptedDetail(aliceActor, input);
     expect(restored.expense).toMatchObject({ status: "active", currentVersionNo: 3, deletedBy: null, deletedAt: null });
     expect(restored.participants).toEqual(before.participants);
@@ -639,10 +613,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     expect((await brunoActor.history(input.expenseId)).versions.map(({ versionNo }) => versionNo)).toEqual([
       1, 2, 3, 4,
     ]);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
   });
 
   it("a non-member cannot create, edit, delete or read a group expense", async () => {
@@ -659,9 +630,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       expect(await expectRpcError(outsiderActor.client.rpc("append_expense_version", args))).toBe("not_a_member");
     }
     await expect(outsiderActor.history(input.expenseId)).rejects.toMatchObject({ code: "not_a_member" });
-    const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } = process.env;
-    if (!url || !key) throw new Error("Missing anonymous client configuration");
-    const anonymous = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const anonymous = anonymousVisitor();
     for (const { args } of proposals) {
       const { data, error } = await anonymous.rpc("append_expense_version", args);
       expect(data).toBeNull();
@@ -671,10 +640,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     expect(deniedHistory.data).toBeNull();
     expect(deniedHistory.error).not.toBeNull();
     expect((await brunoActor.sync(groupId)).lastSeq).toBe(created.ledgerVersion);
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 1000],
-      [bruno.id, -1000],
-    ]);
+    await expectPairNets(groupId, 1000);
   });
 
   it("a member who is neither author nor participant is refused with not_expense_party on edit, delete and restore", async () => {
@@ -758,10 +724,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
         chainValid: true,
       });
     }
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 5501],
-      [bruno.id, -5501],
-    ]);
+    await expectPairNets(groupId, 5501);
   });
 
   it("refuses a payer pointing at a guest before append", async () => {
@@ -802,10 +765,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     const detail = await encryptedDetail(brunoActor, input);
     expect(detail.current.payload.itemAssignments).toEqual(input.payload.itemAssignments);
     expect(await expenseHealth(brunoActor, input)).toMatchObject({ contentInconsistent: false });
-    await expectNets([aliceActor, brunoActor], groupId, [
-      [alice.id, 2200],
-      [bruno.id, -2200],
-    ]);
+    await expectPairNets(groupId, 2200);
   });
 
   it("refuses more than 50 participants before append", async () => {
@@ -1120,10 +1080,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       await aliceActor.createExpense(input);
       expect((await brunoActor.history(input.expenseId)).contents.get(1)?.splitMethod).toBeNull();
       expect((await encryptedDetail(brunoActor, input)).current.payload.splitMethod ?? null).toBeNull();
-      await expectNets([aliceActor, brunoActor], groupId, [
-        [alice.id, 4000],
-        [bruno.id, -4000],
-      ]);
+      await expectPairNets(groupId, 4000);
     });
 
     it("rejects a method the division controls cannot produce", async () => {

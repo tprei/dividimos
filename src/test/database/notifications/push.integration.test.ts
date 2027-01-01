@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod/mini";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
@@ -9,15 +9,13 @@ import {
   createTestUsers,
   decodeRpcData,
   expectRpcError,
-  withPg,
+  queryRows,
   type TestUser,
 } from "@/test/integration-helpers";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { decodeWire, WireBool, WireId, type WireIssue } from "@/shared/kernel/wire";
 import { readPushDevices } from "@/notifications/server/push-devices";
 import { hashEndpoint } from "@/shared/backend/server-secrets";
-
-vi.mock("server-only", () => ({}));
 
 type ClaimResult = { subscriptionId: string; transferred: boolean };
 const SEALED = `v1.k1.${"A".repeat(16)}.${"A".repeat(22)}`;
@@ -51,13 +49,11 @@ async function claim(
 }
 
 async function ownersOf(endpoint: string): Promise<string[]> {
-  return withPg(async (pg) => {
-    const result = await pg.query<{ user_id: string }>(
-      "SELECT user_id FROM push_subscriptions WHERE endpoint_digest = decode($1, 'hex')",
-      [hashEndpoint(endpoint).slice(2)],
-    );
-    return result.rows.map((row) => row.user_id);
-  });
+  const rows = await queryRows<{ user_id: string }>(
+    "SELECT user_id FROM push_subscriptions WHERE endpoint_digest = decode($1, 'hex')",
+    [hashEndpoint(endpoint).slice(2)],
+  );
+  return rows.map((row) => row.user_id);
 }
 
 describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
@@ -146,13 +142,10 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
       expect(outcome.subscriptionId).toBe(initial.subscriptionId);
     }
 
-    const rows = await withPg(async (pg) => {
-      const stored = await pg.query<{ id: string; user_id: string }>(
-        "select id, user_id from push_subscriptions where endpoint_digest = decode($1, 'hex')",
-        [hexDigest],
-      );
-      return stored.rows;
-    });
+    const rows = await queryRows<{ id: string; user_id: string }>(
+      "select id, user_id from push_subscriptions where endpoint_digest = decode($1, 'hex')",
+      [hexDigest],
+    );
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).toBe(initial.subscriptionId);
     // Exactly one of the two claimants ends up holding the endpoint.
@@ -182,15 +175,13 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
       await claim(service, userA.id, endpoint);
     }
 
-    const stored = await withPg(async (pg) => {
-      const rows = await pg.query<{ digest: string }>(
-        `select encode(endpoint_digest, 'hex') as digest
+    const digests = await queryRows<{ digest: string }>(
+      `select encode(endpoint_digest, 'hex') as digest
          from push_subscriptions
          where user_id = $1`,
-        [userA.id],
-      );
-      return rows.rows.map((row) => row.digest);
-    });
+      [userA.id],
+    );
+    const stored = digests.map((row) => row.digest);
 
     expect(stored).toHaveLength(10);
     expect(stored).not.toContain(hashEndpoint(oldest).slice(2));

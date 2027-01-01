@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
@@ -12,59 +13,25 @@ import {
   createE2eeActor,
   createTestUsers,
   expectMembershipDenied,
-  expectRpcError,
   inviteArgs,
+  memberStatuses,
+  queryRows,
   rpcDecoded,
-  withPg,
   type TestUser,
 } from "@/test/integration-helpers";
 
-interface MutationAck {
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
-}
-
-async function membershipRows(groupId: string, userId: string): Promise<Array<{ status: string }>> {
-  return withPg(async (client) => {
-    const result = await client.query<{ status: string }>(
-      "select status from public.group_members where group_id = $1 and user_id = $2",
-      [groupId, userId],
-    );
-    return result.rows;
-  });
-}
-
 async function countRows(query: string, params: unknown[]): Promise<number> {
-  return withPg(async (client) => {
-    const result = await client.query<{ count: string }>(query, params);
-    return Number(result.rows[0].count);
-  });
+  const [row] = await queryRows<{ count: string }>(query, params);
+  return Number(row.count);
 }
 
 /** A dead link must also drop its sealed keyring, so a leaked token opens nothing. */
 async function linkIsActive(groupId: string, token: string): Promise<boolean> {
-  return withPg(async (client) => {
-    const result = await client.query<{ live: boolean }>(
-      "select is_active or sealed_keyring is not null as live from public.group_invite_links where group_id = $1 and token = $2",
-      [groupId, token],
-    );
-    return result.rows[0]?.live ?? false;
-  });
+  const [row] = await queryRows<{ live: boolean }>(
+    "select is_active or sealed_keyring is not null as live from public.group_invite_links where group_id = $1 and token = $2",
+    [groupId, token],
+  );
+  return row?.live ?? false;
 }
 
 async function createLink(actor: TestUser, groupId: string) {
@@ -108,7 +75,7 @@ describe.skipIf(!isIntegrationTestReady)(
         groupId,
       );
       expect(await linkIsActive(groupId, link.token)).toBe(false);
-      expect(await membershipRows(groupId, sockpuppet.id)).toEqual([]);
+      expect((await memberStatuses(groupId)).get(sockpuppet.id)).toBeUndefined();
     });
 
     it("deactivates a leaving member's invite link so a sockpuppet cannot join through it", async () => {
@@ -127,7 +94,7 @@ describe.skipIf(!isIntegrationTestReady)(
         groupId,
       );
       expect(await linkIsActive(groupId, link.token)).toBe(false);
-      expect(await membershipRows(groupId, sockpuppet.id)).toEqual([]);
+      expect((await memberStatuses(groupId)).get(sockpuppet.id)).toBeUndefined();
     });
 
     it("revokes a removed member's guest claim token so a sockpuppet cannot claim the guest", async () => {
@@ -161,7 +128,7 @@ describe.skipIf(!isIntegrationTestReady)(
           [guestId],
         ),
       ).toBe(0);
-      expect(await membershipRows(groupId, sockpuppet.id)).toEqual([]);
+      expect((await memberStatuses(groupId)).get(sockpuppet.id)).toBeUndefined();
     });
 
     it("keeps a remaining member's invite link working after another member is removed", async () => {
@@ -182,7 +149,7 @@ describe.skipIf(!isIntegrationTestReady)(
 
       const joined = await (await createE2eeActor(sockpuppet)).joinByLink(bobLink);
       expect(joined.groupId).toBe(groupId);
-      expect((await membershipRows(groupId, sockpuppet.id)).map((row) => row.status)).toEqual(["accepted"]);
+      expect((await memberStatuses(groupId)).get(sockpuppet.id)).toBe("accepted");
     });
 
     it("revokes every guest claim token when a removal flags rotation, and a reissued token claims after the rotation", async () => {
@@ -252,7 +219,7 @@ describe.skipIf(!isIntegrationTestReady)(
 
       const ack = await joiner.claimGuest(mariaReissued);
       expect(ack.groupId).toBe(groupId);
-      expect((await membershipRows(groupId, sockpuppetJoiner.id)).map((row) => row.status)).toEqual(["accepted"]);
+      expect((await memberStatuses(groupId)).get(sockpuppetJoiner.id)).toBe("accepted");
       expect(
         await countRows(
           "select count(*)::text as count from guest_credentials.ledger_claim_tokens where guest_id = $1 and created_by = $2 and revoked_at is null",
@@ -271,7 +238,7 @@ describe.skipIf(!isIntegrationTestReady)(
         p_group_id: groupId,
         p_user_id: carol.id,
       });
-      expect(await membershipRows(groupId, carol.id)).toEqual([]);
+      expect((await memberStatuses(groupId)).get(carol.id)).toBeUndefined();
       expect(await exclusionCount(groupId, carol.id)).toBe(1);
       expect(
         await countRows(
@@ -284,7 +251,7 @@ describe.skipIf(!isIntegrationTestReady)(
       await rpcDecoded(aliceClient, "invite_member", await inviteArgs(alice, groupId, carol.id), decodeMutationAck);
       expect(await exclusionCount(groupId, carol.id)).toBe(0);
       await acceptInvitation(carol, groupId);
-      expect((await membershipRows(groupId, carol.id)).map((row) => row.status)).toEqual(["accepted"]);
+      expect((await memberStatuses(groupId)).get(carol.id)).toBe("accepted");
 
       await (await createE2eeActor(alice)).rotate(groupId);
       const newLink = await createLink(carol, groupId);
@@ -298,7 +265,7 @@ describe.skipIf(!isIntegrationTestReady)(
       const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], name: "Grupo saída simples" });
 
       await rpcOk<MutationAck>(bobClient, "leave_group", { p_group_id: groupId });
-      expect(await membershipRows(groupId, bob.id)).toEqual([]);
+      expect((await memberStatuses(groupId)).get(bob.id)).toBeUndefined();
       expect(
         await countRows(
           "select count(*)::text as count from public.group_member_departures where group_id = $1 and user_id = $2",

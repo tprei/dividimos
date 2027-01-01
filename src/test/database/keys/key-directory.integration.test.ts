@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { registerKeys } from "@/test/rpc-key-directory-test-support";
 import { authenticateAs, createE2eeActor, createTestUsers, withPg } from "@/test/integration-helpers";
 
 interface KeyRow {
@@ -99,12 +100,7 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
     const client = authenticateAs(user);
     const endorsement = hex(64);
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Primeiro",
-    });
+    await registerKeys(client, "Primeiro");
 
     const second = await rpcOk<{ generation: number; deviceId: string }>(client, "register_account_keys", {
       p_identity_public_key: hex(32),
@@ -173,12 +169,7 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Celular",
-    });
+    await registerKeys(client, "Celular");
 
     await withPg((db) => db.query("update public.users set deleted_at = now() where id = $1", [user.id]));
 
@@ -189,13 +180,7 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
 
-    const register = () =>
-      rpcOk<{ generation: number; deviceId: string }>(client, "register_account_keys", {
-        p_identity_public_key: hex(32),
-        p_encryption_public_key: hex(32),
-        p_endorsement: null,
-        p_device_label: "Concorrente",
-      });
+    const register = () => registerKeys(client, "Concorrente");
     const results = await Promise.all([register(), register()]);
     expect(results.map((r) => r.generation).sort()).toEqual([1, 2]);
 

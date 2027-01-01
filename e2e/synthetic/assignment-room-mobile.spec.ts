@@ -1,33 +1,37 @@
 import QRCode from "qrcode";
-import { devices, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { expect, loginInContext, test } from "../fixtures";
-import { RECEIPT_PHOTO } from "../receipt-upload";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
+import { expect, loginInContext, test, type SyntheticFixtures } from "../fixtures";
+import { receiptFrom, scanReceipt, type ReceiptItem } from "../receipt-upload";
+import {
+  copyInvitation,
+  enterRoom,
+  footer,
+  phoneContext,
+  railPerson,
+  recordClipboard,
+  row,
+  suaParte,
+  waitForRoom as waitForRoomList,
+} from "../room-page";
 
 const ROOM_TIMEOUT = 10_000;
 const MERCHANT = "HMSHost Helsinki";
 
-interface OcrItem {
-  description: string;
-  quantity: number;
-  unitPriceCents: number;
-  totalCents: number;
-}
-
-const TWO_LINES: OcrItem[] = [
+const TWO_LINES: ReceiptItem[] = [
   { description: "Toast Bacon Egg", quantity: 1, unitPriceCents: 690, totalCents: 690 },
   { description: "Caffe Latte S", quantity: 1, unitPriceCents: 510, totalCents: 510 },
 ];
 
-const THIRDS_AND_COOKIES: OcrItem[] = [
+const THIRDS_AND_COOKIES: ReceiptItem[] = [
   { description: "Caffe Latte S", quantity: 1, unitPriceCents: 510, totalCents: 510 },
   { description: "Cookie", quantity: 7, unitPriceCents: 100, totalCents: 700 },
 ];
 
-const THREE_JUICES: OcrItem[] = [
+const THREE_JUICES: ReceiptItem[] = [
   { description: "Suco de laranja", quantity: 3, unitPriceCents: 900, totalCents: 2_700 },
 ];
 
-function longReceipt(): OcrItem[] {
+function longReceipt(): ReceiptItem[] {
   return Array.from({ length: 12 }, (_, index) => ({
     description: `Item longo número ${index + 1}`,
     quantity: 1,
@@ -36,29 +40,8 @@ function longReceipt(): OcrItem[] {
   }));
 }
 
-function row(page: Page, description: string): Locator {
-  return page
-    .getByRole("list", { name: "Itens" })
-    .locator(":scope > li")
-    .filter({ has: page.getByText(description, { exact: true }) });
-}
-
 async function pick(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name, exact: true }).click();
-}
-
-function footer(page: Page): Locator {
-  return page.locator("footer");
-}
-
-function suaParte(page: Page): Locator {
-  return footer(page).getByRole("button", { name: /ver cálculo$/ });
-}
-
-function railPerson(page: Page, name: string): Locator {
-  return page
-    .getByRole("region", { name: "Quem dividiu" })
-    .getByRole("button", { name, exact: true });
 }
 
 async function openSplit(page: Page, description: string, owners: string): Promise<Locator> {
@@ -68,67 +51,31 @@ async function openSplit(page: Page, description: string, owners: string): Promi
   return panel;
 }
 
-async function recordClipboard(context: BrowserContext): Promise<void> {
-  await context.addInitScript(() => {
-    const record = (text: string) => {
-      window.__copiedText = text;
-      return Promise.resolve();
-    };
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: record, readText: () => Promise.resolve("") },
-    });
-  });
-}
-
-async function stubOcr(page: Page, items: OcrItem[]): Promise<void> {
-  const totalCents = items.reduce((sum, item) => sum + item.totalCents, 0);
-  await page.route("**/api/receipt/ocr", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        merchant: MERCHANT,
-        items: items.map((item) => ({ ...item, splitMode: "per_unit" })),
-        printedSubtotalCents: 0,
-        adjustments: [],
-        totalCents,
-      }),
-    });
-  });
-}
-
 async function waitForRoom(page: Page): Promise<void> {
-  await page.waitForURL(/\/room\/[0-9a-f-]{36}/i, { timeout: 20_000 });
-  await expect(page.getByTestId("room-scroll").locator('ul[aria-label="Itens"]')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/Reconectando|Sem conexão/)).toBeHidden({
-    timeout: 20_000,
-  });
+  await waitForRoomList(page, page.getByTestId("room-scroll").locator('ul[aria-label="Itens"]'));
 }
 
-async function openRoom(page: Page, items: OcrItem[]): Promise<string> {
-  await stubOcr(page, items);
-  await page.goto("/app/bill/new?scan=true");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles(RECEIPT_PHOTO);
-  await page.getByRole("button", { name: "Processar" }).click();
+async function openRoom(page: Page, items: ReceiptItem[]): Promise<string> {
+  await scanReceipt(page, "/app/bill/new?scan=true", receiptFrom(MERCHANT, items));
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await waitForRoom(page);
+  return copyInvitation(page);
+}
 
-  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
-  await expect(invite).toBeVisible();
-  await invite.getByRole("button", { name: "Copiar link" }).click();
-  await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
-  const invitation = await page.evaluate<string>("window.__copiedText ?? ''");
-  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
-  await expect(invite).toBeHidden();
-  return invitation;
+async function openHostRoom(
+  { context, loginAs, page, seed }: Pick<SyntheticFixtures, "context" | "loginAs" | "seed"> & { page: Page },
+  hostName: string,
+  items: ReceiptItem[],
+) {
+  const host = await seed.createUser({ name: hostName });
+  await recordClipboard(context);
+  await loginAs(host, { navigate: false });
+  const invitation = await openRoom(page, items);
+  return { host, invitation };
 }
 
 async function joinAsGuest(page: Page, invitation: string, name: string): Promise<void> {
-  const inviteUrl = new URL(invitation);
-  await page.goto(`${inviteUrl.pathname}${inviteUrl.hash}`);
-  await page.getByRole("textbox", { name: "Seu nome" }).fill(name);
-  await page.getByRole("button", { name: "Entrar na sala" }).click();
+  await enterRoom(page, invitation, name);
   await waitForRoom(page);
 }
 
@@ -165,14 +112,6 @@ async function readQrModules(page: Page, size: number): Promise<number[]> {
     }
     return modules;
   }, size);
-}
-
-function phoneContext(browser: Browser, model: "iPhone 13" | "Pixel 5") {
-  const { defaultBrowserType, isMobile, ...screen } = devices[model];
-  void defaultBrowserType;
-  return browser.browserType().name() === "webkit"
-    ? screen
-    : { ...screen, isMobile };
 }
 
 test.describe("Assignment room on a phone", () => {
@@ -347,10 +286,7 @@ test.describe("Assignment room on a phone", () => {
   test("lets a guest in after the signal drops while joining", async ({
     adminClient, browser, context, loginAs, openContext, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Ana Sinal" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Ana Sinal", TWO_LINES);
     const roomId = new URL(page.url()).pathname.split("/").at(-1) as string;
     const { pathname, hash } = new URL(invitation);
     const tapContext = await openContext(phoneContext(browser, "iPhone 13"));
@@ -397,10 +333,7 @@ test.describe("Assignment room on a phone", () => {
   test("shares a link that works after the signal drops while changing it", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Jussara Sinal" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Jussara Sinal", TWO_LINES);
     await page.route("**/rest/v1/rpc/rotate_assignment_room_join", (route) => route.abort(), { times: 1 });
 
     await page.getByRole("button", { name: "Convidar" }).click();
@@ -431,10 +364,7 @@ test.describe("Assignment room on a phone", () => {
   test("lets a removed guest back in with the new link while the room is still on screen", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Genivaldo Reis" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Genivaldo Reis", TWO_LINES);
     const guestContext = await openContext(phoneContext(browser, "Pixel 5"));
     try {
       const guestPage = await guestContext.newPage();
@@ -498,10 +428,7 @@ test.describe("Assignment room on a phone", () => {
   test("goes back to live after the host loses one read of the room", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Rosalva Teles" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Rosalva Teles", TWO_LINES);
     const guestContext = await openContext(phoneContext(browser, "Pixel 5"));
     try {
       const guestPage = await guestContext.newPage();
@@ -530,10 +457,8 @@ test.describe("Assignment room on a phone", () => {
   test("lets the host record the bill from another phone that opened their own link", async ({
     context, loginAs, newSession, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Iracema Duarte" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const { pathname, hash } = new URL(await openRoom(page, TWO_LINES));
+    const { host, invitation } = await openHostRoom({ context, loginAs, page, seed }, "Iracema Duarte", TWO_LINES);
+    const { pathname, hash } = new URL(invitation);
 
     const { page: otherPhone } = await newSession(host);
     await otherPhone.goto(`${pathname}${hash}`);
@@ -555,11 +480,8 @@ test.describe("Assignment room on a phone", () => {
   test("keeps the sliders panel within a phone viewport", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Ana Simetria" });
     await page.setViewportSize({ width: 360, height: 740 });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Ana Simetria", TWO_LINES);
     const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
     const guestPage = await guestContext.newPage();
     try {
@@ -597,14 +519,11 @@ test.describe("Assignment room on a phone", () => {
     seed,
   }) => {
     const supportsWheel = !(browserName === "webkit" && isMobile);
-    const host = await seed.createUser({ name: "Ana Rolagem" });
-    await recordClipboard(context);
     const projectViewport = page.viewportSize();
     if ((projectViewport?.width ?? 0) > 420) {
       await page.setViewportSize({ width: 360, height: 740 });
     }
-    await loginAs(host, { navigate: false });
-    await openRoom(page, longReceipt());
+    await openHostRoom({ context, loginAs, page, seed }, "Ana Rolagem", longReceipt());
 
     const scroller = page.locator('[data-testid="room-scroll"]');
     const metrics = await scroller.evaluate((node) => ({
@@ -665,10 +584,7 @@ test.describe("Assignment room on a phone", () => {
     page,
     seed,
   }) => {
-    const host = await seed.createUser({ name: "Ana Metade" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Ana Metade", TWO_LINES);
 
     const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
     const guestPage = await guestContext.newPage();
@@ -702,10 +618,7 @@ test.describe("Assignment room on a phone", () => {
     page,
     seed,
   }) => {
-    const host = await seed.createUser({ name: "Ana Terço" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, THIRDS_AND_COOKIES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Ana Terço", THIRDS_AND_COOKIES);
     const roomId = new URL(page.url()).pathname.split("/").at(-1) as string;
     const cookieClaims = async (ticks: number) => {
       const { data } = await adminClient
@@ -764,10 +677,7 @@ test.describe("Assignment room on a phone", () => {
   test("shows the guide to a guest on a new phone and not again after they skip it", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Ana Guia" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, TWO_LINES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Ana Guia", TWO_LINES);
     const guestContext = await openContext(phoneContext(browser, "Pixel 5"), { roomGuideUnseen: true });
     try {
       const guestPage = await guestContext.newPage();
@@ -796,10 +706,7 @@ test.describe("Assignment room on a phone", () => {
   test("undoes a repeat in one step and keeps the unit that was shared before it", async ({
     browser, context, loginAs, openContext, page, seed,
   }) => {
-    const host = await seed.createUser({ name: "Ana Desfaz" });
-    await recordClipboard(context);
-    await loginAs(host, { navigate: false });
-    const invitation = await openRoom(page, THREE_JUICES);
+    const { invitation } = await openHostRoom({ context, loginAs, page, seed }, "Ana Desfaz", THREE_JUICES);
     const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
     const secondContext = await openContext(phoneContext(browser, "Pixel 5"));
     try {

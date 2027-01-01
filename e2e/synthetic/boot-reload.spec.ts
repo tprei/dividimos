@@ -6,8 +6,7 @@ test.describe("Group screen after hard reload", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Reload" });
-    const group = await seed.createGroup(alice.id, [], "Grupo Reload Test");
+    const { users: [alice], group } = await seed.createGroupOf("Grupo Reload Test", "Alice Reload");
 
     await loginAs(alice);
     await page.goto(`/app/groups/${group.id}`);

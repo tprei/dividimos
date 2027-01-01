@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import { createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
+import {
+  anonymousVisitor,
+  createE2eeActor,
+  createTestUsers,
+  queryRows,
+  type TestUser,
+} from "@/test/integration-helpers";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
 
 const mockNotifyUser = vi.hoisted(() =>
   vi.fn<(userId: string, payload: unknown) => Promise<{ sent: number; cleaned: number; failed: number }>>(async () => ({
@@ -34,14 +41,8 @@ vi.mock("@/shared/backend/rate-limit", () => ({
 
 import { POST } from "./route";
 
-function browserClient(): SupabaseClient {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
 async function signInAs(user: TestUser): Promise<SupabaseClient> {
-  const client = browserClient();
+  const client = anonymousVisitor();
   const { error } = await client.auth.setSession({
     access_token: user.accessToken!,
     refresh_token: user.refreshToken!,
@@ -53,11 +54,7 @@ async function signInAs(user: TestUser): Promise<SupabaseClient> {
 }
 
 async function blockAs(user: TestUser, targetId: string): Promise<void> {
-  const client = await signInAs(user);
-  const { error } = await client.rpc("block_user", { p_user_id: targetId });
-  if (error) {
-    throw new Error(`block_user failed: ${error.message}`);
-  }
+  await rpcOk(await signInAs(user), "block_user", { p_user_id: targetId });
 }
 
 function notifyRequest(eventId: number): Request {
@@ -69,13 +66,11 @@ function notifyRequest(eventId: number): Request {
 }
 
 async function notifiedAt(eventId: number): Promise<string | null> {
-  return withPg(async (db) => {
-    const result = await db.query<{ notified_at: string | null }>(
-      "select notified_at from public.group_events where id = $1",
-      [eventId],
-    );
-    return result.rows[0].notified_at;
-  });
+  const [row] = await queryRows<{ notified_at: string | null }>(
+    "select notified_at from public.group_events where id = $1",
+    [eventId],
+  );
+  return row.notified_at;
 }
 
 function storedEvent(eventId: number | null): number {

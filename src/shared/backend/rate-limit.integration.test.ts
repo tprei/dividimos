@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import { createTestUsers, authenticateAs } from "@/test/integration-helpers";
+import { anonymousVisitor, authenticateAs, createTestUsers, serviceClient } from "@/test/integration-helpers";
 
 function makeSubject(): string {
   return `rl-test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -22,6 +22,16 @@ async function callRpc(
     p_window_seconds: windowSeconds,
   });
   return { data, error };
+}
+
+async function counterRow(bucket: string, subject: string): Promise<{ count: number } | null> {
+  const { data } = await serviceClient()
+    .from("rate_limit_counters")
+    .select("count")
+    .eq("bucket", bucket)
+    .eq("subject", subject)
+    .maybeSingle();
+  return data;
 }
 
 describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean contract", () => {
@@ -66,13 +76,7 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
     expect(call31.error).toBeNull();
     expect(call31.data).toBe(false);
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.bucket")
-      .eq("subject", subject)
-      .single();
-    expect(row?.count).toBe(31);
+    expect((await counterRow("test.bucket", subject))?.count).toBe(31);
 
     // A further call remains false and the committed count stays at 31 —
     // it never overflows past the saturated sentinel.
@@ -80,13 +84,7 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
     expect(call32.error).toBeNull();
     expect(call32.data).toBe(false);
 
-    const { data: rowAfter } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.bucket")
-      .eq("subject", subject)
-      .single();
-    expect(rowAfter?.count).toBe(31);
+    expect((await counterRow("test.bucket", subject))?.count).toBe(31);
   });
 
   // -----------------------------------------------------------------------
@@ -113,13 +111,7 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
     expect(second.error).toBeNull();
     expect(second.data).toBe(true);
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.bucket")
-      .eq("subject", subject)
-      .single();
-    expect(row?.count).toBe(1);
+    expect((await counterRow("test.bucket", subject))?.count).toBe(1);
   });
 
   // -----------------------------------------------------------------------
@@ -139,13 +131,7 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
     expect(error).toBeNull();
     expect(data).toBe(true);
 
-    const { data: rowB } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.bucket")
-      .eq("subject", subjectB)
-      .single();
-    expect(rowB?.count).toBe(1);
+    expect((await counterRow("test.bucket", subjectB))?.count).toBe(1);
   });
 
   // -----------------------------------------------------------------------
@@ -164,13 +150,7 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
     expect(error).toBeNull();
     expect(data).toBe(true);
 
-    const { data: rowB } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "bucket.B")
-      .eq("subject", subject)
-      .single();
-    expect(rowB?.count).toBe(1);
+    expect((await counterRow("bucket.B", subject))?.count).toBe(1);
   });
 
   // -----------------------------------------------------------------------
@@ -257,13 +237,7 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
     expect(error).toBeNull();
     expect(data).toBe(false);
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.clamp")
-      .eq("subject", subject)
-      .single();
-    expect(row?.count).toBe(31);
+    expect((await counterRow("test.clamp", subject))?.count).toBe(31);
   });
 
   // -----------------------------------------------------------------------
@@ -312,13 +286,7 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
 
     // Final committed count is exactly the number of calls made — proving
     // no double-count and no lost rejection.
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.concurrent")
-      .eq("subject", subject)
-      .single();
-    expect(row?.count).toBe(limit + 1);
+    expect((await counterRow("test.concurrent", subject))?.count).toBe(limit + 1);
   }, 15_000);
 });
 
@@ -329,15 +297,9 @@ describe.skipIf(!isIntegrationTestReady)("increment_rate_limit RPC — boolean c
 
 describe.skipIf(!isIntegrationTestReady)("rate_limit_counters — ACL boundary", () => {
   let admin: NonNullable<typeof adminClient>;
-  let anonClient: SupabaseClient<Database>;
 
   beforeAll(() => {
     admin = adminClient!;
-    anonClient = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } },
-    );
   });
 
   afterAll(async () => {
@@ -353,38 +315,26 @@ describe.skipIf(!isIntegrationTestReady)("rate_limit_counters — ACL boundary",
       count: 5,
     });
 
-    const { data, error } = await callRpc(anonClient, "test.acl", subject, 30, 60);
+    const { data, error } = await callRpc(anonymousVisitor(), "test.acl", subject, 30, 60);
     expect(data).toBeNull();
     expect(error).not.toBeNull();
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.acl")
-      .eq("subject", subject)
-      .single();
-    expect(row?.count).toBe(5);
+    expect((await counterRow("test.acl", subject))?.count).toBe(5);
   });
 
   it("anon cannot call cleanup_expired_rate_limit_counters", async () => {
-    const { error } = await anonClient.rpc("cleanup_expired_rate_limit_counters");
+    const { error } = await anonymousVisitor().rpc("cleanup_expired_rate_limit_counters");
     expect(error).not.toBeNull();
   });
 
   it("anon cannot insert/update/delete rate_limit_counters directly", async () => {
     const subject = `rl-acl-${Date.now()}-anon-dml`;
-    const { error: insertError } = await anonClient
+    const { error: insertError } = await anonymousVisitor()
       .from("rate_limit_counters")
       .insert({ bucket: "test.acl", subject, window_start: new Date().toISOString(), count: 1 });
     expect(insertError).not.toBeNull();
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("subject")
-      .eq("bucket", "test.acl")
-      .eq("subject", subject)
-      .maybeSingle();
-    expect(row).toBeNull();
+    expect(await counterRow("test.acl", subject)).toBeNull();
   });
 
   it("a real authenticated client cannot call increment_rate_limit and leaves the target row unchanged", async () => {
@@ -402,13 +352,7 @@ describe.skipIf(!isIntegrationTestReady)("rate_limit_counters — ACL boundary",
     expect(data).toBeNull();
     expect(error).not.toBeNull();
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "test.acl")
-      .eq("subject", subject)
-      .single();
-    expect(row?.count).toBe(5);
+    expect((await counterRow("test.acl", subject))?.count).toBe(5);
   });
 
   it("a real authenticated client cannot insert/update/delete rate_limit_counters directly", async () => {
@@ -421,13 +365,7 @@ describe.skipIf(!isIntegrationTestReady)("rate_limit_counters — ACL boundary",
       .insert({ bucket: "test.acl", subject, window_start: new Date().toISOString(), count: 1 });
     expect(insertError).not.toBeNull();
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("subject")
-      .eq("bucket", "test.acl")
-      .eq("subject", subject)
-      .maybeSingle();
-    expect(row).toBeNull();
+    expect(await counterRow("test.acl", subject)).toBeNull();
   });
 
   it("service_role can invoke both RPCs and perform setup/cleanup DML", async () => {
@@ -491,24 +429,10 @@ describe.skipIf(!isIntegrationTestReady)("cleanup_expired_rate_limit_counters RP
     expect(deletedCount).toBeGreaterThanOrEqual(1);
 
     // The stale row must be gone.
-    const { data: staleRow } = await admin
-      .from("rate_limit_counters")
-      .select("subject")
-      .eq("bucket", "test.cleanup")
-      .eq("subject", staleSubject)
-      .maybeSingle();
-
-    expect(staleRow).toBeNull();
+    expect(await counterRow("test.cleanup", staleSubject)).toBeNull();
 
     // The fresh row must still exist.
-    const { data: freshRow } = await admin
-      .from("rate_limit_counters")
-      .select("subject")
-      .eq("bucket", "test.cleanup")
-      .eq("subject", freshSubject)
-      .maybeSingle();
-
-    expect(freshRow).not.toBeNull();
+    expect(await counterRow("test.cleanup", freshSubject)).not.toBeNull();
 
     // Cleanup for this test.
     await admin.from("rate_limit_counters").delete().eq("bucket", "test.cleanup").eq("subject", freshSubject);

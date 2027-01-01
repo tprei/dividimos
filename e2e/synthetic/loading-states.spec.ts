@@ -21,9 +21,7 @@ test.describe("Loading states", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Espera" });
-    const bob = await seed.createUser({ name: "Bob Espera" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Viagem lenta");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Viagem lenta", "Alice Espera", "Bob Espera");
     await loginAs(alice, { navigate: false });
     const release = await holdRequests(page, backend);
 
@@ -39,9 +37,7 @@ test.describe("Loading states", () => {
   });
 
   test("a chat that cannot load offers a retry and keeps the message box at the bottom", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Queda" });
-    const bob = await seed.createUser({ name: "Bob Queda" });
-    await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob] } = await seed.createDmOf("Alice Queda", "Bob Queda");
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/conversations/${bob.id}`);
     const message = page.getByRole("textbox", { name: "Mensagem", exact: true });
@@ -56,8 +52,7 @@ test.describe("Loading states", () => {
   });
 
   test("a slow tap on a group shows the group's skeleton, and going back returns to the list", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Toque" });
-    const group = await seed.createGroup(alice.id, [], "Churrasco lento");
+    const { users: [alice], group } = await seed.createGroupOf("Churrasco lento", "Alice Toque");
     await loginAs(alice, { navigate: false });
     const release = await holdRequests(
       page,

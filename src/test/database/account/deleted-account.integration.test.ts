@@ -4,7 +4,8 @@ import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import type { Person } from "@/people/domain/person";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createGroupArgs,
@@ -13,15 +14,9 @@ import {
   expectRpcError,
   createE2eeActor,
   rpcDecoded,
+  serviceClient,
   withPg,
 } from "@/test/integration-helpers";
-
-interface UserProfilePayload {
-  id: string;
-  handle: string;
-  name: string;
-  avatarUrl: string | null;
-}
 
 describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
   const createdGroupIds: string[] = [];
@@ -105,8 +100,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
       );
     });
 
-    if (!adminClient) throw new Error("service role key missing");
-    const repairRes = await adminClient.rpc("delete_account", {
+    const repairRes = await serviceClient().rpc("delete_account", {
       p_user_id: ghostUser.id,
     });
     expect(repairRes.error).toBeNull();
@@ -138,19 +132,17 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
       await pg.query("update public.users set deleted_at = now() where id = $1", [toDeleteUser.id]);
     });
 
-    if (!adminClient) throw new Error("service role key missing");
-
-    const deletedLookup = await adminClient.rpc("lookup_user_by_handle", {
+    const deletedLookup = await serviceClient().rpc("lookup_user_by_handle", {
       p_handle: toDeleteUser.handle,
     });
     expect(deletedLookup.error).toBeNull();
     expect(deletedLookup.data).toBeNull();
 
-    const liveLookup = await adminClient.rpc("lookup_user_by_handle", {
+    const liveLookup = await serviceClient().rpc("lookup_user_by_handle", {
       p_handle: liveUser.handle,
     });
     expect(liveLookup.error).toBeNull();
-    const liveData = liveLookup.data as UserProfilePayload | null;
+    const liveData = liveLookup.data as Person | null;
     expect(liveData).not.toBeNull();
     expect(liveData?.id).toBe(liveUser.id);
     expect(liveData?.handle).toBe(liveUser.handle);
@@ -165,7 +157,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
       p_name: "Usuario Live Atualizado",
     });
     expect(updateRes.error).toBeNull();
-    const updated = updateRes.data as UserProfilePayload | null;
+    const updated = updateRes.data as Person | null;
     expect(updated?.id).toBe(liveUser.id);
     expect(updated?.name).toBe("Usuario Live Atualizado");
 

@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { anonClient, registerKeys } from "@/test/rpc-key-directory-test-support";
+import { registerKeys } from "@/test/rpc-key-directory-test-support";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
+import { anonymousVisitor, authenticateAs, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
 
 function storeBackup(client: SupabaseClient, generation: number, digest = hex(32)): Promise<{ id: string }> {
   return rpcOk(client, "store_account_key_backup", {
@@ -26,14 +26,7 @@ describe.skipIf(!isIntegrationTestReady)("account key backups", () => {
       }),
     ).resolves.toBe("no_account_keys");
 
-    const generation = (
-      await rpcOk<{ generation: number }>(client, "register_account_keys", {
-        p_identity_public_key: hex(32),
-        p_encryption_public_key: hex(32),
-        p_endorsement: null,
-        p_device_label: "Principal",
-      })
-    ).generation;
+    const { generation } = await registerKeys(client);
 
     const digest = hex(32);
     const bundle = hex(1024);
@@ -165,7 +158,7 @@ describe.skipIf(!isIntegrationTestReady)("account key backups", () => {
     }
     await expect(
       expectRpcError(
-        anonClient().rpc("store_account_key_backup", {
+        anonymousVisitor().rpc("store_account_key_backup", {
           p_generation: active,
           p_credential_id_digest: hex(32),
           p_sealed_bundle: hex(64),

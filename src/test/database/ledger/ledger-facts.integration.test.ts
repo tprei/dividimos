@@ -1,17 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  type AppendVersionResult,
-  sha256Hex,
-  setupLedgerFactUsers,
-  sortedIds,
-  versionArgs,
-} from "@/test/rpc-ledger-facts-test-support";
-import { settlementArgs, type SettlementResult, type VoidResult } from "@/test/rpc-ledger-settlement-test-support";
+import { appendVersion, sha256Hex, setupLedgerFactUsers, sortedIds } from "@/test/rpc-ledger-facts-test-support";
+import { appendSettlement, voidArgs, type VoidResult } from "@/test/rpc-ledger-settlement-test-support";
 import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
-import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
+import { withPg, type TestUser } from "@/test/integration-helpers";
+import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 interface LedgerFact {
@@ -47,34 +41,18 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const participants = sortedIds([alice.id, bruno.id]);
       const guestId = randomUUID();
       const contentCt = hex(128);
-      const created = await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, { participants, guestIds: [guestId], contentCt }),
-      );
-      await rpcOk<AppendVersionResult>(
-        aliceClient,
-        "append_expense_version",
-        versionArgs(groupId, {
-          expenseId: created.expenseId,
-          versionNo: 2,
-          expected: 1,
-          lifecycle: "deleted",
-          participants,
-        }),
-      );
+      const created = await appendVersion(aliceClient, groupId, { participants, guestIds: [guestId], contentCt });
+      await appendVersion(aliceClient, groupId, {
+        expenseId: created.expenseId,
+        versionNo: 2,
+        expected: 1,
+        lifecycle: "deleted",
+        participants,
+      });
       const operationId = randomUUID();
       const settlementId = randomUUID();
-      await rpcOk<SettlementResult>(
-        brunoClient,
-        "append_settlement",
-        settlementArgs(groupId, { settlementId, operationId, fromId: bruno.id, toUserId: alice.id }),
-      );
-      await rpcOk<VoidResult>(aliceClient, "append_settlement_void", {
-        p_settlement_id: settlementId,
-        p_author_generation: 1,
-        p_signature: hex(64),
-      });
+      await appendSettlement(brunoClient, groupId, { settlementId, operationId, fromId: bruno.id, toUserId: alice.id });
+      await rpcOk<VoidResult>(aliceClient, "append_settlement_void", voidArgs(settlementId));
 
       await withPg(async (db) => {
         const seq = await db.query<{ seq: string }>("select public.next_ledger_seq($1::uuid)::text as seq", [groupId]);
@@ -166,7 +144,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const groupId = await createAcceptedGroupBySql(alice, [bruno]);
       const participants = sortedIds([alice.id, bruno.id]);
       for (let i = 0; i < 3; i += 1) {
-        await rpcOk<AppendVersionResult>(aliceClient, "append_expense_version", versionArgs(groupId, { participants }));
+        await appendVersion(aliceClient, groupId, { participants });
       }
 
       const full = await rpcOk<LedgerPage>(aliceClient, "get_ledger_since", {
@@ -207,7 +185,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       });
 
       await expect(
-        expectRpcError(Promise.resolve(carlaClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }))),
+        rpcErrorCode(carlaClient, "get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }),
       ).resolves.toBe("not_a_member");
 
       const invitedPage = await rpcOk<LedgerPage>(carlaClient, "get_ledger_since", {
@@ -217,9 +195,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(invitedPage.facts.length).toBeGreaterThan(0);
 
       await expect(
-        expectRpcError(
-          Promise.resolve(aliceClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0, p_limit: 0 })),
-        ),
+        rpcErrorCode(aliceClient, "get_ledger_since", { p_group_id: groupId, p_after_seq: 0, p_limit: 0 }),
       ).resolves.toBe("invalid_argument");
     });
   });

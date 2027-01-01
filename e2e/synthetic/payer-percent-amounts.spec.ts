@@ -6,9 +6,7 @@ test.describe("Itemized payer split balances percentages as you type", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Percentual" });
-    const bob = await seed.createUser({ name: "Bob Percentual" });
-    await seed.createGroup(alice.id, [bob.id], "Grupo Percentual");
+    const { users: [alice] } = await seed.createGroupOf("Grupo Percentual", "Alice Percentual", "Bob Percentual");
 
     await loginAs(alice);
     await page.goto("/app/bill/new");

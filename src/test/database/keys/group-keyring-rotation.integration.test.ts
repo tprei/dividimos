@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { epochProofArgs } from "@/test/e2ee-actor-keyring";
+import { epochProofArgs, rotationArgs } from "@/test/e2ee-actor-keyring";
 import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
@@ -33,26 +33,16 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
     });
 
     const client = authenticateAs(alice);
-    await expect(
-      rpcErrorCode(client, "rotate_group_epoch", {
-        p_group_id: groupId,
-        p_expected_epoch: 5,
-        p_wraps: full.wraps,
-        ...epochProofArgs(full.proof),
-      }),
-    ).resolves.toBe("stale_epoch");
+    await expect(rpcErrorCode(client, "rotate_group_epoch", rotationArgs(groupId, 5, full))).resolves.toBe(
+      "stale_epoch",
+    );
 
     // The refusal above ran unflagged, so stale_epoch precedes the pending
     // flag; the flag below lets the wrap validation run.
     await requireGroupRotation(groupId);
-    await expect(
-      rpcErrorCode(client, "rotate_group_epoch", {
-        p_group_id: groupId,
-        p_expected_epoch: 1,
-        p_wraps: partial.wraps,
-        ...epochProofArgs(partial.proof),
-      }),
-    ).resolves.toBe("incomplete_wraps");
+    await expect(rpcErrorCode(client, "rotate_group_epoch", rotationArgs(groupId, 1, partial))).resolves.toBe(
+      "incomplete_wraps",
+    );
   });
 
   it("bumps the epoch, retires the invite link and broadcasts keyring", async () => {
@@ -72,12 +62,7 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       epoch: 2,
       recipients: [aliceKey, bobKey],
     });
-    const rotated = await rpcOk<{ epoch: number }>(client, "rotate_group_epoch", {
-      p_group_id: groupId,
-      p_expected_epoch: 1,
-      p_wraps: next.wraps,
-      ...epochProofArgs(next.proof),
-    });
+    const rotated = await rpcOk<{ epoch: number }>(client, "rotate_group_epoch", rotationArgs(groupId, 1, next));
     expect(rotated.epoch).toBe(2);
 
     const after = await withPg(async (db) => {
@@ -143,12 +128,11 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       epoch: 2,
       recipients: [aliceKey, carolKey],
     });
-    const rotated = await rpcOk<{ epoch: number }>(authenticateAs(alice), "rotate_group_epoch", {
-      p_group_id: groupId,
-      p_expected_epoch: 1,
-      p_wraps: first.wraps,
-      ...epochProofArgs(first.proof),
-    });
+    const rotated = await rpcOk<{ epoch: number }>(
+      authenticateAs(alice),
+      "rotate_group_epoch",
+      rotationArgs(groupId, 1, first),
+    );
     expect(rotated.epoch).toBe(2);
     const flagAfterFirst = await withPg((db) =>
       db.query<{ rotation_required_at: string | null }>(
@@ -160,12 +144,11 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
 
     await rpcOk(authenticateAs(carol), "leave_group", { p_group_id: groupId });
     const second = await aliceActor.prepareKeyring({ groupId, epoch: 3, recipients: [aliceKey] });
-    const rotatedAgain = await rpcOk<{ epoch: number }>(authenticateAs(alice), "rotate_group_epoch", {
-      p_group_id: groupId,
-      p_expected_epoch: 2,
-      p_wraps: second.wraps,
-      ...epochProofArgs(second.proof),
-    });
+    const rotatedAgain = await rpcOk<{ epoch: number }>(
+      authenticateAs(alice),
+      "rotate_group_epoch",
+      rotationArgs(groupId, 2, second),
+    );
     expect(rotatedAgain.epoch).toBe(3);
 
     // With the flag answered, the owner keeps writing to the ledger.
@@ -188,12 +171,7 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
     const aliceKey = aliceActor.publicKey();
     const bobKey = (await createE2eeActor(bob)).publicKey();
     const next = await aliceActor.prepareKeyring({ groupId, epoch: 2, recipients: [aliceKey, bobKey] });
-    const args = {
-      p_group_id: groupId,
-      p_expected_epoch: 1,
-      p_wraps: next.wraps,
-      ...epochProofArgs(next.proof),
-    };
+    const args = rotationArgs(groupId, 1, next);
 
     await expect(rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", args)).resolves.toBe("invalid_operation");
 
@@ -232,12 +210,11 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       epoch: 2,
       recipients: [aliceKey, bobKey],
     });
-    const rotated = await rpcOk<{ epoch: number }>(authenticateAs(alice), "rotate_group_epoch", {
-      p_group_id: groupId,
-      p_expected_epoch: 1,
-      p_wraps: next.wraps,
-      ...epochProofArgs(next.proof),
-    });
+    const rotated = await rpcOk<{ epoch: number }>(
+      authenticateAs(alice),
+      "rotate_group_epoch",
+      rotationArgs(groupId, 1, next),
+    );
     expect(rotated.epoch).toBe(2);
 
     const stored = await withPg(async (db) => {
@@ -295,12 +272,11 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       epoch: 1000,
       recipients: [aliceKey, bobKey],
     });
-    const rotated = await rpcOk<{ epoch: number }>(authenticateAs(alice), "rotate_group_epoch", {
-      p_group_id: groupId,
-      p_expected_epoch: 999,
-      p_wraps: next.wraps,
-      ...epochProofArgs(next.proof),
-    });
+    const rotated = await rpcOk<{ epoch: number }>(
+      authenticateAs(alice),
+      "rotate_group_epoch",
+      rotationArgs(groupId, 999, next),
+    );
     expect(rotated.epoch).toBe(1000);
 
     // The rotation above cleared the flag, so this refusal is unflagged and
@@ -311,12 +287,7 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       recipients: [aliceKey, bobKey],
     });
     await expect(
-      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", {
-        p_group_id: groupId,
-        p_expected_epoch: 1000,
-        p_wraps: beyond.wraps,
-        ...epochProofArgs(beyond.proof),
-      }),
+      rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", rotationArgs(groupId, 1000, beyond)),
     ).resolves.toBe("epoch_limit");
   });
 });

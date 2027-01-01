@@ -1,7 +1,5 @@
 import "fake-indexeddb/auto";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ValidationResult } from "@/shared/kernel/result";
 import type { ExpenseFact } from "@/test/ledger-model";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/expenses/application/save-expense";
 import { readGroup } from "@/groups/application/read-group";
@@ -10,36 +8,19 @@ import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/ledger/appli
 import { notify } from "@/notifications/application/announce-event";
 import type * as MutationOutcome from "@/notifications/application/announce-event";
 import { useAppStore } from "@/store/app-store";
-import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
+import { browser } from "@/test/actor-browser";
+import { dispatchInOrder, raceOnGroupLock } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { enterBrowserAs } from "@/test/e2ee-browser";
 import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { Database } from "@/shared/backend/database";
 import type { BalanceRow } from "@/ledger/domain/balances";
-import type { WireIssue } from "@/shared/kernel/wire";
 import { startNewSession } from "@/shared/backend/session";
+import { balance } from "@/test/store-fixtures";
 
-type FunctionName = keyof Database["public"]["Functions"];
-
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
-
-vi.mock("@/shared/backend/rpc", async () => {
-  // A mock factory runs before this file's own imports are bound.
-  const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
-  const signedIn = (): SupabaseClient<Database> => {
-    if (browser.client === null) throw new Error("the browser has no session");
-    return browser.client;
-  };
-  return {
-    getSupabase: signedIn,
-    rpc: async <T>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
-      rpcValue(await signedIn().rpc(name, args as never), decode),
-    rpcVoid: async (name: FunctionName, args: unknown) => actorRpcVoid(await signedIn().rpc(name, args as never)),
-  };
-});
+vi.mock("@/shared/backend/rpc", async () => (await import("@/test/actor-browser")).browserRpc);
 
 vi.mock("@/notifications/application/announce-event", async (importOriginal) => ({
   ...(await importOriginal<typeof MutationOutcome>()),
@@ -144,10 +125,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
       [eventIds[3], { groupId, kind: "expense_restored" }],
     ]);
     expect(acks.every(({ eventId }) => eventId !== null)).toBe(true);
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: bruno.id, netCents: 2100 },
-      { kind: "user", participantId: ana.id, netCents: -2100 },
-    ];
+    const balances: BalanceRow[] = [balance(bruno.id, 2100), balance(ana.id, -2100)];
     balances.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
     await expectActorsAgree([anaActor, brunoActor], groupId, {
       balances,
@@ -174,15 +152,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     await readGroup(groupId);
 
     const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
-    const { result, contention } = await forceLockContentionRace(
+    const { result, contention } = await raceOnGroupLock(
       databaseUrl,
-      {
-        lockSql: "select id from public.groups where id = $1 for update",
-        lockParams: [groupId],
-        queryContains: ["append_expense_version"],
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      },
+      { groupId, queryContains: ["append_expense_version"], expectedLockWaiters: 2 },
       () =>
         dispatchInOrder({
           databaseUrl,

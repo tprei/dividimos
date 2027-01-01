@@ -1,36 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import type { Person } from "@/people/domain/person";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import {
   authenticateAs,
   createE2eeActor,
   createTestUser,
   createTestUsers,
-  expectRpcError,
+  queryRows,
+  serviceClient,
   withPg,
 } from "@/test/integration-helpers";
 import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
-
-interface BlockProfile {
-  id: string;
-  handle: string;
-  name: string;
-}
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
-}
 
 async function anonRpc(fn: string, args: Record<string, unknown>): Promise<void> {
   const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${fn}`, {
@@ -51,7 +33,7 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     const [blocker, target] = await createTestUsers(2);
     const blockerClient = authenticateAs(blocker);
 
-    const blocked = await rpcOk<BlockProfile[]>(blockerClient, "block_user", {
+    const blocked = await rpcOk<Person[]>(blockerClient, "block_user", {
       p_user_id: target.id,
     });
     expect(blocked).toEqual([
@@ -64,26 +46,23 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
       },
     ]);
 
-    const repeat = await rpcOk<BlockProfile[]>(blockerClient, "block_user", {
+    const repeat = await rpcOk<Person[]>(blockerClient, "block_user", {
       p_user_id: target.id,
     });
     expect(repeat).toEqual(blocked);
 
-    const rows = await withPg(async (client) => {
-      const result = await client.query<{ blocker_id: string; blocked_id: string }>(
-        "select blocker_id, blocked_id from public.user_blocks where blocker_id = $1",
-        [blocker.id],
-      );
-      return result.rows;
-    });
+    const rows = await queryRows<{ blocker_id: string; blocked_id: string }>(
+      "select blocker_id, blocked_id from public.user_blocks where blocker_id = $1",
+      [blocker.id],
+    );
     expect(rows).toEqual([{ blocker_id: blocker.id, blocked_id: target.id }]);
 
-    const emptied = await rpcOk<BlockProfile[]>(blockerClient, "unblock_user", {
+    const emptied = await rpcOk<Person[]>(blockerClient, "unblock_user", {
       p_user_id: target.id,
     });
     expect(emptied).toEqual([]);
 
-    const repeatUnblock = await rpcOk<BlockProfile[]>(blockerClient, "unblock_user", {
+    const repeatUnblock = await rpcOk<Person[]>(blockerClient, "unblock_user", {
       p_user_id: target.id,
     });
     expect(repeatUnblock).toEqual([]);
@@ -127,14 +106,14 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     await rpcOk(blockerClient, "block_user", { p_user_id: blocked.id });
 
     const blockedClient = authenticateAs(blocked);
-    const blockedList = await rpcOk<BlockProfile[]>(blockedClient, "get_user_blocks", {});
+    const blockedList = await rpcOk<Person[]>(blockedClient, "get_user_blocks", {});
     expect(blockedList).toEqual([]);
 
     const thirdClient = authenticateAs(third);
-    const thirdList = await rpcOk<BlockProfile[]>(thirdClient, "get_user_blocks", {});
+    const thirdList = await rpcOk<Person[]>(thirdClient, "get_user_blocks", {});
     expect(thirdList).toEqual([]);
 
-    const blockerList = await rpcOk<BlockProfile[]>(blockerClient, "get_user_blocks", {});
+    const blockerList = await rpcOk<Person[]>(blockerClient, "get_user_blocks", {});
     expect(blockerList.map((profile) => profile.id)).toEqual([blocked.id]);
   });
 
@@ -155,7 +134,7 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     ).toBe("user_not_found");
     expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: notOnboarded.id })).toBe("user_not_found");
 
-    const list = await rpcOk<BlockProfile[]>(actorClient, "get_user_blocks", {});
+    const list = await rpcOk<Person[]>(actorClient, "get_user_blocks", {});
     expect(list).toEqual([]);
   });
 
@@ -170,7 +149,7 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     });
 
     expect(await rpcErrorCode(actorClient, "block_user", { p_user_id: target.id })).toBe("block_rate_limited");
-    expect(await rpcOk<BlockProfile[]>(actorClient, "get_user_blocks", {})).toEqual([]);
+    expect(await rpcOk<Person[]>(actorClient, "get_user_blocks", {})).toEqual([]);
   });
 
   it("unblocking preserves the reverse block and dm opt-outs", async () => {
@@ -192,16 +171,13 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
     });
     expect(guard.error?.message).toBe("member_excluded");
 
-    const optOuts = await withPg(async (client) => {
-      const result = await client.query<{ user_id: string; other_user_id: string }>(
-        "select user_id, other_user_id from public.dm_opt_outs where (user_id, other_user_id) in (($1, $2), ($2, $1))",
-        [ana.id, bruno.id],
-      );
-      return result.rows;
-    });
+    const optOuts = await queryRows<{ user_id: string; other_user_id: string }>(
+      "select user_id, other_user_id from public.dm_opt_outs where (user_id, other_user_id) in (($1, $2), ($2, $1))",
+      [ana.id, bruno.id],
+    );
     expect(optOuts).toEqual([{ user_id: ana.id, other_user_id: bruno.id }]);
 
-    const brunoList = await rpcOk<BlockProfile[]>(brunoClient, "get_user_blocks", {});
+    const brunoList = await rpcOk<Person[]>(brunoClient, "get_user_blocks", {});
     expect(brunoList.map((profile) => profile.id)).toEqual([ana.id]);
   });
 
@@ -255,15 +231,11 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — service reads", () => 
     const blockerClient = authenticateAs(blocker);
     await rpcOk(blockerClient, "block_user", { p_user_id: actor.id });
 
-    const { data } = (await adminClient!.rpc("get_push_blockers", {
-      p_actor_id: actor.id,
-    })) as RpcResult<string[]>;
-    expect(data).toEqual([blocker.id]);
+    const blockers = await rpcOk<string[]>(serviceClient(), "get_push_blockers", { p_actor_id: actor.id });
+    expect(blockers).toEqual([blocker.id]);
 
-    const empty = (await adminClient!.rpc("get_push_blockers", {
-      p_actor_id: blocker.id,
-    })) as RpcResult<string[]>;
-    expect(empty.data).toEqual([]);
+    const empty = await rpcOk<string[]>(serviceClient(), "get_push_blockers", { p_actor_id: blocker.id });
+    expect(empty).toEqual([]);
   });
 
   it("rejects a service call without an authenticated subject", async () => {

@@ -15,6 +15,15 @@ export type ActorPublicKey = {
   encryptionPublicRaw: Uint8Array;
 };
 
+/** `rotate_group_epoch` arguments: a prepared keyring and the epoch the caller believes is current. */
+export function rotationArgs(
+  groupId: string,
+  expectedEpoch: number,
+  { wraps, proof }: { wraps: readonly WrapInput[]; proof: EpochProof },
+) {
+  return { p_group_id: groupId, p_expected_epoch: expectedEpoch, p_wraps: [...wraps], ...epochProofArgs(proof) };
+}
+
 type EpochKey = { raw: Uint8Array; key: CryptoKey };
 const epochSlot = (groupId: string, epoch: number) => `${groupId}:${epoch}`;
 const authorSlot = (userId: string, generation: number) => `${userId}:${generation}`;

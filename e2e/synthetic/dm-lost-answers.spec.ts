@@ -13,16 +13,12 @@ test.describe("DM forms whose answer was lost", () => {
     seed,
     loginAs,
   }) => {
-    const olivia = await seed.createUser({ name: "Olívia Perdida" });
-    const icaro = await seed.createUser({ name: "Ícaro Perdido" });
-    const dm = await seed.createDmGroup(olivia, icaro);
+    const { users: [olivia, icaro], dm } = await seed.createDmOf("Olívia Perdida", "Ícaro Perdido");
     await page.route("**/api/chat/parse", (route) => route.fulfill({ json: {
       title: "Uber", amountCents: 2790, expenseType: "single_amount", splitType: "equal", items: [], participants: [],
       payerHandle: "SELF", merchantName: null, confidence: "high",
     } }));
-    await loginAs(olivia, { navigate: false });
-    await page.goto(`/app/conversations/${icaro.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(olivia, { at: `/app/conversations/${icaro.id}` });
     const cards = page.getByTestId("event-expense-card");
 
     await loseNextAnswer(page, "append_expense_version");
@@ -65,9 +61,7 @@ test.describe("DM forms whose answer was lost", () => {
     const olivia = await seed.createUser({ name: "Olívia Metade", pixKey: "olivia.metade@example.com" });
     const dm = await seed.createDmGroup(icaro, olivia);
     await seed.createExpense(dm.id, olivia.id, [icaro.id, olivia.id], { title: "Pousada", totalCents: 11904 });
-    await loginAs(icaro, { navigate: false });
-    await page.goto(`/app/conversations/${olivia.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(icaro, { at: `/app/conversations/${olivia.id}` });
 
     await loseNextAnswer(page, "append_settlement");
     await page.getByRole("button", { name: /^Pagar R\$\s*59,52$/ }).click();
@@ -95,9 +89,7 @@ test.describe("DM forms whose answer was lost", () => {
     const tainara = await seed.createUser({ name: "Tainara Repetida", pixKey: "tainara.repetida@example.com" });
     const dm = await seed.createDmGroup(nilo, tainara);
     await seed.createExpense(dm.id, tainara.id, [nilo.id, tainara.id], { title: "Moqueca", totalCents: 14904 });
-    await loginAs(nilo, { navigate: false });
-    await page.goto(`/app/conversations/${tainara.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(nilo, { at: `/app/conversations/${tainara.id}` });
 
     const signal = Promise.withResolvers<void>();
     let weak = false;

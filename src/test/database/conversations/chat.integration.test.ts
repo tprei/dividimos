@@ -12,6 +12,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { channelObserver } from "@/test/realtime-channel";
 import { waitForDelivery } from "@/test/realtime-delivery";
 import {
   invokeFixtureMessage,
@@ -100,42 +101,6 @@ function subscribePrivate(channel: RealtimeChannel): Promise<void> {
   });
 }
 
-function channelObserver(channel: RealtimeChannel, event: string) {
-  const seen: Array<Record<string, unknown>> = [];
-  const waiters: Array<(payload: Record<string, unknown>) => void> = [];
-  channel.on("broadcast", { event }, ({ payload }) => {
-    seen.push(payload);
-    for (const wake of waiters.splice(0)) wake(payload);
-  });
-  return {
-    next(timeoutMs = 8_000): Promise<Record<string, unknown>> {
-      const { promise, resolve, reject } = Promise.withResolvers<Record<string, unknown>>();
-      if (seen.length > 0) {
-        resolve(seen[0]!);
-        return promise;
-      }
-      const timer = setTimeout(() => reject(new Error(`missing ${event} on ${channel.topic}`)), timeoutMs);
-      waiters.push((payload) => {
-        clearTimeout(timer);
-        resolve(payload);
-      });
-      return promise;
-    },
-    expectNone(): Promise<void> {
-      if (seen.length > 0) {
-        return Promise.reject(new Error(`unexpected ${event} broadcast`));
-      }
-      const { promise, resolve, reject } = Promise.withResolvers<void>();
-      const timer = setTimeout(resolve, 1_500);
-      waiters.push(() => {
-        clearTimeout(timer);
-        reject(new Error(`unexpected ${event} broadcast`));
-      });
-      return promise;
-    },
-  };
-}
-
 function sealedDelivery(received: Record<string, unknown>, groupId: string) {
   expect(
     Object.keys(received)
@@ -202,7 +167,11 @@ describe.skipIf(!isIntegrationTestReady)("chat RPC — private member broadcasts
       expect(Object.keys(activity).filter((key) => key !== "id")).toEqual(["group_id"]);
       expect(activity).toMatchObject({ group_id: groupId });
 
-      await Promise.all([chatMessages.expectNone(), groupMessages.expectNone(), clearMessagesBob.expectNone()]);
+      await Promise.all([
+        chatMessages.expectNone(1_500),
+        groupMessages.expectNone(1_500),
+        clearMessagesBob.expectNone(1_500),
+      ]);
     } finally {
       await Promise.all(channels.map((channel) => channel.unsubscribe()));
     }
@@ -231,7 +200,7 @@ describe.skipIf(!isIntegrationTestReady)("chat RPC — private member broadcasts
       expect(sealedDelivery(await userMessagesBob.next(), groupId)).toEqual(sent);
       expect((await openFixtureMessage(bob, sent)).content).toBe("depois da saída");
 
-      await Promise.all([userMessagesCarol.expectNone(), chatMessages.expectNone()]);
+      await Promise.all([userMessagesCarol.expectNone(1_500), chatMessages.expectNone(1_500)]);
     } finally {
       await Promise.all(channels.map((channel) => channel.unsubscribe()));
     }

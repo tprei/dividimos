@@ -8,10 +8,9 @@ test.describe("Settlement Flow", () => {
     loginAs,
     newSession,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Settle" });
-    const bob = await seed.createUser({ name: "Bob Settle" });
-    const carol = await seed.createUser({ name: "Carol Settle" });
-    const group = await seed.createGroup(alice.id, [bob.id, carol.id], "Settlement Test");
+    const { users: [alice, bob, carol], group } = await seed.createGroupOf(
+      "Settlement Test", "Alice Settle", "Bob Settle", "Carol Settle",
+    );
 
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id, carol.id], {
       title: "Settlement Lunch",
@@ -95,9 +94,7 @@ test.describe("Settlement Flow", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Pix" });
-    const bob = await seed.createUser({ name: "Bob Pix" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Pix Test");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Pix Test", "Alice Pix", "Bob Pix");
 
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Pix Dinner",
@@ -268,9 +265,7 @@ test.describe("Settlement Flow", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Cred" });
-    const bob = await seed.createUser({ name: "Bob Cred" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Creditor Test");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Creditor Test", "Alice Cred", "Bob Cred");
 
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Creditor Dinner",

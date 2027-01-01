@@ -3,6 +3,11 @@ import { addUsage, budgetStop, parseKeysBlock, problemKeys, renderKeysBlock, ren
 import type { MissionOutcome } from "./missions";
 import type { LayoutViolation } from "../layout-checks";
 import type { MatrixEntry } from "../layout-matrix/findings";
+import type { Finding } from "./tool-calls";
+
+function finding(overrides: Partial<Finding>): Finding {
+  return { title: "Um problema", steps: "1. Abra o app", expected: "Nada", actual: "Nada", severity: "medium", ...overrides };
+}
 
 function newRun(): ExplorerRun {
   return {
@@ -143,31 +148,19 @@ describe("explorer report", () => {
 
   it("keeps model text with a fence inside a longer code block", () => {
     const run = newRun();
-    const finding = {
-      title: "Texto com ``` no meio",
-      steps: "1. Abra o grupo",
-      expected: "Nada",
-      actual: "Nada",
-      severity: "low" as const,
-    };
-    run.findings.push(finding);
+    const fenced = finding({ title: "Texto com ``` no meio", severity: "low" });
+    run.findings.push(fenced);
     run.missions = [mission("m1", "verified", true)];
-    run.missions[0].findings.push(finding);
+    run.missions[0].findings.push(fenced);
     expect(renderReport(run, [])).toContain("````text\nTexto com ``` no meio\n````");
   });
 
   it("counts mission findings and violations together in the problem count", () => {
     const run = newRun();
-    const finding = {
-      title: "Um problema",
-      steps: "1. Abra o app",
-      expected: "Nada",
-      actual: "Deu erro",
-      severity: "medium" as const,
-    };
-    run.findings.push(finding);
+    const problem = finding({ actual: "Deu erro" });
+    run.findings.push(problem);
     run.missions = [mission("m1", "verified", true)];
-    run.missions[0].findings.push(finding);
+    run.missions[0].findings.push(problem);
     const report = renderReport(run, ["page-error: boom at http://localhost:3000/app (x1)"]);
     expect(report).toMatch(/^<!-- explorer-problems: 2 -->\n/);
   });

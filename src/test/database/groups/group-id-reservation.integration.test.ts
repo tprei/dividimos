@@ -1,27 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { createClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import type { Database } from "@/shared/backend/database";
 import {
+  anonymousVisitor,
   authenticateAs,
   createGroupArgs,
   createTestUsers,
   dmArgs,
   expectMembershipDenied,
+  queryRows,
   rpcDecoded,
   withPg,
 } from "@/test/integration-helpers";
 
-function anonClient() {
-  return createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
 async function countRows(sql: string, groupId: string): Promise<number> {
-  const result = await withPg((pg) => pg.query<{ n: number }>(sql, [groupId]));
-  return result.rows[0].n;
+  const [row] = await queryRows<{ n: number }>(sql, [groupId]);
+  return row.n;
 }
 
 const GROUP_COUNT = "select count(*)::int as n from public.groups where id = $1";
@@ -82,7 +76,7 @@ describe.skipIf(!isIntegrationTestReady)("group id reservations", () => {
 
   it("keeps the reservation table and reserve_group_id away from anon and authenticated", async () => {
     const [ana] = await createTestUsers(1);
-    const anon = anonClient();
+    const anon = anonymousVisitor();
     const authed = authenticateAs(ana);
     const results = await Promise.all([
       anon.from("group_id_reservations").select("group_id").limit(1),

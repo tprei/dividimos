@@ -7,16 +7,12 @@ test.describe("DM auto-creation", () => {
     loginAs,
     adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Open" });
-    const bob = await seed.createUser({ name: "Bob DM Open" });
     // A conversation opened by id reaches someone the caller already shares a
     // group with; strangers are reached through their handle, which carries
     // the key the DM's keyring is wrapped for.
-    await seed.createGroup(alice.id, [bob.id], "Grupo em comum");
+    const { users: [alice, bob] } = await seed.createGroupOf("Grupo em comum", "Alice DM Open", "Bob DM Open");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     await expect(page.getByText(bob.name, { exact: true })).toBeVisible();
 
@@ -46,10 +42,7 @@ test.describe("DM auto-creation", () => {
     seed,
     adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice DM Idem" });
-    const bob = await seed.createUser({ name: "Bob DM Idem" });
-
-    const first = await seed.createDmGroup(alice, bob);
+    const { users: [alice, bob], dm: first } = await seed.createDmOf("Alice DM Idem", "Bob DM Idem");
     const second = await seed.createDmGroup(alice, bob);
 
     expect(first.id).toBe(second.id);

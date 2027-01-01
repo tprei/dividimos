@@ -1,3 +1,4 @@
+import { memberStatuses, wrapEpochs } from "../database-reads";
 import { loginInContext, test, expect, type SyntheticFixtures } from "../fixtures";
 
 async function guestIdOnBill(
@@ -13,20 +14,15 @@ async function guestIdOnBill(
 }
 
 test.describe("Guest claim links carry the group keyring", () => {
-  test("a claimer opens the link's keyring and keeps their own wraps", async ({ context, page, seed, adminClient }) => {
+  test("a claimer opens the link's keyring and keeps their own wraps", async ({ context, page, seed }) => {
     const ana = await seed.createUser({ name: "Ana Anfitriã" });
     const bruno = await seed.createUser({ name: "Bruno Convidado", onboarded: false });
     const group = await seed.createGroup(ana.id, [], "Grupo do convidado");
-    const expense = await seed.createExpense(group.id, ana.id, [ana.id], {
+    const expense = await seed.createGuestExpense(group.id, ana.id, {
       title: "Pastel com convidado",
-      totalCents: 4000,
-      expenseType: "single_amount",
-      participants: [
-        { kind: "user", userId: ana.id },
-        { kind: "guest", guestId: null, displayName: "Bruno" },
-      ],
-      shares: [2000, 2000],
-      payers: [{ participantIndex: 0, amountCents: 4000 }],
+      guestName: "Bruno",
+      hostShareCents: 2000,
+      guestShareCents: 2000,
     });
     const guestId = await guestIdOnBill(seed, ana.id, expense.id, "Bruno");
     const { linkKey } = await seed.createGuestClaimToken(ana.id, group.id, guestId);
@@ -42,40 +38,22 @@ test.describe("Guest claim links carry the group keyring", () => {
     await expect.poll(() => new URL(page.url()).search).toBe("");
     await page.getByRole("button", { name: "Confirmar minha parte" }).click();
 
-    await expect
-      .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("keyring_wraps")
-            .select("epoch")
-            .eq("group_id", group.id)
-            .eq("recipient_id", bruno.id);
-          return data;
-        },
-        { timeout: 15000 },
-      )
-      .toEqual([{ epoch: 1 }]);
+    await expect.poll(() => wrapEpochs(seed, group.id, bruno.id), { timeout: 15000 }).toEqual([1]);
   });
 
   test("a claimer whose account opens on another phone unlocks this one and finishes", async ({
     seed,
     newSession,
-    adminClient,
   }) => {
     test.setTimeout(120_000);
     const iara = await seed.createUser({ name: "Iara Anfitriã" });
     const davi = await seed.createUser({ name: "Davi Convidado" });
     const group = await seed.createGroup(iara.id, [], "Grupo do açaí");
-    const expense = await seed.createExpense(group.id, iara.id, [iara.id], {
+    const expense = await seed.createGuestExpense(group.id, iara.id, {
       title: "Açaí com convidado",
-      totalCents: 8425,
-      expenseType: "single_amount",
-      participants: [
-        { kind: "user", userId: iara.id },
-        { kind: "guest", guestId: null, displayName: "Davi" },
-      ],
-      shares: [5368, 3057],
-      payers: [{ participantIndex: 0, amountCents: 8425 }],
+      guestName: "Davi",
+      hostShareCents: 5368,
+      guestShareCents: 3057,
     });
     const guestId = await guestIdOnBill(seed, iara.id, expense.id, "Davi");
     const { linkKey } = await seed.createGuestClaimToken(iara.id, group.id, guestId);
@@ -84,12 +62,7 @@ test.describe("Guest claim links carry the group keyring", () => {
     await page.goto(`/claim#${linkKey}`);
     await page.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 15000 });
     await page.waitForURL(/\/auth\/unlock\?next=/, { timeout: 15000 });
-    const { data: membership } = await adminClient
-      .from("group_members")
-      .select("status")
-      .eq("group_id", group.id)
-      .eq("user_id", davi.id);
-    expect(membership).toEqual([]);
+    expect(await memberStatuses(seed, group.id, davi.id)).toEqual([]);
 
     await page.getByRole("button", { name: "Continuar sem backup" }).click({ timeout: 15000 });
     await page.getByRole("button", { name: "Confirmar minha parte" }).click({ timeout: 15000 });
@@ -142,9 +115,7 @@ test.describe("Guest claim links carry the group keyring", () => {
 
   test("somebody claims a guest while the host is adding their account and is charged once", async ({ newSession, seed }) => {
     test.setTimeout(120_000);
-    const noemi = await seed.createUser({ name: "Noemi Anfitriã" });
-    const rute = await seed.createUser({ name: "Rute Sales" });
-    const group = await seed.createGroup(noemi.id, [rute.id], "Grupo do caju");
+    const { users: [noemi, rute], group } = await seed.createGroupOf("Grupo do caju", "Noemi Anfitriã", "Rute Sales");
     const expense = await seed.createExpense(group.id, noemi.id, [noemi.id], {
       title: "Caju com convidada",
       totalCents: 7307,

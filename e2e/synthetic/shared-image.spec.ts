@@ -27,9 +27,7 @@ async function shareFromAnotherApp(page: Page): Promise<void> {
 }
 
 test("registers the Pix of a comprovante shared by the bank's app", async ({ page, seed, loginAs }) => {
-  const alice = await seed.createUser({ name: "Alice Manda" });
-  const bob = await seed.createUser({ name: "Bob Recebe" });
-  const group = await seed.createGroup(alice.id, [bob.id], "Grupo do comprovante");
+  const { users: [alice, bob], group } = await seed.createGroupOf("Grupo do comprovante", "Alice Manda", "Bob Recebe");
   await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
     title: "Churrasco",
     totalCents: 10_000,

@@ -6,10 +6,9 @@ test.describe("Settlement plan graph", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Grafo" });
-    const bruno = await seed.createUser({ name: "Bruno Grafo" });
-    const carla = await seed.createUser({ name: "Carla Grafo" });
-    const group = await seed.createGroup(alice.id, [bruno.id, carla.id], "Grupo Grafo");
+    const { users: [alice, bruno, carla], group } = await seed.createGroupOf(
+      "Grupo Grafo", "Alice Grafo", "Bruno Grafo", "Carla Grafo",
+    );
 
     await seed.createExpense(group.id, bruno.id, [alice.id, bruno.id], {
       title: "Alice deve a Bruno",
@@ -27,9 +26,7 @@ test.describe("Settlement plan graph", () => {
       expenseType: "single_amount",
     });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}` });
     await page.getByRole("radio", { name: "Saldos" }).click();
     await page.getByText("Como os pagamentos se simplificam").click();
 
@@ -84,9 +81,7 @@ test.describe("Settlement plan graph", () => {
       });
     }
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/groups/${group.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/groups/${group.id}` });
     await page.getByRole("radio", { name: "Saldos" }).click();
 
     const balances = page.getByRole("region", { name: "Saldo de cada um" });

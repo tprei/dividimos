@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/backend/database";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
-import { createTestUsers, authenticateAs, expectRpcError } from "@/test/integration-helpers";
+import {
+  anonymousVisitor,
+  authenticateAs,
+  createTestUsers,
+  expectRpcError,
+  serviceClient,
+} from "@/test/integration-helpers";
 
 type ConsumeResult = { data: boolean | null; error: { message: string } | null };
 
@@ -13,17 +19,21 @@ async function consume(client: SupabaseClient<Database>, userId: string): Promis
   return { data, error } as ConsumeResult;
 }
 
+async function spentRow(userId: string): Promise<{ count: number } | null> {
+  const { data } = await serviceClient()
+    .from("rate_limit_counters")
+    .select("count")
+    .eq("bucket", "ai.daily")
+    .eq("subject", userId)
+    .maybeSingle();
+  return data;
+}
+
 describe.skipIf(!isIntegrationTestReady)("consume_ai_request RPC — daily AI budget", () => {
   let admin: NonNullable<typeof adminClient>;
-  let anonClient: SupabaseClient<Database>;
 
   beforeAll(() => {
     admin = adminClient!;
-    anonClient = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } },
-    );
   });
 
   afterAll(async () => {
@@ -50,13 +60,7 @@ describe.skipIf(!isIntegrationTestReady)("consume_ai_request RPC — daily AI bu
 
     // The increment flows through increment_rate_limit with the user id as
     // subject, so the committed count reflects every spent token.
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "ai.daily")
-      .eq("subject", user.id)
-      .single();
-    expect(row?.count).toBe(201);
+    expect((await spentRow(user.id))?.count).toBe(201);
   });
 
   it("isolates budgets per user", async () => {
@@ -68,21 +72,8 @@ describe.skipIf(!isIntegrationTestReady)("consume_ai_request RPC — daily AI bu
     const fresh = await consume(admin, userB.id);
     expect(fresh.data).toBe(true);
 
-    const { data: rowA } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "ai.daily")
-      .eq("subject", userA.id)
-      .single();
-    expect(rowA?.count).toBe(1);
-
-    const { data: rowB } = await admin
-      .from("rate_limit_counters")
-      .select("count")
-      .eq("bucket", "ai.daily")
-      .eq("subject", userB.id)
-      .single();
-    expect(rowB?.count).toBe(1);
+    expect((await spentRow(userA.id))?.count).toBe(1);
+    expect((await spentRow(userB.id))?.count).toBe(1);
   });
 
   it("raises account_deleted for a deleted account and spends no token", async () => {
@@ -94,29 +85,17 @@ describe.skipIf(!isIntegrationTestReady)("consume_ai_request RPC — daily AI bu
 
     await expect(expectRpcError(consume(admin, user.id))).resolves.toBe("account_deleted");
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("subject")
-      .eq("bucket", "ai.daily")
-      .eq("subject", user.id)
-      .maybeSingle();
-    expect(row).toBeNull();
+    expect(await spentRow(user.id)).toBeNull();
   });
 
   it("denies the anon role", async () => {
     const [user] = await createTestUsers(1);
 
-    const { data, error } = await consume(anonClient, user.id);
+    const { data, error } = await consume(anonymousVisitor(), user.id);
     expect(data).toBeNull();
     expect(error).not.toBeNull();
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("subject")
-      .eq("bucket", "ai.daily")
-      .eq("subject", user.id)
-      .maybeSingle();
-    expect(row).toBeNull();
+    expect(await spentRow(user.id)).toBeNull();
   });
 
   it("denies the authenticated role", async () => {
@@ -127,12 +106,6 @@ describe.skipIf(!isIntegrationTestReady)("consume_ai_request RPC — daily AI bu
     expect(data).toBeNull();
     expect(error).not.toBeNull();
 
-    const { data: row } = await admin
-      .from("rate_limit_counters")
-      .select("subject")
-      .eq("bucket", "ai.daily")
-      .eq("subject", user.id)
-      .maybeSingle();
-    expect(row).toBeNull();
+    expect(await spentRow(user.id)).toBeNull();
   });
 });

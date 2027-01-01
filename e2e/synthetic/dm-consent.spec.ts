@@ -6,13 +6,9 @@ test.describe("DM consent", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Consent" });
-    const bob = await seed.createUser({ name: "Bob Consent" });
-    await seed.createGroup(alice.id, [bob.id], "Grupo em comum");
+    const { users: [alice, bob] } = await seed.createGroupOf("Grupo em comum", "Alice Consent", "Bob Consent");
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     await expect(page.getByText(bob.name, { exact: true })).toBeVisible();
 
@@ -29,10 +25,7 @@ test.describe("DM consent", () => {
     newSession,
     seed,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Convite" });
-    const bob = await seed.createUser({ name: "Bob Convite" });
-
-    const dm = await seed.createDmGroup(alice, bob, {
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice Convite", "Bob Convite", {
       autoAcceptCounterparty: false,
     });
     await seed.sendChatMessage(dm.id, alice.id, "conteúdo privado antes do aceite");
@@ -65,14 +58,11 @@ test.describe("DM consent", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Aceite" });
-    const bob = await seed.createUser({ name: "Bob Aceite" });
+    const { users: [alice, bob] } = await seed.createDmOf("Alice Aceite", "Bob Aceite", {
+      autoAcceptCounterparty: false,
+    });
 
-    await seed.createDmGroup(alice, bob, { autoAcceptCounterparty: false });
-
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
 
     const banner = page.getByText(`Aguardando @${bob.handle} aceitar o convite`);
     await expect(banner).toBeVisible();
@@ -94,13 +84,11 @@ test.describe("DM consent", () => {
   });
 
   test("declining tells the friend who is waiting on the conversation", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Espera" });
-    const bob = await seed.createUser({ name: "Bob Espera" });
-    const dm = await seed.createDmGroup(alice, bob, { autoAcceptCounterparty: false });
+    const { users: [alice, bob], dm } = await seed.createDmOf("Alice Espera", "Bob Espera", {
+      autoAcceptCounterparty: false,
+    });
 
-    await loginAs(alice, { navigate: false });
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
+    await loginAs(alice, { at: `/app/conversations/${bob.id}` });
     await expect(page.getByText(`Aguardando @${bob.handle} aceitar o convite`)).toBeVisible();
 
     const bobClient = await seed.authenticateAs(bob.id);
@@ -117,10 +105,7 @@ test.describe("DM consent", () => {
     newSession,
     seed,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Recusa" });
-    const bob = await seed.createUser({ name: "Bob Recusa" });
-
-    await seed.createDmGroup(alice, bob, { autoAcceptCounterparty: false });
+    const { users: [, bob] } = await seed.createDmOf("Alice Recusa", "Bob Recusa", { autoAcceptCounterparty: false });
 
     const { context: bobContext, page: bobPage } = await newSession(bob);
 
@@ -150,9 +135,9 @@ test.describe("DM consent", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Histórico" });
-    const bob = await seed.createUser({ name: "Bob Histórico" });
-    const closed = await seed.createDmGroup(alice, bob, { autoAcceptCounterparty: false });
+    const { users: [alice, bob], dm: closed } = await seed.createDmOf("Alice Histórico", "Bob Histórico", {
+      autoAcceptCounterparty: false,
+    });
     await seed.createExpense(closed.id, alice.id, [alice.id, bob.id], {
       title: "Conta da conversa anterior",
       totalCents: 4000,

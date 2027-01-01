@@ -1,46 +1,31 @@
 import { describe, it, expect } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
 import { userNetCents } from "@/ledger/domain/group-balances";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 import {
   acceptInvitation,
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
   expectRpcError,
   inviteArgs,
+  memberStatuses,
+  queryRows,
   rpcDecoded,
-  withPg,
 } from "@/test/integration-helpers";
 
-interface MutationAck {
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-async function rpc<T>(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as {
-    data: T | null;
-    error: { message: string } | null;
-  };
-  if (error) {
-    throw new Error(`RPC ${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-function departureCount(groupId: string, userId: string): Promise<number> {
-  return withPg(async (pg) => {
-    const { rows } = await pg.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM public.group_member_departures WHERE group_id = $1 AND user_id = $2",
-      [groupId, userId],
-    );
-    return rows[0].count;
-  });
+async function departureCount(groupId: string, userId: string): Promise<number> {
+  const [row] = await queryRows<{ count: number }>(
+    "SELECT count(*)::int AS count FROM public.group_member_departures WHERE group_id = $1 AND user_id = $2",
+    [groupId, userId],
+  );
+  return row.count;
 }
 
 type GroupEventRow = {
@@ -53,13 +38,10 @@ type GroupEventRow = {
 };
 
 function groupEventRows(groupId: string, kind: string): Promise<GroupEventRow[]> {
-  return withPg(async (pg) => {
-    const { rows } = await pg.query<GroupEventRow>(
-      "SELECT kind, actor_id, subject_user_id, ledger_expense_id, ledger_settlement_id, ledger_seq FROM public.group_events WHERE group_id = $1 AND kind = $2",
-      [groupId, kind],
-    );
-    return rows;
-  });
+  return queryRows<GroupEventRow>(
+    "SELECT kind, actor_id, subject_user_id, ledger_expense_id, ledger_settlement_id, ledger_seq FROM public.group_events WHERE group_id = $1 AND kind = $2",
+    [groupId, kind],
+  );
 }
 
 describe.skipIf(!isIntegrationTestReady)("former-member departure guard integration tests", () => {
@@ -85,26 +67,20 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
       expect(userNetCents(before, victim.id)).toBe(100);
       expect(userNetCents(before, mallory.id)).toBe(-100);
 
-      await rpc(authenticateAs(frank), "leave_group", { p_group_id: groupId });
+      await rpcOk(authenticateAs(frank), "leave_group", { p_group_id: groupId });
       expect(await departureCount(groupId, frank.id)).toBe(1);
       await author.rotate(groupId);
 
       await author.createExpense(splitExpense(groupId, [mallory.id, victim.id], [50000000, 49999999]));
 
       const billBeforeDecline = await author.history(billWithVictimAsPayer.expenseId);
-      const ack = await rpc<MutationAck>(authenticateAs(victim), "decline_invitation", {
+      const ack = await rpcOk<MutationAck>(authenticateAs(victim), "decline_invitation", {
         p_group_id: groupId,
       });
       expect(ack.groupId).toBe(groupId);
       expect(await author.history(billWithVictimAsPayer.expenseId)).toEqual(billBeforeDecline);
 
-      const victimMembership = await withPg((pg) =>
-        pg.query<{ count: number }>(
-          "SELECT count(*)::int AS count FROM public.group_members WHERE group_id = $1 AND user_id = $2",
-          [groupId, victim.id],
-        ),
-      );
-      expect(victimMembership.rows[0].count).toBe(0);
+      expect((await memberStatuses(groupId)).get(victim.id)).toBeUndefined();
       const { balances } = await expectActorsAgree([author], groupId);
       expect(userNetCents(balances, victim.id)).toBe(-49999899);
       expect(userNetCents(balances, mallory.id)).toBe(49999899);
@@ -139,7 +115,7 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
       await bobActor.recordSettlement(settlement);
       expect((await expectActorsAgree([aliceActor], groupId)).balances).toHaveLength(0);
 
-      await rpc(cBob, "leave_group", { p_group_id: groupId });
+      await rpcOk(cBob, "leave_group", { p_group_id: groupId });
       await aliceActor.rotate(groupId);
       await rpcDecoded(cAlice, "invite_member", await inviteArgs(alice, groupId, bob.id), decodeMutationAck);
 
@@ -190,7 +166,7 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
       const { balances: before } = await expectActorsAgree([author], groupId);
       expect(userNetCents(before, invitee.id)).toBe(-3000);
 
-      const ack = await rpc<MutationAck>(authenticateAs(invitee), "decline_invitation", {
+      const ack = await rpcOk<MutationAck>(authenticateAs(invitee), "decline_invitation", {
         p_group_id: groupId,
       });
       expect(ack.groupId).toBe(groupId);
@@ -219,20 +195,14 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
       bill.payload.payers = [{ participantIndex: 1, amountCents: 2000 }];
       await author.createExpense(bill);
 
-      const ack = await rpc<MutationAck>(authenticateAs(payer), "decline_invitation", {
+      const ack = await rpcOk<MutationAck>(authenticateAs(payer), "decline_invitation", {
         p_group_id: groupId,
       });
       expect(ack.groupId).toBe(groupId);
 
       const billState = (await author.sync(groupId)).expenses.get(bill.expenseId)?.current;
       expect(billState).toMatchObject({ lifecycle: "active", versionNo: 1 });
-      const payerMembership = await withPg((pg) =>
-        pg.query<{ count: number }>(
-          "SELECT count(*)::int AS count FROM public.group_members WHERE group_id = $1 AND user_id = $2",
-          [groupId, payer.id],
-        ),
-      );
-      expect(payerMembership.rows[0].count).toBe(0);
+      expect((await memberStatuses(groupId)).get(payer.id)).toBeUndefined();
       const { balances } = await expectActorsAgree([author], groupId);
       expect(userNetCents(balances, payer.id)).toBe(1000);
       expect(userNetCents(balances, owner.id)).toBe(-1000);
@@ -257,7 +227,7 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
       );
       expect((await expectActorsAgree([author], groupId)).balances).toHaveLength(0);
 
-      await rpc(cMember, "leave_group", { p_group_id: groupId });
+      await rpcOk(cMember, "leave_group", { p_group_id: groupId });
       await rpcDecoded(
         authenticateAs(creator),
         "invite_member",
@@ -265,19 +235,16 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
         decodeMutationAck,
       );
 
-      const ack = await rpc<MutationAck>(authenticateAs(member), "decline_invitation", {
+      const ack = await rpcOk<MutationAck>(authenticateAs(member), "decline_invitation", {
         p_group_id: groupId,
       });
       expect(ack.groupId).toBe(groupId);
 
-      const membership = await withPg(async (pg) => {
-        const { rows } = await pg.query<{ count: number; departures: number }>(
-          "SELECT (SELECT count(*)::int FROM public.group_members WHERE group_id = $1 AND user_id = $2) AS count, " +
-            "(SELECT count(*)::int FROM public.group_member_departures WHERE group_id = $1 AND user_id = $2) AS departures",
-          [groupId, member.id],
-        );
-        return rows[0];
-      });
+      const [membership] = await queryRows<{ count: number; departures: number }>(
+        "SELECT (SELECT count(*)::int FROM public.group_members WHERE group_id = $1 AND user_id = $2) AS count, " +
+          "(SELECT count(*)::int FROM public.group_member_departures WHERE group_id = $1 AND user_id = $2) AS departures",
+        [groupId, member.id],
+      );
       expect(membership).toEqual({ count: 0, departures: 1 });
       expect((await author.sync(groupId)).expenses.get(bill.expenseId)?.current).toMatchObject({
         lifecycle: "active",
@@ -290,19 +257,8 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
   describe("group_member_departures RLS", () => {
     it("denies anon and authenticated clients direct access", async () => {
       const [user] = await createTestUsers(1);
-      const anonClient = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { persistSession: false, autoRefreshToken: false } },
-      );
-      const authedClient = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        {
-          global: { headers: { Authorization: `Bearer ${user.accessToken}` } },
-          auth: { persistSession: false, autoRefreshToken: false },
-        },
-      );
+      const anonClient: SupabaseClient = anonymousVisitor();
+      const authedClient: SupabaseClient = authenticateAs(user);
 
       const anonErr = await expectRpcError(anonClient.from("group_member_departures").select("*"));
       expect(anonErr).toMatch(/permission denied for table group_member_departures/);
@@ -322,7 +278,7 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
         accepted: [leaver],
         name: "Marcador saída",
       });
-      await rpc(authenticateAs(leaver), "leave_group", { p_group_id: leftGroupId });
+      await rpcOk(authenticateAs(leaver), "leave_group", { p_group_id: leftGroupId });
       expect(await departureCount(leftGroupId, leaver.id)).toBe(1);
       const author = await createE2eeActor(creator);
       await author.rotate(leftGroupId);
@@ -347,7 +303,7 @@ describe.skipIf(!isIntegrationTestReady)("former-member departure guard integrat
         accepted: [removed],
         name: "Marcador remoção",
       });
-      await rpc(cRemover, "remove_member", {
+      await rpcOk(cRemover, "remove_member", {
         p_group_id: removedGroupId,
         p_user_id: removed.id,
       });

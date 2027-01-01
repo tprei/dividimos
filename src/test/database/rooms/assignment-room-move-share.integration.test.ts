@@ -2,20 +2,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { RoomSnapshot } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
-import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
+import { dispatchInOrder, raceOnRoomLock } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { type ActorRoom, type ActorRoomSlot, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
-import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
+import { type ActorRoom, type ActorRoomSlot, openActorRoom } from "@/test/e2ee-actor-room";
+import { anonymousVisitor, createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { closeRoomCall, memberToken, readRoomCall, sealedRoomView } from "@/test/room-rpc";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
 const WHOLE = 120_000;
-const UNKNOWN_TOKEN = `armm1_${"A".repeat(43)}`;
+const UNKNOWN_TOKEN = memberToken("A");
 
 let host: E2eeActor;
 let outsider: E2eeActor;
@@ -27,13 +27,7 @@ async function beers() {
     hostName: "Ana",
     groupTarget: { kind: "new", name: "Bar" },
     header: { title: "Bar", occurredOn: "2026-12-30", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: ["1", "2", "3"].map((unit) => ({
-      description: `Chopp ${unit}`,
-      quantityMilliunits: 1_000,
-      unitPriceCents: 1_200,
-      totalPriceCents: 1_200,
-      splitMode: "shared",
-    })),
+    items: ["1", "2", "3"].map((unit) => roomLine(`Chopp ${unit}`, 1_200, { splitMode: "shared" })),
   });
   const bia = await room.join(anon, "Bia");
   const units = room.snapshot().items.map(({ id }) => id);
@@ -41,15 +35,14 @@ async function beers() {
 }
 
 async function take(client: Client, room: ActorRoom, token: string | null, itemId: string, participantId: string) {
-  actorRpcValue(
-    await client.rpc("set_assignment_room_share_member", {
+  await sealedRoomView(
+    client.rpc("set_assignment_room_share_member", {
       p_room_id: room.roomId,
       p_item_id: itemId,
       p_member_token: token as never,
       p_participant_id: participantId,
       p_member: true,
     }),
-    decodeSealedRoomView,
   );
 }
 
@@ -64,13 +57,7 @@ function move(client: Client, room: ActorRoom, token: string | null, units: [str
 }
 
 async function current(room: ActorRoom): Promise<RoomSnapshot> {
-  const wire = actorRpcValue(
-    await host.client.rpc("get_assignment_room", {
-      p_room_id: room.roomId,
-      p_member_token: null as never,
-    }),
-    decodeSealedRoomView,
-  );
+  const wire = await sealedRoomView(readRoomCall(host.client, room.roomId, null));
   return (await openSealedRoomView(wire, await importAeadKey(room.roomKey))).room;
 }
 
@@ -168,9 +155,7 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
     await shareFirst(bia, room, units);
     for (const unit of [units[1], units[2]]) await take(host.client, room, null, unit, room.hostParticipantId);
     const { revision } = await current(room);
-    expect(
-      (await host.client.rpc("close_assignment_room", { p_room_id: room.roomId, p_expected_revision: revision })).error,
-    ).toBeNull();
+    expect((await closeRoomCall(host.client, room.roomId, revision)).error).toBeNull();
     const before = await holders(room);
 
     expect(await expectRpcError(move(anon, room, bia.memberToken, [units[0], units[1]], bia.participantId))).toBe(
@@ -227,15 +212,9 @@ describe.skipIf(!isIntegrationTestReady)("moving to a free unit of a shared line
       async () =>
         move(anon, room, memberToken, [units[0], units[1]], participantId);
 
-    const { result, contention } = await forceLockContentionRace(
+    const { result, contention } = await raceOnRoomLock(
       databaseUrl,
-      {
-        lockSql: "select id from public.assignment_rooms where id = $1 for update",
-        lockParams: [room.roomId],
-        queryContains: ["move_assignment_room_share_member"],
-        expectedRacers: 2,
-        expectedLockWaiters: 2,
-      },
+      { roomId: room.roomId, queryContains: ["move_assignment_room_share_member"], expectedLockWaiters: 2 },
       () =>
         dispatchInOrder({
           databaseUrl,

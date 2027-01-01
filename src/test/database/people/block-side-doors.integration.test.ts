@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
+import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { decodeInviteLink } from "@/groups/infrastructure/invite-wire";
 import { balancesOf } from "@/ledger/domain/group-balances";
 import { inviteLinkArgs } from "@/test/e2ee-actor";
@@ -13,46 +13,21 @@ import {
   createE2eeActor,
   createTestUsers,
   expectMembershipDenied,
-  expectRpcError,
   inviteArgs,
+  memberStatuses,
+  queryRows,
   rpcDecoded,
   withPg,
 } from "@/test/integration-helpers";
 
 const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<string> {
-  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
-}
-
-async function membershipRows(groupId: string, userId: string): Promise<Array<{ status: string }>> {
-  return withPg(async (client) => {
-    const result = await client.query<{ status: string }>(
-      "select status from public.group_members where group_id = $1 and user_id = $2",
-      [groupId, userId],
-    );
-    return result.rows;
-  });
-}
-
 async function storedOverpayBits(operationId: string): Promise<boolean[]> {
-  return withPg(async (client) => {
-    const { rows } = await client.query<{ allow_overpay: boolean }>(
-      "select allow_overpay from public.ledger_settlements where operation_id = $1",
-      [operationId],
-    );
-    return rows.map((row) => row.allow_overpay);
-  });
+  const rows = await queryRows<{ allow_overpay: boolean }>(
+    "select allow_overpay from public.ledger_settlements where operation_id = $1",
+    [operationId],
+  );
+  return rows.map((row) => row.allow_overpay);
 }
 
 describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, settlements, bulk creation oracle", () => {
@@ -72,7 +47,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
       "member_excluded",
       groupId,
     );
-    expect(await membershipRows(groupId, joiner.id)).toEqual([]);
+    expect((await memberStatuses(groupId)).get(joiner.id)).toBeUndefined();
   });
 
   it("denies accept_invitation when the creator blocks the invitee, even invited by another member", async () => {
@@ -90,7 +65,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
       "member_excluded",
       groupId,
     );
-    expect(await membershipRows(groupId, invitee.id)).toEqual([{ status: "invited" }]);
+    expect((await memberStatuses(groupId)).get(invitee.id)).toBe("invited");
   });
 
   it("denies a guest claim when the creator blocks the claimer and the expense belongs to another member", async () => {
@@ -117,7 +92,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     expect(await rpcErrorCode(claimerActor.client, "redeem_ledger_guest_claim", { p_token: claim.token })).toBe(
       "member_excluded",
     );
-    expect(await membershipRows(groupId, claimer.id)).toEqual([]);
+    expect((await memberStatuses(groupId)).get(claimer.id)).toBeUndefined();
   });
 
   it("refuses uncapped payment across a block without storing it and converges after unblock", async () => {
@@ -209,7 +184,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     }
 
     await rpcOk(payer.client, "leave_group", { p_group_id: groupId });
-    expect(await membershipRows(groupId, debtor.id)).toEqual([]);
+    expect((await memberStatuses(groupId)).get(debtor.id)).toBeUndefined();
     const after = await owner.sync(groupId);
     expect(after.members.get(debtor.id)).toBe("departed");
     expect(balancesOf(after)).toEqual([]);
@@ -246,7 +221,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     const { token } = await rpcDecoded(inviterClient, "create_invite_link", args, decodeInviteLink);
     const joined = await (await createE2eeActor(linkJoiner)).joinByLink({ token, linkKey });
     expect(joined.groupId).toBe(groupId);
-    expect((await membershipRows(groupId, invitee.id)).map((row) => row.status)).toEqual(["accepted"]);
-    expect((await membershipRows(groupId, linkJoiner.id)).map((row) => row.status)).toEqual(["accepted"]);
+    expect((await memberStatuses(groupId)).get(invitee.id)).toBe("accepted");
+    expect((await memberStatuses(groupId)).get(linkJoiner.id)).toBe("accepted");
   });
 });

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { hex, rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createTestUsers, withPg } from "@/test/integration-helpers";
+import { authenticateAs, createTestUsers, queryRows, withPg } from "@/test/integration-helpers";
+import { registerKeys } from "@/test/rpc-key-directory-test-support";
+import {
+  approvalState,
+  consumeApproval,
+  fulfillApproval,
+  laterStepCodes,
+  requestApproval,
+  respondApproval,
+} from "@/test/rpc-device-approval-test-support";
 
 describe.skipIf(!isIntegrationTestReady)("device approval", () => {
   it("runs the commit-then-reveal lifecycle in order and returns the same receipt on retry", async () => {
@@ -15,12 +24,7 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
       }),
     ).resolves.toBe("no_account_keys");
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Principal",
-    });
+    await registerKeys(client);
 
     const commitment = hex(32);
     const request = await rpcOk<{ requestId: string; expiresAt: string }>(client, "create_device_approval_request", {
@@ -142,12 +146,7 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Principal",
-    });
+    await registerKeys(client);
 
     const request = await rpcOk<{ requestId: string }>(client, "create_device_approval_request", {
       p_device_label: "Fora de ordem",
@@ -215,118 +214,64 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
     const [user, stranger] = await createTestUsers(2);
     const client = authenticateAs(user);
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Principal",
-    });
+    await registerKeys(client);
 
-    const request = await rpcOk<{ requestId: string }>(client, "create_device_approval_request", {
-      p_device_label: "Lento",
-      p_commitment: hex(32),
-    });
+    const requestId = await requestApproval(client, "Lento");
 
     const strangerClient = authenticateAs(stranger);
-    await expect(
-      rpcErrorCode(strangerClient, "get_device_approval", { p_request_id: request.requestId }),
-    ).resolves.toBe("request_not_found");
-    await expect(
-      rpcErrorCode(strangerClient, "respond_device_approval", {
-        p_request_id: request.requestId,
-        p_approver_nonce: hex(32),
-      }),
-    ).resolves.toBe("request_not_found");
-    await expect(
-      rpcErrorCode(strangerClient, "reveal_device_approval", {
-        p_request_id: request.requestId,
-        p_ephemeral_public_key: hex(32),
-        p_requester_nonce: hex(32),
-      }),
-    ).resolves.toBe("request_not_found");
-    await expect(
-      rpcErrorCode(strangerClient, "fulfill_device_approval", {
-        p_request_id: request.requestId,
-        p_sealed_bundle: hex(32),
-        p_account_generation: 1,
-      }),
-    ).resolves.toBe("request_not_found");
-    await expect(
-      rpcErrorCode(strangerClient, "consume_device_approval", {
-        p_request_id: request.requestId,
-      }),
-    ).resolves.toBe("request_not_found");
+    await expect(rpcErrorCode(strangerClient, "get_device_approval", { p_request_id: requestId })).resolves.toBe(
+      "request_not_found",
+    );
+    expect(await laterStepCodes(strangerClient, requestId)).toEqual({
+      respond: "request_not_found",
+      reveal: "request_not_found",
+      fulfill: "request_not_found",
+    });
+    await expect(rpcErrorCode(strangerClient, "consume_device_approval", { p_request_id: requestId })).resolves.toBe(
+      "request_not_found",
+    );
     expect(await rpcOk(strangerClient, "list_device_approval_requests", {})).toEqual([]);
 
-    await rpcOk(client, "respond_device_approval", {
-      p_request_id: request.requestId,
-      p_approver_nonce: hex(32),
-    });
+    await respondApproval(client, requestId);
     await rpcOk(client, "reveal_device_approval", {
-      p_request_id: request.requestId,
+      p_request_id: requestId,
       p_ephemeral_public_key: hex(32),
       p_requester_nonce: hex(32),
     });
     const bundle = hex(256);
-    await rpcOk(client, "fulfill_device_approval", {
-      p_request_id: request.requestId,
-      p_sealed_bundle: bundle,
-      p_account_generation: 1,
-    });
+    await fulfillApproval(client, requestId, bundle);
 
     await withPg((db) =>
       db.query("update public.device_approval_requests set expires_at = now() - interval '1 minute' where id = $1", [
-        request.requestId,
+        requestId,
       ]),
     );
 
     expect(await rpcOk(client, "list_device_approval_requests", {})).toEqual([]);
-    expect(
-      await rpcOk<{ status: string; approverNonce: string | null }>(client, "get_device_approval", {
-        p_request_id: request.requestId,
-      }),
-    ).toEqual({ status: "expired", approverNonce: expect.stringMatching(/^\\x/) });
-    await expect(
-      rpcErrorCode(client, "respond_device_approval", {
-        p_request_id: request.requestId,
-        p_approver_nonce: hex(32),
-      }),
-    ).resolves.toBe("request_obsolete");
-    await expect(
-      rpcErrorCode(client, "reveal_device_approval", {
-        p_request_id: request.requestId,
-        p_ephemeral_public_key: hex(32),
-        p_requester_nonce: hex(32),
-      }),
-    ).resolves.toBe("request_obsolete");
-    await expect(
-      rpcErrorCode(client, "fulfill_device_approval", {
-        p_request_id: request.requestId,
-        p_sealed_bundle: hex(32),
-        p_account_generation: 1,
-      }),
-    ).resolves.toBe("request_obsolete");
-    expect(
-      await rpcOk<{ status: string; sealedBundle: string | null }>(client, "consume_device_approval", {
-        p_request_id: request.requestId,
-      }),
-    ).toEqual({ status: "expired", sealedBundle: null });
+    expect(await approvalState(client, requestId)).toEqual({
+      status: "expired",
+      approverNonce: expect.stringMatching(/^\\x/),
+    });
+    expect(await laterStepCodes(client, requestId)).toEqual({
+      respond: "request_obsolete",
+      reveal: "request_obsolete",
+      fulfill: "request_obsolete",
+    });
+    expect(await consumeApproval(client, requestId)).toEqual({ status: "expired", sealedBundle: null });
 
-    await withPg(async (db) => {
-      const row = await db.query<{
-        sealed_bundle: string | null;
-        consumed_at: string | null;
-        approved_at: string | null;
-      }>(
-        "select sealed_bundle::text, consumed_at::text, approved_at::text " +
-          "from public.device_approval_requests where id = $1",
-        [request.requestId],
-      );
-      expect(row.rows[0]).toEqual({
-        sealed_bundle: null,
-        consumed_at: null,
-        approved_at: expect.any(String),
-      });
+    const [row] = await queryRows<{
+      sealed_bundle: string | null;
+      consumed_at: string | null;
+      approved_at: string | null;
+    }>(
+      "select sealed_bundle::text, consumed_at::text, approved_at::text " +
+        "from public.device_approval_requests where id = $1",
+      [requestId],
+    );
+    expect(row).toEqual({
+      sealed_bundle: null,
+      consumed_at: null,
+      approved_at: expect.any(String),
     });
   });
 
@@ -334,31 +279,21 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Principal",
-    });
+    await registerKeys(client);
 
-    const stale = await rpcOk<{ requestId: string }>(client, "create_device_approval_request", {
-      p_device_label: "Vencido",
-      p_commitment: hex(32),
-    });
+    const stale = await requestApproval(client, "Vencido");
     await withPg((db) =>
       db.query("update public.device_approval_requests set expires_at = now() - interval '1 minute' where id = $1", [
-        stale.requestId,
+        stale,
       ]),
     );
 
-    const fresh = await rpcOk<{ requestId: string }>(client, "create_device_approval_request", {
-      p_device_label: "Novo",
-      p_commitment: hex(32),
-    });
+    const fresh = await requestApproval(client, "Novo");
 
-    const rows = await withPg(async (db) =>
-      db.query<{ id: string }>("select id::text from public.device_approval_requests where user_id = $1", [user.id]),
+    const rows = await queryRows<{ id: string }>(
+      "select id::text from public.device_approval_requests where user_id = $1",
+      [user.id],
     );
-    expect(rows.rows.map((r) => r.id)).toEqual([fresh.requestId]);
+    expect(rows.map((r) => r.id)).toEqual([fresh]);
   });
 });

@@ -1,3 +1,4 @@
+import { messageSenders } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 test.describe("Security: abuse limits surface in the UI", () => {
@@ -5,11 +6,8 @@ test.describe("Security: abuse limits surface in the UI", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Enxurrada" });
-    const bob = await seed.createUser({ name: "Bob Enxurrada" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo da enxurrada");
+    const { users: [alice], group } = await seed.createGroupOf("Grupo da enxurrada", "Alice Enxurrada", "Bob Enxurrada");
     for (let index = 0; index < 30; index += 1) {
       await seed.sendChatMessage(group.id, alice.id, `Spam ${index}`);
     }
@@ -25,12 +23,7 @@ test.describe("Security: abuse limits surface in the UI", () => {
       page.getByText("Calma! Muitas mensagens seguidas. Espere um instante e tente de novo."),
     ).toBeVisible({ timeout: 10000 });
 
-    const { data } = await adminClient
-      .from("chat_messages")
-      .select("id")
-      .eq("group_id", group.id)
-      .eq("sender_id", alice.id);
-    expect(data).toHaveLength(30);
+    expect((await messageSenders(seed, group.id)).filter((sender) => sender === alice.id)).toHaveLength(30);
   });
 
   test("an inviter already holding ten pending invitations to someone is refused the eleventh", async ({

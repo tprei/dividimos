@@ -1,3 +1,4 @@
+import { savedExpenseIds } from "../database-reads";
 import { test, expect } from "../fixtures";
 
 /**
@@ -12,14 +13,11 @@ test.describe("Expense payer cleanup (browser)", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Cleanup" });
-    const bob = await seed.createUser({ name: "Bob Cleanup" });
-    const carol = await seed.createUser({ name: "Carol Cleanup" });
-
-    const group = await seed.createGroup(
-      alice.id,
-      [bob.id, carol.id],
+    const { users: [alice, bob, carol], group } = await seed.createGroupOf(
       "Cleanup Group 23",
+      "Alice Cleanup",
+      "Bob Cleanup",
+      "Carol Cleanup",
     );
 
     await loginAs(alice, { navigate: false });
@@ -40,15 +38,7 @@ test.describe("Expense payer cleanup (browser)", () => {
       timeout: 15000,
     });
 
-    await expect
-      .poll(
-        async () => (await seed.expenseIds(group.id)).length,
-        { timeout: 10000 },
-      )
-      .toBeGreaterThan(0);
-
-    const expenseId = (await seed.expenseIds(group.id))[0];
-    if (typeof expenseId !== "string") throw new Error("No saved expense");
+    const [expenseId] = await savedExpenseIds(seed, group.id);
 
     expect(await seed.expenseVersionNos(expenseId)).toHaveLength(1);
 
@@ -83,10 +73,12 @@ test.describe("Expense payer cleanup (browser)", () => {
   test("a stale editor cannot overwrite a newer expense version (#495 item 23)", async ({
     seed,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Stale" });
-    const bob = await seed.createUser({ name: "Bob Stale" });
-    const carol = await seed.createUser({ name: "Carol Stale" });
-    const group = await seed.createGroup(alice.id, [bob.id, carol.id], "Stale Group");
+    const { users: [alice, bob, carol], group } = await seed.createGroupOf(
+      "Stale Group",
+      "Alice Stale",
+      "Bob Stale",
+      "Carol Stale",
+    );
 
     const expense = await seed.createExpense(
       group.id,
@@ -130,10 +122,11 @@ test.describe("Expense payer cleanup (browser)", () => {
     loginAs,
     adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Guest Cleanup" });
-    const bob = await seed.createUser({ name: "Bob Guest Cleanup" });
-
-    const group = await seed.createGroup(alice.id, [bob.id], "Guest Cleanup Group");
+    const { users: [alice, bob], group } = await seed.createGroupOf(
+      "Guest Cleanup Group",
+      "Alice Guest Cleanup",
+      "Bob Guest Cleanup",
+    );
 
     await loginAs(alice, { navigate: false });
     await page.goto(
@@ -166,17 +159,9 @@ test.describe("Expense payer cleanup (browser)", () => {
 
     await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{8,}/i, { timeout: 15000 });
 
-    await expect
-      .poll(
-        async () => (await seed.expenseIds(group.id)).length,
-        { timeout: 10000 },
-      )
-      .toBe(1);
-
-    const expenseIds = await seed.expenseIds(group.id);
+    const expenseIds = await savedExpenseIds(seed, group.id);
     expect(expenseIds).toHaveLength(1);
-    const expenseId = expenseIds[0];
-    if (typeof expenseId !== "string") throw new Error("No saved expense");
+    const [expenseId] = expenseIds;
 
     expect(await seed.expenseVersionNos(expenseId)).toHaveLength(1);
 

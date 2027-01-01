@@ -40,18 +40,12 @@ test.describe("Keyed links reach WhatsApp without their key on the wire", () => 
     isMobile,
     baseURL,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Anfitriã" });
-    const group = await seed.createGroup(alice.id, [], "Grupo com chave");
-    const expense = await seed.createExpense(group.id, alice.id, [alice.id], {
+    const { users: [alice], group } = await seed.createGroupOf("Grupo com chave", "Alice Anfitriã");
+    const expense = await seed.createGuestExpense(group.id, alice.id, {
       title: "Café com convidado",
-      totalCents: 5000,
-      expenseType: "single_amount",
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "guest", guestId: null, displayName: "Jj" },
-      ],
-      shares: [2500, 2500],
-      payers: [{ participantIndex: 0, amountCents: 5000 }],
+      guestName: "Jj",
+      hostShareCents: 2500,
+      guestShareCents: 2500,
     });
     if (!isMobile) {
       // The Chromium headless shell denies clipboard writes even in a focused tap.

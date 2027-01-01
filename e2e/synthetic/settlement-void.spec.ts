@@ -6,9 +6,7 @@ test.describe("Settlement void", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Void" });
-    const bob = await seed.createUser({ name: "Bob Void" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Void Test");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Void Test", "Alice Void", "Bob Void");
 
     await seed.createExpenseWithSettlements(group.id, alice.id, [alice.id, bob.id], {
       title: "Jantar Desfeito",

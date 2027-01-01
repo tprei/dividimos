@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { Client } from "pg";
+import { Client, type QueryResultRow } from "pg";
 import { afterEach, expect } from "vitest";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
@@ -49,16 +49,26 @@ function generateTestId(): string {
   return `${ts}_${rand}`;
 }
 
+/** Somebody without a session. */
+export function anonymousVisitor(): SupabaseClient<Database> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("an anonymous visitor needs the Supabase URL and anon key");
+  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+export function serviceClient(): SupabaseClient {
+  if (!adminClient) throw new Error("service role key missing");
+  return adminClient;
+}
+
 /**
  * Signs the user in from a second device (fresh auth session) and returns a
  * client bound to it. Rebinds user.accessToken, so create any client for the
  * original session before calling this.
  */
 export async function signInSecondSession(user: TestUser): Promise<SupabaseClient<Database>> {
-  const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false },
-  });
-  const { data, error } = await anon.auth.signInWithPassword({
+  const { data, error } = await anonymousVisitor().auth.signInWithPassword({
     email: user.email,
     password: user.password ?? "",
   });
@@ -114,10 +124,10 @@ export async function createTestUser(options: CreateTestUserOptions = {}): Promi
   const password = `test_${testId}_pass!`;
   await adminClient.auth.admin.updateUserById(userId, { password });
 
-  const anonClient = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false },
+  const { data: signInData, error: signInError } = await anonymousVisitor().auth.signInWithPassword({
+    email,
+    password,
   });
-  const { data: signInData, error: signInError } = await anonClient.auth.signInWithPassword({ email, password });
 
   if (signInError || !signInData.session) {
     throw new Error(`Failed to sign in test user: ${signInError?.message}`);
@@ -167,14 +177,6 @@ export async function createTestUsers(count: number, baseOptions: CreateTestUser
       }),
     ),
   );
-}
-
-async function callRpc<T>(client: SupabaseClient<Database>, fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = await client.rpc(fn as never, args as never);
-  if (error) {
-    throw new Error(error.message);
-  }
-  return data as T;
 }
 
 export function decodeRpcData<T>(
@@ -336,13 +338,9 @@ export async function inviteArgs(
   return { p_group_id: groupId, p_user_id, p_wraps: wraps };
 }
 
-export function wrapsForActive(actor: E2eeActor, groupId: string, recipientIds: readonly string[]) {
-  return actor.wrapsForActive(groupId, recipientIds);
-}
-
 export async function acceptInvitation(user: TestUser, groupId: string): Promise<void> {
-  const client = authenticateAs(user);
-  await callRpc<unknown>(client, "accept_invitation", { p_group_id: groupId });
+  const { error } = await authenticateAs(user).rpc("accept_invitation", { p_group_id: groupId });
+  if (error) throw new Error(error.message);
 }
 
 export function equalSplitPayload(userIds: string[], totalCents: number, payerIndex = 0): ExpensePayload {
@@ -370,6 +368,19 @@ export async function withPg<T>(fn: (client: Client) => Promise<T>): Promise<T> 
   } finally {
     await client.end();
   }
+}
+
+export async function queryRows<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+  return withPg(async (db) => (await db.query<T>(sql, params)).rows);
+}
+
+/** Everyone with a membership row in the group; a person without one is missing from the map. */
+export async function memberStatuses(groupId: string): Promise<Map<string, string>> {
+  const rows = await queryRows<{ user_id: string; status: string }>(
+    "select user_id, status::text from public.group_members where group_id = $1",
+    [groupId],
+  );
+  return new Map(rows.map(({ user_id, status }) => [user_id, status]));
 }
 
 export async function requireGroupRotation(groupId: string): Promise<void> {
@@ -405,14 +416,10 @@ export async function expectMembershipDenied(
   message: string | RegExp,
   groupId: string,
 ): Promise<void> {
-  const facts = async () =>
-    (
-      await withPg((pg) =>
-        pg.query("SELECT seq, change, user_id FROM public.ledger_membership_facts WHERE group_id = $1 ORDER BY seq", [
-          groupId,
-        ]),
-      )
-    ).rows;
+  const facts = () =>
+    queryRows("SELECT seq, change, user_id FROM public.ledger_membership_facts WHERE group_id = $1 ORDER BY seq", [
+      groupId,
+    ]);
   const before = await facts();
   const result = await call();
   expect(result.data).toBeNull();

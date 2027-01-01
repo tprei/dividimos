@@ -103,9 +103,7 @@ test.describe("Group Invite & Accept", () => {
     seed,
     newSession,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Reconvida" });
-    const bob = await seed.createUser({ name: "Bob Volta" });
-    const group = await seed.createGroup(alice.id, [bob.id], "Grupo da volta");
+    const { users: [alice, bob], group } = await seed.createGroupOf("Grupo da volta", "Alice Reconvida", "Bob Volta");
 
     const { context: bobCtx, page: bobPage } = await newSession(bob);
     await bobPage.goto("/app/groups");

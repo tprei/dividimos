@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { serviceClient } from "@/test/rpc-key-directory-test-support";
+import { registerKeys } from "@/test/rpc-key-directory-test-support";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createTestUsers, withPg } from "@/test/integration-helpers";
+import { authenticateAs, createTestUsers, serviceClient, withPg } from "@/test/integration-helpers";
 
 describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", () => {
   it("removes private key material, keeps public generations and flags keyringed groups for rotation", async () => {
@@ -31,12 +31,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
       p_commitment: hex(32),
     });
 
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Segunda geração",
-    });
+    await registerKeys(client, "Segunda geração");
 
     const purge = await rpcOk<{ userId: string }>(serviceClient(), "delete_account", { p_user_id: user.id });
     expect(purge.userId).toBe(user.id);

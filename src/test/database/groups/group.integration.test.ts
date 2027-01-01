@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Me } from "@/people/domain/person";
+import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { decodeLedgerEvents } from "@/conversations/infrastructure/event-wire";
 import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
@@ -15,6 +18,7 @@ import {
 import type { Database } from "@/shared/backend/database";
 import type { InvitePreview } from "@/groups/domain/invitation";
 import {
+  createDm,
   createKeyedGroup,
   expenseFact,
   lunchExpense,
@@ -39,52 +43,12 @@ import {
   inviteArgs,
   rpcDecoded,
   withPg,
+  anonymousVisitor,
+  queryRows,
   expectMembershipDenied as expectDenied,
   expectRpcError,
   type TestUser,
 } from "@/test/integration-helpers";
-
-interface UserProfile {
-  id: string;
-  handle: string;
-  name: string;
-  avatarUrl: string | null;
-  isBot: boolean;
-}
-
-interface MeProfile extends UserProfile {
-  email: string;
-  onboarded: boolean;
-  notificationPreferences: Record<string, unknown> | null;
-}
-
-interface MutationAck {
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-interface DmAck {
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-  created: boolean;
-}
-
-async function rpc<T>(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as {
-    data: T | null;
-    error: { message: string } | null;
-  };
-  if (error) {
-    throw new Error(`RPC ${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function expectError(call: PromiseLike<{ error: { message: string } | null }>): Promise<string> {
-  return expectRpcError(Promise.resolve(call));
-}
 
 type Client = SupabaseClient<Database>;
 
@@ -100,6 +64,10 @@ async function keyedLink(owner: TestUser, groupId: string, maxUses?: number) {
   const { args, linkKey } = await inviteLinkArgs(await createE2eeActor(owner), groupId, { maxUses });
   const link = await rpcDecoded(authenticateAs(owner), "create_invite_link", args, decodeInviteLink);
   return { ...link, linkKey };
+}
+
+function previewLink(client: Client, token: string): Promise<InvitePreview> {
+  return rpcDecoded(client, "preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview);
 }
 
 async function linkGroupName(groupId: string, linkKey: string, preview: InvitePreview): Promise<string> {
@@ -138,11 +106,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
     c5 = authenticateAs(u5);
     c7 = authenticateAs(u7);
 
-    anonClient = createClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    anonClient = anonymousVisitor();
   });
 
   describe("group creation, invitation, and membership lifecycle", () => {
@@ -153,19 +117,15 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
     });
 
     it("fails with invalid_argument above 50 member ids and leaves no group behind", async () => {
-      const before = await withPg((pg) =>
-        pg.query("select count(*)::int as n from groups where creator_id = $1", [u1.id]),
-      );
+      const before = await queryRows("select count(*)::int as n from groups where creator_id = $1", [u1.id]);
       const args = await createGroupArgs(
         u1,
         "Grupo Cheio",
         Array.from({ length: 51 }, () => crypto.randomUUID()),
       );
       await expectDenied(() => c1.rpc("create_group", args), "invalid_argument", args.p_group_id);
-      const after = await withPg((pg) =>
-        pg.query("select count(*)::int as n from groups where creator_id = $1", [u1.id]),
-      );
-      expect(after.rows[0].n).toBe(before.rows[0].n);
+      const after = await queryRows("select count(*)::int as n from groups where creator_id = $1", [u1.id]);
+      expect(after[0].n).toBe(before[0].n);
     });
 
     it("accepts a 50-member invite list", async () => {
@@ -272,30 +232,24 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         await expectDenied(() => c1.rpc("get_or_create_dm", dm), "user_not_found", dm.p_group_id);
       }
 
-      const leftovers = await withPg((pg) =>
-        pg.query(
-          `select count(*)::int as n from groups g
+      const leftovers = await queryRows(
+        `select count(*)::int as n from groups g
              full join group_members m on m.group_id = g.id and m.user_id = $1
              where m.user_id = $1 or (g.kind = 'dm' and $1 in (g.dm_user_a, g.dm_user_b))`,
-          [pending.id],
-        ),
+        [pending.id],
       );
-      expect(leftovers.rows[0].n).toBe(0);
+      expect(leftovers[0].n).toBe(0);
     });
 
     it("refuses a keyed create for a non-onboarded member id and leaves no group", async () => {
       const [pending] = await createTestUsers(1, { onboarded: false });
-      const before = await withPg((pg) =>
-        pg.query("select count(*)::int as n from groups where creator_id = $1", [u1.id]),
-      );
+      const before = await queryRows("select count(*)::int as n from groups where creator_id = $1", [u1.id]);
 
       const create = await createGroupArgs(u1, "Grupo Pendente", [pending.id]);
       await expectDenied(() => c1.rpc("create_group", create), "user_not_found", create.p_group_id);
 
-      const after = await withPg((pg) =>
-        pg.query("select count(*)::int as n from groups where creator_id = $1", [u1.id]),
-      );
-      expect(after.rows[0].n).toBe(before.rows[0].n);
+      const after = await queryRows("select count(*)::int as n from groups where creator_id = $1", [u1.id]);
+      expect(after[0].n).toBe(before[0].n);
     });
 
     it("still invites and messages onboarded users", async () => {
@@ -317,7 +271,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
   describe("leave_group, remove_member, and delete_group", () => {
     it("enforces not_creator on remove_member", async () => {
       const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Removal Group" });
-      const err = await expectError(
+      const err = await expectRpcError(
         c2.rpc("remove_member", {
           p_group_id: groupId,
           p_user_id: u1.id,
@@ -342,10 +296,11 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       expect(frozen.balances).toContainEqual({ kind: "user", participantId: debtor.id, netCents: -800 });
       expect((await author.sync(groupId)).lastSeq).toBe(leaveAck.ledgerVersion);
       await expect(leaver.sync(groupId)).rejects.toMatchObject({ code: "not_a_member" });
-      const wraps = await withPg((pg) =>
-        pg.query("select 1 from public.keyring_wraps where group_id = $1 and recipient_id = $2", [groupId, debtor.id]),
-      );
-      expect(wraps.rowCount).toBe(0);
+      const wraps = await queryRows("select 1 from public.keyring_wraps where group_id = $1 and recipient_id = $2", [
+        groupId,
+        debtor.id,
+      ]);
+      expect(wraps).toHaveLength(0);
       expect((await portfolio(leaver.client)).groups.some((meta) => meta.group.id === groupId)).toBe(false);
     });
 
@@ -353,14 +308,14 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Delete Group" });
       await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id, u2.id], [300, 300]));
 
-      const deleteErr = await expectError(c1.rpc("delete_group", { p_group_id: groupId }));
+      const deleteErr = await expectRpcError(c1.rpc("delete_group", { p_group_id: groupId }));
       expect(deleteErr).toBe("group_has_history");
 
       await (
         await createE2eeActor(u2)
       ).recordSettlement(payment({ groupId, fromId: u2.id, toUserId: u1.id, amountCents: 300 }));
 
-      const settledErr = await expectError(c1.rpc("delete_group", { p_group_id: groupId }));
+      const settledErr = await expectRpcError(c1.rpc("delete_group", { p_group_id: groupId }));
       expect(settledErr).toBe("group_has_history");
 
       const bootMember = await portfolio(c2);
@@ -372,7 +327,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
 
       await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id], [600]));
 
-      const deleteAck = await rpc<{ groupId: string }>(c1, "delete_group", {
+      const deleteAck = await rpcOk<{ groupId: string }>(c1, "delete_group", {
         p_group_id: groupId,
       });
       expect(deleteAck.groupId).toBe(groupId);
@@ -390,13 +345,14 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       await aliceActor.createExpense(lunchExpenseWithGuest({ groupId, payerId: alice.id, guestId }));
       await expectActorsAgree([aliceActor], groupId);
 
-      const ack = await rpc<{ groupId: string }>(aliceActor.client, "delete_group", {
+      const ack = await rpcOk<{ groupId: string }>(aliceActor.client, "delete_group", {
         p_group_id: groupId,
       });
       expect(ack.groupId).toBe(groupId);
 
-      const { rows } = await withPg(async (pg) =>
-        pg.query<{ count: string }>("select count(*)::text as count from public.groups where id = $1", [groupId]),
+      const rows = await queryRows<{ count: string }>(
+        "select count(*)::text as count from public.groups where id = $1",
+        [groupId],
       );
       expect(rows[0]?.count).toBe("0");
     });
@@ -407,12 +363,12 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
 
       const groupId = await createKeyedGroup({ owner, accepted: [peer], name: "Abandoned Group" });
 
-      const leaveAck = await rpc<{ groupId: string }>(cOwner, "leave_group", {
+      const leaveAck = await rpcOk<{ groupId: string }>(cOwner, "leave_group", {
         p_group_id: groupId,
       });
       expect(leaveAck.groupId).toBe(groupId);
 
-      const removeErr = await expectError(
+      const removeErr = await expectRpcError(
         cOwner.rpc("remove_member", {
           p_group_id: groupId,
           p_user_id: peer.id,
@@ -420,7 +376,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(removeErr).toBe("not_a_member");
 
-      const deleteErr = await expectError(
+      const deleteErr = await expectRpcError(
         cOwner.rpc("delete_group", {
           p_group_id: groupId,
         }),
@@ -430,14 +386,13 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
   });
 
   describe("shared financial history latch", () => {
-    const latchOf = (groupId: string) =>
-      withPg(async (pg) => {
-        const { rows } = await pg.query<{ shared: boolean | null }>(
-          "select (financial_history_shared_at is not null) as shared " + "from public.groups where id = $1",
-          [groupId],
-        );
-        return rows[0]?.shared ?? null;
-      });
+    const latchOf = async (groupId: string) => {
+      const rows = await queryRows<{ shared: boolean | null }>(
+        "select (financial_history_shared_at is not null) as shared " + "from public.groups where id = $1",
+        [groupId],
+      );
+      return rows[0]?.shared ?? null;
+    };
 
     const clearLatch = (groupId: string) =>
       withPg(async (pg) => {
@@ -464,12 +419,12 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const expense = zeroNetExpense(groupId, u1.id, u2.id, 1000);
       await author.createExpense(expense);
 
-      const leaveAck = await rpc<MutationAck>(c2, "leave_group", {
+      const leaveAck = await rpcOk<MutationAck>(c2, "leave_group", {
         p_group_id: groupId,
       });
       expect(leaveAck.groupId).toBe(groupId);
 
-      const deleteErr = await expectError(c1.rpc("delete_group", { p_group_id: groupId }));
+      const deleteErr = await expectRpcError(c1.rpc("delete_group", { p_group_id: groupId }));
       expect(deleteErr).toBe("group_has_history");
 
       await expect(await latchOf(groupId)).toBe(true);
@@ -506,7 +461,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const created = await author.createExpense(expense);
       expect(await latchOf(groupId)).toBe(false);
 
-      await rpc<MutationAck>(c1, "invite_member", await inviteArgs(u1, groupId, u2.id));
+      await rpcOk<MutationAck>(c1, "invite_member", await inviteArgs(u1, groupId, u2.id));
       const edited = splitExpense(groupId, [u1.id, u2.id], [500, 500]);
       await author.editExpense({
         expenseId: expense.expenseId,
@@ -524,7 +479,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const expense = splitExpense(groupId, [u1.id], [1000]);
       await author.createExpense(expense);
       await author.deleteExpense({ expenseId: expense.expenseId, groupId });
-      await rpc<MutationAck>(c1, "invite_member", await inviteArgs(u1, groupId, u2.id));
+      await rpcOk<MutationAck>(c1, "invite_member", await inviteArgs(u1, groupId, u2.id));
       await acceptInvitation(u2, groupId);
       await clearLatch(groupId);
 
@@ -613,7 +568,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id], [600]));
       expect(await latchOf(groupId)).toBe(false);
 
-      const deleteAck = await rpc<{ groupId: string }>(c1, "delete_group", {
+      const deleteAck = await rpcOk<{ groupId: string }>(c1, "delete_group", {
         p_group_id: groupId,
       });
       expect(deleteAck.groupId).toBe(groupId);
@@ -625,16 +580,16 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id, u2.id], [500, 500]));
         expect(await latchOf(groupId)).toBe(true);
 
-        const err = await expectError(c1.rpc("delete_group", { p_group_id: groupId }));
+        const err = await expectRpcError(c1.rpc("delete_group", { p_group_id: groupId }));
         expect(err).toBe("group_has_history");
       });
 
       it("denies with group_has_history when only the latch applies", async () => {
         const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Matrix Latch" });
         await (await createE2eeActor(u1)).createExpense(zeroNetExpense(groupId, u1.id, u2.id, 1000));
-        await rpc<MutationAck>(c2, "leave_group", { p_group_id: groupId });
+        await rpcOk<MutationAck>(c2, "leave_group", { p_group_id: groupId });
 
-        const err = await expectError(c1.rpc("delete_group", { p_group_id: groupId }));
+        const err = await expectRpcError(c1.rpc("delete_group", { p_group_id: groupId }));
         expect(err).toBe("group_has_history");
       });
 
@@ -642,7 +597,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Matrix Empty" });
         expect(await latchOf(groupId)).toBe(false);
 
-        const ack = await rpc<{ groupId: string }>(c1, "delete_group", {
+        const ack = await rpcOk<{ groupId: string }>(c1, "delete_group", {
           p_group_id: groupId,
         });
         expect(ack.groupId).toBe(groupId);
@@ -657,10 +612,10 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         name: "Declined Before Sharing",
       });
       await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id], [1000]));
-      await rpc<MutationAck>(c2, "decline_invitation", { p_group_id: groupId });
+      await rpcOk<MutationAck>(c2, "decline_invitation", { p_group_id: groupId });
       expect(await latchOf(groupId)).toBe(false);
 
-      const ack = await rpc<{ groupId: string }>(c1, "delete_group", {
+      const ack = await rpcOk<{ groupId: string }>(c1, "delete_group", {
         p_group_id: groupId,
       });
       expect(ack.groupId).toBe(groupId);
@@ -695,11 +650,11 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const [alice, bob, carol] = await createTestUsers(3);
       const cAlice = authenticateAs(alice);
 
-      const dm = await rpcDecoded(cAlice, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
-      await acceptInvitation(bob, dm.groupId);
+      const dmId = await createDm(alice, bob.id);
+      await acceptInvitation(bob, dmId);
 
-      const invite = await inviteArgs(alice, dm.groupId, carol.id);
-      await expectDenied(() => cAlice.rpc("invite_member", invite), "invalid_operation", dm.groupId);
+      const invite = await inviteArgs(alice, dmId, carol.id);
+      await expectDenied(() => cAlice.rpc("invite_member", invite), "invalid_operation", dmId);
     });
 
     it("rejects invite link operations and join_via_link on a DM with invalid_operation", async () => {
@@ -707,9 +662,9 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const cAlice = authenticateAs(alice);
       const cCarol = authenticateAs(carol);
 
-      const dm = await rpcDecoded(cAlice, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
-      const { args } = await inviteLinkArgs(await createE2eeActor(alice), dm.groupId);
-      await expectDenied(() => cAlice.rpc("create_invite_link", args), "invalid_operation", dm.groupId);
+      const dmId = await createDm(alice, bob.id);
+      const { args } = await inviteLinkArgs(await createE2eeActor(alice), dmId);
+      await expectDenied(() => cAlice.rpc("create_invite_link", args), "invalid_operation", dmId);
 
       const token = "test_dm_link_" + crypto.randomUUID().replace(/-/g, "");
       await withPg(async (pg) => {
@@ -719,7 +674,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
                profile_preview_ct, profile_preview_epoch, profile_preview_revision
              ) VALUES ($1, $2, $3, true, $4, $5, $6, $7)`,
           [
-            dm.groupId,
+            dmId,
             token,
             alice.id,
             args.p_sealed_keyring,
@@ -730,25 +685,25 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         );
       });
 
-      await expectDenied(() => cCarol.rpc("join_via_link", { p_token: token }), "invalid_operation", dm.groupId);
+      await expectDenied(() => cCarol.rpc("join_via_link", { p_token: token }), "invalid_operation", dmId);
     });
 
     it("repairs noncanonical DM members by deleting them while preserving canonical members and history", async () => {
       const [alice, bob, carol] = await createTestUsers(3);
       const cAlice = authenticateAs(alice);
 
-      const dm = await rpcDecoded(cAlice, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
-      await acceptInvitation(bob, dm.groupId);
+      const dmId = await createDm(alice, bob.id);
+      await acceptInvitation(bob, dmId);
 
       await withPg(async (pg) => {
         await pg.query(
           `INSERT INTO public.group_members (group_id, user_id, status, accepted_at)
              VALUES ($1, $2, 'accepted', now())`,
-          [dm.groupId, carol.id],
+          [dmId, carol.id],
         );
       });
 
-      const beforeSnap = await metadata(cAlice, dm.groupId);
+      const beforeSnap = await metadata(cAlice, dmId);
       expect(beforeSnap.members.map((m) => m.userId)).toContain(carol.id);
 
       await withPg(async (pg) => {
@@ -762,7 +717,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         );
       });
 
-      const afterSnap = await metadata(cAlice, dm.groupId);
+      const afterSnap = await metadata(cAlice, dmId);
       const memberIds = afterSnap.members.map((m) => m.userId);
       expect(memberIds).not.toContain(carol.id);
       expect(memberIds).toContain(alice.id);
@@ -789,52 +744,43 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
 
     it("accepts an expense naming the invited counterparty", async () => {
       const [initiator, invitee] = await createTestUsers(2);
-      const initiatorClient = authenticateAs(initiator);
-      const dm = await rpc<DmAck>(initiatorClient, "get_or_create_dm", await dmArgs(initiator, invitee.id));
+      const dmId = await createDm(initiator, invitee.id);
       const initiatorActor = await createE2eeActor(initiator);
-      const ack = await initiatorActor.createExpense(splitExpense(dm.groupId, [initiator.id, invitee.id], [500, 500]));
+      const ack = await initiatorActor.createExpense(splitExpense(dmId, [initiator.id, invitee.id], [500, 500]));
       expect(ack.expenseId).toBeTruthy();
 
-      const projection = await expectActorsAgree([initiatorActor], dm.groupId);
+      const projection = await expectActorsAgree([initiatorActor], dmId);
       expect(projection.balances).toContainEqual({ kind: "user", participantId: invitee.id, netCents: -500 });
     });
 
     it("blocks append_settlement toward the invited counterparty with counterparty_not_member", async () => {
       const [initiator, invitee] = await createTestUsers(2);
       const client = authenticateAs(initiator);
-      const dm = await rpc<DmAck>(client, "get_or_create_dm", await dmArgs(initiator, invitee.id));
+      const dmId = await createDm(initiator, invitee.id);
       const { args } = await (
         await createE2eeActor(initiator)
-      ).prepareSettlement(
-        payment({ groupId: dm.groupId, fromId: initiator.id, toUserId: invitee.id, amountCents: 100 }),
-      );
-      const err = await expectError(client.rpc("append_settlement", args));
+      ).prepareSettlement(payment({ groupId: dmId, fromId: initiator.id, toUserId: invitee.id, amountCents: 100 }));
+      const err = await expectRpcError(client.rpc("append_settlement", args));
       expect(err).toBe("counterparty_not_member");
     });
 
     it("lets the initiator chat but rejects messages from the invited counterparty", async () => {
-      const dm = await rpcDecoded(c2, "get_or_create_dm", await dmArgs(u2, u3.id), decodeMutationAck);
+      const dmId = await createDm(u2, u3.id);
 
-      const message = await sendFixtureMessage(u2, { groupId: dm.groupId, text: "Oi! Vamos dividir o almoço?" });
+      const message = await sendFixtureMessage(u2, { groupId: dmId, text: "Oi! Vamos dividir o almoço?" });
       expect((await openFixtureMessage(u2, message)).content).toBe("Oi! Vamos dividir o almoço?");
 
-      const denied = await deniedFixtureProbe(u3, dm.groupId);
-      await expectDenied(() => invokeFixtureMessage(c3, denied), "not_a_member", dm.groupId);
+      const denied = await deniedFixtureProbe(u3, dmId);
+      await expectDenied(() => invokeFixtureMessage(c3, denied), "not_a_member", dmId);
     });
 
     it("prunes the invited viewer's snapshot to self plus inviter with no money, expenses, or last message", async () => {
       const [initiator, invitee] = await createTestUsers(2);
-      const initiatorClient = authenticateAs(initiator);
       const inviteeClient = authenticateAs(invitee);
-      const dm = await rpcDecoded(
-        initiatorClient,
-        "get_or_create_dm",
-        await dmArgs(initiator, invitee.id),
-        decodeMutationAck,
-      );
-      await sendFixtureMessage(initiator, { groupId: dm.groupId, text: "Vamos dividir o almoço?" });
+      const dmId = await createDm(initiator, invitee.id);
+      await sendFixtureMessage(initiator, { groupId: dmId, text: "Vamos dividir o almoço?" });
 
-      const snap = await metadata(inviteeClient, dm.groupId);
+      const snap = await metadata(inviteeClient, dmId);
       expect(snap.members).toHaveLength(2);
       expect(snap.members.find((m) => m.userId === invitee.id)?.invitedBy).toBe(initiator.id);
       expect(snap).toMatchObject({
@@ -850,22 +796,17 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const [initiator, invitee] = await createTestUsers(2);
       const initiatorActor = await createE2eeActor(initiator);
       const inviteeActor = await createE2eeActor(invitee);
-      const dm = await rpcDecoded(
-        authenticateAs(initiator),
-        "get_or_create_dm",
-        await dmArgs(initiator, invitee.id),
-        decodeMutationAck,
-      );
+      const dmId = await createDm(initiator, invitee.id);
 
-      const acceptAck = await rpc<MutationAck>(authenticateAs(invitee), "accept_invitation", {
-        p_group_id: dm.groupId,
+      const acceptAck = await rpcOk<MutationAck>(authenticateAs(invitee), "accept_invitation", {
+        p_group_id: dmId,
       });
-      expect(acceptAck.groupId).toBe(dm.groupId);
+      expect(acceptAck.groupId).toBe(dmId);
 
-      const expense = splitExpense(dm.groupId, [initiator.id, invitee.id], [500, 500]);
+      const expense = splitExpense(dmId, [initiator.id, invitee.id], [500, 500]);
       await initiatorActor.createExpense(expense);
 
-      const projection = await expectActorsAgree([initiatorActor, inviteeActor], dm.groupId, [expenseFact(expense)]);
+      const projection = await expectActorsAgree([initiatorActor, inviteeActor], dmId, [expenseFact(expense)]);
       expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
         [initiator.id]: 500,
         [invitee.id]: -500,
@@ -885,18 +826,16 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(dm.created).toBe(true);
 
-      const declineAck = await rpc<MutationAck>(inviteeClient, "decline_invitation", {
+      const declineAck = await rpcOk<MutationAck>(inviteeClient, "decline_invitation", {
         p_group_id: dm.groupId,
       });
       expect(declineAck.groupId).toBe(dm.groupId);
 
-      const optOut = await withPg(async (pg) =>
-        pg.query<{ count: number }>(
-          "SELECT count(*)::int AS count FROM public.dm_opt_outs WHERE user_id = $1 AND other_user_id = $2",
-          [invitee.id, inviter.id],
-        ),
+      const optOut = await queryRows<{ count: number }>(
+        "SELECT count(*)::int AS count FROM public.dm_opt_outs WHERE user_id = $1 AND other_user_id = $2",
+        [invitee.id, inviter.id],
       );
-      expect(optOut.rows[0]?.count).toBe(1);
+      expect(optOut[0]?.count).toBe(1);
 
       await expectDenied(
         () => inviterClient.rpc("get_group_ledger_metadata", { p_group_id: dm.groupId, p_chat_version: 1 }),
@@ -941,13 +880,11 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       expect(snap.members.find((m) => m.userId === invitee.id)?.status).toBe("accepted");
       expect(snap.members.find((m) => m.userId === inviter.id)?.status).toBe("invited");
 
-      const optOutAfter = await withPg(async (pg) =>
-        pg.query<{ count: number }>(
-          "SELECT count(*)::int AS count FROM public.dm_opt_outs WHERE user_id = $1 AND other_user_id = $2",
-          [invitee.id, inviter.id],
-        ),
+      const optOutAfter = await queryRows<{ count: number }>(
+        "SELECT count(*)::int AS count FROM public.dm_opt_outs WHERE user_id = $1 AND other_user_id = $2",
+        [invitee.id, inviter.id],
       );
-      expect(optOutAfter.rows[0]?.count).toBe(0);
+      expect(optOutAfter[0]?.count).toBe(0);
     });
 
     it("blocks the original decliner once the inviter declines the fresh DM the other way", async () => {
@@ -955,9 +892,9 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const firstClient = authenticateAs(first);
       const secondClient = authenticateAs(second);
 
-      const dm = await rpcDecoded(firstClient, "get_or_create_dm", await dmArgs(first, second.id), decodeMutationAck);
-      await rpc<MutationAck>(secondClient, "decline_invitation", {
-        p_group_id: dm.groupId,
+      const dmId = await createDm(first, second.id);
+      await rpcOk<MutationAck>(secondClient, "decline_invitation", {
+        p_group_id: dmId,
       });
 
       const fresh = await rpcDecoded(
@@ -968,17 +905,15 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(fresh.created).toBe(true);
 
-      await rpc<MutationAck>(firstClient, "decline_invitation", {
+      await rpcOk<MutationAck>(firstClient, "decline_invitation", {
         p_group_id: fresh.groupId,
       });
 
-      const reverseOptOut = await withPg(async (pg) =>
-        pg.query<{ count: number }>(
-          "SELECT count(*)::int AS count FROM public.dm_opt_outs WHERE user_id = $1 AND other_user_id = $2",
-          [first.id, second.id],
-        ),
+      const reverseOptOut = await queryRows<{ count: number }>(
+        "SELECT count(*)::int AS count FROM public.dm_opt_outs WHERE user_id = $1 AND other_user_id = $2",
+        [first.id, second.id],
       );
-      expect(reverseOptOut.rows[0]?.count).toBe(1);
+      expect(reverseOptOut[0]?.count).toBe(1);
 
       const retry = await dmArgs(second, first.id);
       await expectDenied(() => secondClient.rpc("get_or_create_dm", retry), "member_excluded", retry.p_group_id);
@@ -1012,12 +947,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       expect(typeof token1).toBe("string");
       expect(token1.length).toBeGreaterThan(0);
 
-      const preview1 = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: token1, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const preview1 = await previewLink(anonClient, token1);
       expect(preview1.valid).toBe(true);
       expect(await linkGroupName(groupId, linkKey, preview1)).toBe("Link Group");
       expect(preview1.memberCount).toBe(2);
@@ -1048,12 +978,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
 
       await (await createE2eeActor(u6)).joinByLink({ token: token1, linkKey });
 
-      const exhaustedPreview = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: token1, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const exhaustedPreview = await previewLink(anonClient, token1);
       expect(exhaustedPreview.valid).toBe(false);
 
       await expectDenied(() => c7.rpc("join_via_link", { p_token: token1 }), "invalid_link", groupId);
@@ -1061,43 +986,23 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const group2Id = await createKeyedGroup({ owner: u1, name: "Deactivation Group", accepted: [u2] });
       const { token: tokenA } = await keyedLink(u1, group2Id);
 
-      const previewAActive = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: tokenA, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const previewAActive = await previewLink(anonClient, tokenA);
       expect(previewAActive.valid).toBe(true);
 
       const { token: tokenB } = await keyedLink(u1, group2Id);
 
-      const previewADeactivated = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: tokenA, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const previewADeactivated = await previewLink(anonClient, tokenA);
       expect(previewADeactivated.valid).toBe(false);
 
       await expectDenied(() => c7.rpc("join_via_link", { p_token: tokenA }), "invalid_link", group2Id);
 
-      const previewBActive = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: tokenB, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const previewBActive = await previewLink(anonClient, tokenB);
       expect(previewBActive.valid).toBe(true);
 
-      const deactAck = await rpc<{ groupId: string }>(c1, "deactivate_invite_link", { p_group_id: group2Id });
+      const deactAck = await rpcOk<{ groupId: string }>(c1, "deactivate_invite_link", { p_group_id: group2Id });
       expect(deactAck.groupId).toBe(group2Id);
 
-      const previewBDeactivated = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: tokenB, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const previewBDeactivated = await previewLink(anonClient, tokenB);
       expect(previewBDeactivated.valid).toBe(false);
     });
   });
@@ -1112,13 +1017,11 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
 
       // Resolve the handle exactly as the app does: lowercased, trimmed,
       // onboarded profiles only.
-      const resolvedId = await withPg(async (pg) => {
-        const res = await pg.query<{ id: string }>(
-          "SELECT id FROM public.users WHERE handle = lower(trim($1)) AND onboarded",
-          [invitee.handle],
-        );
-        return res.rows[0]?.id;
-      });
+      const [resolved] = await queryRows<{ id: string }>(
+        "SELECT id FROM public.users WHERE handle = lower(trim($1)) AND onboarded",
+        [invitee.handle],
+      );
+      const resolvedId = resolved?.id;
       expect(resolvedId).toBe(invitee.id);
 
       if (resolvedId === undefined) throw new Error("Invitee handle did not resolve");
@@ -1157,27 +1060,17 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       expect(link.groupId).toBe(groupId);
       expect(link.token.length).toBeGreaterThan(0);
 
-      const preview = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: link.token, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const preview = await previewLink(anonClient, link.token);
       expect(preview.valid).toBe(true);
       expect(await linkGroupName(groupId, link.linkKey, preview)).toBe("Link de membro");
 
       const joinAck = await (await createE2eeActor(joiner)).joinByLink(link);
       expect(joinAck.groupId).toBe(groupId);
 
-      const deactAck = await rpc<{ groupId: string }>(cMember, "deactivate_invite_link", { p_group_id: groupId });
+      const deactAck = await rpcOk<{ groupId: string }>(cMember, "deactivate_invite_link", { p_group_id: groupId });
       expect(deactAck.groupId).toBe(groupId);
 
-      const previewAfter = await rpcDecoded(
-        anonClient,
-        "preview_invite_link",
-        { p_token: link.token, p_preview_version: 1 },
-        decodeInvitePreview,
-      );
+      const previewAfter = await previewLink(anonClient, link.token);
       expect(previewAfter.valid).toBe(false);
     });
 
@@ -1219,7 +1112,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
   describe("user profile update and handle lookup", () => {
     it("enforces handle uniqueness, length validation, and updates profile correctly", async () => {
       const client: SupabaseClient = c3;
-      const takenErr = await expectError(
+      const takenErr = await expectRpcError(
         client.rpc("update_profile", {
           p_name: null,
           p_handle: u1.handle,
@@ -1228,7 +1121,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(takenErr).toBe("handle_taken");
 
-      const invalidErr = await expectError(
+      const invalidErr = await expectRpcError(
         client.rpc("update_profile", {
           p_name: null,
           p_handle: "ab",
@@ -1240,7 +1133,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const newHandle = `user_${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
       const newName = "Novo Nome Legal";
 
-      const updatedMe = await rpc<MeProfile>(c3, "update_profile", {
+      const updatedMe = await rpcOk<Me>(c3, "update_profile", {
         p_name: newName,
         p_handle: newHandle,
         p_notification_preferences: null,
@@ -1249,12 +1142,12 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       expect(updatedMe.handle).toBe(newHandle);
       expect(updatedMe.onboarded).toBe(true);
 
-      const myProfile = await rpc<MeProfile>(c3, "get_my_profile");
+      const myProfile = await rpcOk<Me>(c3, "get_my_profile");
       expect(myProfile.name).toBe(newName);
       expect(myProfile.handle).toBe(newHandle);
       expect(myProfile.onboarded).toBe(true);
 
-      const invalidPrefKeyErr = await expectError(
+      const invalidPrefKeyErr = await expectRpcError(
         client.rpc("update_profile", {
           p_name: null,
           p_handle: null,
@@ -1263,7 +1156,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(invalidPrefKeyErr).toBe("invalid_notification_preferences");
 
-      const invalidPrefValueErr = await expectError(
+      const invalidPrefValueErr = await expectRpcError(
         client.rpc("update_profile", {
           p_name: null,
           p_handle: null,
@@ -1272,7 +1165,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(invalidPrefValueErr).toBe("invalid_notification_preferences");
 
-      const nonObjectErr = await expectError(
+      const nonObjectErr = await expectRpcError(
         client.rpc("update_profile", {
           p_name: null,
           p_handle: null,
@@ -1281,12 +1174,12 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(nonObjectErr).toBe("invalid_notification_preferences");
 
-      await rpc<MeProfile>(c3, "update_profile", {
+      await rpcOk<Me>(c3, "update_profile", {
         p_name: null,
         p_handle: null,
         p_notification_preferences: { messages: false },
       });
-      const afterNudges = await rpc<MeProfile>(c3, "update_profile", {
+      const afterNudges = await rpcOk<Me>(c3, "update_profile", {
         p_name: null,
         p_handle: null,
         p_notification_preferences: { nudges: false },
@@ -1296,7 +1189,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         nudges: false,
       });
 
-      const afterReEnable = await rpc<MeProfile>(c3, "update_profile", {
+      const afterReEnable = await rpcOk<Me>(c3, "update_profile", {
         p_name: null,
         p_handle: null,
         p_notification_preferences: { messages: true },
@@ -1335,20 +1228,17 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       });
 
       // Creator removes member
-      const removeAck = await rpc<MutationAck>(cCreator, "remove_member", {
+      const removeAck = await rpcOk<MutationAck>(cCreator, "remove_member", {
         p_group_id: groupId,
         p_user_id: member.id,
       });
       expect(removeAck.groupId).toBe(groupId);
 
       // Assert exclusion row in DB
-      const exclusion = await withPg(async (pg) => {
-        const res = await pg.query<{ excluded_by: string; excluded_at: string }>(
-          "SELECT excluded_by, excluded_at FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
-          [groupId, member.id],
-        );
-        return res.rows[0];
-      });
+      const [exclusion] = await queryRows<{ excluded_by: string; excluded_at: string }>(
+        "SELECT excluded_by, excluded_at FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+        [groupId, member.id],
+      );
       expect(exclusion).toBeDefined();
       expect(exclusion?.excluded_by).toBe(creator.id);
 
@@ -1368,17 +1258,14 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       );
       expect(creatorInviteAck.groupId).toBe(groupId);
 
-      const exclusionAfter = await withPg(async (pg) => {
-        const res = await pg.query(
-          "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
-          [groupId, member.id],
-        );
-        return res.rowCount;
-      });
-      expect(exclusionAfter).toBe(0);
+      const exclusionAfter = await queryRows(
+        "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+        [groupId, member.id],
+      );
+      expect(exclusionAfter).toHaveLength(0);
 
       // Member can now accept
-      const acceptAck = await rpc<MutationAck>(cMember, "accept_invitation", {
+      const acceptAck = await rpcOk<MutationAck>(cMember, "accept_invitation", {
         p_group_id: groupId,
       });
       expect(acceptAck.groupId).toBe(groupId);
@@ -1393,27 +1280,21 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       const groupId = await createKeyedGroup({ owner: creator, name: "Leave Group Exclusion", accepted: [member] });
 
       // Member leaves voluntarily
-      await rpc(cMember, "leave_group", { p_group_id: groupId });
-      const leaverExclusion = await withPg(async (pg) => {
-        const res = await pg.query(
-          "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
-          [groupId, member.id],
-        );
-        return res.rowCount;
-      });
-      expect(leaverExclusion).toBe(0);
+      await rpcOk(cMember, "leave_group", { p_group_id: groupId });
+      const leaverExclusion = await queryRows(
+        "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+        [groupId, member.id],
+      );
+      expect(leaverExclusion).toHaveLength(0);
 
       // Invitee declines
       await rpcDecoded(cCreator, "invite_member", await inviteArgs(creator, groupId, invitee.id), decodeMutationAck);
-      await rpc(cInvitee, "decline_invitation", { p_group_id: groupId });
-      const declinerExclusion = await withPg(async (pg) => {
-        const res = await pg.query(
-          "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
-          [groupId, invitee.id],
-        );
-        return res.rowCount;
-      });
-      expect(declinerExclusion).toBe(0);
+      await rpcOk(cInvitee, "decline_invitation", { p_group_id: groupId });
+      const declinerExclusion = await queryRows(
+        "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+        [groupId, invitee.id],
+      );
+      expect(declinerExclusion).toHaveLength(0);
     });
 
     it("get_or_create_dm rejects if exclusion exists on the DM group", async () => {
@@ -1480,7 +1361,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       await creatorActor.createExpense(withInvitee);
       await creatorActor.createExpense(withoutInvitee);
 
-      await rpc(authenticateAs(invitee), "decline_invitation", { p_group_id: groupId });
+      await rpcOk(authenticateAs(invitee), "decline_invitation", { p_group_id: groupId });
 
       const projection = await expectActorsAgree([creatorActor, otherActor], groupId);
       expect(projection.expenses.find((row) => row.expenseId === withInvitee.expenseId)).toMatchObject({
@@ -1538,7 +1419,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         paymentFact(settlement),
       ]);
 
-      await rpc<MutationAck>(clientCreator, "remove_member", {
+      await rpcOk<MutationAck>(clientCreator, "remove_member", {
         p_group_id: groupId,
         p_user_id: member.id,
       });
@@ -1583,7 +1464,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
     });
 
     it("unblocks the group by reinviting, deleting, voiding, and archiving", async () => {
-      await rpc<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, groupId, member.id));
+      await rpcOk<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, groupId, member.id));
       await acceptInvitation(member, groupId);
 
       await creatorActor.deleteExpense({ expenseId: sharedExpense.expenseId, groupId });
@@ -1591,8 +1472,8 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       await creatorActor.voidSettlement({ groupId, settlementId: settlement.settlementId });
       await expectActorsAgree([creatorActor], groupId, []);
 
-      await rpc<MutationAck>(clientMember, "leave_group", { p_group_id: groupId });
-      const ack = await rpc<{ groupId: string; archivedAt: string | null }>(clientCreator, "archive_group", {
+      await rpcOk<MutationAck>(clientMember, "leave_group", { p_group_id: groupId });
+      const ack = await rpcOk<{ groupId: string; archivedAt: string | null }>(clientCreator, "archive_group", {
         p_group_id: groupId,
       });
       expect(ack.groupId).toBe(groupId);
@@ -1611,7 +1492,7 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
       await creatorActor.createExpense(paidByMember);
       await creatorActor.deleteExpense({ expenseId: paidByMember.expenseId, groupId: stuckGroupId });
 
-      await rpc<MutationAck>(clientCreator, "remove_member", { p_group_id: stuckGroupId, p_user_id: member.id });
+      await rpcOk<MutationAck>(clientCreator, "remove_member", { p_group_id: stuckGroupId, p_user_id: member.id });
       await creatorActor.rotate(stuckGroupId);
       await expectActorsAgree([creatorActor], stuckGroupId, [expenseFact(owed)]);
 
@@ -1632,25 +1513,23 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger group RPCs integration 
         amountCents: 3000,
       });
       await memberActor.recordSettlement(declineSettlement);
-      await rpc<MutationAck>(clientMember, "leave_group", { p_group_id: declineGroupId });
-      await rpc<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, declineGroupId, member.id));
+      await rpcOk<MutationAck>(clientMember, "leave_group", { p_group_id: declineGroupId });
+      await rpcOk<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, declineGroupId, member.id));
 
-      const outsiderErr = await expectError(
+      const outsiderErr = await expectRpcError(
         authenticateAs(third).rpc("decline_invitation", { p_group_id: declineGroupId }),
       );
       expect(outsiderErr).toBe("not_invited");
-      const acceptedErr = await expectError(clientCreator.rpc("decline_invitation", { p_group_id: declineGroupId }));
+      const acceptedErr = await expectRpcError(clientCreator.rpc("decline_invitation", { p_group_id: declineGroupId }));
       expect(acceptedErr).toBe("not_invited");
 
-      const ack = await rpc<MutationAck>(clientMember, "decline_invitation", { p_group_id: declineGroupId });
+      const ack = await rpcOk<MutationAck>(clientMember, "decline_invitation", { p_group_id: declineGroupId });
       expect(ack.groupId).toBe(declineGroupId);
 
-      const { rows } = await withPg((pg) =>
-        pg.query<{ member_status: string | null; departures: number }>(
-          "select (select status::text from public.group_members where group_id = $1 and user_id = $2) as member_status, " +
-            "(select count(*)::int from public.group_member_departures where group_id = $1 and user_id = $2) as departures",
-          [declineGroupId, member.id],
-        ),
+      const rows = await queryRows<{ member_status: string | null; departures: number }>(
+        "select (select status::text from public.group_members where group_id = $1 and user_id = $2) as member_status, " +
+          "(select count(*)::int from public.group_member_departures where group_id = $1 and user_id = $2) as departures",
+        [declineGroupId, member.id],
       );
       expect(rows[0]).toEqual({ member_status: null, departures: 1 });
       await expectActorsAgree([creatorActor], declineGroupId, [expenseFact(bill), paymentFact(declineSettlement)]);

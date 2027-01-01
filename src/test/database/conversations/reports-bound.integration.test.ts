@@ -1,28 +1,26 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fromBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import { chatTextCommitment } from "@/groups/infrastructure/message-format";
 import { sha256 } from "@/keys/infrastructure/hash";
-import { decodeMutationAck } from "@/ledger/infrastructure/mutation-ack-wire";
-import { decodeSealedChatRow } from "@/groups/infrastructure/message-wire";
+import { openFixtureMessage, sealFixtureMessage, sendSealedFixture } from "@/test/chat-fixture";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import type { ActorChat } from "@/test/e2ee-actor-chat";
-import type { ActorPublicKey } from "@/test/e2ee-actor-keyring";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcVoid } from "@/test/e2ee-actor-rpc";
+import { rpcOk } from "@/test/e2ee-rpc-test-support";
 import {
-  acceptInvitation,
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
-  createGroupArgs,
-  createTestChatActor,
   createTestUsers,
   expectRpcError,
-  rpcDecoded,
-  withPg,
+  inviteArgs,
+  queryRows,
+  serviceClient,
   type TestUser,
 } from "@/test/integration-helpers";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const BODY = "  Mensagem original: ação 💬\nsegunda linha  ";
 const DETAILS = "Contexto da denúncia: ação 🧾\nSegunda linha.";
@@ -54,42 +52,36 @@ type StoredReport = {
 };
 
 async function storedReports(args: BindingArgs): Promise<StoredReport[]> {
-  return withPg(async (db) => {
-    const { rows } = await db.query<StoredReport>(
-      `SELECT id, reporter_id, target_user_id, message_id, group_id, reason, details, message_snapshot, status
+  return queryRows<StoredReport>(
+    `SELECT id, reporter_id, target_user_id, message_id, group_id, reason, details, message_snapshot, status
        FROM public.reports WHERE reporter_id = $1 AND message_id IS NOT DISTINCT FROM $2::uuid`,
-      [args.p_reporter_id, args.p_message_id],
-    );
-    return rows;
-  });
+    [args.p_reporter_id, args.p_message_id],
+  );
 }
 
 describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed messages", () => {
-  let service: SupabaseClient;
   let author: TestUser, reporter: TestUser, peer: TestUser, scoped: TestUser, invited: TestUser, outsider: TestUser;
   let groupId: string;
   let owner: E2eeActor;
-  let authorChat: ActorChat, reporterChat: ActorChat;
-  let invitedKey: ActorPublicKey;
 
-  function readBinding({ p_reporter_id, p_target_user_id, p_message_id }: BindingArgs) {
-    return service.rpc("read_report_chat_binding", { p_reporter_id, p_target_user_id, p_message_id });
+  function bindingArgs({ p_reporter_id, p_target_user_id, p_message_id }: BindingArgs): BindingArgs {
+    return { p_reporter_id, p_target_user_id, p_message_id };
+  }
+
+  function readBinding(args: BindingArgs) {
+    return serviceClient().rpc("read_report_chat_binding", bindingArgs(args));
   }
 
   function writeReport(args: ReportArgs) {
-    return service.rpc("report_content", args);
+    return serviceClient().rpc("report_content", args);
   }
 
-  async function binding(args: BindingArgs): Promise<unknown> {
-    const { data, error } = await readBinding(args);
-    if (error) throw new Error(`read_report_chat_binding: ${error.message}`);
-    return data;
+  function binding(args: BindingArgs): Promise<unknown> {
+    return rpcOk(serviceClient(), "read_report_chat_binding", bindingArgs(args));
   }
 
   async function report(args: ReportArgs): Promise<unknown> {
-    const { data, error } = await writeReport(args);
-    if (error) throw new Error(`report_content: ${error.message}`);
-    const receipts: unknown[] = data;
+    const receipts = await rpcOk<unknown[]>(serviceClient(), "report_content", args);
     expect(receipts).toHaveLength(1);
     return receipts[0];
   }
@@ -99,29 +91,17 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
     expect(errors).toEqual([code, code]);
   }
 
-  async function createGroup(other: TestUser): Promise<string> {
-    const args = await createGroupArgs(author, "Grupo de denúncias", [reporter.id, other.id]);
-    const ack = await rpcDecoded(owner.client, "create_group", args, decodeMutationAck);
-    await Promise.all([acceptInvitation(reporter, ack.groupId), acceptInvitation(other, ack.groupId)]);
-    return ack.groupId;
-  }
-
   beforeAll(async () => {
-    if (!adminClient) throw new Error("service role key missing");
-    service = adminClient;
     [author, reporter, peer, scoped, invited, outsider] = await createTestUsers(6);
     owner = await createE2eeActor(author);
-    authorChat = (await createTestChatActor(author)).chat;
-    reporterChat = (await createTestChatActor(reporter)).chat;
-    invitedKey = (await createE2eeActor(invited)).publicKey();
-    groupId = await createGroup(peer);
+    groupId = await createKeyedGroup({ owner: author, accepted: [reporter, peer] });
   });
 
   async function sendBoundMessage(id = groupId) {
-    const sealed = await authorChat.seal({ groupId: id, text: BODY });
-    const row = await rpcDecoded(owner.client, "send_message", sealed.args, decodeSealedChatRow);
+    const sealed = await sealFixtureMessage(author, { groupId: id, text: BODY });
+    const row = await sendSealedFixture(author, sealed);
     if (row.erased) throw new Error("expected a live sealed message");
-    const opened = await reporterChat.open(row);
+    const opened = await openFixtureMessage(reporter, row);
     if (opened.erased) throw new Error("expected to open the sealed message");
     expect(opened.content).toBe(BODY);
     const { scope, salt } = opened.evidence;
@@ -228,14 +208,8 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
   });
 
   it("checks current membership, target and directed blocks before returning evidence or a receipt", async () => {
-    const scopedGroup = await createGroup(scoped);
-    actorRpcVoid(
-      await owner.client.rpc("invite_member", {
-        p_group_id: scopedGroup,
-        p_user_id: invited.id,
-        p_wraps: await owner.wrapEpochs(scopedGroup, [invitedKey]),
-      }),
-    );
+    const scopedGroup = await createKeyedGroup({ owner: author, accepted: [reporter, scoped] });
+    actorRpcVoid(await owner.client.rpc("invite_member", await inviteArgs(author, scopedGroup, invited.id)));
     const { args, liveBinding } = await sendBoundMessage(scopedGroup);
     await expectScopeError({ ...args, p_reporter_id: invited.id }, "not_a_member");
     await expectScopeError({ ...args, p_reporter_id: peer.id }, "not_a_member");
@@ -270,7 +244,7 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
 
     actorRpcVoid(await owner.client.rpc("remove_member", { p_group_id: scopedGroup, p_user_id: reporter.id }));
     await expectScopeError(args, "not_a_member");
-    actorRpcVoid(await service.rpc("delete_account", { p_user_id: scoped.id }));
+    actorRpcVoid(await serviceClient().rpc("delete_account", { p_user_id: scoped.id }));
     await expectScopeError(scopedArgs, "account_deleted");
   });
 
@@ -341,10 +315,7 @@ describe.skipIf(!isIntegrationTestReady)("service-only reports bound to sealed m
 
   it("denies both new RPCs and the report table to anon and authenticated callers", async () => {
     const { args, row } = await sendBoundMessage();
-    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-    const clients: SupabaseClient[] = [anon, authenticateAs(reporter)];
+    const clients: SupabaseClient[] = [anonymousVisitor(), authenticateAs(reporter)];
     for (const client of clients) {
       const denied = await Promise.all([
         client.rpc("read_report_chat_binding", {

@@ -4,90 +4,65 @@ import { equalBytes, fromPgBytea } from "@/shared/kernel/bytes";
 import { openRoomBill } from "@/rooms/infrastructure/room-bill-format";
 import type { AssignmentGroupTarget, CreateRoomInput } from "@/rooms/domain/room";
 import { decodeRoomFinalizationParticipants } from "@/rooms/infrastructure/room-wire";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { authenticateAs, createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
-import { forceLockContentionRace } from "@/test/db-race-barrier";
-import type { ActorProjection, E2eeActor } from "@/test/e2ee-actor";
-import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import {
+  anonymousVisitor,
+  authenticateAs,
+  createE2eeActor,
+  createTestUsers,
+  expectRpcError,
+  memberStatuses,
+  queryRows,
+  withPg,
+} from "@/test/integration-helpers";
+import { raceOnRoomLock } from "@/test/db-race-barrier";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
+import { openActorRoom, roomRetitle } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { itemClaimsCall, joinToken, removeParticipantCall, sealedRoomView } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const HEADER = {
-  title: "Conta em terços",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 1,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Prato compartilhado",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 100,
-    totalPriceCents: 100,
-    splitMode: "per_unit",
-  },
-];
-
-function joinToken(fill: string): string {
-  return `armj1_${fill.repeat(43)}`;
-}
+const HEADER = roomHeader("Conta em terços", { serviceFeeBasisPoints: 1_000, fixedFeeCents: 1 });
+const ITEMS: CreateRoomInput["items"] = [roomLine("Prato compartilhado", 100)];
 
 const NEW_TARGET: AssignmentGroupTarget = { kind: "new", name: "Conta compartilhada" };
 const HOST_PAYS = [{ participantIndex: 0, amountCents: 111 }];
-
-function nets({ balances }: ActorProjection): Map<string, number> {
-  return new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]));
-}
 
 function guestIds(bindings: ReadonlyArray<{ kind: string; participantId: string }>): string[] {
   return bindings.flatMap(({ kind, participantId }) => (kind === "guest" ? [participantId] : []));
 }
 
 async function ledgerTrace(roomId: string) {
-  const { rows } = await withPg((db) =>
-    db.query<{ expenses: number; versions: number; guests: number; created: number }>(
-      `select (select count(*)::int from public.ledger_expenses where client_id = $1) as expenses,
+  const [trace] = await queryRows<{ expenses: number; versions: number; guests: number; created: number }>(
+    `select (select count(*)::int from public.ledger_expenses where client_id = $1) as expenses,
             (select count(*)::int from public.ledger_expense_versions where expense_id = $1) as versions,
             (select count(*)::int from public.ledger_guests where created_in_expense_id = $1) as guests,
             (select count(*)::int from public.group_events where ledger_expense_id = $1 and kind = 'expense_created') as created`,
-      [roomId],
-    ),
+    [roomId],
   );
-  return rows[0];
+  return trace;
 }
 
 async function membershipTrace(groupId: string, userId: string, roomId: string) {
-  const { rows } = await withPg((db) =>
-    db.query<{ members: number; joins: number; expenses: number }>(
-      `select (select count(*)::int from public.group_members where group_id = $1 and user_id = $2) as members,
+  const [trace] = await queryRows<{ members: number; joins: number; expenses: number }>(
+    `select (select count(*)::int from public.group_members where group_id = $1 and user_id = $2) as members,
             (select count(*)::int from public.group_events
               where group_id = $1 and kind = 'member_joined' and subject_user_id = $2) as joins,
             (select count(*)::int from public.ledger_expenses where client_id = $3) as expenses`,
-      [groupId, userId, roomId],
-    ),
+    [groupId, userId, roomId],
   );
-  return rows[0];
-}
-
-async function memberStatuses(groupId: string): Promise<Map<string, string>> {
-  const { rows } = await withPg((db) =>
-    db.query<{ user_id: string; status: string }>(
-      "select user_id, status::text from public.group_members where group_id = $1",
-      [groupId],
-    ),
-  );
-  return new Map(rows.map(({ user_id, status }) => [user_id, status]));
+  return trace;
 }
 
 async function groupRows(groupId: string): Promise<number> {
-  const { rows } = await withPg((db) =>
-    db.query<{ count: number }>("select count(*)::int as count from public.groups where id = $1", [groupId]),
+  const [{ count }] = await queryRows<{ count: number }>(
+    "select count(*)::int as count from public.groups where id = $1",
+    [groupId],
   );
-  return rows[0].count;
+  return count;
 }
 
 async function threeWayRoom(host: E2eeActor, hostName: string, groupTarget: AssignmentGroupTarget) {
@@ -136,7 +111,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
       eventId: expect.any(Number),
     });
     expect(await ledgerTrace(room.roomId)).toEqual({ expenses: 1, versions: 1, guests: 2, created: 1 });
-    expect(nets(await expectActorsAgree([host], prepared.groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host], prepared.groupId))).toEqual(
       new Map([[ana.id, 72], ...guestIds(prepared.bindings).map((guestId): [string, number] => [guestId, -36])]),
     );
 
@@ -256,7 +231,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     );
     expect(await membershipTrace(ack.groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
     expect(await ledgerTrace(room.roomId)).toMatchObject({ guests: 0 });
-    expect(nets(await expectActorsAgree([host, joiner], ack.groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host, joiner], ack.groupId))).toEqual(
       new Map([
         [ana.id, 55],
         [carla.id, -55],
@@ -296,14 +271,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
 
     const { ack } = await prepared.send();
     expect(await memberStatuses(ack.groupId)).toEqual(new Map([[ana.id, "accepted"]]));
-    const { rows } = await withPg((db) =>
-      db.query(
-        "select user_id, ledger_guest_id from public.assignment_room_participants where room_id = $1 and id = $2",
-        [room.roomId, joined.participantId],
-      ),
+    const rows = await queryRows(
+      "select user_id, ledger_guest_id from public.assignment_room_participants where room_id = $1 and id = $2",
+      [room.roomId, joined.participantId],
     );
     expect(rows).toEqual([{ user_id: null, ledger_guest_id: guestId }]);
-    expect(nets(await expectActorsAgree([host], ack.groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host], ack.groupId))).toEqual(
       new Map([
         [ana.id, 55],
         [guestId, -55],
@@ -330,7 +303,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     );
     expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
     expect(await membershipTrace(groupId, bruno.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
-    expect(nets(await expectActorsAgree([host, member, joiner], groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host, member, joiner], groupId))).toEqual(
       new Map([
         [ana.id, 55],
         [carla.id, -55],
@@ -353,7 +326,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
       ]),
     );
     expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, joins: 1, expenses: 1 });
-    expect(nets(await expectActorsAgree([creator, host, joiner], groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([creator, host, joiner], groupId))).toEqual(
       new Map([
         [bruno.id, 55],
         [carla.id, -55],
@@ -444,11 +417,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     expect(await membershipTrace(groupId, carla.id, room.roomId)).toEqual({ members: 0, joins: 0, expenses: 0 });
 
     await prepared.send();
-    const { rows } = await withPg((db) =>
-      db.query(
-        "select epoch, recipient_generation from public.keyring_wraps where group_id = $1 and recipient_id = $2",
-        [groupId, carla.id],
-      ),
+    const rows = await queryRows(
+      "select epoch, recipient_generation from public.keyring_wraps where group_id = $1 and recipient_id = $2",
+      [groupId, carla.id],
     );
     expect(rows).toEqual([{ epoch: 1, recipient_generation: joiner.publicKey().generation }]);
   });
@@ -539,14 +510,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
 
     const corrected = room.track(
       await openSealedRoomView(
-        actorRpcValue(
-          await host.client.rpc("remove_assignment_room_participant", {
-            p_room_id: room.roomId,
-            p_participant_id: joined.participantId,
-            p_expected_revision: closed.room.revision,
-            p_join_token: joinToken("Z"),
+        await sealedRoomView(
+          removeParticipantCall(host.client, room.roomId, {
+            participantId: joined.participantId,
+            revision: closed.room.revision,
+            joinToken: joinToken("Z"),
           }),
-          decodeSealedRoomView,
         ),
         await importAeadKey(room.roomKey),
       ),
@@ -608,23 +577,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     const prepared = await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS });
     const [item] = closed.room.items;
 
-    const race = await forceLockContentionRace(
+    const race = await raceOnRoomLock(
       process.env.SUPABASE_DB_URL ?? "",
-      {
-        lockSql: "select id from public.assignment_rooms where id = $1 for update",
-        lockParams: [room.roomId],
-        queryContains: ["finalize_assignment_room", "set_assignment_room_item_claims"],
-        expectedRacers: 2,
-      },
+      { roomId: room.roomId, queryContains: ["finalize_assignment_room", "set_assignment_room_item_claims"] },
       () =>
         Promise.allSettled([
           prepared.send(),
-          host.client.rpc("set_assignment_room_item_claims", {
-            p_room_id: room.roomId,
-            p_item_id: item.id,
-            p_expected_item_revision: item.revision,
-            p_claims: [{ participantId: room.hostParticipantId, ticks: 39_999 }],
-          }),
+          itemClaimsCall(host.client, room.roomId, item, [{ participantId: room.hostParticipantId, ticks: 39_999 }]),
         ]),
     );
 
@@ -636,7 +595,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     if (finalizeWon) {
       expect(correction.value.error?.message).toBe("room_closed");
       expect(await ledgerTrace(room.roomId)).toEqual({ expenses: 1, versions: 1, guests: 2, created: 1 });
-      expect(nets(await expectActorsAgree([host], prepared.groupId))).toEqual(
+      expect(netsOf(await expectActorsAgree([host], prepared.groupId))).toEqual(
         new Map([[ana.id, 72], ...guestIds(prepared.bindings).map((guestId): [string, number] => [guestId, -36])]),
       );
       return;
@@ -737,7 +696,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     expect(projection.expenses).toEqual([
       expect.objectContaining({ expenseId: room.roomId, versionNo: 1, lifecycle: "active" }),
     ]);
-    expect(nets(projection)).toEqual(
+    expect(netsOf(projection)).toEqual(
       new Map([
         [ana.id, 55],
         [dave.id, -55],
@@ -746,28 +705,15 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
 
     expect(await host.rotate(groupId)).toBe(2);
     const title = "Conta da sala revisada";
-    const retitle = await host.prepareRoomVersion({
-      roomId: room.roomId,
-      roomKey: room.roomKey,
-      participantIndexes: prepared.participantIndexes,
-      bill: { ...prepared.bill, title },
-      write: {
-        kind: "edit",
-        input: {
-          groupId,
-          expenseId: room.roomId,
-          expectedVersionNo: 1,
-          header: { ...prepared.header, title },
-          payload: prepared.payload,
-        },
-      },
-    });
+    const retitle = await host.prepareRoomVersion(
+      roomRetitle(title, { room, prepared, groupId, expectedVersionNo: 1 }),
+    );
     expect(await retitle.send()).toMatchObject({ expenseId: room.roomId, versionNo: 2 });
     const edited = await expectActorsAgree([host, member], groupId);
     expect(edited.expenses).toEqual([
       expect.objectContaining({ expenseId: room.roomId, versionNo: 2, lifecycle: "active" }),
     ]);
-    expect(nets(edited)).toEqual(
+    expect(netsOf(edited)).toEqual(
       new Map([
         [ana.id, 55],
         [dave.id, -55],

@@ -1,11 +1,9 @@
 import "fake-indexeddb/auto";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@/account/application/connect-contexts";
 import { fromBase64Url } from "@/shared/kernel/bytes";
 import { loadAccount, saveAccountBundle } from "@/keys/infrastructure/key-storage";
 import { wipeKeystore } from "@/keys/infrastructure/key-database";
-import type { ValidationResult } from "@/shared/kernel/result";
 import { readGroup } from "@/groups/application/read-group";
 import { wipeLedgerCache } from "@/ledger/infrastructure/ledger-cache";
 import { loadActivity } from "@/shell/application/load-activity";
@@ -20,6 +18,7 @@ import { invalidateReadAttempts } from "@/store/read-status";
 import { readSealedBootstrap } from "@/groups/infrastructure/group-rpc";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { browser } from "@/test/actor-browser";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import {
@@ -30,30 +29,13 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import type { Database } from "@/shared/backend/database";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
-import type { WireIssue } from "@/shared/kernel/wire";
 import { startNewSession } from "@/shared/backend/session";
+import { expenseHeader } from "@/test/fixtures";
+import { balance } from "@/test/store-fixtures";
 
-type FunctionName = keyof Database["public"]["Functions"];
-
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
-
-vi.mock("@/shared/backend/rpc", async () => {
-  // A mock factory runs before this file's own imports are bound.
-  const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
-  const signedIn = (): SupabaseClient<Database> => {
-    if (browser.client === null) throw new Error("the browser has no session");
-    return browser.client;
-  };
-  return {
-    getSupabase: signedIn,
-    rpc: async <T>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
-      rpcValue(await signedIn().rpc(name, args as never), decode),
-    rpcVoid: async (name: FunctionName, args: unknown) => actorRpcVoid(await signedIn().rpc(name, args as never)),
-  };
-});
+vi.mock("@/shared/backend/rpc", async () => (await import("@/test/actor-browser")).browserRpc);
 
 const DAY = "2026-11-20";
 
@@ -83,16 +65,7 @@ function bill(input: { groupId: string; title: string; payload: ExpensePayload }
     assignmentRoomId: null,
     receiptAccessKey: null,
     payload: input.payload,
-    header: {
-      title: input.title,
-      occurredOn: DAY,
-      expenseType: "single_amount",
-      merchantName: null,
-      totalCents,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
+    header: expenseHeader({ title: input.title, occurredOn: DAY, totalCents }),
   };
 }
 
@@ -195,10 +168,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     const [ana, bruno, carla] = users;
     const trip = await encryptedTrip(users);
     const [anaActor, carlaActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(carla)]);
-    const balances = [
-      { kind: "user", participantId: ana.id, netCents: 600 },
-      { kind: "user", participantId: carla.id, netCents: -600 },
-    ];
+    const balances = [balance(ana.id, 600), balance(carla.id, -600)];
     const pairwiseEdges = [{ fromKind: "user", fromId: carla.id, toId: ana.id, amountCents: 600 }];
     const confirmedSettlements = [
       expect.objectContaining({

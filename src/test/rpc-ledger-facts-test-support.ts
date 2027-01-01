@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   authenticateAs,
   createE2eeActor,
@@ -7,7 +7,7 @@ import {
   resetRateLimit,
   type TestUser,
 } from "@/test/integration-helpers";
-import { hex } from "@/test/e2ee-rpc-test-support";
+import { hex, rpcOk } from "@/test/e2ee-rpc-test-support";
 
 export type LedgerFactUsers = {
   alice: TestUser;
@@ -18,13 +18,6 @@ export type LedgerFactUsers = {
   brunoClient: SupabaseClient;
   carlaClient: SupabaseClient;
 };
-
-export function anonymousClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Missing integration Supabase credentials");
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
 
 export const ZERO_PREV_HASH = "\\x" + "00".repeat(32);
 
@@ -88,6 +81,13 @@ export function versionArgs(
     p_receipt_digest: input.receiptDigest ?? null,
     p_guest_ids: input.guestIds ?? [],
   };
+}
+
+export function appendVersion(
+  client: SupabaseClient,
+  ...args: Parameters<typeof versionArgs>
+): Promise<AppendVersionResult> {
+  return rpcOk(client, "append_expense_version", versionArgs(...args));
 }
 
 export async function setupLedgerFactUsers(): Promise<LedgerFactUsers> {

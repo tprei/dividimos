@@ -1,72 +1,35 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
-import * as z from "zod/mini";
 import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
 import type { CreateRoomInput, RoomView } from "@/rooms/domain/room";
-import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
-import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { openActorRoom, prepareHostRoom } from "@/test/e2ee-actor-room";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  anonymousVisitor,
   authenticateAs,
   createE2eeActor,
   createTestUsers,
   expectRpcError,
+  queryRows,
   type TestUser,
   withPg,
 } from "@/test/integration-helpers";
+import { sealedRoomView, withItemSplitMode, type CreateRoomArgs } from "@/test/room-rpc";
 import type { Database } from "@/shared/backend/database";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
-type CreateArgs = Database["public"]["Functions"]["create_assignment_room"]["Args"];
 
-const HEADER = {
-  title: "Conta compartilhada",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-  {
-    description: "Molho grátis",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 0,
-    totalPriceCents: 0,
-    splitMode: "per_unit",
-  },
-];
+const HEADER = roomHeader("Conta compartilhada");
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000), roomLine("Molho grátis", 0)];
 const ITEM_CAPACITY_TICKS = 120_000;
 
-const ItemPayload = z.object({
-  id: z.string(),
-  ordinal: z.number(),
-  quantityMilliunits: z.number(),
-  ct: z.string(),
-});
-
-function withItemSplitMode(args: CreateArgs, ordinal: number, splitMode: string): CreateArgs {
-  const items = z.array(ItemPayload).parse(args.p_items);
-  return {
-    ...args,
-    p_items: items.map((item) => (item.ordinal === ordinal ? { ...item, splitMode } : item)),
-  };
-}
-
-async function prepareRoom(host: TestUser) {
-  return prepareActorKeyedRoom(await createE2eeActor(host), {
+function prepareRoom(host: TestUser) {
+  return prepareHostRoom(host, {
     groupTarget: { kind: "new", name: "Conta compartilhada" },
     header: HEADER,
     items: ITEMS,
-    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
   });
 }
 
@@ -79,19 +42,17 @@ async function openHostRoom(host: TestUser) {
   });
 }
 
-async function createRoom(client: Client, roomKey: Uint8Array, args: CreateArgs): Promise<RoomView> {
-  const wire = actorRpcValue(await client.rpc("create_assignment_room", args), decodeSealedRoomView);
+async function createRoom(client: Client, roomKey: Uint8Array, args: CreateRoomArgs): Promise<RoomView> {
+  const wire = await sealedRoomView(client.rpc("create_assignment_room", args));
   return openSealedRoomView(wire, await importAeadKey(roomKey));
 }
 
 async function storedSplitModes(roomId: string): Promise<string[]> {
-  return withPg(async (db) => {
-    const { rows } = await db.query<{ split_mode: string }>(
-      "SELECT split_mode FROM public.assignment_room_items WHERE room_id = $1 ORDER BY ordinal",
-      [roomId],
-    );
-    return rows.map((row) => row.split_mode);
-  });
+  const rows = await queryRows<{ split_mode: string }>(
+    "SELECT split_mode FROM public.assignment_room_items WHERE room_id = $1 ORDER BY ordinal",
+    [roomId],
+  );
+  return rows.map((row) => row.split_mode);
 }
 
 async function setItemShared(roomId: string, itemId: string): Promise<void> {
@@ -117,13 +78,11 @@ async function rebalanceShared(roomId: string, itemId: string): Promise<void> {
 }
 
 async function claimsInOrder(roomId: string, itemId: string): Promise<{ participantId: string; ticks: number }[]> {
-  return withPg(async (db) => {
-    const { rows } = await db.query<{ participant_id: string; ticks: string }>(
-      "SELECT c.participant_id, c.ticks FROM public.assignment_room_claims c JOIN public.assignment_room_participants p ON p.room_id = c.room_id AND p.id = c.participant_id WHERE c.room_id = $1 AND c.item_id = $2 ORDER BY p.ordinal",
-      [roomId, itemId],
-    );
-    return rows.map((row) => ({ participantId: row.participant_id, ticks: Number(row.ticks) }));
-  });
+  const rows = await queryRows<{ participant_id: string; ticks: string }>(
+    "SELECT c.participant_id, c.ticks FROM public.assignment_room_claims c JOIN public.assignment_room_participants p ON p.room_id = c.room_id AND p.id = c.participant_id WHERE c.room_id = $1 AND c.item_id = $2 ORDER BY p.ordinal",
+    [roomId, itemId],
+  );
+  return rows.map((row) => ({ participantId: row.participant_id, ticks: Number(row.ticks) }));
 }
 
 describe.skipIf(!isIntegrationTestReady)("assignment room split modes", () => {

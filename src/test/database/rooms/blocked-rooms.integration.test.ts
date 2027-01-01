@@ -5,7 +5,7 @@ import { importAeadKey } from "@/keys/infrastructure/encryption";
 import { toPgBytea } from "@/shared/kernel/bytes";
 import { sealRoomPerson } from "@/rooms/infrastructure/room-draft-format";
 import { decodeOpenRooms } from "@/rooms/infrastructure/room-wire";
-import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
+import type { SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { AssignmentGroupTarget, CreateRoomInput } from "@/rooms/domain/room";
 import { keyedRoomArgs, sealCreateRoomDraft } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
@@ -17,39 +17,24 @@ import {
   createTestUser,
   createTestUsers,
   expectRpcError,
+  memberStatuses,
+  queryRows,
   rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import type { ActorProjection, E2eeActor } from "@/test/e2ee-actor";
-import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { openActorRoom } from "@/test/e2ee-actor-room";
-import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { hostPays, openActorRoom } from "@/test/e2ee-actor-room";
+import { joinToken, readRoomCall, sealedRoomView } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
-const header = {
-  title: "Almoço",
-  occurredOn: "2026-09-26",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 100,
-  discountCents: 0,
-};
+const header = roomHeader("Almoço", { occurredOn: "2026-09-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 });
 
-const items: CreateRoomInput["items"] = [
-  {
-    description: "Prato",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 2_500,
-    totalPriceCents: 2_500,
-    splitMode: "per_unit",
-  },
-];
-
-function joinToken(fill = "A"): string {
-  return `armj1_${fill.repeat(43)}`;
-}
+const items: CreateRoomInput["items"] = [roomLine("Prato", 2_500)];
 
 type Participant = CreateRoomInput["participants"][number];
 type CreateArgs = Database["public"]["Functions"]["create_assignment_room"]["Args"];
@@ -79,17 +64,9 @@ function roomCall(overrides: Partial<RoomCall> = {}): RoomCall {
     roomId: crypto.randomUUID(),
     groupTarget: { kind: "new", name: "Viagem" },
     participants: [],
-    joinToken: joinToken(),
+    joinToken: joinToken("A"),
     ...overrides,
   };
-}
-
-async function rpcRoom(
-  client: Client,
-  name: keyof Database["public"]["Functions"],
-  args: Record<string, unknown>,
-): Promise<SealedRoomView> {
-  return rpcDecoded(client, name, args, decodeSealedRoomView);
 }
 
 async function roomArgs(sealer: E2eeActor, call: RoomCall) {
@@ -114,7 +91,7 @@ async function roomArgs(sealer: E2eeActor, call: RoomCall) {
 }
 
 async function sendRoom(client: Client, args: CreateArgs): Promise<SealedRoomView> {
-  return rpcRoom(client, "create_assignment_room", args);
+  return sealedRoomView(client.rpc("create_assignment_room", args));
 }
 
 async function createRoom(client: Client, sealer: E2eeActor, call: RoomCall): Promise<SealedRoomView> {
@@ -151,14 +128,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
     });
     await createRoom(anaClient, anaActor, call);
 
-    const stored = await withPg(async (client) => {
-      const result = await client.query<{ user_id: string | null }>(
-        "select user_id from public.assignment_room_participants where room_id = $1 order by ordinal",
-        [call.roomId],
-      );
-      return result.rows.map((row) => row.user_id);
-    });
-    expect(stored).toEqual([ana.id, carla.id]);
+    const stored = await queryRows<{ user_id: string | null }>(
+      "select user_id from public.assignment_room_participants where room_id = $1 order by ordinal",
+      [call.roomId],
+    );
+    expect(stored.map((row) => row.user_id)).toEqual([ana.id, carla.id]);
   });
 
   it("rejects named blocked users in both directions for new and existing group targets", async () => {
@@ -264,13 +238,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
     const [intruder] = await createTestUsers(1);
     expect(await denialCode(authenticateAs(intruder), anaActor, call)).toBe("invalid_argument");
 
-    const access = await withPg(async (client) => {
-      const result = await client.query<{ count: string }>(
-        "select count(*)::text as count from guest_credentials.assignment_room_access where room_id = $1",
-        [call.roomId],
-      );
-      return Number(result.rows[0].count);
-    });
+    const [{ count }] = await queryRows<{ count: string }>(
+      "select count(*)::text as count from guest_credentials.assignment_room_access where room_id = $1",
+      [call.roomId],
+    );
+    const access = Number(count);
     expect(access).toBe(1);
   });
 
@@ -318,13 +290,10 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — creation"
     const roomKey = await importAeadKey(await anaActor.openRoomKey(call.roomId));
     const view = await openSealedRoomView(created, roomKey);
 
-    const stored = await withPg(async (client) => {
-      const result = await client.query<{ user_id: string | null }>(
-        "select user_id from public.assignment_room_participants where room_id = $1 order by ordinal",
-        [call.roomId],
-      );
-      return result.rows;
-    });
+    const stored = await queryRows<{ user_id: string | null }>(
+      "select user_id from public.assignment_room_participants where room_id = $1 order by ordinal",
+      [call.roomId],
+    );
     expect(stored).toEqual([{ user_id: ana.id }, { user_id: null }]);
     expect(view.room.participants.map(({ displayName, isGuest }) => ({ displayName, isGuest }))).toEqual([
       { displayName: ana.name, isGuest: false },
@@ -383,41 +352,23 @@ describe.skipIf(!isIntegrationTestReady)("blocked assignment rooms — visibilit
     await rpcBlock(anaClient, bruno.id);
     const claimed = await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 60_000 }]);
 
-    const topics = await withPg(async (pg) => {
-      const result = await pg.query<{ topic: string }>(
-        "select topic from realtime.messages where event = 'assignment_room' and payload->'room'->>'id' = $1 and (payload->'room'->>'revision')::bigint = $2",
-        [room.roomId, claimed.room.revision],
-      );
-      return result.rows.map((row) => row.topic);
-    });
+    const rows = await queryRows<{ topic: string }>(
+      "select topic from realtime.messages where event = 'assignment_room' and payload->'room'->>'id' = $1 and (payload->'room'->>'revision')::bigint = $2",
+      [room.roomId, claimed.room.revision],
+    );
+    const topics = rows.map((row) => row.topic);
     expect(topics).toContain(`user:${carla.id}`);
     expect(topics).toContain(`user:${ana.id}`);
     expect(topics).not.toContain(`user:${bruno.id}`);
   });
 });
 
-function nets({ balances }: ActorProjection): Map<string, number> {
-  return new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]));
-}
-
 async function ledgerSlot(roomId: string, participantId: string) {
-  const { rows } = await withPg((client) =>
-    client.query<{ user_id: string | null; ledger_guest_id: string | null }>(
-      "select user_id, ledger_guest_id from public.assignment_room_participants where room_id = $1 and id = $2",
-      [roomId, participantId],
-    ),
+  const [slot] = await queryRows<{ user_id: string | null; ledger_guest_id: string | null }>(
+    "select user_id, ledger_guest_id from public.assignment_room_participants where room_id = $1 and id = $2",
+    [roomId, participantId],
   );
-  return rows[0];
-}
-
-async function memberships(groupId: string): Promise<Map<string, string>> {
-  const { rows } = await withPg((client) =>
-    client.query<{ user_id: string; status: string }>(
-      "select user_id, status::text from public.group_members where group_id = $1",
-      [groupId],
-    ),
-  );
-  return new Map(rows.map(({ user_id, status }) => [user_id, status]));
+  return slot;
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms — join and finalize", () => {
@@ -475,15 +426,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
       { participantId: room.hostParticipantId, ticks: 40_000 },
       ...joined.map(({ participantId }) => ({ participantId, ticks: 40_000 })),
     ]);
-    const prepared = await host.prepareRoomFinalize({
-      view: await room.close(),
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 2_850 }],
-    });
+    const prepared = await host.prepareRoomFinalize(hostPays(room, await room.close(), 2_850));
     expect(prepared.bindings.filter(({ kind }) => kind === "guest")).toEqual([]);
 
     await prepared.send();
-    expect(await memberships(groupId)).toEqual(
+    expect(await memberStatuses(groupId)).toEqual(
       new Map([
         [ana.id, "accepted"],
         [bruno.id, "accepted"],
@@ -512,11 +459,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
     const closed = await room.close();
     expect(closed.room.participants.find(({ id }) => id === joined.participantId)?.isGuest).toBe(true);
     expect(eligiblePayers(closed).map(({ userId }) => userId)).toEqual([bruno.id]);
-    const prepared = await host.prepareRoomFinalize({
-      view: closed,
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 2_850 }],
-    });
+    const prepared = await host.prepareRoomFinalize(hostPays(room, closed, 2_850));
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
     expect(guest.roomParticipantId).toBe(joined.participantId);
 
@@ -525,13 +468,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
       user_id: carla.id,
       ledger_guest_id: guest.participantId,
     });
-    expect(await memberships(groupId)).toEqual(
+    expect(await memberStatuses(groupId)).toEqual(
       new Map([
         [ana.id, "accepted"],
         [bruno.id, "accepted"],
       ]),
     );
-    expect(nets(await expectActorsAgree([creator, host], groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([creator, host], groupId))).toEqual(
       new Map([
         [bruno.id, 1_425],
         [guest.participantId, -1_425],
@@ -555,22 +498,18 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
       { participantId: room.hostParticipantId, ticks: 60_000 },
       { participantId: joined.participantId, ticks: 60_000 },
     ]);
-    const prepared = await host.prepareRoomFinalize({
-      view: await room.close(),
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 2_850 }],
-    });
+    const prepared = await host.prepareRoomFinalize(hostPays(room, await room.close(), 2_850));
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
     expect(guest.roomParticipantId).toBe(joined.participantId);
     expect(prepared.args.p_invitee_wraps).toEqual([]);
 
     const { ack } = await prepared.send();
-    expect(await memberships(ack.groupId)).toEqual(new Map([[ana.id, "accepted"]]));
+    expect(await memberStatuses(ack.groupId)).toEqual(new Map([[ana.id, "accepted"]]));
     expect(prepared.money.participants).toEqual([
       { kind: "user", userId: ana.id },
       { kind: "guest", guestId: guest.participantId, displayName: bruno.name },
     ]);
-    expect(nets(await expectActorsAgree([host], ack.groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host], ack.groupId))).toEqual(
       new Map([
         [ana.id, 1_425],
         [guest.participantId, -1_425],
@@ -596,23 +535,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
     await rpcBlock(member.client, ana.id);
 
     const memberView = await openSealedRoomView(
-      actorRpcValue(
-        await member.client.rpc("get_assignment_room", {
-          p_room_id: room.roomId,
-          p_member_token: entered.memberToken,
-        }),
-        decodeSealedRoomView,
-      ),
+      await sealedRoomView(readRoomCall(member.client, room.roomId, entered.memberToken)),
       await importAeadKey(room.roomKey),
     );
     expect(memberView.room.participants.find(({ id }) => id === entered.participantId)?.isGuest).toBe(false);
     const closed = await room.close();
     expect(closed.room.participants.find(({ id }) => id === entered.participantId)?.isGuest).toBe(true);
-    const prepared = await host.prepareRoomFinalize({
-      view: closed,
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 2_850 }],
-    });
+    const prepared = await host.prepareRoomFinalize(hostPays(room, closed, 2_850));
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
     expect(prepared.money.participants).toEqual([
       { kind: "user", userId: ana.id },
@@ -620,13 +549,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted blocked assignment rooms —
     ]);
 
     await prepared.send();
-    expect(await memberships(groupId)).toEqual(
+    expect(await memberStatuses(groupId)).toEqual(
       new Map([
         [ana.id, "accepted"],
         [bruno.id, "accepted"],
       ]),
     );
-    expect(nets(await expectActorsAgree([host, member], groupId))).toEqual(
+    expect(netsOf(await expectActorsAgree([host, member], groupId))).toEqual(
       new Map([
         [ana.id, 1_425],
         [guest.participantId, -1_425],

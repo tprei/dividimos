@@ -1,41 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { createE2eeActor, createTestUser, withPg } from "@/test/integration-helpers";
+import { anonymousVisitor, createE2eeActor, createTestUser, queryRows, withPg } from "@/test/integration-helpers";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
-import { anonymousVisitor, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
-import { importAeadKey } from "@/keys/infrastructure/encryption";
-import { toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
-import { randomBytes } from "@/keys/infrastructure/hash";
+import { actorRpcVoid } from "@/test/e2ee-actor-rpc";
+import { hostPays, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import {
-  sealRoomDraft,
-  sealRoomPerson,
-  type RoomItemV1,
-  type RoomPersonV1,
-} from "@/rooms/infrastructure/room-draft-format";
-import { decodeSealedRoomView, type SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
+  closeRoomCall,
+  itemClaimsCall,
+  joinWithOwnSlot,
+  randomJoinToken,
+  removeParticipantCall,
+  sealedRoomView,
+} from "@/test/room-rpc";
+import { importAeadKey } from "@/keys/infrastructure/encryption";
+import { sealRoomDraft, type RoomItemV1, type RoomPersonV1 } from "@/rooms/infrastructure/room-draft-format";
+import type { SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import { keyedRoomArgs } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const HEADER = {
-  title: "Conta compartilhada",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+const HEADER = roomHeader("Conta compartilhada");
 
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-];
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000)];
 
 interface OpenRoom {
   actor: E2eeActor;
@@ -50,10 +38,6 @@ function roomInput(
   participants: CreateRoomInput["participants"],
 ): CreateRoomInput {
   return { groupTarget, header: HEADER, items: ITEMS, participants };
-}
-
-function newMemberToken(): string {
-  return `armm1_${toBase64Url(randomBytes(32))}`;
 }
 
 async function openRoom(actor: E2eeActor, input: CreateRoomInput, shared: boolean): Promise<OpenRoom> {
@@ -81,7 +65,7 @@ async function openRoom(actor: E2eeActor, input: CreateRoomInput, shared: boolea
 
 async function openRoomWithItemId(actor: E2eeActor, input: CreateRoomInput, itemId: string): Promise<OpenRoom> {
   const roomId = crypto.randomUUID();
-  const joinToken = `armj1_${toBase64Url(randomBytes(32))}`;
+  const joinToken = randomJoinToken();
   const { roomKey, ownerKeyCt, groupRoomKey } = await actor.sealRoomKey({
     roomId,
     groupId: input.groupTarget.kind === "existing" ? input.groupTarget.groupId : undefined,
@@ -114,12 +98,11 @@ async function openRoomWithItemId(actor: E2eeActor, input: CreateRoomInput, item
       avatarUrl: null,
     })),
   });
-  const wire = actorRpcValue(
-    await actor.client.rpc(
+  const wire = await sealedRoomView(
+    actor.client.rpc(
       "create_assignment_room",
       keyedRoomArgs(input, { roomId, joinToken, ownerKeyCt, groupRoomKey, draft }),
     ),
-    decodeSealedRoomView,
   );
   const view = await openSealedRoomView(wire, await importAeadKey(roomKey));
   const item = view.room.items[0];
@@ -134,97 +117,52 @@ async function openRoomWithItemId(actor: E2eeActor, input: CreateRoomInput, item
   return { actor, roomId, joinToken, roomKey, itemId: item.id };
 }
 
-async function joinGuest(room: OpenRoom, displayName: string): Promise<string> {
-  const participantId = crypto.randomUUID();
-  const person = await sealRoomPerson({
-    roomId: room.roomId,
-    slotId: participantId,
-    key: await importAeadKey(room.roomKey),
-    person: { v: 1, displayName, avatarUrl: null },
-  });
-  actorRpcVoid(
-    await anonymousVisitor().rpc("join_assignment_room", {
-      p_room_id: room.roomId,
-      p_join_token: room.joinToken,
-      p_member_token: newMemberToken(),
-      p_participant_id: participantId,
-      p_person_ct: toPgBytea(person),
-    }),
-  );
-  return participantId;
+function joinGuest(room: OpenRoom, displayName: string): Promise<string> {
+  return joinWithOwnSlot(anonymousVisitor(), room, displayName);
 }
 
-async function setShareMember(room: OpenRoom, participantId: string, member: boolean): Promise<SealedRoomView> {
-  return actorRpcValue(
-    await room.actor.client.rpc("set_assignment_room_share_member", {
+function setShareMember(room: OpenRoom, participantId: string, member: boolean): Promise<SealedRoomView> {
+  return sealedRoomView(
+    room.actor.client.rpc("set_assignment_room_share_member", {
       p_room_id: room.roomId,
       p_member_token: null as never,
       p_item_id: room.itemId,
       p_participant_id: participantId,
       p_member: member,
     }),
-    decodeSealedRoomView,
   );
 }
 
-async function setItemClaims(
-  room: OpenRoom,
-  expectedItemRevision: number,
-  claims: Array<{ participantId: string; ticks: number }>,
-): Promise<SealedRoomView> {
-  return actorRpcValue(
-    await room.actor.client.rpc("set_assignment_room_item_claims", {
-      p_room_id: room.roomId,
-      p_item_id: room.itemId,
-      p_expected_item_revision: expectedItemRevision,
-      p_claims: claims,
+function removeParticipant(room: OpenRoom, participantId: string, expectedRevision: number): Promise<SealedRoomView> {
+  return sealedRoomView(
+    removeParticipantCall(room.actor.client, room.roomId, {
+      participantId,
+      revision: expectedRevision,
+      joinToken: room.joinToken,
     }),
-    decodeSealedRoomView,
-  );
-}
-
-async function removeParticipant(
-  room: OpenRoom,
-  participantId: string,
-  expectedRevision: number,
-): Promise<SealedRoomView> {
-  return actorRpcValue(
-    await room.actor.client.rpc("remove_assignment_room_participant", {
-      p_room_id: room.roomId,
-      p_participant_id: participantId,
-      p_expected_revision: expectedRevision,
-      p_join_token: room.joinToken,
-    }),
-    decodeSealedRoomView,
   );
 }
 
 async function storedClaims(itemId: string): Promise<Record<string, number>> {
-  const { rows } = await withPg((db) =>
-    db.query<{ participant_id: string; ticks: number }>(
-      "SELECT participant_id, ticks::float8 AS ticks FROM public.assignment_room_claims WHERE item_id = $1",
-      [itemId],
-    ),
+  const rows = await queryRows<{ participant_id: string; ticks: number }>(
+    "SELECT participant_id, ticks::float8 AS ticks FROM public.assignment_room_claims WHERE item_id = $1",
+    [itemId],
   );
   return Object.fromEntries(rows.map((row) => [row.participant_id, row.ticks]));
 }
 
 async function storedItemRevision(itemId: string): Promise<number> {
-  const { rows } = await withPg((db) =>
-    db.query<{ revision: number }>(
-      "SELECT revision::float8 AS revision FROM public.assignment_room_items WHERE id = $1",
-      [itemId],
-    ),
+  const rows = await queryRows<{ revision: number }>(
+    "SELECT revision::float8 AS revision FROM public.assignment_room_items WHERE id = $1",
+    [itemId],
   );
   return rows[0].revision;
 }
 
 async function storedItemRevisionIn(roomId: string, itemId: string): Promise<number> {
-  const { rows } = await withPg((db) =>
-    db.query<{ revision: number }>(
-      "SELECT revision::float8 AS revision FROM public.assignment_room_items WHERE room_id = $1 AND id = $2",
-      [roomId, itemId],
-    ),
+  const rows = await queryRows<{ revision: number }>(
+    "SELECT revision::float8 AS revision FROM public.assignment_room_items WHERE room_id = $1 AND id = $2",
+    [roomId, itemId],
   );
   return rows[0].revision;
 }
@@ -289,10 +227,12 @@ describe.skipIf(!isIntegrationTestReady)("assignment room removal rebalances sha
     );
     const bia = await joinGuest(room, "Bia");
     const itemRevision = await storedItemRevision(room.itemId);
-    const claimed = await setItemClaims(room, itemRevision, [
-      { participantId: hostSeat, ticks: 60_000 },
-      { participantId: bia, ticks: 60_000 },
-    ]);
+    const claimed = await sealedRoomView(
+      itemClaimsCall(room.actor.client, room.roomId, { id: room.itemId, revision: itemRevision }, [
+        { participantId: hostSeat, ticks: 60_000 },
+        { participantId: bia, ticks: 60_000 },
+      ]),
+    );
     expect(await storedClaims(room.itemId)).toEqual({ [hostSeat]: 60_000, [bia]: 60_000 });
     const revisionBefore = await storedItemRevision(room.itemId);
     const removed = await removeParticipant(room, bia, claimed.room.revision);
@@ -352,20 +292,10 @@ describe.skipIf(!isIntegrationTestReady)("assignment room removal rebalances sha
       [hostSeat]: 60_000,
       [otherSeat]: 60_000,
     });
-    const closedWire = actorRpcValue(
-      await actor.client.rpc("close_assignment_room", {
-        p_room_id: room.roomId,
-        p_expected_revision: both.room.revision,
-      }),
-      decodeSealedRoomView,
-    );
+    const closedWire = await sealedRoomView(closeRoomCall(actor.client, room.roomId, both.room.revision));
     const closed = await openSealedRoomView(closedWire, await importAeadKey(room.roomKey));
     if (closed.role !== "host") throw new Error("the host must see the closed room as host");
-    const prepared = await actor.prepareRoomFinalize({
-      view: closed,
-      roomKey: room.roomKey,
-      payers: [{ participantIndex: 0, amountCents: 4_000 }],
-    });
+    const prepared = await actor.prepareRoomFinalize(hostPays(room, closed, 4_000));
     await prepared.send();
     const revisionBefore = await storedItemRevision(room.itemId);
     await deleteAccount(other.id);
