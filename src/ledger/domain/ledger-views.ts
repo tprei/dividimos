@@ -17,6 +17,7 @@ import { groupSpendingOf as groupSpendingFoldOf } from "./group-spending";
 import { expenseShareOf, payerOf } from "./group-balances";
 import { assignmentsByAccount, moneyByAccount, type MoneyByAccount } from "./by-account";
 import { buildChangeSummary } from "./change-summary";
+import { isRefundBill } from "./refund-bill";
 import { discountCentsOf, type ExpenseContent, type MoneyV1 } from "./facts";
 
 export type ContentVersions = ReadonlyMap<string, ReadonlyMap<number, ExpenseContent>>;
@@ -308,8 +309,8 @@ export function guestsOf(state: GroupLedgerState): GroupGuest[] {
 /** Who shares the active bill recorded last, by account or guest id. The next bill starts from them. */
 export function lastBillPeopleOf(state: GroupLedgerState): string[] {
   let newest: { recordedSeq: number; money: MoneyV1 } | null = null;
-  for (const { current, versions } of state.expenses.values()) {
-    if (current?.lifecycle !== "active") continue;
+  for (const [expenseId, { current, versions }] of state.expenses) {
+    if (current?.lifecycle !== "active" || isRefundBill(expenseId)) continue;
     const recordedSeq = versions[0]?.seq ?? 0;
     if (newest === null || recordedSeq > newest.recordedSeq) newest = { recordedSeq, money: current.money };
   }
