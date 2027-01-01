@@ -227,11 +227,15 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, session: Sessi
   });
 }
 
-/** What goes to the server: a version, the room it belongs to and the payments corrected in the same transaction. */
+/**
+ * What goes to the server: a version, the room it belongs to and, in the same transaction, the payments corrected and the
+ * bill of the money given back.
+ */
 export interface ExpenseDispatch {
   args: ExpenseVersionArgs;
   room: RoomExpenseDispatch | null;
   corrections: PreparedCorrections["args"] | null;
+  refundBill: ExpenseVersionArgs | null;
 }
 
 export async function prepareExpenseDispatch(input: {
@@ -241,8 +245,9 @@ export async function prepareExpenseDispatch(input: {
   content: ExpenseContent;
   args: ExpenseVersionArgs;
   corrections?: PreparedCorrections["args"];
+  refundBill?: ExpenseVersionArgs | null;
 }): Promise<ExpenseDispatch> {
-  const { args, corrections = null } = input;
+  const { args, corrections = null, refundBill = null } = input;
   const money = input.candidate.money;
   const roomId = money?.assignmentRoomId;
   if (roomId && money && input.candidate.versionNo > 1) {
@@ -254,12 +259,20 @@ export async function prepareExpenseDispatch(input: {
       guestClaims: input.state.guestClaims,
       session: input.session,
     });
-    return { args, room, corrections };
+    return { args, room, corrections, refundBill };
   }
-  return { args, room: null, corrections };
+  return { args, room: null, corrections, refundBill };
 }
 
-export function sendExpenseDispatch({ args, room, corrections }: ExpenseDispatch): Promise<ExpenseAppendAck> {
+export function sendExpenseDispatch(dispatch: ExpenseDispatch): Promise<ExpenseAppendAck> {
+  const { args, room, corrections, refundBill } = dispatch;
+  if (corrections !== null && refundBill !== null) {
+    return rpc(
+      "append_refunded_expense_version",
+      { ...room, ...corrections, p_refund_bill: refundBill, p_version: args },
+      decodeExpenseAppendAck,
+    );
+  }
   if (corrections !== null) {
     return rpc(
       "append_corrected_expense_version",

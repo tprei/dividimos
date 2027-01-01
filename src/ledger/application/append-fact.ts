@@ -20,6 +20,8 @@ export function assertConfirmed(reason: FactInvalidReason | null | undefined): v
   if (reason !== null) throw new RequestError("fact_rejected", { cause: reason });
 }
 
+export type StagedFact = { fact: DecryptedFact; content?: ExpenseContent };
+
 /**
  * Shows the sealed fact over the confirmed fold while it is appended and
  * confirmed. A refused or unconfirmed fact leaves the store at once; a
@@ -32,10 +34,10 @@ export async function appendStaged<T>(input: {
   fact: DecryptedFact;
   content?: ExpenseContent;
   /** Facts written in the same request, right before this one. */
-  before?: readonly DecryptedFact[];
+  before?: readonly StagedFact[];
   append: () => Promise<T>;
 }): Promise<T> {
-  const staged = (input.before ?? []).map((fact) => stageLedgerFact(input.groupId, fact));
+  const staged = (input.before ?? []).map(({ fact, content }) => stageLedgerFact(input.groupId, fact, content));
   staged.push(stageLedgerFact(input.groupId, input.fact, input.content));
   const unstage = () => staged.forEach((remove) => remove());
   // This only previews; the read after every write publishes what the server kept.

@@ -22,6 +22,8 @@ export interface GuestRefund {
   returns: { receiverId: string; cents: number }[];
   /** How the viewer's part is corrected. Null when they received nothing from the guest. */
   correction: GuestCorrection | null;
+  /** What the viewer gives back beyond what they received. Only whoever received a payment can correct it. */
+  beyondReceivedCents: number;
 }
 
 type GuestMoney = Pick<GroupSnapshot, "guests" | "balances" | "expenseBalances" | "payments">;
@@ -130,6 +132,9 @@ export function agreedCorrections(
   const shown = JSON.stringify(refunds);
   return {
     changes: paymentChanges(refunds),
+    handedBack: refunds.flatMap(({ guestId, beyondReceivedCents }) =>
+      beyondReceivedCents > 0 ? [{ guestId, cents: beyondReceivedCents }] : [],
+    ),
     shown,
     holdOn: (state) => {
       const money: GuestMoney = {
@@ -155,16 +160,15 @@ export function guestRefunds(
     const refundCents = netOf(balances, guestId) + loweredCents;
     if (loweredCents <= 0 || refundCents <= 0) return [];
     const paid = payments.filter(({ fromId }) => fromId === guestId).sort(newestFirst);
+    const received = paid.filter(({ toUserId }) => toUserId === viewerId);
     return [
       {
         guestId,
         paidCents: totalOf(paid),
         refundCents,
         returns: returnsOf(paid, viewerId, refundCents),
-        correction: correctionOf(
-          paid.filter(({ toUserId }) => toUserId === viewerId),
-          refundCents,
-        ),
+        correction: correctionOf(received, refundCents),
+        beyondReceivedCents: Math.max(refundCents - totalOf(received), 0),
       },
     ];
   });

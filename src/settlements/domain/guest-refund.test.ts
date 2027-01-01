@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { PaymentRecord } from "@/ledger/domain/settlement-record";
-import { guestRefunds, guestSharesOf, receiverToAsk } from "./guest-refund";
+import { agreedCorrections, guestRefunds, guestSharesOf, receiverToAsk } from "./guest-refund";
 
 const JOAO = { id: "joao", displayName: "João", expenseId: "boat", billCount: 1 };
 const LU = { id: "lu", displayName: "Lu", expenseId: "boat", billCount: 1 };
@@ -39,6 +39,7 @@ describe("who gets money back when a bill changes", () => {
         refundCents: 2000,
         returns: [{ receiverId: "marina", cents: 2000 }],
         correction: { paymentIds: ["joao-marina-20"], keptCents: 3000 },
+        beyondReceivedCents: 0,
       },
     ]);
   });
@@ -174,6 +175,43 @@ describe("the payments to correct", () => {
       ["joao", 1000],
       ["lu", 4000],
     ]);
+  });
+});
+
+describe("what goes back beyond what the viewer received", () => {
+  /** João paid R$ 50,00 to Ana and R$ 50,00 to Bia, and Ana's bill of R$ 80,00 for him is deleted. */
+  const deleted = {
+    guests: [JOAO],
+    balances: [owes("joao", 0)],
+    expenseBalances: { boat: [owes("joao", 8000)] },
+    payments: [paid("joao", "ana", 5000, 18), paid("joao", "bia", 5000, 20)],
+  };
+  const handedBackBy = (viewerId: string) => {
+    const refunds = guestRefunds(deleted, viewerId, boatFor({}));
+    return {
+      beyondReceivedCents: refunds[0].beyondReceivedCents,
+      handedBack: agreedCorrections(refunds, viewerId, boatFor({})).handedBack,
+    };
+  };
+
+  it("is the rest of the refund, for whoever changes the bill", () => {
+    expect(handedBackBy("ana")).toEqual({
+      beyondReceivedCents: 3000,
+      handedBack: [{ guestId: "joao", cents: 3000 }],
+    });
+  });
+
+  it("is all of it when the viewer received nothing", () => {
+    expect(handedBackBy("caio")).toEqual({
+      beyondReceivedCents: 8000,
+      handedBack: [{ guestId: "joao", cents: 8000 }],
+    });
+  });
+
+  it("is nothing when the viewer received enough", () => {
+    expect(
+      agreedCorrections(guestRefunds(paidInFull, "marina", boatFor({})), "marina", boatFor({})).handedBack,
+    ).toEqual([]);
   });
 });
 

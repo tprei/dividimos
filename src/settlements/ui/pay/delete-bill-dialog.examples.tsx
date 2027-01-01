@@ -37,6 +37,7 @@ const joaoPaid: GuestRefund = {
   guestId: "joao",
   paidCents: 5000,
   refundCents: 3000,
+  beyondReceivedCents: 0,
   returns: [{ receiverId: "marina", cents: 3000 }],
   correction: { paymentIds: ["pix"], keptCents: 2000 },
 };
@@ -44,6 +45,7 @@ const luPaid: GuestRefund = {
   guestId: "lu",
   paidCents: 8000,
   refundCents: 8000,
+  beyondReceivedCents: 0,
   returns: [{ receiverId: "marina", cents: 8000 }],
   correction: { paymentIds: ["cash"], keptCents: 0 },
 };
