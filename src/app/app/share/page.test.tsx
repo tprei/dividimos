@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import toast from "react-hot-toast";
 import type { GroupSnapshot } from "@/groups/domain/group";
@@ -8,40 +7,16 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { SettlementMutationAck } from "@/settlements/application/save-payment";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router, syncHistoryWithSearchParams } from "@/test/history-navigation";
 import { pngFile, shareImage } from "@/test/shared-image";
 import { balance, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import SharePage from "./page";
 
-const URL_CHANGE = "test:url-change";
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 const recordSettlement = vi.hoisted(() => vi.fn());
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribeToUrl, () => window.location.search)),
-}));
+vi.mock("next/navigation", () => import("@/test/history-navigation"));
 vi.mock("@/settlements/application/save-payment", () => ({ recordSettlement }));
 vi.mock("react-hot-toast");
-
-function subscribeToUrl(changed: () => void) {
-  window.addEventListener("popstate", changed);
-  window.addEventListener(URL_CHANGE, changed);
-  return () => {
-    window.removeEventListener("popstate", changed);
-    window.removeEventListener(URL_CHANGE, changed);
-  };
-}
-
-/** Next syncs history.pushState/replaceState into useSearchParams; so does this. */
-function syncHistoryWithSearchParams() {
-  for (const method of ["pushState", "replaceState"] as const) {
-    const original = window.history[method].bind(window.history);
-    vi.spyOn(window.history, method).mockImplementation((data, unused, url) => {
-      original(data, unused, url);
-      window.dispatchEvent(new Event(URL_CHANGE));
-    });
-  }
-}
 
 const ACK: SettlementMutationAck = { groupId: "bar", ledgerVersion: 2, eventId: 1, settlementId: "s1" };
 const mine = namedMember(me.id, "accepted", me.name);

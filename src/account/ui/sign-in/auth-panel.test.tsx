@@ -1,16 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { router } from "@/test/next-navigation";
 
-const mockReplace = vi.fn();
-const mockRefresh = vi.fn();
-const searchParams = new URLSearchParams();
-const mockPush = vi.fn();
 const decodeHolder = vi.hoisted(() => ({ payload: "" }));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace, push: mockPush, refresh: mockRefresh }),
-  useSearchParams: () => searchParams,
-}));
 
 vi.mock("@/shared/backend/supabase-browser", () => ({
   createClient: () => ({ auth: {} }),
@@ -58,7 +50,7 @@ describe("sign-in destination", () => {
     mockIsAppleSignInAvailable.mockReturnValue(false);
     mockIsNativeGoogleSignInAvailable.mockReturnValue(true);
     decodeHolder.payload = "";
-    searchParams.set("next", "/join/abc123");
+    window.history.replaceState(null, "", "?next=/join/abc123");
   });
 
   it("keeps a failed Google sign-in inline and allows retry", async () => {
@@ -68,7 +60,7 @@ describe("sign-in destination", () => {
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(screen.getByRole("button", { name: /google/i })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: /google/i }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/auth/continue?next=%2Fjoin%2Fabc123"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/auth/continue?next=%2Fjoin%2Fabc123"));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -78,32 +70,32 @@ describe("sign-in destination", () => {
     fireEvent.click(screen.getByRole("button", { name: /google/i }));
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalled();
+      expect(router.replace).toHaveBeenCalled();
     });
 
     // Going straight to /join/<token> would run the membership mutation
     // before a brand-new user has onboarded.
-    const target = mockReplace.mock.calls[0]?.[0] as string;
+    const target = router.replace.mock.calls[0]?.[0] as string;
     expect(target).toBe(`/auth/continue?next=${encodeURIComponent("/join/abc123")}`);
   });
 
   it("refuses an external destination before redirecting", async () => {
-    searchParams.set("next", "https://evil.example.com/steal");
+    window.history.replaceState(null, "", "?next=https://evil.example.com/steal");
     render(<AuthPanel />);
 
     fireEvent.click(screen.getByRole("button", { name: /google/i }));
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalled();
+      expect(router.replace).toHaveBeenCalled();
     });
 
-    const target = mockReplace.mock.calls[0]?.[0] as string;
+    const target = router.replace.mock.calls[0]?.[0] as string;
     expect(target).toBe(`/auth/continue?next=${encodeURIComponent("/app")}`);
   });
 
   it("hands the sanitized destination to the web redirect instead of navigating itself", async () => {
     mockIsNativePlatform.mockReturnValue(false);
-    searchParams.set("next", "https://evil.example.com/steal");
+    window.history.replaceState(null, "", "?next=https://evil.example.com/steal");
     render(<AuthPanel />);
 
     fireEvent.click(screen.getByRole("button", { name: /google/i }));
@@ -112,7 +104,7 @@ describe("sign-in destination", () => {
       expect(mockStartGoogleRedirect).toHaveBeenCalledWith("/app");
     });
     expect(mockGoogleSignIn).not.toHaveBeenCalled();
-    expect(mockReplace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
 
@@ -121,7 +113,7 @@ describe("Sign in with Apple behavior", () => {
     mockIsNativePlatform.mockReturnValue(true);
     mockIsAppleSignInAvailable.mockReturnValue(true);
     mockIsNativeGoogleSignInAvailable.mockReturnValue(true);
-    searchParams.set("next", "/app/groups");
+    window.history.replaceState(null, "", "?next=/app/groups");
   });
 
   it("renders Apple button above Google on iOS", () => {
@@ -227,8 +219,8 @@ describe("Sign in with Apple behavior", () => {
     fireEvent.click(screen.getByRole("button", { name: /apple/i }));
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith("/auth/continue?next=%2Fapp%2Fgroups");
-      expect(mockRefresh).toHaveBeenCalled();
+      expect(router.replace).toHaveBeenCalledWith("/auth/continue?next=%2Fapp%2Fgroups");
+      expect(router.refresh).toHaveBeenCalled();
     });
     expect(mockStoreAppleAuthorization).toHaveBeenCalledWith("apple-auth-code");
   });
@@ -236,24 +228,21 @@ describe("Sign in with Apple behavior", () => {
 
 describe("callback failure alert", () => {
   beforeEach(() => {
-    searchParams.delete("error");
-    searchParams.delete("next");
     decodeHolder.payload = "";
   });
 
   it("dismisses the alert and keeps next while dropping error", () => {
-    searchParams.set("error", "callback_failed");
-    searchParams.set("next", "/join/test");
+    window.history.replaceState(null, "", "?error=callback_failed&next=/join/test");
     render(<AuthPanel />);
 
     fireEvent.click(screen.getByRole("button", { name: "Dispensar aviso" }));
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(mockReplace).toHaveBeenCalledWith("/auth?next=%2Fjoin%2Ftest");
+    expect(router.replace).toHaveBeenCalledWith("/auth?next=%2Fjoin%2Ftest");
   });
 
   it("renders nothing for an unrecognized error value", () => {
-    searchParams.set("error", "random_error");
+    window.history.replaceState(null, "", "?error=random_error");
     render(<AuthPanel />);
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

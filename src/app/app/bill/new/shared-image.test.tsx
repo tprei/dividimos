@@ -11,17 +11,9 @@ import { pngFile, shareImage } from "@/test/shared-image";
 import { me } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
+import { router } from "@/test/next-navigation";
 
-const mocks = vi.hoisted(() => ({
-  back: vi.fn(),
-  push: vi.fn(),
-  scanReceipt: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: vi.fn(), back: mocks.back }),
-  useSearchParams: () => new URLSearchParams("shared=true"),
-}));
+const mocks = vi.hoisted(() => ({ scanReceipt: vi.fn() }));
 vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   ...(await importOriginal<typeof ScanReceiptModule>()),
   scanReceipt: mocks.scanReceipt,
@@ -39,6 +31,7 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const cameraOrGallery = () => document.querySelector('video, input[type="file"][capture]');
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "?shared=true");
   mocks.scanReceipt.mockResolvedValue(order);
   useDraftStore.getState().reset();
   useAppStore.getState().reset();
@@ -93,7 +86,7 @@ describe("a bill from an image shared by another app", () => {
     await screen.findByText("Lendo a nota…");
     await user.click(await button("Voltar"));
 
-    expect(mocks.back).toHaveBeenCalledOnce();
+    expect(router.back).toHaveBeenCalledOnce();
     expect(device.kept()).toBe(true);
     page.unmount();
     expect(mocks.scanReceipt.mock.calls[0][1].aborted).toBe(true);

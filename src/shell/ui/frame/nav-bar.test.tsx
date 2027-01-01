@@ -2,9 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NavBar } from "@/shell/ui/frame/nav-bar";
 
-const path = vi.hoisted(() => ({ current: "/app/groups" }));
-vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
-
 const onReselect = vi.fn();
 
 function tap(name: string): boolean {
@@ -22,7 +19,7 @@ function tap(name: string): boolean {
 }
 
 beforeEach(() => {
-  path.current = "/app/groups";
+  window.history.replaceState(null, "", "/app/groups");
 });
 
 describe("NavBar", () => {
@@ -32,7 +29,7 @@ describe("NavBar", () => {
   });
 
   it("leaves a deeper screen to the link, which opens the tab's first page", () => {
-    path.current = "/app/groups/g1";
+    window.history.replaceState(null, "", "/app/groups/g1");
     tap("Grupos");
     expect(onReselect).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Grupos" })).toHaveAttribute("href", "/app/groups");

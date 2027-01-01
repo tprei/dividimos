@@ -6,15 +6,10 @@ import toast from "react-hot-toast";
 const { decodeHolder, mocks } = vi.hoisted(() => ({
   decodeHolder: { payload: "" },
   mocks: {
-    push: vi.fn(),
     joinByLink: vi.fn(),
     findPersonByHandle: vi.fn(),
     startDirectMessage: vi.fn(),
   },
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
 }));
 
 vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
@@ -54,6 +49,7 @@ vi.mock("@/groups/application/join-by-link", () => ({
 
 import ScanInvitePage from "./page";
 import { RequestError } from "@/shared/kernel/request-error";
+import { router } from "@/test/next-navigation";
 
 const PROD = "https://www.dividimos.ai";
 const TOKEN = "a".repeat(32);
@@ -88,11 +84,11 @@ describe("ScanInvitePage router", () => {
     await user.type(field, "texto qualquer");
     await user.click(screen.getByRole("button", { name: "Abrir convite" }));
     expect(screen.getByRole("status")).toHaveTextContent("Esse código não é um convite do Dividimos.");
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
     await user.clear(field);
     await user.type(field, `${PROD}/join/${TOKEN}#${LINK_KEY}`);
     await user.click(screen.getByRole("button", { name: "Abrir convite" }));
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-manual"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/app/groups/g-manual"));
   });
 
   it("leaves the camera out on a device that has none", async () => {
@@ -111,7 +107,7 @@ describe("ScanInvitePage router", () => {
 
     await user.click(screen.getByRole("button", { name: "Colar link" }));
 
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-pasted"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/app/groups/g-pasted"));
   });
 
   it("says when nothing was copied yet", async () => {
@@ -158,7 +154,7 @@ describe("ScanInvitePage router", () => {
       expect(mocks.joinByLink).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY });
     });
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-42");
+      expect(router.push).toHaveBeenCalledWith("/app/groups/g-42");
     });
   });
 
@@ -167,7 +163,7 @@ describe("ScanInvitePage router", () => {
 
     await decode(`${PROD}/room/${ROOM_ID}#${ROOM_TOKEN}`);
 
-    expect(mocks.push).toHaveBeenCalledWith(`/room/${ROOM_ID}#${ROOM_TOKEN}`);
+    expect(router.push).toHaveBeenCalledWith(`/room/${ROOM_ID}#${ROOM_TOKEN}`);
     expect(mocks.joinByLink).not.toHaveBeenCalled();
   });
 
@@ -180,7 +176,7 @@ describe("ScanInvitePage router", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Esse convite não é mais válido.");
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByTestId("scanner")).toHaveAttribute("data-paused", "false");
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("shows the opening status while a scanned group invite is joining", async () => {
@@ -238,7 +234,7 @@ describe("ScanInvitePage router", () => {
     );
 
     await decode(`${PROD}/join/Ab3xK9fQ#AAECAwQFBgcICQoLDA0ODw`);
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-short"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/app/groups/g-short"));
     expect(mocks.joinByLink).toHaveBeenCalledExactlyOnceWith("Ab3xK9fQ", { linkKey: "AAECAwQFBgcICQoLDA0ODw" });
   });
 
@@ -251,7 +247,7 @@ describe("ScanInvitePage router", () => {
       "Falta um pedaço do link. Peça o link completo a quem te convidou.",
     );
     expect(mocks.joinByLink).not.toHaveBeenCalled();
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("renders the profile action sheet and creates nothing until a tap", async () => {
@@ -278,7 +274,7 @@ describe("ScanInvitePage router", () => {
       expect(mocks.startDirectMessage).toHaveBeenCalledWith("user-7");
     });
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/app/bill/new?dm=user-7&groupId=g-99&type=single_amount");
+      expect(router.push).toHaveBeenCalledWith("/app/bill/new?dm=user-7&groupId=g-99&type=single_amount");
     });
   });
 
@@ -333,7 +329,7 @@ describe("ScanInvitePage router", () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Não achamos esse perfil.");
     });
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("remounts the camera expanded after dismissing a profile submitted by Enter", async () => {

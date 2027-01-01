@@ -44,6 +44,7 @@ import {
   signedProofRow,
   VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
+import { router } from "@/test/next-navigation";
 import { GroupChatClient } from "./group-chat-client";
 
 const AT = "2026-12-27T20:00:00.000000Z";
@@ -284,15 +285,6 @@ vi.mock("@supabase/ssr", () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: ME } } }, error: null }) },
   }),
 }));
-const nav = vi.hoisted(() => ({
-  router: { push: vi.fn<(url: string) => void>(), replace: vi.fn<(url: string) => void>(), back: vi.fn() },
-  search: new URLSearchParams(),
-}));
-vi.mock("next/navigation", () => ({
-  useRouter: () => nav.router,
-  usePathname: () => `/app/groups/${GROUP}/chat`,
-  useSearchParams: () => nav.search,
-}));
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof PixKeysModule>()),
   openPixCode: async () => (cents: number) => `pix-${cents}`,
@@ -405,8 +397,6 @@ async function storedAndBroadcast(): Promise<void> {
 
 beforeEach(async () => {
   Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-  nav.router.push.mockReset();
-  nav.router.replace.mockReset();
   chargeAttempts.setState({ entries: {} });
   clearAttemptIds();
   useDraftStore.getState().reset();
@@ -561,7 +551,7 @@ describe("a bill whose request never gets an answer", () => {
   it("lets the full bill screen save again, and stores the bill once", async () => {
     await fillCharge("83,06");
     fireEvent.click(await enabled(/^Mais opções$/));
-    nav.search = new URL(nav.router.push.mock.lastCall?.[0] ?? "", "https://dividimos.test").searchParams;
+    window.history.replaceState(null, "", router.push.mock.lastCall?.[0]);
     cleanup();
     useAppStore.setState({ bootstrapStatus: "ready" });
     render(<NewBillPage />);
@@ -573,10 +563,7 @@ describe("a bill whose request never gets an answer", () => {
     await wait(60_000);
     fireEvent.click(await enabled(/^Salvar conta$/));
 
-    await waitFor(
-      () => expect(nav.router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/app\/bill\/.+/)),
-      SOON,
-    );
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/app\/bill\/.+/)), SOON);
     expect(vi.mocked(toast.error).mock.calls).toEqual([
       ["Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar."],
     ]);
