@@ -3,10 +3,6 @@ import * as framerMotion from "framer-motion";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NotificationsSheet } from "./notifications-sheet";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
-import { randomBytes } from "@/keys/infrastructure/hash";
-import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
-import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { loadActivity } from "@/shell/application/load-activity";
 import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
@@ -17,6 +13,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me, Person } from "@/people/domain/person";
 import { acceptInvitation, declineInvitation } from "@/groups/application/answer-invitation";
 import type { MutationAck } from "@/ledger/domain/mutation-ack";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("@/shell/application/load-activity", () => ({
   loadActivity: vi.fn(),
@@ -50,19 +47,7 @@ const carol: Person = {
 let account: UnlockedAccount;
 
 beforeAll(async () => {
-  const identity = await generateIdentityKeyPair();
-  const encryption = await generateEncryptionKeyPair();
-  account = {
-    userId: me.id,
-    generation: 1,
-    identityPublicRaw: identity.publicRaw,
-    encryptionPublicRaw: encryption.publicRaw,
-    signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
-    selfDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-    receiptDigestKey: randomBytes(32),
-    vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-  };
+  account = await makeUnlockedAccount(me.id);
 });
 
 function memberOf(

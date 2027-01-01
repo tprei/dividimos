@@ -2,26 +2,19 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import { router } from "@/test/next-navigation";
 import { HistoryContent } from "./history-content";
 import { panHandlersOf } from "@/test/pan-handlers";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 const mutations = vi.hoisted(() => ({ deleteExpense: vi.fn() }));
 vi.mock("@/expenses/application/save-expense", () => mutations);
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newDeleteIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
-    kind: "delete_expense",
-    groupId,
-    targetId: expenseId,
-  }),
-}));
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
@@ -177,8 +170,9 @@ function rowLinks(container: HTMLElement): Array<string | null> {
 }
 
 describe("HistoryContent", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     useAppStore.getState().reset();
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
   });
 
   it("renders the skeleton before hydration", () => {
@@ -341,8 +335,12 @@ describe("HistoryContent", () => {
     await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
     expect(mutations.deleteExpense).toHaveBeenCalledWith({
       kind: "delete_expense",
+      intentId: expect.any(String),
+      accountId: me.id,
+      session: currentSession(),
       groupId: "dm1",
       targetId: "e-dm",
+      corrections: null,
     });
 
     await waitFor(() => {

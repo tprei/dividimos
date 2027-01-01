@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
-import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
-import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Settlement } from "@/ledger/domain/settlement-record";
@@ -12,6 +9,7 @@ import { loadSettlement } from "./load-payment";
 import { appendSettlement, appendSettlementVoid } from "./append-payment";
 import { newVoidIntent } from "@/ledger/application/write-intent";
 import { startNewSession } from "@/shared/backend/session";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -54,19 +52,7 @@ beforeEach(async () => {
   vi.mocked(readGroup).mockResolvedValue();
   vi.mocked(loadSettlement).mockResolvedValue();
   useAppStore.getState().reset();
-  const identity = await generateIdentityKeyPair();
-  const encryption = await generateEncryptionKeyPair();
-  useKeyStore.getState().setAccount({
-    userId: ME,
-    generation: 1,
-    identityPublicRaw: identity.publicRaw,
-    encryptionPublicRaw: encryption.publicRaw,
-    signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
-    selfDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-    receiptDigestKey: generateSymmetricKeyBytes(),
-    vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-  });
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(ME));
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url: string, init: { body: string }) => {

@@ -7,9 +7,11 @@ import { loadActivity } from "@/shell/application/load-activity";
 import { useAppStore } from "@/store/app-store";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { Me, Person } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("@/shell/application/load-activity", () => ({
   loadActivity: vi.fn().mockResolvedValue(undefined),
@@ -23,15 +25,6 @@ vi.mock("@/settlements/application/save-payment", () => ({
     groupId: "group-dm",
     ledgerVersion: 2,
     eventId: 99,
-  }),
-}));
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newVoidIntent: ({ groupId, settlementId }: { groupId: string; settlementId: string }) => ({
-    kind: "void_settlement",
-    groupId,
-    targetId: settlementId,
   }),
 }));
 vi.mock("react-hot-toast");
@@ -255,7 +248,7 @@ const activeSettlement: Settlement = {
 };
 
 describe("ActivityContent", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     useAppStore.setState({
       hydrated: true,
       me,
@@ -272,6 +265,7 @@ describe("ActivityContent", () => {
       },
       reads: { activity: { status: "ready" } },
     });
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
   });
 
   it("shows a retry instead of an empty history when the first read failed", () => {
@@ -513,6 +507,9 @@ describe("ActivityContent", () => {
     await waitFor(() => {
       expect(voidSettlement).toHaveBeenCalledWith({
         kind: "void_settlement",
+        intentId: expect.any(String),
+        accountId: me.id,
+        session: currentSession(),
         groupId: "group-dm",
         targetId: "sett-789",
       });
@@ -535,6 +532,9 @@ describe("ActivityContent", () => {
     await waitFor(() => {
       expect(voidSettlement).toHaveBeenCalledWith({
         kind: "void_settlement",
+        intentId: expect.any(String),
+        accountId: me.id,
+        session: currentSession(),
         groupId: "group-dm",
         targetId: "sett-789",
       });

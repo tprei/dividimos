@@ -10,10 +10,11 @@ import { makeExpenseDetail, makeUserParticipant, userAlice, userBob } from "@/te
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
+import { useKeyStore } from "@/keys/application/keys-store";
 import { router } from "@/test/next-navigation";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), editExpense: vi.fn(), createExpense: vi.fn() }));
 
@@ -25,28 +26,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "group-1"),
-}));
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newEditIntent: ({
-    groupId,
-    expenseId,
-    expectedVersionNo,
-    header,
-    payload,
-  }: {
-    groupId: string;
-    expenseId: string;
-    expectedVersionNo: number;
-    header: unknown;
-    payload: unknown;
-  }) => ({
-    kind: "edit_expense",
-    groupId,
-    targetId: expenseId,
-    snapshot: { expectedVersionNo, header, payload },
-  }),
 }));
 
 vi.mock("@/groups/application/start-direct-message", () => ({
@@ -212,7 +191,7 @@ function editDetail(
 }
 
 describe("edit base version", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     window.history.replaceState(null, "", "?edit=exp-edit-1");
     localStorage.clear();
     useDraftStore.getState().reset();
@@ -225,6 +204,7 @@ describe("edit base version", () => {
       reads: {},
       bootstrapStatus: "ready",
     });
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
   });
 
   it("opens the bill, not a new one, when the retry of a failed read works", async () => {

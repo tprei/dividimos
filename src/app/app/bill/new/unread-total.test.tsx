@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
+import { useKeyStore } from "@/keys/application/keys-store";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), editExpense: vi.fn() }));
@@ -15,12 +17,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({
-    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
-  }),
-  newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
 vi.mock("@/groups/application/start-direct-message", () => ({
@@ -38,7 +34,7 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const totalField = () => screen.getByRole("textbox", { name: "Valor total" });
 const openHead = () => screen.findByRole("button", { name: /^Mudar Rodízio de sexta,/ });
 
-beforeEach(() => {
+beforeEach(async () => {
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
   useDraftStore.getState().reset();
@@ -54,6 +50,7 @@ beforeEach(() => {
     ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
 });
 
 async function answerWhat(user: UserEvent, total: string) {
@@ -214,13 +211,13 @@ describe("a total that cannot be read", () => {
     await user.click(await screen.findByRole("button", { name: "Manter rascunho" }));
     const head = await openHead();
     await user.click(button("Salvar alterações"));
-    expect(mocks.editExpense.mock.calls.map(([sent]) => sent.header.totalCents)).toEqual([]);
+    expect(mocks.editExpense.mock.calls.map(([sent]) => sent.snapshot.header.totalCents)).toEqual([]);
 
     await user.click(head);
     await correctTotal(user);
     await user.click(button("Salvar alterações"));
     await waitFor(() => expect(mocks.editExpense).toHaveBeenCalledTimes(1));
-    const { header, payload } = mocks.editExpense.mock.calls[0][0];
+    const { header, payload } = mocks.editExpense.mock.calls[0][0].snapshot;
 
     expect(header.totalCents).toBe(135_268);
     expect(payload.shares).toEqual([45_090, 45_089, 45_089]);

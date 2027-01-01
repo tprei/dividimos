@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
-import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { pixHint } from "@/settlements/infrastructure/pix-key-format";
 import type { GroupPixCiphertext, PixVaultV1 } from "../domain/pix-key";
 import { useAppStore } from "@/store/app-store";
@@ -11,6 +9,7 @@ import type { OwnPixOutcome, OwnPixSeal } from "./pix-keys";
 import { RequestError } from "@/shared/kernel/request-error";
 import { attachPixVaultSync, loadOwnPix, refreshOwnPix, saveVaultProfilePix } from "./keep-pix-shared";
 import { startNewSession } from "@/shared/backend/session";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 const { readMyPixMock, readCopiesMock, saveMyPixMock, publishGroupPixMock } = vi.hoisted(() => ({
   readMyPixMock: vi.fn(),
@@ -59,21 +58,6 @@ const ME: Me = {
   onboarded: true,
   notificationPreferences: {},
 };
-
-async function unlockedAccount(userId: string): Promise<UnlockedAccount> {
-  const key = await importAeadKey(generateSymmetricKeyBytes());
-  return {
-    userId,
-    generation: 1,
-    identityPublicRaw: new Uint8Array(32),
-    encryptionPublicRaw: new Uint8Array(32),
-    signingKey: key,
-    decryptionKey: key,
-    selfDataKey: key,
-    receiptDigestKey: new Uint8Array(32),
-    vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-  };
-}
 
 function member(groupId: string, userId: string, status: GroupMember["status"]): GroupMember {
   return {
@@ -146,7 +130,7 @@ beforeEach(async () => {
   useAppStore.getState().reset();
   useAppStore.setState({ me: ME });
   useKeyStore.getState().reset();
-  useKeyStore.setState({ status: "ready", userId: ME_ID, account: await unlockedAccount(ME_ID) });
+  useKeyStore.setState({ status: "ready", userId: ME_ID, account: await makeUnlockedAccount(ME_ID) });
 });
 
 afterEach(() => {
@@ -245,7 +229,7 @@ describe("loadOwnPix", () => {
 
   it("never seals a key for the account of another user", async () => {
     await loadOwnPix();
-    const payee = await unlockedAccount(PAYEE_ID);
+    const payee = await makeUnlockedAccount(PAYEE_ID);
     vaultSealedUnderReplacedKeys(CT_A);
     readMyPixMock.mockImplementationOnce(async () => {
       useKeyStore.setState({ userId: PAYEE_ID, account: payee });
@@ -503,7 +487,7 @@ describe("saveVaultProfilePix", () => {
 
 describe("attachPixVaultSync", () => {
   it("reports locked when the key store holds another account", async () => {
-    useKeyStore.setState({ account: await unlockedAccount(PAYEE_ID) });
+    useKeyStore.setState({ account: await makeUnlockedAccount(PAYEE_ID) });
     detach = attachPixVaultSync();
 
     await vi.waitFor(() => expect(useAppStore.getState().ownPix).toEqual({ kind: "locked" }));
@@ -536,7 +520,7 @@ describe("attachPixVaultSync", () => {
     detach = attachPixVaultSync();
     await vi.waitFor(() => expect(useAppStore.getState().ownPix).toEqual({ kind: "locked" }));
 
-    const account = await unlockedAccount(ME_ID);
+    const account = await makeUnlockedAccount(ME_ID);
     useKeyStore.setState({ status: "ready", userId: ME_ID, account });
     await vi.waitFor(() => expect(useAppStore.getState().ownPix).toEqual(READY));
     expect(readMyPixMock).toHaveBeenCalledTimes(1);
@@ -551,7 +535,7 @@ describe("attachPixVaultSync", () => {
     useKeyStore.setState({ status: "unknown", account: null });
     useAppStore.setState({ lastBootstrapAt: "2026-01-03T00:00:00Z" });
     await vi.waitFor(() => expect(useAppStore.getState().ownPix).toEqual({ kind: "locked" }));
-    const successor = { ...(await unlockedAccount(ME_ID)), generation: 2 };
+    const successor = { ...(await makeUnlockedAccount(ME_ID)), generation: 2 };
     useKeyStore.setState({ status: "ready", account: successor });
 
     await vi.waitFor(() => expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_B }));

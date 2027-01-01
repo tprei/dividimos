@@ -7,25 +7,18 @@ import {
   updateConfirmationPreferences,
 } from "@/expenses/infrastructure/confirmation-preferences";
 import type { GroupPerson } from "@/groups/domain/event-names";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 import type { BillMoney } from "@/ledger/domain/event-money";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import { useAppStore } from "@/store/app-store";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import { EventCard, type EventCardProps } from "./event-card";
 
 const mutations = vi.hoisted(() => ({
   voidSettlement: vi.fn().mockResolvedValue({ eventId: 2 }),
 }));
 vi.mock("@/settlements/application/save-payment", () => mutations);
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newVoidIntent: ({ groupId, settlementId }: { groupId: string; settlementId: string }) => ({
-    kind: "void_settlement",
-    groupId,
-    targetId: settlementId,
-  }),
-}));
 vi.mock("react-hot-toast");
 
 const loadSettlement = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -135,15 +128,23 @@ describe("EventCard bills", () => {
 });
 
 describe("EventCard payments", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     useAppStore.getState().reset();
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(meId));
   });
 
   const openUndo = () => {
     fireEvent.click(screen.getByTestId("event-settlement-card"));
     fireEvent.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
   };
-  const sentVoid = { kind: "void_settlement", groupId: "g1", targetId: "set-1" };
+  const sentVoid = {
+    kind: "void_settlement",
+    intentId: expect.any(String),
+    accountId: meId,
+    session: currentSession(),
+    groupId: "g1",
+    targetId: "set-1",
+  };
 
   it("says who paid whom, and that two people are even once nothing is left", () => {
     const { unmount } = renderCard(makeEvent());

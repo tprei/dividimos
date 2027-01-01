@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
+import { useKeyStore } from "@/keys/application/keys-store";
 import { runBackHandlers } from "@/shared/device/back-handler";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -21,12 +23,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({
-    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
-  }),
-  newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
 vi.mock("@/groups/application/start-direct-message", () => ({
@@ -54,7 +50,7 @@ function answer<Value>() {
   };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   mocks.createExpense.mockResolvedValue({ groupId: "dm-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
   useDraftStore.getState().reset();
@@ -70,6 +66,7 @@ beforeEach(() => {
     ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
 });
 
 async function changeTotalUnlessInert(user: UserEvent, title: string, amount: string) {
@@ -152,7 +149,7 @@ describe("a bill that is being saved", () => {
 
     await changeTotalUnlessInert(user, "Feijoada", "278,53");
 
-    expect(mocks.editExpense.mock.calls[0][0]).toMatchObject({
+    expect(mocks.editExpense.mock.calls[0][0].snapshot).toMatchObject({
       header: { totalCents: 25_327 },
       payload: { shares: [8443, 8442, 8442] },
     });

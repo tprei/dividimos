@@ -12,9 +12,9 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail as ExpenseDetailType } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { restoreExpense } from "@/expenses/application/save-expense";
 import { router } from "@/test/next-navigation";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("react-hot-toast");
 
@@ -29,15 +29,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
     eventId: 1,
   }),
   expenseGroupId: vi.fn(async () => "g1"),
-}));
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newRestoreIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
-    kind: "restore_expense",
-    groupId,
-    targetId: expenseId,
-  }),
 }));
 
 vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn() }));
@@ -247,9 +238,9 @@ function seedStore(status: "active" | "deleted" = "active", assignmentRoom?: { i
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   useAppStore.getState().reset();
-  useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
+  useKeyStore.setState({ status: "ready", account: await makeUnlockedAccount(me.id), groupEpochs: { g1: 1 } });
   vi.mocked(loadExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue({
     token: "gst1_token",

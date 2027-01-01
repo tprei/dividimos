@@ -1,9 +1,12 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail } from "@/test/fixtures";
 import { me, member, readyReads, snapshot } from "@/test/store-fixtures";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import { BillPage } from "./bill-page";
 
 const mocks = vi.hoisted(() => ({ deleteExpense: vi.fn() }));
@@ -14,13 +17,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({ deleteExpense: mocks.deleteExpense }));
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  newDeleteIntent: (input: { groupId: string; expenseId: string }) => ({ kind: "delete_expense", ...input }),
-}));
 
-beforeEach(() => {
+beforeEach(async () => {
   useAppStore.getState().reset();
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
 });
 
 it("deletes the open bill from its menu", async () => {
@@ -47,8 +47,11 @@ it("deletes the open bill from its menu", async () => {
 
   expect(mocks.deleteExpense).toHaveBeenCalledExactlyOnceWith({
     kind: "delete_expense",
+    intentId: expect.any(String),
+    accountId: me.id,
+    session: currentSession(),
     groupId: "g1",
-    expenseId: "e1",
+    targetId: "e1",
     corrections: null,
   });
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

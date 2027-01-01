@@ -1,9 +1,6 @@
 import { expect, vi } from "vitest";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea } from "@/shared/kernel/bytes";
-import { randomBytes } from "@/keys/infrastructure/hash";
-import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
-import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import type * as EnvelopeModule from "@/ledger/infrastructure/fact-envelope";
 import {
@@ -24,6 +21,7 @@ import {
 import { loadExpenseHistory, loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -226,20 +224,7 @@ export function callArgs(index: number): Record<string, unknown> {
 export async function resetLedgerWriteTest(): Promise<void> {
   vi.resetAllMocks();
   useKeyStore.getState().reset();
-
-  const identity = await generateIdentityKeyPair();
-  const encryption = await generateEncryptionKeyPair();
-  account = {
-    userId: ME,
-    generation: 1,
-    identityPublicRaw: identity.publicRaw,
-    encryptionPublicRaw: encryption.publicRaw,
-    signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
-    selfDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-    receiptDigestKey: randomBytes(32),
-    vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-  };
+  account = await makeUnlockedAccount(ME);
   useKeyStore.getState().setAccount(account);
 
   epochKey = await importAeadKey(generateSymmetricKeyBytes());

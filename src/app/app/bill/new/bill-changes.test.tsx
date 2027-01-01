@@ -6,11 +6,13 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
 import "@/expenses/ui/wizard/type-step";
 import { inviteMember } from "@/groups/application/invite-member";
+import { useKeyStore } from "@/keys/application/keys-store";
 import type { DivisionMethod, ExpenseType, ExpenseVersion, ParticipantRef } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeGuestParticipant, makeUserParticipant } from "@/test/fixtures";
 import { router } from "@/test/next-navigation";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -24,12 +26,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({
-    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
-  }),
-  newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({
   createExpenseWithGroup: mocks.createExpenseWithGroup,
@@ -59,7 +55,7 @@ const textbox = (name: string) => screen.getByRole("textbox", { name });
 const tile = (grid: string, name: string) =>
   within(screen.getByRole("list", { name: grid })).getByRole("button", { name });
 
-beforeEach(() => {
+beforeEach(async () => {
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
   mocks.createExpenseWithGroup.mockResolvedValue({ groupId: "g2", ledgerVersion: 1, eventId: 1, expenseId: "exp-2" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
@@ -69,6 +65,7 @@ beforeEach(() => {
   useAppStore.setState({ me, bootstrapStatus: "ready" });
   setGroup();
   setDraftOwner(me.id);
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
 });
 
 function savedDraft(expenseType: ExpenseType, title: string, groupId?: string) {
@@ -135,7 +132,7 @@ async function rename(user: ReturnType<typeof userEvent.setup>) {
 async function savedEdit(user: ReturnType<typeof userEvent.setup>) {
   await user.click(button("Salvar alterações"));
   await waitFor(() => expect(mocks.editExpense).toHaveBeenCalledTimes(1));
-  return mocks.editExpense.mock.calls[0][0];
+  return mocks.editExpense.mock.calls[0][0].snapshot;
 }
 
 async function savedNew(user: ReturnType<typeof userEvent.setup>) {
@@ -757,9 +754,12 @@ describe("an edit opened over what the phone keeps", () => {
     await user.click(button("Manter rascunho"));
 
     expect(await shown("214,08")).toBeInTheDocument();
-    const edit = await savedEdit(user);
-    expect(edit).toMatchObject({ expenseId: "exp-1", expectedVersionNo: 1 });
-    expect(edit.payload.shares).toEqual([7136, 7136, 7136]);
+    const { payload } = await savedEdit(user);
+    expect(mocks.editExpense.mock.calls[0][0]).toMatchObject({
+      targetId: "exp-1",
+      snapshot: { expectedVersionNo: 1 },
+    });
+    expect(payload.shares).toEqual([7136, 7136, 7136]);
   });
 
   it("opens the recorded bill once the changes left in it are discarded", async () => {

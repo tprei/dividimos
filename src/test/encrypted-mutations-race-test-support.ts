@@ -5,8 +5,6 @@ import { vi } from "vitest";
 import "@/account/application/connect-contexts";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
-import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
-import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
 import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { wipeKeystore } from "@/keys/infrastructure/key-database";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
@@ -31,6 +29,7 @@ import { invalidateReadAttempts } from "@/store/read-status";
 import { openGroupProfileWire } from "@/groups/application/group-profile";
 import type * as SealedGroupProfile from "@/groups/application/group-profile";
 import { startNewSession } from "@/shared/backend/session";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -110,21 +109,6 @@ function accountOf(userId: string): UnlockedAccount {
   const account = accounts.get(userId);
   if (account === undefined) throw new Error(`no key fixture for ${userId}`);
   return account;
-}
-
-async function makeAccount(userId: string): Promise<UnlockedAccount> {
-  const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
-  return {
-    userId,
-    generation: 1,
-    identityPublicRaw: identity.publicRaw,
-    encryptionPublicRaw: encryption.publicRaw,
-    signingKey: await importSigningKey(identity.privatePkcs8),
-    decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
-    selfDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-    receiptDigestKey: generateSymmetricKeyBytes(),
-    vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-  };
 }
 
 function payloadFor(totalCents: number): ExpensePayload {
@@ -595,7 +579,7 @@ function awaitProjectionRefreshes() {
 async function setupMutationRaceKeys(): Promise<void> {
   epochSecret = await importAeadKey(generateSymmetricKeyBytes());
   const entries = await Promise.all(
-    [ME_ID, OTHER_ID, SECOND_ID].map(async (id) => [id, await makeAccount(id)] as const),
+    [ME_ID, OTHER_ID, SECOND_ID].map(async (id) => [id, await makeUnlockedAccount(id)] as const),
   );
   accounts = new Map(entries);
 }
