@@ -7,20 +7,11 @@ import "@/expenses/ui/wizard/type-step";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
+import { router } from "@/test/next-navigation";
 import { dmSnapshotWith, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-  createExpense: vi.fn(),
-  editExpense: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), editExpense: vi.fn() }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
@@ -52,7 +43,6 @@ const tile = (grid: string, name: string) =>
   within(screen.getByRole("list", { name: grid })).getByRole("button", { name });
 
 beforeEach(() => {
-  mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
   useDraftStore.getState().reset();
@@ -112,7 +102,7 @@ function recordedMoqueca(bill: { shares: number[]; paid: number[]; method: Divis
       },
     },
   });
-  mocks.search = new URLSearchParams("edit=exp-1");
+  window.history.replaceState(null, "", "?edit=exp-1");
 }
 
 async function newMoquecaPaidByNoemia(user: UserEvent) {
@@ -329,7 +319,7 @@ describe("a draft opened again somewhere else", () => {
     await user.type(textbox("Valor total"), "312,23");
     await user.click(button("OK"));
     expect(screen.getByRole("heading", { name: "Com quem?" })).toBeInTheDocument();
-    mocks.search = new URLSearchParams("groupId=g2");
+    window.history.replaceState(null, "", "?groupId=g2");
     await leaveAndReload(user, page);
 
     await user.click(await screen.findByRole("button", { name: "Continuar" }));
@@ -349,7 +339,7 @@ describe("a draft opened again somewhere else", () => {
   });
 
   it("asks nothing about a bill for one person whose amount was typed and erased", async () => {
-    mocks.search = new URLSearchParams("dm=user-2&groupId=dm1&type=single_amount");
+    window.history.replaceState(null, "", "?dm=user-2&groupId=dm1&type=single_amount");
     const user = userEvent.setup();
     render(<NewBillPage />);
     const amount = await screen.findByRole("textbox", { name: "Valor total" });
@@ -358,6 +348,6 @@ describe("a draft opened again somewhere else", () => {
     await user.click(button("Fechar"));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(mocks.router.push).toHaveBeenCalledWith("/app/conversations/user-2");
+    expect(router.push).toHaveBeenCalledWith("/app/conversations/user-2");
   });
 });

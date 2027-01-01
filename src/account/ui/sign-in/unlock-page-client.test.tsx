@@ -1,16 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const mockRouter = { replace: vi.fn(), refresh: vi.fn() };
 const ensure = vi.fn<() => Promise<void>>();
 const advance = vi.fn();
 const cancel = vi.fn();
 const abandon = vi.fn();
 const listDevices = vi.fn<() => Promise<{ revokedAt: string | null; current: boolean }[]>>();
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mockRouter,
-}));
 vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: () => () => {} }));
 vi.mock("@/keys/application/watch-device-approvals", () => ({
   subscribeDeviceApproval: () => () => {},
@@ -47,6 +41,7 @@ const BACKUP = { id: "backup", createdAt: "2026-11-26T12:00:00.000Z" };
 
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { useKeyStore } from "@/keys/application/keys-store";
+import { router } from "@/test/next-navigation";
 import { UnlockPageClient } from "./unlock-page-client";
 
 describe("unlock page client", () => {
@@ -67,7 +62,7 @@ describe("unlock page client", () => {
   it("starts without backup and continues once after the recovery action completes", async () => {
     render(<UnlockPageClient userId="me" next="/app/groups?view=info" />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar sem backup" }));
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledExactlyOnceWith("/app/groups?view=info"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith("/app/groups?view=info"));
     expect(mockStartWithoutBackup).toHaveBeenCalledOnce();
     expect(mockSyncKeyrings).not.toHaveBeenCalled();
   });
@@ -81,9 +76,9 @@ describe("unlock page client", () => {
     mockSyncKeyrings.mockReturnValueOnce(sync.promise);
     render(<UnlockPageClient userId="me" next="https://evil.example/app" />);
     await waitFor(() => expect(mockSyncKeyrings).toHaveBeenCalledOnce());
-    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
     sync.resolve();
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledExactlyOnceWith("/app"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith("/app"));
     expect(mockStartWithoutBackup).not.toHaveBeenCalled();
   });
 
@@ -99,7 +94,7 @@ describe("unlock page client", () => {
     expect(screen.queryByText("123")).not.toBeInTheDocument();
     expect(cancel).toHaveBeenCalledExactlyOnceWith("request");
     expect(abandon).toHaveBeenCalledExactlyOnceWith("request", "me");
-    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("maps a failed registration to the screen's error message", async () => {
@@ -107,7 +102,7 @@ describe("unlock page client", () => {
     render(<UnlockPageClient userId="me" next="/app" />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar sem backup" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(requestErrorMessage(new Error("offline")));
-    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("restores with the passkey and continues once to the safe destination", async () => {
@@ -118,7 +113,7 @@ describe("unlock page client", () => {
     });
     render(<UnlockPageClient userId="me" next="/app/groups/g1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Usar chave de acesso" }));
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledExactlyOnceWith("/app/groups/g1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith("/app/groups/g1"));
     expect(restore).toHaveBeenCalledOnce();
     expect(mockStartWithoutBackup).not.toHaveBeenCalled();
   });
@@ -131,7 +126,7 @@ describe("unlock page client", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Não achamos uma chave de acesso do Dividimos aqui.");
     expect(screen.getByRole("button", { name: "Aprovar em outro aparelho" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Continuar sem backup" })).toBeEnabled();
-    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("never offers the passkey where it can't run and treats a failed inventory as an error, not as none", async () => {

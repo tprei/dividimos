@@ -10,6 +10,7 @@ import { accountBundleBytes, DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/k
 import { startNewSession } from "@/shared/backend/session";
 import { fromPgBytea, toPgBytea, utf8 } from "@/shared/kernel/bytes";
 import { DEVICE_ID, type Generated, keyRow, makeKeys, ME, VENDOR_SEED } from "@/test/keys-test-fixtures";
+import { router } from "@/test/next-navigation";
 import { RealtimeServer } from "@/test/realtime-server";
 import { UnlockPageClient } from "./unlock-page-client";
 
@@ -39,9 +40,6 @@ let server: {
   loses: Loss | null;
   calls: string[];
 };
-
-const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => {
     const client = createClient("http://localhost:54321", "test-anon-key", {
@@ -176,7 +174,6 @@ describe("a new phone approved on the old one while its signal is weak", () => {
 
   beforeEach(async () => {
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-    router.replace.mockReset();
     startNewSession();
     useKeyStore.getState().reset();
     await wipeKeystore(ME);

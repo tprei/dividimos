@@ -2,10 +2,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findRoomByNumber } from "@/rooms/application/room-number";
 import { RequestError } from "@/shared/kernel/request-error";
+import { router } from "@/test/next-navigation";
 import { EnterRoomPage } from "./enter-room-page";
 
-const mocks = vi.hoisted(() => ({ push: vi.fn(), scanned: "" }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, back: vi.fn() }) }));
+const mocks = vi.hoisted(() => ({ scanned: "" }));
 vi.mock("@/rooms/application/room-number", () => ({ findRoomByNumber: vi.fn() }));
 vi.mock("@/expenses/ui/receipt/qr-scanner-view", () => ({
   QrScannerView: ({ onDecode }: { onDecode: (data: string) => void }) => (
@@ -37,7 +37,6 @@ async function settle() {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  mocks.push.mockReset();
   mocks.scanned = `https://www.dividimos.ai${ROOM_URL}`;
   vi.mocked(findRoomByNumber).mockReset().mockResolvedValue(ROOM_URL);
   setCamera();
@@ -57,7 +56,7 @@ describe("the camera", () => {
     expect(screen.getByRole("button", { name: "7" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "câmera" }));
 
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
   });
 
   it("is already on for someone who allowed it before", async () => {
@@ -75,11 +74,11 @@ describe("the camera", () => {
 
     mocks.scanned = "https://example.com/cardapio";
     fireEvent.click(screen.getByRole("button", { name: "câmera" }));
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
 
     mocks.scanned = `https://www.dividimos.ai/join/${"a".repeat(32)}#${"B".repeat(43)}`;
     fireEvent.click(screen.getByRole("button", { name: "câmera" }));
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(`/join/${"a".repeat(32)}#${"B".repeat(43)}`);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(`/join/${"a".repeat(32)}#${"B".repeat(43)}`);
   });
 
   it("is left out on a device that has none", async () => {
@@ -104,7 +103,7 @@ describe("the number", () => {
     await settle();
 
     expect(findRoomByNumber).toHaveBeenCalledExactlyOnceWith("4827");
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
   });
 
   it("takes a real keyboard and a paste", async () => {
@@ -125,14 +124,14 @@ describe("the number", () => {
     tap("4827");
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent("Número errado ou vencido. Peça um novo.");
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
 
     tap("1");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     tap("093");
     await settle();
     expect(findRoomByNumber).toHaveBeenLastCalledWith("1093");
-    expect(mocks.push).toHaveBeenCalledOnce();
+    expect(router.push).toHaveBeenCalledOnce();
   });
 
   it("fixes the last digit without typing the rest again", async () => {
@@ -158,7 +157,7 @@ describe("the number", () => {
     await settle();
 
     expect(findRoomByNumber).toHaveBeenCalledTimes(2);
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(ROOM_URL);
   });
 
   it("does not open a room whose number was erased while it was being looked for", async () => {
@@ -167,6 +166,6 @@ describe("the number", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apagar número" }));
     await settle();
 
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

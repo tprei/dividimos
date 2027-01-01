@@ -34,11 +34,6 @@ import {
 } from "@/test/keys-test-fixtures";
 import { HistoryContent } from "./history-content";
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/app/bills",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-}));
-
 const OTAVIO = OTHER;
 const JONAS = "77777777-7777-4777-8777-777777777777";
 const REPUBLICA = G1;

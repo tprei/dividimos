@@ -5,18 +5,11 @@ import toast from "react-hot-toast";
 import type { ExpenseHeader } from "@/ledger/domain/expense-record";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { useGuestCorrection } from "./use-guest-correction";
 
-const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
-  correct: vi.fn(),
-  save: vi.fn(),
-  read: vi.fn(),
-  otherVersion: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+const mocks = vi.hoisted(() => ({ correct: vi.fn(), save: vi.fn(), read: vi.fn(), otherVersion: vi.fn() }));
 vi.mock("react-hot-toast");
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.read }));
 vi.mock("@/settlements/application/correct-payments", () => ({ correctPayments: mocks.correct }));
@@ -321,7 +314,7 @@ describe("saving a bill that guests already paid", () => {
     expect(dialog.getByText("Caio devolve").closest("div")).toHaveTextContent(/20,00/);
 
     await user.click(dialog.getByRole("button", { name: "Falar com Caio" }));
-    expect(mocks.push).toHaveBeenCalledWith("/app/conversations/caio");
+    expect(router.push).toHaveBeenCalledWith("/app/conversations/caio");
     expect(mocks.correct).not.toHaveBeenCalled();
     expect(mocks.save).not.toHaveBeenCalled();
   });

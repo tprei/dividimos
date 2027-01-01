@@ -20,9 +20,9 @@ import {
   signedProofRow,
   VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
+import { router } from "@/test/next-navigation";
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), session: vi.fn<() => Promise<string | null>>() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn() }) }));
+const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>() }));
 vi.mock("@/account/application/sign-in-listener", () => ({
   currentSessionUserId: mocks.session,
   attachAuthListener: () => () => {},
@@ -110,7 +110,7 @@ it("unlocks this phone before recording the claim of someone whose account opens
   expect(await screen.findByRole("definition")).toHaveTextContent(/^R\$\s30,57$/);
   await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
 
-  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/auth/unlock?next=%2Fclaim%3Fhandoff%3D1"));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/auth/unlock?next=%2Fclaim%3Fhandoff%3D1"));
   expect(redeemed).toBe(0);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Confirmando…" })).toBeDisabled();
@@ -121,7 +121,7 @@ it("unlocks this phone before recording the claim of someone whose account opens
   render(<ClaimPageClient />);
   await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
 
-  await waitFor(() => expect(mocks.replace).toHaveBeenLastCalledWith(`/app/bill/${BILL}`));
+  await waitFor(() => expect(router.replace).toHaveBeenLastCalledWith(`/app/bill/${BILL}`));
   expect(redeemed).toBe(1);
   expect(await loadEpochKeyBytes({ ownerId: ME, groupId: G1, epoch: 1 })).toEqual(EPOCH_KEY);
 });

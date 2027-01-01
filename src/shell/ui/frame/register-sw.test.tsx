@@ -8,7 +8,6 @@ const { initCapacitor, registerServiceWorker } = vi.hoisted(() => ({
 
 vi.mock("@/shell/infrastructure/native-start", () => ({ initCapacitor }));
 vi.mock("@/notifications/infrastructure/service-worker", () => ({ registerServiceWorker }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 import { RegisterSW } from "./register-sw";
 

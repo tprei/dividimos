@@ -11,17 +11,10 @@ import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
   createExpense: vi.fn(),
   editExpense: vi.fn(),
   inviteMember: vi.fn(),
   startDirectMessage: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
@@ -62,7 +55,6 @@ function answer<Value>() {
 }
 
 beforeEach(() => {
-  mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "dm-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
   useDraftStore.getState().reset();
@@ -126,7 +118,7 @@ function recordedFeijoada() {
       },
     },
   });
-  mocks.search = new URLSearchParams("edit=exp-1");
+  window.history.replaceState(null, "", "?edit=exp-1");
 }
 
 function draftWithNina() {
@@ -135,7 +127,7 @@ function draftWithNina() {
   draft.createExpense("Uber", "single_amount");
   draft.updateExpense({ totalAmountInput: 5278 });
   draft.addParticipant(nina.user);
-  mocks.search = new URLSearchParams("resume=1");
+  window.history.replaceState(null, "", "?resume=1");
 }
 
 async function saveAndWaitForConversation(user: UserEvent) {
@@ -213,7 +205,7 @@ describe("a bill that is being saved", () => {
     const { openConversation } = await saveAndWaitForConversation(user);
     first.unmount();
 
-    mocks.search = new URLSearchParams("groupId=g1");
+    window.history.replaceState(null, "", "?groupId=g1");
     render(<NewBillPage />);
     await user.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Mercado");
     await user.type(textbox("Valor total"), "185,32");
@@ -292,7 +284,7 @@ describe("a bill that is being saved", () => {
     draft.addParticipant(nina.user);
     draft.addItem({ description: "Porção", quantity: 1000, unitPriceCents: 4570, totalPriceCents: 4570 });
     draft.assignItemsEqually([useDraftStore.getState().items[0].id], [me.id, "user-2"]);
-    mocks.search = new URLSearchParams("resume=1");
+    window.history.replaceState(null, "", "?resume=1");
     const user = userEvent.setup();
     const first = render(<NewBillPage />);
     const { openConversation } = await saveAndWaitForConversation(user);

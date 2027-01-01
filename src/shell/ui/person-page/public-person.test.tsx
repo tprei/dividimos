@@ -7,10 +7,8 @@ import type { UserProfileWithKey } from "@/people/domain/account-key";
 import type { Me, Person } from "@/people/domain/person";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { PublicPerson } from "./public-person";
-
-const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const startDirectMessage = vi.hoisted(() => vi.fn());
 vi.mock("@/groups/application/start-direct-message", async (importOriginal) => ({
@@ -86,7 +84,7 @@ describe("PublicPerson", () => {
     await user.click(screen.getByRole("button", { name: "Mandar mensagem" }));
 
     expect(startDirectMessage).toHaveBeenCalledExactlyOnceWith("user-123");
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/app/conversations/user-123"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/app/conversations/user-123"));
   });
 
   it("starts a bill with the person", async () => {
@@ -94,7 +92,7 @@ describe("PublicPerson", () => {
     await user.click(screen.getByRole("button", { name: "Dividir uma conta" }));
 
     await waitFor(() => {
-      expect(push).toHaveBeenCalledWith("/app/bill/new?dm=user-123&groupId=group-abc&type=single_amount");
+      expect(router.push).toHaveBeenCalledWith("/app/bill/new?dm=user-123&groupId=group-abc&type=single_amount");
     });
   });
 

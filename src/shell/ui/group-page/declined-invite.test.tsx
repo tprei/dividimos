@@ -24,13 +24,6 @@ import { rpc } from "@/shared/backend/rpc";
 import { useAppStore } from "@/store/app-store";
 import { GroupDetailContent } from "./group-detail-content";
 
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => router,
-  usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
-}));
-
 const GROUP = uuid(2, 275);
 const PATIENCE = { timeout: 15_000 };
 const IVO: Person = { id: SECOND_ID, handle: "ivo.sampaio", name: "Ivo Sampaio", avatarUrl: null, isBot: false };

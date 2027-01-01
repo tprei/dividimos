@@ -87,8 +87,6 @@ function openChannel() {
   };
   return channel;
 }
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => ({
     rpc: answer,

@@ -19,11 +19,6 @@ import { useAppStore } from "@/store/app-store";
 import { makeKeys, ME, VENDOR_SEED } from "@/test/keys-test-fixtures";
 import { DashboardContent } from "./dashboard-content";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => "/app",
-}));
-
 const PATIENCE = { timeout: 15_000 };
 const RECORD_FAILED = "Não deu para registrar a cobrança.";
 const BOLO: ChargeV1 = { v: 1, amountCents: 13_152, description: "Bolo de rolo" };

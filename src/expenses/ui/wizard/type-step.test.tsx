@@ -21,7 +21,6 @@ vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   ...(await importOriginal<typeof ScanReceiptModule>()),
   scanReceipt: processReceiptScanMock,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 vi.mock("@/expenses/ui/voice/use-voice-input", () => ({
   useVoiceInput: () => voiceInputMock,
 }));

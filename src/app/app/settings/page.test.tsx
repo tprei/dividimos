@@ -43,14 +43,6 @@ const mockUseWebPushPreview = vi.fn<() => WebPushPreviewControl>(() => ({
   setEnabled: vi.fn(),
 }));
 
-const mockRouterReplace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    replace: mockRouterReplace,
-  }),
-  useSearchParams: () => new URLSearchParams(),
-}));
-
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 
 vi.mock("@/account/application/delete-account", () => ({
@@ -108,6 +100,7 @@ vi.mock("@/shared/ui/select-field", () => ({
 import SettingsPage from "./page";
 import { readConfirmationPreferences } from "@/expenses/infrastructure/confirmation-preferences";
 import { startNewSession } from "@/shared/backend/session";
+import { router } from "@/test/next-navigation";
 
 function makeMe(id: string, prefs?: NotificationPreferences): Me {
   return {
@@ -162,7 +155,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
     await waitFor(() => {
-      expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
+      expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
     });
   });
 
@@ -211,7 +204,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }));
     fireEvent.click(screen.getByRole("button", { name: "Excluir mesmo assim" }));
 
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(deleteAccount).toHaveBeenCalledTimes(1);
     expect(previewAccountDeletion).toHaveBeenCalledWith("user-a");
     expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
@@ -226,7 +219,7 @@ describe("SettingsPage", () => {
     fireEvent.click(await screen.findByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledWith("user-a");
     expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
   });
@@ -245,7 +238,7 @@ describe("SettingsPage", () => {
 
     vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledTimes(2);
   });
 
@@ -261,7 +254,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
     fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
     expect(deleteAccount).toHaveBeenCalledTimes(2);
   });
@@ -281,7 +274,7 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Excluindo sua conta…")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
     expect(deleteAccount).toHaveBeenCalledTimes(2);
   });
@@ -318,7 +311,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
     await waitFor(() => expect(previewAccountDeletion).toHaveBeenCalledWith("user-b"));
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
   });
 
   it("erases only the confirmed owner and never routes B's screen", async () => {
@@ -338,7 +331,7 @@ describe("SettingsPage", () => {
     flight.resolve({ ok: true, userId: "user-a" });
     await act(async () => {});
 
-    expect(mockRouterReplace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1");
+    expect(router.replace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1");
   });
 
   it("logs a partial wipe it no longer owns instead of routing B", async () => {
@@ -358,7 +351,7 @@ describe("SettingsPage", () => {
     flight.reject(new AccountLocalWipeError([]));
     await act(async () => {});
 
-    expect(mockRouterReplace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
+    expect(router.replace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
     expect(consoleError).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });

@@ -9,8 +9,6 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn() }));
 vi.mock("@/groups/application/claim-guest", () => ({
   createGuestClaimToken: vi.fn(),

@@ -4,10 +4,6 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "./scanned-items-review";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ back: vi.fn() }),
-}));
-
 const makeResult = (overrides?: Partial<ScannedReceipt>): ScannedReceipt => ({
   merchant: "Bar do Zé",
   items: [

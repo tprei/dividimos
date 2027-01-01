@@ -5,13 +5,9 @@ import { NewConversationButton } from "./new-conversation-button";
 import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
-
-const pushMock = vi.fn();
+import { router } from "@/test/next-navigation";
 vi.mock("@/groups/application/find-person", () => mutationsGroup);
 vi.mock("@/groups/application/start-direct-message", () => mutationsGroup);
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
-}));
 
 const mutationsGroup = vi.hoisted(() => ({
   startDirectMessage: vi.fn().mockResolvedValue({ groupId: "dm-new", created: true }),
@@ -101,7 +97,7 @@ describe("NewConversationButton", () => {
 
     await waitFor(() => {
       expect(mutationsGroup.startDirectMessage).toHaveBeenCalledWith(bob.id);
-      expect(pushMock).toHaveBeenCalledWith(`/app/conversations/${bob.id}`);
+      expect(router.push).toHaveBeenCalledWith(`/app/conversations/${bob.id}`);
     });
   });
 

@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), loadGroup: vi.fn(), load
 vi.mock("@/keys/application/load-missing-group-key", () => ({ loadMissingGroupKey: mocks.loadMissingGroupKey }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
 const view: RoomView = {
   role: "participant",

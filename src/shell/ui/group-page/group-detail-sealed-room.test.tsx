@@ -24,12 +24,6 @@ import { useAppStore } from "@/store/app-store";
 import { DEVICE_ID, G1, type Generated, keyRow, makeKeys, ME, OTHER, signedProofRow } from "@/test/keys-test-fixtures";
 import { GroupDetailContent } from "./group-detail-content";
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => `/app/groups/${G1}`,
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}));
-
 const SITIO = G1;
 const DIRCEU = OTHER;
 const TRUTA = "15598609-3155-4986-8931-559860931559";

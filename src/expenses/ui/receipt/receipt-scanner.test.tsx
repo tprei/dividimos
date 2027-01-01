@@ -30,8 +30,6 @@ vi.mock("@/shared/device/app-settings", () => ({
 
 vi.mock("@/shared/device/haptics");
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
-
 import { ReceiptScanner, type ReceiptScannerProps } from "./receipt-scanner";
 
 function Scanner(props: Partial<ReceiptScannerProps>) {

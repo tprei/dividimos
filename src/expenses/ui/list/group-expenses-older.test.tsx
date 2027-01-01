@@ -28,10 +28,6 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { GroupExpensesSection } from "./group-expenses-section";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
-}));
-
 const BILLS = 24;
 const billId = (n: number): string => `31000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const FIREWOOD = billId(2);

@@ -10,20 +10,11 @@ import { GroupExpensesSection } from "@/expenses/ui/list/group-expenses-section"
 import "@/expenses/ui/wizard/type-step";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-  createExpense: vi.fn(),
-  startDirectMessage: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), startDirectMessage: vi.fn() }));
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn(async () => undefined),
   loadMoreExpenses: vi.fn(async () => undefined),
@@ -75,7 +66,7 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const review = () => screen.queryByRole("region", { name: "Confira sua conta" });
 
 function openWizard(query: string) {
-  mocks.search = new URLSearchParams(query);
+  window.history.replaceState(null, "", `?${query}`);
   return render(<NewBillPage />);
 }
 
@@ -266,13 +257,13 @@ describe("a bill spoken in a group while another one waits for the server", () =
     mocks.createExpense.mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
     const again = openWizard("groupId=g2");
     await user.click(await screen.findByRole("button", { name: "Salvar conta" }));
-    await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith("/app/bill/exp-1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1"));
     again.unmount();
 
     const group = openGroupBills();
     await speakBill(user);
     await user.click(button("Confirmar"));
-    expect(mocks.router.push).toHaveBeenLastCalledWith("/app/bill/new?groupId=g2&resume=1");
+    expect(router.push).toHaveBeenLastCalledWith("/app/bill/new?groupId=g2&resume=1");
     group.unmount();
 
     mocks.createExpense.mockResolvedValueOnce({ groupId: "g2", ledgerVersion: 1, eventId: 2, expenseId: "exp-2" });
@@ -303,14 +294,14 @@ describe("a bill spoken in a group while another one waits for the server", () =
     openGroupBills();
     await speakBill(user);
     await sendBill();
-    mocks.router.push.mockClear();
+    router.push.mockClear();
 
     await user.click(button("Confirmar"));
 
     expect(toast.error).toHaveBeenCalledWith(WAITING_BILL);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(review()).toHaveTextContent("Rede nova");
-    expect(mocks.router.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("stays on screen when the other bill goes out before its draft is given up", async () => {
@@ -322,12 +313,12 @@ describe("a bill spoken in a group while another one waits for the server", () =
     await user.click(button("Confirmar"));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Substituir a conta em rascunho?");
     await sendBill();
-    mocks.router.push.mockClear();
+    router.push.mockClear();
 
     await user.click(button("Descartar rascunho"));
 
     expect(review()).toHaveTextContent("Rede nova");
     expect(toast.error).toHaveBeenCalledWith(WAITING_BILL);
-    expect(mocks.router.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

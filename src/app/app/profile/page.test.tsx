@@ -7,6 +7,7 @@ import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
+import { router } from "@/test/next-navigation";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -15,13 +16,6 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-
-const mockRouterReplace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    replace: mockRouterReplace,
-  }),
-}));
 
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 vi.mock("@/shared/backend/rpc", () => ({
@@ -412,7 +406,7 @@ describe("ProfilePage identity-keyed state", () => {
 
     await waitFor(() => {
       expect(mockSignOut).toHaveBeenCalledTimes(1);
-      expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
+      expect(router.replace).toHaveBeenCalledWith("/auth");
     });
   });
 
@@ -437,7 +431,7 @@ describe("ProfilePage identity-keyed state", () => {
     await user.click(question.getByRole("button", { name: "Sair" }));
     await user.click(await screen.findByRole("button", { name: "Tentar sair de novo" }));
     await waitFor(() => {
-      expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
+      expect(router.replace).toHaveBeenCalledWith("/auth");
     });
   });
 });

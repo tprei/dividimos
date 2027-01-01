@@ -6,6 +6,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { PaymentRecord } from "@/ledger/domain/settlement-record";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { useDeleteBill } from "./use-delete-bill";
 
@@ -14,10 +15,7 @@ const mocks = vi.hoisted(() => ({
   correct: vi.fn(),
   deleteExpense: vi.fn(),
   loadGroup: vi.fn(),
-  push: vi.fn(),
 }));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 
 vi.mock("react-hot-toast");
 vi.mock("@/settlements/application/save-payment", () => ({ voidSettlement: mocks.voidSettlement }));
@@ -346,7 +344,7 @@ describe("useDeleteBill", () => {
       const dialog = within(await screen.findByRole("alertdialog", { name: /^João já pagou/ }));
 
       await user.click(dialog.getByRole("button", { name: "Falar com Bia" }));
-      expect(mocks.push).toHaveBeenCalledWith("/app/conversations/bia");
+      expect(router.push).toHaveBeenCalledWith("/app/conversations/bia");
       expect(mocks.correct).not.toHaveBeenCalled();
       expect(mocks.deleteExpense).not.toHaveBeenCalled();
     });

@@ -6,14 +6,12 @@ import type { Me } from "@/people/domain/person";
 import type { OnboardingSubmit } from "@/account/domain/onboarding";
 import { findPersonByHandle } from "@/groups/application/find-person";
 import { startNewSession } from "@/shared/backend/session";
+import { router } from "@/test/next-navigation";
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
 }));
 const lookup = vi.mocked(findPersonByHandle);
-
-const nav = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: nav.replace }) }));
 const authMocks = vi.hoisted(() => ({
   attachAuthListener: vi.fn<(onSignedOut: () => void, onError: (error: unknown) => void) => () => void>(() => () => {}),
 }));
@@ -35,7 +33,6 @@ vi.mock("@/account/application/delete-account", () => deletionMocks);
 
 beforeEach(() => {
   lookup.mockReset().mockResolvedValue(null);
-  nav.replace.mockReset();
   deletionMocks.deleteAccount.mockReset().mockResolvedValue({ ok: true, userId: "user-a" });
 });
 afterEach(() => {
@@ -258,7 +255,7 @@ describe("switching accounts", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(deletionMocks.deleteAccount).not.toHaveBeenCalled();
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("discards the unfinished account and returns to auth with the original destination", async () => {
@@ -268,7 +265,7 @@ describe("switching accounts", () => {
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
     await switchAccount(user);
 
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Finvite%3Ftoken%3Dabc"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/auth?next=%2Finvite%3Ftoken%3Dabc"));
     expect(deletionMocks.deleteAccount).toHaveBeenCalledTimes(1);
     expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
   });
@@ -280,7 +277,7 @@ describe("switching accounts", () => {
 
     await switchAccount(user);
 
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Fapp"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/auth?next=%2Fapp"));
   });
 
   it.each([
@@ -297,7 +294,7 @@ describe("switching accounts", () => {
     await switchAccount(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu pra sair agora");
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Usar outra conta" })).toBeEnabled();
   });
 
@@ -314,7 +311,7 @@ describe("switching accounts", () => {
     flight.resolve({ ok: true, userId: "user-a" });
     await act(async () => {});
 
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("logs a partial wipe it no longer owns instead of leaving", async () => {
@@ -330,7 +327,7 @@ describe("switching accounts", () => {
     flight.reject(new deletionMocks.AccountLocalWipeError([]));
     await act(async () => {});
 
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalled();
     consoleError.mockRestore();
   });
@@ -343,7 +340,7 @@ describe("switching accounts", () => {
       onSignedOut();
     });
 
-    expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Fapp");
+    expect(router.replace).toHaveBeenCalledWith("/auth?next=%2Fapp");
   });
 });
 

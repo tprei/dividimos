@@ -19,11 +19,6 @@ import type * as PixKeysModule from "@/settlements/application/pix-keys";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { DashboardContent } from "./dashboard-content";
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => "/app",
-}));
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof PixKeysModule>()),
   openPixCode: async () => (cents: number) => `pix-${cents}`,

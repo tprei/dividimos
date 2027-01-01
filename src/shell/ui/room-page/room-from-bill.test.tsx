@@ -22,6 +22,7 @@ import { toPgBytea } from "@/shared/kernel/bytes";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { keyRow, makeKeys, signedProofRow, VENDOR_SEED } from "@/test/keys-test-fixtures";
+import { router } from "@/test/next-navigation";
 import { RoomPageClient } from "./room-page-client";
 
 const ROOM_ID = "63452093-8634-4520-9386-345209386345";
@@ -52,13 +53,6 @@ const server = {
   directory: nothing,
   completion: nothing,
 };
-
-const router = vi.hoisted(() => ({
-  push: vi.fn<(path: string) => void>(),
-  back: vi.fn(),
-  replace: vi.fn(),
-  prefetch: vi.fn(),
-}));
 
 function accept(data: unknown) {
   return { data, error: null, status: 200 };
@@ -109,8 +103,6 @@ function openChannel() {
   };
   return channel;
 }
-
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("react-hot-toast");
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => ({

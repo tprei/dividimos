@@ -14,7 +14,6 @@ import { useQuickDraft, useQuickExpenses } from "./use-quick-expenses";
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
 vi.mock("react-hot-toast");
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/expenses/application/save-expense", () => ({ createExpense: vi.fn(), isExpenseRecorded: vi.fn() }));
 
 const taina: Person = { id: "user-taina", handle: "taina", name: "Tainá Brandão", avatarUrl: null, isBot: false };

@@ -8,16 +8,7 @@ import { useAppStore } from "@/store/app-store";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-  createExpense: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn() }));
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: vi.fn(),
@@ -41,7 +32,7 @@ function keepDraft() {
   draft.replacePeople("g1", { participants: [me, jurema.user] });
   draft.addItem({ description: "Pirão", quantity: 1000, unitPriceCents: 40900, totalPriceCents: 40900 });
   draft.assignItemsEqually([useDraftStore.getState().items[0].id], [me.id, "user-2"]);
-  mocks.search = new URLSearchParams("resume=1");
+  window.history.replaceState(null, "", "?resume=1");
 }
 
 async function openBillLine(user: UserEvent) {
@@ -60,7 +51,6 @@ async function savedBill(user: UserEvent) {
 }
 
 beforeEach(() => {
-  mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
   useDraftStore.getState().reset();
   useAppStore.getState().reset();

@@ -13,20 +13,9 @@ import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
+import { router } from "@/test/next-navigation";
 
-const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  search: new URLSearchParams("edit=exp-edit-1"),
-  loadExpense: vi.fn(),
-  editExpense: vi.fn(),
-  createExpense: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), editExpense: vi.fn(), createExpense: vi.fn() }));
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: mocks.loadExpense,
@@ -224,7 +213,7 @@ function editDetail(
 
 describe("edit base version", () => {
   beforeEach(() => {
-    mocks.search = new URLSearchParams("edit=exp-edit-1");
+    window.history.replaceState(null, "", "?edit=exp-edit-1");
     localStorage.clear();
     useDraftStore.getState().reset();
     useAppStore.setState({
@@ -280,7 +269,7 @@ describe("edit base version", () => {
     const edit = render(<NewBillPage />);
     await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ });
     edit.unmount();
-    mocks.search = new URLSearchParams(query);
+    window.history.replaceState(null, "", `?${query}`);
     render(<NewBillPage />);
   }
 
@@ -427,7 +416,7 @@ describe("edit base version", () => {
       targetId: EDIT_ID,
       snapshot: { expectedVersionNo: 6 },
     });
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/app/bill/${EDIT_ID}`));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/app/bill/${EDIT_ID}`));
     expect(useDraftStore.getState().expense).toBeNull();
   });
 
@@ -546,7 +535,7 @@ describe("edit base version", () => {
       expense: { ...arrivedDetail.expense, id: otherId },
       current: { ...arrivedDetail.current, expenseId: otherId },
     };
-    mocks.search = new URLSearchParams(`edit=${otherId}`);
+    window.history.replaceState(null, "", `?edit=${otherId}`);
     act(() => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: arrivedDetail, [otherId]: otherDetail },
@@ -604,7 +593,7 @@ describe("edit base version", () => {
       expense: { ...arrivedDetail.expense, id: otherId },
       current: { ...arrivedDetail.current, expenseId: otherId },
     };
-    mocks.search = new URLSearchParams(`edit=${otherId}`);
+    window.history.replaceState(null, "", `?edit=${otherId}`);
     act(() => {
       useAppStore.setState((state) => ({
         expenseDetails: { ...state.expenseDetails, [otherId]: otherDetail },
@@ -619,7 +608,7 @@ describe("edit base version", () => {
     expect(screen.queryByText(/enquanto você editava/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Carregando…" })).not.toBeInTheDocument();
 
-    mocks.search = new URLSearchParams(`edit=${EDIT_ID}`);
+    window.history.replaceState(null, "", `?edit=${EDIT_ID}`);
     rerender(<NewBillPage />);
 
     expect(screen.queryByText(/enquanto você editava/)).not.toBeInTheDocument();

@@ -21,11 +21,6 @@ import { balancesOf } from "@/ledger/domain/group-balances";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { DashboardContent } from "./dashboard-content";
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => "/app",
-}));
 vi.mock("react-hot-toast");
 
 const PATIENCE = { timeout: 15_000 };

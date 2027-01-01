@@ -12,20 +12,9 @@ vi.mock("@/groups/application/group-profile", () => ({
   loadGroupPhoto: mockReadGroupPhoto,
 }));
 
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  prefetch: vi.fn(),
-  back: vi.fn(),
-}));
-
 const saves = vi.hoisted(() => ({ changeGroupPhoto: vi.fn(), renameGroup: vi.fn() }));
 vi.mock("@/groups/application/change-group-photo", () => ({ changeGroupPhoto: saves.changeGroupPhoto }));
 vi.mock("@/groups/application/rename-group", () => ({ renameGroup: saves.renameGroup }));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-}));
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),

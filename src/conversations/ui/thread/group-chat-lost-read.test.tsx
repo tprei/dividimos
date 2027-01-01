@@ -198,10 +198,6 @@ vi.mock("@supabase/ssr", () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: ME } } }, error: null }) },
   }),
 }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-  usePathname: () => `/app/groups/${GROUP}/chat`,
-}));
 
 async function storeMessage(text: string): Promise<SealedChatLive> {
   const position = server.messages.length + 1;

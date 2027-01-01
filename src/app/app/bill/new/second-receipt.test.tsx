@@ -12,11 +12,6 @@ import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
 
 const mocks = vi.hoisted(() => ({ createRoom: vi.fn(), scanReceipt: vi.fn() }));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}));
 vi.mock("@/rooms/application/open-room", () => ({ createRoom: mocks.createRoom }));
 vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   ...(await importOriginal<typeof ScanReceiptModule>()),

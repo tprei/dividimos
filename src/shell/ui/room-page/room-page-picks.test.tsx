@@ -21,8 +21,6 @@ const mocks = vi.hoisted(() => ({
   cancel: vi.fn(),
   removeParticipant: vi.fn(),
 }));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/store/app-store", () => {
   const store = (selector: (state: { me: null }) => unknown) => selector({ me: null });
   store.persist = { rehydrate: () => Promise.resolve() };

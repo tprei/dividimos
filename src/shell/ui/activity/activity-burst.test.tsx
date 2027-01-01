@@ -25,11 +25,6 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ActivityContent } from "./activity-content";
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/app/activity",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-}));
-
 const FRIENDS = groupId(2);
 const NEWEST = Number.MAX_SAFE_INTEGER;
 const ActivityArgs = z.object({ p_before_id: z.number(), p_limit: z.number() });

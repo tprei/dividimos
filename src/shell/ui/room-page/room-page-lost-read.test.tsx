@@ -71,8 +71,6 @@ async function answer(name: string) {
       throw new Error(`unexpected rpc ${name}`);
   }
 }
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/rooms/application/finalize-room", async (importOriginal) => ({
   ...(await importOriginal<typeof FinalizeRoomModule>()),
   finalizeRoom: mocks.finalize,

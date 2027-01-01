@@ -24,17 +24,8 @@ import { readGroup } from "@/groups/application/read-group";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import { balancesOf } from "@/ledger/domain/group-balances";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import NewBillPage from "./page";
-
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
 vi.mock("react-hot-toast");
 
 const GROUP = uuid(2, 254);
@@ -47,7 +38,7 @@ beforeEach(async () => {
   localStorage.clear();
   useDraftStore.getState().reset();
   setDraftOwner(ME_ID);
-  mocks.search = new URLSearchParams(`edit=${BILL}`);
+  window.history.replaceState(null, "", `?edit=${BILL}`);
 });
 afterEach(cleanupMutationRace);
 
@@ -105,17 +96,17 @@ async function recordAndClaim(claimedName: string, header: ExpenseHeader, payloa
 
 async function edit(change: (user: UserEvent) => Promise<void>) {
   vi.mocked(toast.error).mockClear();
-  mocks.router.replace.mockClear();
+  router.replace.mockClear();
   const user = userEvent.setup();
   const { unmount } = render(<NewBillPage />);
   await change(user);
   await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
   await waitFor(
-    () => expect(vi.mocked(toast.error).mock.calls.length + mocks.router.replace.mock.calls.length).toBeGreaterThan(0),
+    () => expect(vi.mocked(toast.error).mock.calls.length + router.replace.mock.calls.length).toBeGreaterThan(0),
     { timeout: 15_000 },
   );
   expect(vi.mocked(toast.error).mock.calls).toEqual([]);
-  expect(mocks.router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`);
+  expect(router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`);
   await awaitProjectionRefreshes();
   unmount();
 }

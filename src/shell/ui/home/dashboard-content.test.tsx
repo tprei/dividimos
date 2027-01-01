@@ -73,18 +73,6 @@ vi.mock("@/keys/application/back-up-account", () => accountBackups);
 
 vi.mock("@/shell/ui/home/prompt-row", () => ({ PromptRow: () => <div data-testid="notification-row" /> }));
 
-const router = vi.hoisted(() => ({
-  push: vi.fn(),
-  prefetch: vi.fn(),
-  replace: vi.fn(),
-  back: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => router,
-  usePathname: () => "/app",
-}));
-
 vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({
     auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }) },

@@ -1,6 +1,6 @@
 import { resetKeysTest, respondWith } from "@/test/keys-test-support";
 import { act, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { handleMembershipBroadcast } from "@/account/application/live-broadcasts";
 import { startUp } from "@/account/application/start-up";
 import type { MemberStatus } from "@/groups/domain/group";
@@ -11,12 +11,6 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { G1, ME, OTHER } from "@/test/keys-test-fixtures";
 import { ConversationPageClient } from "./conversation-page-client";
-
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(),
-}));
 
 const UNAVAILABLE = "Essa conversa não está disponível";
 const DECLINED = "Essa pessoa não está aceitando conversas suas.";

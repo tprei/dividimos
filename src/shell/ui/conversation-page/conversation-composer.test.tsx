@@ -18,7 +18,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   isExpenseRecorded: vi.fn(async () => false),
 }));
 vi.mock("@/shared/device/sounds", () => ({ playSound: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const GROUP = "dm-jurema";
 const jurema: Person = { id: "user-jurema", handle: "jurema", name: "Jurema Tupã", avatarUrl: null, isBot: false };

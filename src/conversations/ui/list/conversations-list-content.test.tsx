@@ -10,11 +10,6 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me, Person } from "@/people/domain/person";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}));
-
 vi.mock("@/conversations/ui/list/new-conversation-button", () => ({
   NewConversationButton: () => <div data-testid="new-conv-button" />,
 }));

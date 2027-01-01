@@ -9,17 +9,7 @@ import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-  createExpense: vi.fn(),
-  editExpense: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), editExpense: vi.fn() }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
@@ -49,7 +39,6 @@ const totalField = () => screen.getByRole("textbox", { name: "Valor total" });
 const openHead = () => screen.findByRole("button", { name: /^Mudar Rodízio de sexta,/ });
 
 beforeEach(() => {
-  mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
   useDraftStore.getState().reset();
@@ -120,7 +109,7 @@ function recordedRodizio() {
       },
     },
   });
-  mocks.search = new URLSearchParams("edit=exp-1");
+  window.history.replaceState(null, "", "?edit=exp-1");
 }
 
 async function correctTotal(user: UserEvent) {

@@ -1,10 +1,8 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { routeSkeletonFor } from "@/shell/ui/frame/route-skeleton";
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 
 const APP = join(process.cwd(), "src/app");
 

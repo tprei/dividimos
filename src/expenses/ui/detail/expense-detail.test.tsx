@@ -14,17 +14,7 @@ import type { ExpenseDetail as ExpenseDetailType } from "@/ledger/domain/expense
 import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { restoreExpense } from "@/expenses/application/save-expense";
-
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  back: vi.fn(),
-  prefetch: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-}));
+import { router } from "@/test/next-navigation";
 
 vi.mock("react-hot-toast");
 
@@ -615,7 +605,7 @@ describe("ExpenseDetail", () => {
 
     await user.click(screen.getByRole("button", { name: "Mais opções" }));
     await user.click(screen.getByRole("button", { name: "Ver sala" }));
-    expect(routerMock.push).toHaveBeenCalledWith("/room/room-1");
+    expect(router.push).toHaveBeenCalledWith("/room/room-1");
     expect(screen.getByRole("button", { name: "Editar conta" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Excluir conta" })).toBeInTheDocument();
   });
@@ -694,7 +684,7 @@ describe("ExpenseDetail", () => {
     expect(screen.getByText("Total da conta")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(routerMock.back).toHaveBeenCalledOnce();
+    expect(router.back).toHaveBeenCalledOnce();
   });
 
   it("shows Restaurando… on Restaurar while the restore is in flight", async () => {

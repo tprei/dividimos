@@ -19,17 +19,8 @@ import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import NewBillPage from "./page";
-
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
 vi.mock("react-hot-toast");
 
 const GROUP = uuid(2, 57);
@@ -41,7 +32,7 @@ beforeEach(async () => {
   localStorage.clear();
   useDraftStore.getState().reset();
   setDraftOwner(ME_ID);
-  mocks.search = new URLSearchParams(`edit=${BILL}`);
+  window.history.replaceState(null, "", `?edit=${BILL}`);
 });
 afterEach(cleanupMutationRace);
 
@@ -80,7 +71,7 @@ it("stores the total corrected after a save whose answer was lost, instead of bl
   await changeTotal(user, "213,48");
   await save(user);
 
-  await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`));
   expect(screen.queryByText(/enquanto você editava/)).not.toBeInTheDocument();
   await awaitProjectionRefreshes();
   expect(server.expenses.get(BILL)?.versions).toHaveLength(3);

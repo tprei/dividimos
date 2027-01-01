@@ -27,10 +27,6 @@ vi.mock("@/shared/ui/animated-checkmark", () => ({ AnimatedCheckmark: () => null
 vi.mock("@/shared/ui/celebration", () => ({ Celebration: () => null, preloadCelebration: () => undefined }));
 vi.mock("@/keys/infrastructure/passkey", () => ({ supportsPasskeyBackup: () => false }));
 vi.mock("@/shell/ui/home/prompt-row", () => ({ PromptRow: () => null }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-  usePathname: () => "/app",
-}));
 
 const COPIED_AT = new Date(Date.now() - 60_000).toISOString();
 

@@ -47,12 +47,6 @@ const mutationsGroup = vi.hoisted(() => ({
 }));
 vi.mock("@/groups/application/archive-group", () => mutationsGroup);
 
-const mockPush = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ back: vi.fn(), push: mockPush }),
-  useParams: () => ({ id: "group-1" }),
-}));
-
 const mockAccept = vi.fn().mockResolvedValue(undefined);
 const mockDecline = vi.fn();
 const invitations = vi.hoisted((): { pendingGroupId: string | null } => ({ pendingGroupId: null }));

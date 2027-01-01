@@ -16,7 +16,6 @@ vi.mock("@/settlements/application/append-payment", () => ({
   appendSettlementVoid: vi.fn(),
 }));
 vi.mock("@/groups/application/read-group", () => ({ readGroup: vi.fn(async () => undefined) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("react-hot-toast");
 
 const GROUP = "group-1";

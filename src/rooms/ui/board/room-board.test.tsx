@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
 import { RoomBoard, type RoomBoardPicks } from "./room-board";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
-
 function participantView(
   claims: RoomView["room"]["claims"],
   status: RoomView["room"]["status"] = "open",

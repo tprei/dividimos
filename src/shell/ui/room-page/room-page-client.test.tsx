@@ -16,11 +16,10 @@ import { useRoomStore } from "@/rooms/application/room-store";
 import { rememberRoomGuide } from "@/rooms/infrastructure/room-guide-storage";
 import { RoomPageClient } from "./room-page-client";
 import { startNewSession } from "@/shared/backend/session";
+import { router } from "@/test/next-navigation";
 
 const mocks = vi.hoisted(() => ({
   rehydrate: vi.fn(() => Promise.resolve()),
-  back: vi.fn(),
-  push: vi.fn(),
   me: null as { id: string; name: string } | null,
   memberToken: null as string | null,
   joinToken: null as string | null,
@@ -43,8 +42,6 @@ const mocks = vi.hoisted(() => ({
   readRoutes: vi.fn(),
   setDone: vi.fn(),
 }));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push }) }));
 vi.mock("@/store/app-store", () => {
   const store = (selector: (state: { me: typeof mocks.me }) => unknown) => selector({ me: mocks.me });
   store.persist = {
@@ -581,7 +578,7 @@ describe("RoomPageClient", () => {
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Ver conta" }));
-    expect(mocks.push).toHaveBeenCalledWith("/app/bill/00000000-0000-4000-8000-000000000004");
+    expect(router.push).toHaveBeenCalledWith("/app/bill/00000000-0000-4000-8000-000000000004");
   });
 
   it("accepts an invited account only after the explicit completion action", async () => {
@@ -604,7 +601,7 @@ describe("RoomPageClient", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite e ver conta" }));
     expect(mocks.acceptInvitation).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000007");
-    expect(mocks.push).toHaveBeenCalledWith("/app/bill/00000000-0000-4000-8000-000000000006");
+    expect(router.push).toHaveBeenCalledWith("/app/bill/00000000-0000-4000-8000-000000000006");
   });
   it("links a guest share only after explicit consent and opens the expense", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
@@ -628,7 +625,7 @@ describe("RoomPageClient", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }));
     expect(mocks.claimGuest).toHaveBeenCalledWith(ROOM_ID);
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith(`/app/bill/${expenseId}`);
+      expect(router.push).toHaveBeenCalledWith(`/app/bill/${expenseId}`);
     });
   });
 
@@ -646,7 +643,7 @@ describe("RoomPageClient", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" }));
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(
         "/auth/unlock?next=%2Froom%2F00000000-0000-4000-8000-000000000001",
       );
     });
@@ -672,7 +669,7 @@ describe("RoomPageClient", () => {
     });
 
     expect(await screen.findByRole("button", { name: "Vincular minha parte e ver conta" })).toBeEnabled();
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
     expect(screen.queryByText("Libere suas contas neste aparelho para continuar.")).not.toBeInTheDocument();
   });
 
@@ -1022,11 +1019,11 @@ describe("RoomPageClient", () => {
 
     render(<RoomPageClient roomId={ROOM_ID} />);
     await user.click(await screen.findByRole("button", { name: "Voltar" }));
-    expect(mocks.push).toHaveBeenCalledWith("/app");
+    expect(router.push).toHaveBeenCalledWith("/app");
 
     length.mockReturnValue(3);
     await user.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(mocks.back).toHaveBeenCalledOnce();
+    expect(router.back).toHaveBeenCalledOnce();
     length.mockRestore();
   });
 
@@ -1045,8 +1042,8 @@ describe("RoomPageClient", () => {
 
       await user.click(await screen.findByRole("button", { name: "Voltar da revisão" }));
 
-      expect(mocks.back).toHaveBeenCalledTimes(backs);
-      expect(mocks.push.mock.calls).toEqual(pushes);
+      expect(router.back).toHaveBeenCalledTimes(backs);
+      expect(router.push.mock.calls).toEqual(pushes);
       length.mockRestore();
     },
   );

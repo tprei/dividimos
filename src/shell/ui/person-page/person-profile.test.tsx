@@ -19,6 +19,7 @@ import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
+import { router } from "@/test/next-navigation";
 
 vi.mock("@/groups/application/load-group", () => ({
   loadGroup: vi.fn(),
@@ -28,9 +29,6 @@ vi.mock("@/groups/application/load-shared-spending", () => ({
 }));
 
 vi.mock("react-hot-toast");
-
-const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const startDirectMessage = vi.hoisted(() => vi.fn());
 vi.mock("@/groups/application/start-direct-message", () => ({ startDirectMessage, dmErrorMessage: String }));
@@ -561,7 +559,7 @@ describe("PersonProfile actions", () => {
     expect(screen.getByRole("button", { name: "Abrindo…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Dividir" })).toBeDisabled();
     await act(async () => answer.resolve({ groupId: "dm1", created: false }));
-    expect(push).toHaveBeenCalledWith(`/app/conversations/${CAROL}`);
+    expect(router.push).toHaveBeenCalledWith(`/app/conversations/${CAROL}`);
   });
 
   it("keeps the money but offers only unblocking for someone you blocked", () => {

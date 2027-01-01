@@ -27,11 +27,6 @@ import { useAppStore } from "@/store/app-store";
 import { ActivityContent } from "./activity-content";
 import { NotificationsSheet } from "./notifications-sheet";
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/app",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-}));
-
 const PAID_AT = "2026-11-02T10:05:00.000Z";
 
 const billAdded: LedgerEvent = {

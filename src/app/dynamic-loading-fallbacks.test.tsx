@@ -22,9 +22,6 @@ vi.mock("next/dynamic", () => ({
 }));
 
 vi.mock("@/shared/ui/miniature", () => ({ Miniature: () => null }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
-}));
 
 describe("Dynamic import loading fallbacks", () => {
   beforeEach(() => {

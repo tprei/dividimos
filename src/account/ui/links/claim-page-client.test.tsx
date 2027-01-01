@@ -5,9 +5,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { claimGuest, previewGuestClaim } from "@/groups/application/claim-guest";
 import { ClaimPageClient } from "./claim-page-client";
 import { startNewSession } from "@/shared/backend/session";
+import { router } from "@/test/next-navigation";
 
-const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>(), replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn() }) }));
+const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>() }));
 vi.mock("@/account/application/sign-in-listener", () => ({
   currentSessionUserId: mocks.session,
   attachAuthListener: () => () => {},
@@ -67,7 +67,7 @@ it("speaks for the group once the guest is on several bills, and takes them ther
   expect(screen.queryByText("Almoço")).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
-  expect(mocks.replace).toHaveBeenCalledWith("/app/groups/g1");
+  expect(router.replace).toHaveBeenCalledWith("/app/groups/g1");
 });
 
 it("says there is nothing left to pay", async () => {
@@ -99,7 +99,7 @@ it.each([
     expect(screen.queryByText(/R\$|Almoço|Tudo acertado/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
-    expect(mocks.replace).toHaveBeenCalledWith(landing);
+    expect(router.replace).toHaveBeenCalledWith(landing);
   },
 );
 
@@ -130,11 +130,11 @@ it("shows what changed and waits for another tap when a bill was added after the
   expect(await screen.findByRole("alert")).toHaveTextContent("As contas mudaram agora. Confira de novo.");
   expect(screen.getByText("2 contas")).toBeVisible();
   expect(claimGuest).toHaveBeenCalledTimes(1);
-  expect(mocks.replace).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
 
   await user.click(screen.getByRole("button", { name: "Confirmar minha parte" }));
   expect(claimGuest).toHaveBeenLastCalledWith(credential, 9);
-  expect(mocks.replace).toHaveBeenCalledWith("/app/groups/g1");
+  expect(router.replace).toHaveBeenCalledWith("/app/groups/g1");
 });
 
 it("says a share was already confirmed when someone else got there first", async () => {
@@ -157,7 +157,7 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   expect(location.hash).toBe("");
   expect(sessionStorage.length).toBe(0);
   await user.click(enter);
-  expect(mocks.replace).toHaveBeenCalledWith("/auth?next=%2Fclaim%3Fhandoff%3D1");
+  expect(router.replace).toHaveBeenCalledWith("/auth?next=%2Fclaim%3Fhandoff%3D1");
   unmount();
 
   mocks.session.mockResolvedValue("owner-a");
@@ -165,7 +165,7 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   const returned = render(<ClaimPageClient />);
   await user.click(await screen.findByRole("button", { name: "Confirmar minha parte" }));
   expect(claimGuest).toHaveBeenCalledWith(credential, 4);
-  expect(mocks.replace).toHaveBeenCalledWith("/app/bill/bill");
+  expect(router.replace).toHaveBeenCalledWith("/app/bill/bill");
   expect(location.search).toBe("");
   expect(sessionStorage.length).toBe(0);
   returned.unmount();
@@ -181,7 +181,7 @@ it("shows the sign-in button as pending until the auth redirect leaves the page"
   const user = userEvent.setup();
   render(<ClaimPageClient />);
   await user.click(await screen.findByRole("button", { name: "Entrar pra confirmar" }));
-  expect(mocks.replace).toHaveBeenCalledWith("/auth?next=%2Fclaim%3Fhandoff%3D1");
+  expect(router.replace).toHaveBeenCalledWith("/auth?next=%2Fclaim%3Fhandoff%3D1");
   expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
 });
 
@@ -199,7 +199,7 @@ it("ignores a late claim across an account switch and only accepts a fresh link"
     pending.resolve(ack);
   });
   expect(screen.getByRole("alert")).toHaveTextContent("Abra o convite de novo");
-  expect(mocks.replace).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
   expect(sessionStorage.length).toBe(0);
 
   act(() => {

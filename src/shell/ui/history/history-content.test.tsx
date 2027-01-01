@@ -7,6 +7,7 @@ import type { Me } from "@/people/domain/person";
 import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
+import { router } from "@/test/next-navigation";
 import { HistoryContent } from "./history-content";
 import { panHandlersOf } from "@/test/pan-handlers";
 
@@ -25,13 +26,6 @@ vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
   refreshMyExpenses: vi.fn().mockResolvedValue(undefined),
-}));
-
-const navigation = vi.hoisted(() => ({
-  push: vi.fn(),
-}));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: navigation.push, prefetch: vi.fn(), replace: vi.fn() }),
 }));
 
 const me: Me = {
@@ -243,7 +237,7 @@ describe("HistoryContent", () => {
 
     await user.click(screen.getByRole("button", { name: "Nova conta" }));
 
-    expect(navigation.push).toHaveBeenCalledWith("/app/bill/new");
+    expect(router.push).toHaveBeenCalledWith("/app/bill/new");
   });
 
   it("shows the counterparty name for DM rows and the group name for groups", () => {

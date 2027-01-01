@@ -16,13 +16,8 @@ import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-err
 import { useAppStore } from "@/store/app-store";
 import { invalidateReadAttempts } from "@/store/read-status";
 import { type Generated, keyRow, ME, OTHER } from "@/test/keys-test-fixtures";
+import { router } from "@/test/next-navigation";
 import { GroupsListContent } from "./groups-list-content";
-
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(),
-}));
 vi.mock("react-hot-toast");
 
 const AT = "2026-12-27T19:20:00.000Z";
