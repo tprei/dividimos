@@ -6,7 +6,7 @@ import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-to
 import { StartShortcuts } from "@/expenses/ui/wizard/start-shortcuts";
 import { TypeSwitch } from "@/expenses/ui/wizard/type-switch";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
-import { itemsAnswer, WhatEditor } from "@/expenses/ui/wizard/what-editor";
+import { WhatEditor } from "@/expenses/ui/wizard/what-editor";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import { Button } from "@/shared/ui/button";
 import { SectionCard } from "@/shared/ui/section-card";
@@ -82,7 +82,9 @@ export function StartBill({
           aside={itemized ? <TypeSwitch itemized onSwitch={onSwitchType} /> : null}
           items={
             itemized
-              ? itemsAnswer(store, inputs, {
+              ? {
+                  store,
+                  inputs,
                   serviceFeeCents: serviceFeeCentsOf(
                     itemsTotalCents(store.items),
                     store.expense?.serviceFeeBasisPoints ?? 0,
@@ -90,7 +92,7 @@ export function StartBill({
                   fixedFees: store.expense?.fixedFees ?? 0,
                   discountCents: store.expense?.discountCents ?? 0,
                   grandTotal: totalCents,
-                })
+                }
               : null
           }
         />
