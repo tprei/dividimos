@@ -60,10 +60,10 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
   // run id is unique per run, and the clock keeps local runs apart.
   const stamp = (process.env.GITHUB_RUN_ID ?? String(Date.now())).slice(-6);
   const groupName = `Pizza dos bots ${stamp}`;
-  groupId = await createBotGroup({
-    groupId: crypto.randomUUID(), name: groupName,
-    actors: await Promise.all([bruno, ana].map(({ id }) => troupe.actorFor(id))),
-  });
+  const actors = await Promise.all([bruno, ana].map(({ id }) => troupe.actorFor(id)));
+  // Kept before the group is complete, so one that fails halfway is archived too.
+  groupId = crypto.randomUUID();
+  await createBotGroup({ groupId, name: groupName, actors });
   const ctx = await browser.newContext({
     baseURL: troupe.env.baseUrl,
     recordVideo: { dir: "test-results/ambient-video", size: phone },
