@@ -152,6 +152,7 @@ Os caminhos são relativos a `src/`.
 | Diferença entre a nota e os itens lidos | `expenses/domain/receipt-review.ts` |
 | Imagem compartilhada por outro app | `shell/ui/shared-image/` e `shared/device/shared-image.ts` |
 | Convidados do grupo em uma conta nova | `expenses/domain/group-guest.ts` |
+| Devolução a um convidado que pagou a mais | `settlements/domain/guest-refund.ts` |
 | Quem paga quem | `ledger/domain/transfers.ts` |
 | Validação dos facts | `ledger/domain/fact-rules.ts` |
 | Permissões do grupo | `groups/domain/group-policy.ts` |
