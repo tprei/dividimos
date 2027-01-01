@@ -8,7 +8,13 @@ import { shortNamesIn } from "@/groups/domain/event-names";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 import { correctPayments } from "@/settlements/application/correct-payments";
-import { agreedCorrections, guestRefunds, guestSharesOf, receiverToAsk } from "@/settlements/domain/guest-refund";
+import {
+  agreedCorrections,
+  guestRefunds,
+  guestSharesOf,
+  MAX_CORRECTED_PAYMENTS,
+  receiverToAsk,
+} from "@/settlements/domain/guest-refund";
 import { personOf } from "@/settlements/domain/settlement-people";
 import { GuestCorrectionDialog } from "@/settlements/ui/pay/guest-correction-dialog";
 import { refundLinesOf, type RefundLine } from "@/settlements/ui/pay/guest-refund-copy";
@@ -145,7 +151,7 @@ export function useGuestCorrection(): GuestCorrection {
   }
 
   if (question === null) return { ask, correction: null };
-  const { lines, waitsFor } = question;
+  const { lines, waitsFor, agreed } = question;
   return {
     ask,
     correction: (
@@ -153,6 +159,7 @@ export function useGuestCorrection(): GuestCorrection {
         open={open}
         lines={lines}
         waitsFor={waitsFor?.label}
+        tooMany={agreed.changes.length > MAX_CORRECTED_PAYMENTS}
         pending={pending}
         error={error}
         onConfirm={() => void confirm(question)}

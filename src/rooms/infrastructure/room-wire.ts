@@ -45,6 +45,7 @@ const LedgerCompletionSchema = z.strictObject({
   lifecycle: z.enum(["active", "deleted"]),
   billCt: PgByteaHex,
   action: CompletionActionSchema,
+  guestBills: z.nullable(z.strictObject({ count: WireInt, changedAtSeq: WireInt })),
 }) satisfies z.ZodMiniType<RoomLedgerCompletion>;
 
 export const decodeRoomLedgerCompletion = wireDecoder(LedgerCompletionSchema);

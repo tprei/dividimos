@@ -1,5 +1,5 @@
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
-import type { RoomCompletion, RoomView } from "@/rooms/domain/room";
+import type { GuestBills, RoomCompletion, RoomView } from "@/rooms/domain/room";
 import type { RoomCompletionState } from "@/shell/ui/room-page/use-room-completion";
 import { itemizedBill } from "./bills";
 import { bia } from "./people";
@@ -50,6 +50,7 @@ export function completionOf(bill: ExpenseDetail): RoomCompletionState {
       roomId: ROOM_ID,
       selfParticipantIndex: 0,
       action: { kind: "view_expense", expenseId: bill.expense.id, groupId: bill.group.id },
+      guestBills: null,
       bill: roomBillOf(bill),
       seats: [],
     },
@@ -62,7 +63,11 @@ export function completionOf(bill: ExpenseDetail): RoomCompletionState {
 }
 
 /** The same bill on the phone of Léo, who came into the room without an account. */
-export function guestCompletionOf(bill: ExpenseDetail, kind: "claim_guest" | "unavailable"): RoomCompletionState {
+export function guestCompletionOf(
+  bill: ExpenseDetail,
+  kind: "claim_guest" | "unavailable",
+  guestBills?: GuestBills,
+): RoomCompletionState {
   const recorded = roomBillOf(bill);
   const [first, ...others] = recorded.participants;
   return {
@@ -71,6 +76,7 @@ export function guestCompletionOf(bill: ExpenseDetail, kind: "claim_guest" | "un
       roomId: ROOM_ID,
       selfParticipantIndex: first.participantIndex,
       action: { kind },
+      guestBills: guestBills ?? null,
       bill: { ...recorded, participants: [{ ...first, displayName: "Léo Andrade", isGuest: true }, ...others] },
       seats: [{ roomParticipantId: bia.id, index: first.participantIndex }],
     },

@@ -1,6 +1,11 @@
 "use client";
 
-import { correctionTitle, hasOwnReturn, type RefundLine } from "@/settlements/ui/pay/guest-refund-copy";
+import {
+  correctionTitle,
+  hasOwnReturn,
+  TOO_MANY_PAYMENTS,
+  type RefundLine,
+} from "@/settlements/ui/pay/guest-refund-copy";
 import { RefundSums } from "@/settlements/ui/pay/refund-sums";
 import { ConfirmationDialog } from "@/shared/ui/confirmation-dialog";
 
@@ -13,6 +18,8 @@ export interface GuestCorrectionDialogProps {
   lines: readonly RefundLine[];
   /** Short name of somebody else who has to give money back. The bill waits for them. */
   waitsFor?: string;
+  /** The viewer's part takes more payments than one write corrects. */
+  tooMany: boolean;
   pending: boolean;
   error: string | null;
   onConfirm: () => void;
@@ -26,6 +33,7 @@ export function GuestCorrectionDialog({
   open,
   lines,
   waitsFor,
+  tooMany,
   pending,
   error,
   onConfirm,
@@ -54,6 +62,8 @@ export function GuestCorrectionDialog({
       open={open}
       title={title}
       confirmLabel={waitsFor === undefined ? "Salvar" : CORRECT_MINE}
+      description={tooMany ? TOO_MANY_PAYMENTS : undefined}
+      confirmDisabled={tooMany}
       tone="default"
       pending={pending}
       pendingLabel={waitsFor === undefined ? "Salvando…" : CORRECTING_MINE}

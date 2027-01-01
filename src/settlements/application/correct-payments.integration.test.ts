@@ -1,5 +1,4 @@
 import "fake-indexeddb/auto";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteExpense, editExpense } from "@/expenses/application/save-expense";
 import { loadGroup } from "@/groups/application/load-group";
@@ -9,60 +8,19 @@ import { balancesOf } from "@/ledger/domain/group-balances";
 import { paymentsOf } from "@/ledger/domain/ledger-views";
 import { correctPayments } from "@/settlements/application/correct-payments";
 import { agreedCorrections, guestRefunds } from "@/settlements/domain/guest-refund";
-import type { Database } from "@/shared/backend/database";
-import { startNewSession } from "@/shared/backend/session";
 import { useAppStore } from "@/store/app-store";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { enterBrowserAs } from "@/test/e2ee-browser";
 import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { guestPays, openApp } from "@/test/hooked-browser-app";
+import { host } from "@/test/hooked-browser";
 
-type BrowserRpc = SupabaseClient<Database>["rpc"];
-type Answer = "arrives" | "request is lost" | "answer is lost";
-
-const host = vi.hoisted(
-  (): {
-    client: SupabaseClient<Database> | null;
-    offline: boolean;
-    /** Runs before the write that corrects payments, and decides what the connection does to it. */
-    onCorrection: (() => Promise<Answer>) | null;
-  } => ({ client: null, offline: false, onCorrection: null }),
-);
-
-vi.mock("@supabase/ssr", () => ({
-  createBrowserClient: () => ({
-    rpc: (...args: Parameters<BrowserRpc>) => {
-      const { client } = host;
-      if (client === null) throw new Error("the host has no session");
-      const lost = { data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 };
-      const corrects = ["correct_payments", "append_corrected_expense_version"].includes(args[0]);
-      const hook = corrects ? host.onCorrection : null;
-      const answer = (async () => {
-        if (host.offline) return lost;
-        host.onCorrection = hook === null ? host.onCorrection : null;
-        const connection = hook === null ? "arrives" : await hook();
-        if (connection === "request is lost") return lost;
-        const response = await client.rpc(...args);
-        return connection === "answer is lost" ? lost : response;
-      })();
-      return Object.assign(answer, { abortSignal: () => answer });
-    },
-  }),
-}));
-
-async function openApp(actor: E2eeActor, groupId: string): Promise<void> {
-  startNewSession();
-  host.client = actor.client;
-  await enterBrowserAs(actor);
-  await loadGroup(groupId);
-}
-
-const guestPays = (groupId: string, guestId: string, toUserId: string, amountCents: number) => {
-  const paid = payment({ groupId, fromKind: "guest", fromId: guestId, toUserId, amountCents });
-  return { ...paid, operationId: paid.settlementId, allowOverpay: true };
-};
+vi.mock("@supabase/ssr", async () => {
+  const { hookedBrowserClient } = await import("@/test/hooked-browser");
+  return { createBrowserClient: hookedBrowserClient };
+});
 
 /** João, a guest, owes R$ 80,00 of a R$ 100,00 bill and paid it. Ana is about to lower his part to R$ 30,00. */
 async function guestWhoPaid(paid: readonly number[] = [8000]) {
@@ -141,7 +99,7 @@ async function guestWhoPaid(paid: readonly number[] = [8000]) {
 
 beforeEach(() => {
   host.offline = false;
-  host.onCorrection = null;
+  host.onWrite = null;
 });
 
 describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid", () => {
@@ -161,7 +119,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
   ])("changes nothing when the app closes before %s and the bill got there", async (_name, paid) => {
     const { guestId, lowerTheBill, reopenApp, shown } = await guestWhoPaid(paid);
     const before = { payments: paid.map((cents) => [guestId, cents]), part: 8000, owes: 0 };
-    host.onCorrection = async () => "request is lost";
+    host.onWrite = async () => "request is lost";
     await expect(lowerTheBill()).rejects.toMatchObject({ code: "network" });
     await reopenApp();
     expect(await shown()).toEqual(before);
@@ -173,7 +131,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
   ])("keeps all of it when the app closes before the answer came, with %s", async (_name, paid) => {
     const { guestId, lowerTheBill, reopenApp, shown } = await guestWhoPaid(paid);
     const after = { payments: [[guestId, 3000]], part: 3000, owes: 0 };
-    host.onCorrection = async () => "answer is lost";
+    host.onWrite = async () => "answer is lost";
     await expect(lowerTheBill()).rejects.toMatchObject({ code: "network" });
     expect(await shown()).toEqual(after);
     await lowerTheBill();
@@ -184,7 +142,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("goes through once the connection is back", async () => {
     const { guestId, lowerTheBill, shown } = await guestWhoPaid();
-    host.onCorrection = async () => "request is lost";
+    host.onWrite = async () => "request is lost";
     await expect(lowerTheBill()).rejects.toMatchObject({ code: "network" });
     host.offline = true;
     await expect(lowerTheBill()).rejects.toMatchObject({ code: "network" });
@@ -196,7 +154,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("does the same when the bill is deleted", async () => {
     const { guestId, deleteTheBill, reopenApp, shown } = await guestWhoPaid([4000, 4000]);
-    host.onCorrection = async () => "request is lost";
+    host.onWrite = async () => "request is lost";
     await expect(deleteTheBill()).rejects.toMatchObject({ code: "network" });
     await reopenApp();
     expect(await shown()).toMatchObject({ payments: [4000, 4000].map((cents) => [guestId, cents]), part: 8000 });
@@ -213,7 +171,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("goes on by itself when what landed meanwhile changes nobody's money back", async () => {
     const { ana, anaActor, groupId, guestId, lowerTheBill, shown } = await guestWhoPaid();
-    host.onCorrection = async () => {
+    host.onWrite = async () => {
       await anaActor.createExpense(splitExpense(groupId, [ana.id], [900]));
       return "arrives";
     };
@@ -232,7 +190,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
       return "arrives" as const;
     };
     if (before) await addDinner();
-    else host.onCorrection = addDinner;
+    else host.onWrite = addDinner;
     await expect(lowerTheBill()).rejects.toMatchObject({ code: "refund_changed" });
     expect(await shown()).toEqual({ payments: [[guestId, 8000]], part: 8000, owes: 4000 });
 
@@ -242,7 +200,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("asks again when the guest claimed meanwhile, and then somebody with an account can be owed", async () => {
     const { joao, claimGuest, lowerTheBill, lowerTheBillAgain, shown, shownToJoao } = await guestWhoPaid();
-    host.onCorrection = async () => {
+    host.onWrite = async () => {
       await claimGuest();
       return "arrives";
     };
@@ -257,7 +215,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("changes nothing and says why when they claimed and left the group", async () => {
     const { joao, joaoActor, groupId, claimGuest, lowerTheBill, lowerTheBillAgain, shown } = await guestWhoPaid();
-    host.onCorrection = async () => {
+    host.onWrite = async () => {
       await claimGuest();
       expect((await joaoActor.client.rpc("leave_group", { p_group_id: groupId })).error).toBeNull();
       return "arrives";
@@ -269,7 +227,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("changes nothing when another phone corrected the payment first", async () => {
     const { ana, anaActor, groupId, guestId, lowerTheBill, shown } = await guestWhoPaid();
-    host.onCorrection = async () => {
+    host.onWrite = async () => {
       const [{ id }] = paymentsOf(await anaActor.sync(groupId));
       await anaActor.voidSettlement({ groupId, settlementId: id });
       await anaActor.recordSettlement(guestPays(groupId, guestId, ana.id, 7000));
@@ -281,7 +239,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("changes nothing when another phone changed the bill first", async () => {
     const { anaActor, bill, guestId, lowerTheBill, shown } = await guestWhoPaid();
-    host.onCorrection = async () => {
+    host.onWrite = async () => {
       await anaActor.editExpense({ ...bill, expectedVersionNo: 1, header: { ...bill.header, title: "Jantar" } });
       return "arrives";
     };
@@ -291,7 +249,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
 
   it("doesn't take the same bill saved on another phone, with another refund, for its own", async () => {
     const { ana, anaActor, bill, groupId, guestId, lower, lowerTheBill, shown } = await guestWhoPaid();
-    host.onCorrection = async () => {
+    host.onWrite = async () => {
       const [{ id }] = paymentsOf(await anaActor.sync(groupId));
       await anaActor.voidSettlement({ groupId, settlementId: id });
       await anaActor.recordSettlement(guestPays(groupId, guestId, ana.id, 2000));
@@ -368,7 +326,7 @@ describe.skipIf(!isIntegrationTestReady)("lowering a bill a guest already paid",
         const biasFirst = refundsFor(bia.id);
         expect(biasFirst).toMatchObject([{ returns: [{ receiverId: bia.id, cents: 5000 }, { cents: 3000 }] }]);
         const [anas] = paymentsOf(await anaActor.sync(groupId)).filter(({ toUserId }) => toUserId === ana.id);
-        host.onCorrection = async () => {
+        host.onWrite = async () => {
           await anaActor.voidSettlement({ groupId, settlementId: anas.id });
           return "arrives";
         };

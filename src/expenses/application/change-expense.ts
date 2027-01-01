@@ -6,12 +6,9 @@ import {
   expenseVersionCandidate,
   type ExpenseDispatch,
 } from "@/expenses/application/append-expense";
+import { savedEditIn } from "@/expenses/application/saved-edit";
 import { loadExpenseHistory } from "@/ledger/application/load-ledger";
-import {
-  MAX_CORRECTION_TRIES,
-  prepareCorrections,
-  type PreparedCorrections,
-} from "@/ledger/application/prepare-corrections";
+import { prepareCorrections, type PreparedCorrections } from "@/ledger/application/prepare-corrections";
 import {
   type EditIntent,
   type DeleteIntent,
@@ -20,7 +17,7 @@ import {
   isEpochRefusal,
   assertIntentScope,
 } from "@/ledger/application/write-intent";
-import { decodeMoneyV1, encodeContent, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
+import { decodeMoneyV1, encodeMoneyV1 } from "@/ledger/domain/fact-codec";
 import type { MoneyV1, ExpenseContent, DecryptedExpenseVersion } from "@/ledger/domain/facts";
 import type { GroupLedgerState, ExpenseCurrentVersion } from "@/ledger/domain/fold";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/ledger/infrastructure/fact-envelope";
@@ -39,9 +36,12 @@ import {
   assertConfirmed,
   accountOrThrow,
   assertValid,
+  MAX_LEDGER_TRIES,
 } from "@/ledger/application/append-fact";
 import { buildFactPayloads } from "@/ledger/domain/build-facts";
+import { guestIdsOf } from "@/ledger/domain/fact-rules";
 import { checkNewExpenseVersion } from "@/ledger/domain/new-fact-rules";
+import type { AgreedCorrections } from "@/ledger/domain/settlement-record";
 
 function currentEntry(
   state: GroupLedgerState,
@@ -183,14 +183,29 @@ async function sendExpenseIntent(
       // Corrections go against one exact ledger, so any fact that landed meanwhile refuses them. They are sealed again
       // on the new one, which fails before anything is sent when the bill or what goes back to a guest changed.
       const ledgerMoved = error instanceof RequestError && error.code === "stale_version" && refused?.corrections;
-      if (!ledgerMoved || tries === MAX_CORRECTION_TRIES) throw error;
+      if (!ledgerMoved) throw error;
+      // A `stale_version` here would wait for a newer version of the bill, and there may be none.
+      if (tries === MAX_LEDGER_TRIES) throw new RequestError("refund_changed", { cause: error });
     }
   }
 }
 
-function correctionsOf(intent: ExpenseIntent, state: GroupLedgerState): Promise<PreparedCorrections> | null {
-  if (intent.kind === "restore_expense" || intent.corrections === null) return null;
-  return prepareCorrections(state, intent.corrections);
+const NO_CORRECTIONS: AgreedCorrections = { changes: [], shown: "", holdOn: () => true };
+
+/** A payment that lands before the save could leave a guest with money to receive, so the bill goes on one exact ledger. */
+function listsOpenGuest(state: GroupLedgerState, moneys: readonly (MoneyV1 | undefined)[]): boolean {
+  return moneys.some((money) => money !== undefined && guestIdsOf(money).some((id) => !state.guestClaims.has(id)));
+}
+
+function correctionsOf(
+  intent: ExpenseIntent,
+  base: ExpenseBase,
+  state: GroupLedgerState,
+): Promise<PreparedCorrections> | null {
+  if (intent.kind === "restore_expense") return null;
+  if (intent.corrections !== null) return prepareCorrections(state, intent.corrections);
+  const before = state.expenses.get(intent.targetId)?.current?.money;
+  return listsOpenGuest(state, [before, base.money]) ? prepareCorrections(state, NO_CORRECTIONS) : null;
 }
 
 async function sendExpense(
@@ -255,7 +270,7 @@ function dispatchExpense(intent: ExpenseIntent, frozen: FrozenExpense): Promise<
 }
 
 async function resealExpense(intent: ExpenseIntent, frozen: FrozenExpense, state: GroupLedgerState): Promise<void> {
-  const corrections = await correctionsOf(intent, state);
+  const corrections = await correctionsOf(intent, frozen.base, state);
   const { candidate, sealed } = await sealExpense(intent, frozen.base, corrections?.state ?? state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: frozen.base.expectedVersionNo });
   frozen.candidate = candidate;
@@ -320,23 +335,10 @@ function holdsOnlySavesOf(
 async function landedEdit(
   intent: EditIntent,
   state: GroupLedgerState,
-  { header, payload }: EditIntent["snapshot"],
+  snapshot: EditIntent["snapshot"],
 ): Promise<ExpenseAppendAck | null> {
   if (intent.corrections !== null) return null;
-  const { current, lastVersionNo } = currentEntry(state, intent.targetId);
-  if (current.lifecycle !== "active" || current.authorId !== accountOrThrow().userId) return null;
-  const built = buildFactPayloads({
-    header,
-    payload,
-    assignmentRoomId: current.money.assignmentRoomId,
-    mintGuestId: () => crypto.randomUUID(),
-  });
-  if (!built.ok || encodeMoneyV1(built.value.money) !== current.moneyJson) return null;
-  const stored = (await readCachedContents([intent.targetId])).get(intent.targetId)?.get(lastVersionNo);
-  if (stored === undefined || encodeContent(stored) !== encodeContent(built.value.content)) return null;
-  const occupant = state.expenses.get(intent.targetId)?.versions.find((version) => version.versionNo === lastVersionNo);
-  if (occupant === undefined) return null;
-  return { expenseId: intent.targetId, versionNo: lastVersionNo, ledgerVersion: occupant.seq, eventId: null };
+  return savedEditIn(state, intent.targetId, snapshot);
 }
 
 async function freezeExpense(
@@ -344,7 +346,7 @@ async function freezeExpense(
   base: ExpenseBase,
   state: GroupLedgerState,
 ): Promise<FrozenExpense> {
-  const corrections = await correctionsOf(intent, state);
+  const corrections = await correctionsOf(intent, base, state);
   const { candidate, sealed } = await sealExpense(intent, base, corrections?.state ?? state);
   const args = expenseVersionArgs(sealed, { expectedVersionNo: base.expectedVersionNo });
   const dispatch = await prepareExpenseDispatch({

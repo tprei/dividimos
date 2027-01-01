@@ -1,6 +1,11 @@
 import type { DivisionMethod, ExpensePayload, ExpenseHeader, ExpenseType } from "@/ledger/domain/expense-record";
 import type { Person } from "@/people/domain/person";
 
+export interface SentEdit {
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+}
+
 export interface DraftHeader {
   id: string;
   groupId: string;
@@ -18,6 +23,8 @@ export interface DraftHeader {
   /** The version an edit started from. Only a draft that changes a recorded bill has one. */
   recordedVersionNo?: number;
   recordedContents?: string;
+  /** The edit last sent from this draft, until its answer comes. */
+  sentEdit?: SentEdit;
 }
 
 /** An edit left open is never the start of a new bill. */

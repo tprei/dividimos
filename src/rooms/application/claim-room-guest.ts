@@ -15,7 +15,7 @@ import { currentSession } from "@/shared/backend/session";
 import { fromPgBytea } from "@/shared/kernel/bytes";
 import { RequestError, logSyncFailure } from "@/shared/kernel/request-error";
 
-export async function claimRoomGuest(roomId: string): Promise<MutationAck> {
+export async function claimRoomGuest(roomId: string, shownAtSeq: number): Promise<MutationAck> {
   const session = currentSession();
   const memberToken = getRoomMemberToken(roomId);
   if (!memberToken) throw new RequestError("invalid_token");
@@ -30,13 +30,19 @@ export async function claimRoomGuest(roomId: string): Promise<MutationAck> {
       {
         p_room_id: roomId,
         p_member_token: memberToken,
+        p_shown_at_seq: shownAtSeq,
       },
       decodeRoomLedgerGuestRedeem,
     );
-  const { ack, keyring } = await redeem().catch((error: unknown) => {
-    if (!mayBeLostResponse(error)) throw error;
-    return redeem();
-  });
+  const { ack, keyring } = await redeem()
+    .catch((error: unknown) => {
+      if (!mayBeLostResponse(error)) throw error;
+      return redeem();
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof RequestError) || error.code !== "stale_version") throw error;
+      throw new RequestError("refund_changed", { cause: error });
+    });
   if (!session.isCurrent()) return ack;
   if (keyring?.groupId === ack.groupId) {
     await adoptGroupKeyring(keyring, () =>

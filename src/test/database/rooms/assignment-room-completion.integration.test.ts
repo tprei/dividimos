@@ -69,6 +69,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room completion",
     const anonymous = actorRpcValue(
       await anon.rpc("get_assignment_room_ledger_completion", {
         p_room_id: roomId,
+        p_completion_version: 2,
         p_member_token: guest.memberToken,
       }),
       decodeRoomLedgerCompletion,

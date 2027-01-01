@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { useRouter } from "next/navigation";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 import { useDraftStore } from "@/expenses/application/draft-store";
@@ -16,6 +16,7 @@ import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardSelection } from "./use-wizard-selection";
 import type { WizardGroupContext } from "./use-wizard-group-context";
 import type { WizardConflict } from "./use-wizard-conflict";
+import { settleSentEdit } from "./settle-sent-edit";
 
 interface UseWizardSubmitCloseInput {
   router: ReturnType<typeof useRouter>;
@@ -54,8 +55,11 @@ export function useWizardSubmitClose({
   });
 
   const { ask: askToCorrect, correction } = useGuestCorrection();
-  const save = () => {
-    if (!me) return;
+  const [checking, setChecking] = useState(false);
+  const checkingRef = useRef(false);
+  const busy = submitting || checking;
+  const save = async () => {
+    if (!me || checkingRef.current) return;
     const send = (corrections?: AgreedCorrections) =>
       submit(() => planGroup({ meId: me.id, defaultGroupName }), corrections);
     const readBill = () => {
@@ -67,12 +71,22 @@ export function useWizardSubmitClose({
       return {
         groupId,
         expenseId,
-        versionNo: effectiveBaseVersionNo ?? recordedVersionNo,
+        versionNo: recordedVersionNo ?? effectiveBaseVersionNo ?? undefined,
         ...built.value,
         save: send,
         onOtherVersion: () => void handleStaleVersion(),
       };
     };
+    if (activeEditId !== null && useDraftStore.getState().expense?.sentEdit !== undefined) {
+      checkingRef.current = true;
+      setChecking(true);
+      const settled = await settleSentEdit(router);
+      // The bill is opening, so the button stays busy.
+      if (settled === "leave") return;
+      checkingRef.current = false;
+      setChecking(false);
+      if (settled === "stay") return;
+    }
     if (!askToCorrect(readBill)) void send();
   };
 
@@ -90,10 +104,10 @@ export function useWizardSubmitClose({
   };
   const goBack = () => {
     if (saved) openSaved();
-    else if (canGoBack && !submitting && !pendingSave) dispatch({ type: "back" });
+    else if (canGoBack && !busy && !pendingSave) dispatch({ type: "back" });
     else requestClose();
   };
   useBackHandler(!scanning && !asksRoomGroupFirst, goBack);
 
-  return { submitting, openingRecorded, save, correction, closeHref, requestClose, openSaved };
+  return { submitting: busy, openingRecorded, save, correction, closeHref, requestClose, openSaved };
 }

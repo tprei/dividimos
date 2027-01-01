@@ -203,6 +203,24 @@ describe("saving a bill that guests already paid", () => {
     expect(amountOf("Pagamento fica em")).toMatch(/40,00/);
   });
 
+  it.each([
+    [200, false],
+    [201, true],
+  ])("takes the refund of %i payments in one write only up to the server's limit", async (count, locked) => {
+    // João paid his R$ 50,00 in one centavo payments, and this bill no longer asks anything of him.
+    const oneCent = Array.from({ length: count }, (_, place) => ({
+      ...paid("joao", me.id, 1),
+      id: `cent-${place}`,
+    }));
+    publish(oneCent);
+    await saveWith({ joao: 0 });
+    const dialog = await dialogNamed(/^João já pagou/);
+    const save = dialog.getByRole("button", { name: "Salvar" });
+    const why = "São pagamentos demais pra corrigir de uma vez. Desfaça alguns deles antes.";
+    expect(save.hasAttribute("disabled")).toBe(locked);
+    expect(dialog.queryByText(why) !== null).toBe(locked);
+  });
+
   describe("when somebody else also received the money", () => {
     const biggerRefund = { joao: 1000 };
 
