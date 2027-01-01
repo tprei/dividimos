@@ -12,17 +12,11 @@ import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
 
 const mocks = vi.hoisted(() => ({ createRoom: vi.fn(), scanReceipt: vi.fn() }));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}));
 vi.mock("@/rooms/application/open-room", () => ({ createRoom: mocks.createRoom }));
 vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   ...(await importOriginal<typeof ScanReceiptModule>()),
   scanReceipt: mocks.scanReceipt,
 }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const receipt: ScannedReceipt = {
   merchant: "Bar do Tião",
@@ -33,8 +27,6 @@ const receipt: ScannedReceipt = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   mocks.createRoom.mockRejectedValue(new RequestError("network"));
   mocks.scanReceipt.mockResolvedValue(receipt);
   useDraftStore.getState().reset();

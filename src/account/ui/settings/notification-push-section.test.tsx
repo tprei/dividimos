@@ -19,7 +19,6 @@ const SUBSCRIBED: UsePushNotificationsReturn = {
 };
 
 beforeEach(() => {
-  localStorage.clear();
   useAppStore.setState({
     me: {
       id: "u1",

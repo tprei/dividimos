@@ -6,19 +6,9 @@ import { useAppStore } from "@/store/app-store";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
+import { router } from "@/test/next-navigation";
 
-const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  search: new URLSearchParams(),
-  createExpense: vi.fn(),
-  createExpenseWithGroup: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), createExpenseWithGroup: vi.fn() }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
@@ -33,7 +23,6 @@ vi.mock("@/groups/application/start-direct-message", () => ({
   startDirectMessage: vi.fn(),
 }));
 vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const bob = namedMember("user-2", "accepted", "Bob Reis");
@@ -44,9 +33,6 @@ const nameField = () => screen.findByRole("textbox", { name: "Nome da conta" });
 const amountField = () => screen.getByRole("textbox", { name: "Valor total" });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
-  mocks.search = new URLSearchParams();
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
   mocks.createExpenseWithGroup.mockResolvedValue({ groupId: "g2", ledgerVersion: 1, eventId: 1, expenseId: "exp-2" });
   useDraftStore.getState().reset();
@@ -97,7 +83,7 @@ describe("a new bill", () => {
         splitMethod: "equal",
       },
     });
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/app/bill/exp-1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1"));
   });
 
   it("shows the bill loading, and never what was typed here as saved, when it was already recorded", async () => {
@@ -111,7 +97,7 @@ describe("a new bill", () => {
 
     expect(await screen.findByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
     expect(screen.queryByText("Conta salva")).not.toBeInTheDocument();
-    expect(mocks.replace).toHaveBeenCalledWith("/app/bill/exp-1");
+    expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
   });
 
   it("goes back to the first question when the draft is discarded while it is being saved", async () => {
@@ -152,7 +138,7 @@ describe("a new bill", () => {
     await user.click(button("Voltar"));
     expect(await nameField()).toHaveValue("Churrasco");
     expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("offers a single way back out of the voice entry reopened from a finished bill", async () => {
@@ -161,7 +147,7 @@ describe("a new bill", () => {
     draft.createExpense("Churrasco", "single_amount", undefined, "g1");
     draft.updateExpense({ totalAmountInput: 18600 });
     draft.replacePeople("g1", { participants: [me, bob.user, carla.user] });
-    mocks.search = new URLSearchParams("resume=1");
+    window.history.replaceState(null, "", "?resume=1");
     const user = userEvent.setup();
     render(<NewBillPage />);
     await user.click(await screen.findByRole("button", { name: /^Com Viagem/ }));
@@ -172,7 +158,7 @@ describe("a new bill", () => {
   });
 
   it("skips the question of who when it starts from a group", async () => {
-    mocks.search = new URLSearchParams("groupId=g1");
+    window.history.replaceState(null, "", "?groupId=g1");
     const user = userEvent.setup();
     render(<NewBillPage />);
     await answerWhat(user, "Mercado", "30");
@@ -201,7 +187,7 @@ describe("a new bill", () => {
     const davi = namedMember("user-4", "accepted", "Davi Prado");
     const elis = namedMember("user-5", "accepted", "Elis Moura");
     useAppStore.setState({ groups: { g1: snapshot("g1", { members: [alice, bob, carla, davi, elis] }) } });
-    mocks.search = new URLSearchParams("groupId=g1");
+    window.history.replaceState(null, "", "?groupId=g1");
     const user = userEvent.setup();
     render(<NewBillPage />);
     await answerWhat(user, "Mercado da praia", "287,35");
@@ -263,7 +249,7 @@ describe("a new bill", () => {
 
     expect(await screen.findByRole("list", { name: "Convidados" })).toHaveTextContent(/Mari.*parte de R\$\s30,00/);
     expect(mocks.createExpenseWithGroup).toHaveBeenCalledTimes(1);
-    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
 
@@ -309,7 +295,7 @@ describe("a draft left from another visit", () => {
     await user.click(button("Fechar"));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Só «Aluguel» fica no rascunho.");
     await user.click(button("Sair"));
-    expect(mocks.push).toHaveBeenCalledWith("/app");
+    expect(router.push).toHaveBeenCalledWith("/app");
     expect(useDraftStore.getState().expense?.title).toBe("Aluguel");
   });
 });

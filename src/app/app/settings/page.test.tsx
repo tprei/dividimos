@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import toast from "react-hot-toast";
 import type { NotificationPreferences } from "@/people/domain/notification-preferences";
 import type { Me } from "@/people/domain/person";
 import type { PushPermission } from "@/notifications/application/push-state";
@@ -42,14 +43,6 @@ const mockUseWebPushPreview = vi.fn<() => WebPushPreviewControl>(() => ({
   setEnabled: vi.fn(),
 }));
 
-const mockRouterReplace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    replace: mockRouterReplace,
-  }),
-  useSearchParams: () => new URLSearchParams(),
-}));
-
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 
 vi.mock("@/account/application/delete-account", () => ({
@@ -72,14 +65,7 @@ const { updateProfileMock } = vi.hoisted(() => ({
 vi.mock("@/account/application/update-profile", () => ({
   updateProfile: updateProfileMock,
 }));
-
-const mockToastError = vi.fn();
-vi.mock("react-hot-toast", () => ({
-  default: {
-    error: (msg: string) => mockToastError(msg),
-    success: vi.fn(),
-  },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/notifications/ui/use-push-notifications", () => ({
   usePushNotifications: () => mockPushState,
@@ -114,6 +100,7 @@ vi.mock("@/shared/ui/select-field", () => ({
 import SettingsPage from "./page";
 import { readConfirmationPreferences } from "@/expenses/infrastructure/confirmation-preferences";
 import { startNewSession } from "@/shared/backend/session";
+import { router } from "@/test/next-navigation";
 
 function makeMe(id: string, prefs?: NotificationPreferences): Me {
   return {
@@ -168,7 +155,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
     await waitFor(() => {
-      expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
+      expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
     });
   });
 
@@ -217,7 +204,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }));
     fireEvent.click(screen.getByRole("button", { name: "Excluir mesmo assim" }));
 
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(deleteAccount).toHaveBeenCalledTimes(1);
     expect(previewAccountDeletion).toHaveBeenCalledWith("user-a");
     expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
@@ -232,7 +219,7 @@ describe("SettingsPage", () => {
     fireEvent.click(await screen.findByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledWith("user-a");
     expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
   });
@@ -251,7 +238,7 @@ describe("SettingsPage", () => {
 
     vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledTimes(2);
   });
 
@@ -267,7 +254,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
     fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
     expect(deleteAccount).toHaveBeenCalledTimes(2);
   });
@@ -287,13 +274,12 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Excluindo sua conta…")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
     expect(deleteAccount).toHaveBeenCalledTimes(2);
   });
 
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
   });
 
@@ -325,7 +311,7 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
     await waitFor(() => expect(previewAccountDeletion).toHaveBeenCalledWith("user-b"));
-    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
   });
 
   it("erases only the confirmed owner and never routes B's screen", async () => {
@@ -345,7 +331,7 @@ describe("SettingsPage", () => {
     flight.resolve({ ok: true, userId: "user-a" });
     await act(async () => {});
 
-    expect(mockRouterReplace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1");
+    expect(router.replace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1");
   });
 
   it("logs a partial wipe it no longer owns instead of routing B", async () => {
@@ -365,7 +351,7 @@ describe("SettingsPage", () => {
     flight.reject(new AccountLocalWipeError([]));
     await act(async () => {});
 
-    expect(mockRouterReplace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
+    expect(router.replace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
     expect(consoleError).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });
@@ -413,8 +399,6 @@ describe("SettingsPage", () => {
 
 describe("SettingsPage confirmations", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     useAppStore.getState().reset();
   });
 
@@ -450,7 +434,6 @@ describe("SettingsPage confirmations", () => {
 
 describe("SettingsPage notification deltas", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
     updateProfileMock.mockImplementation(makeServerMerge());
   });
@@ -548,7 +531,7 @@ describe("SettingsPage notification deltas", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Contas" }));
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
 
     expect(useAppStore.getState().me?.notificationPreferences?.expenses).toBe(true);
@@ -574,7 +557,7 @@ describe("SettingsPage notification deltas", () => {
     await waitFor(() => {
       expect(updateProfileMock).toHaveBeenCalledTimes(2);
     });
-    expect(mockToastError).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(updateProfileMock.mock.calls[1][0]).toEqual({
       notificationPreferences: { expenses: true },
     });
@@ -601,7 +584,7 @@ describe("SettingsPage notification deltas", () => {
 
     firstDeferred.resolve(makeMe("user-a", { expenses: false }));
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
     expect(updateProfileMock).toHaveBeenCalledTimes(2);
     expect(useAppStore.getState().me?.notificationPreferences?.expenses).toBe(true);
@@ -622,7 +605,6 @@ describe("SettingsPage browser notification previews", () => {
   };
 
   beforeEach(() => {
-    setEnabled.mockClear();
     useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
   });
 
@@ -706,7 +688,6 @@ describe("SettingsPage browser notification previews", () => {
 
 describe("SettingsPage notifications on this device", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
   });
 
@@ -746,7 +727,6 @@ describe("SettingsPage notifications on this device", () => {
 
 describe("SettingsPage account", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.getState().reset();
   });
 

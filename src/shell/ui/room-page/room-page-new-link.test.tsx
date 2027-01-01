@@ -87,8 +87,6 @@ function openChannel() {
   };
   return channel;
 }
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => ({
     rpc: answer,
@@ -271,7 +269,6 @@ async function seeTheRemoval() {
 describe("a new link to the room already on screen", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    localStorage.clear();
     rememberRoomGuide("host");
     resetRoomRuntime();
     useAppStore.setState({ me: null });

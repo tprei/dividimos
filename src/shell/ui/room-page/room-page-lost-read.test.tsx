@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createClient } from "@supabase/supabase-js";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type * as FinalizeRoomModule from "@/rooms/application/finalize-room";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import { useRoomStore } from "@/rooms/application/room-store";
@@ -71,8 +71,6 @@ async function answer(name: string) {
       throw new Error(`unexpected rpc ${name}`);
   }
 }
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/rooms/application/finalize-room", async (importOriginal) => ({
   ...(await importOriginal<typeof FinalizeRoomModule>()),
   finalizeRoom: mocks.finalize,
@@ -225,7 +223,6 @@ function expectTheWholeBill() {
 describe("a host whose read of the room was lost", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    localStorage.clear();
     resetRoomRuntime();
     mocks.finalize.mockReset().mockReturnValue(Promise.withResolvers<never>().promise);
     Object.assign(server, {
@@ -254,8 +251,6 @@ describe("a host whose read of the room was lost", () => {
     writeCredentials(ROOM_ID, { roomKey: toBase64Url(ROOM_KEY) });
     await seedRoom();
   });
-
-  afterEach(cleanup);
 
   it("is live again after the next read shows what a guest picked", async () => {
     openRoom();

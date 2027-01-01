@@ -49,13 +49,11 @@ const sampleOcrResult: ScannedReceipt = {
 
 describe("scan-replacement & scan-commit", () => {
   beforeEach(() => {
-    localStorage.clear();
     useDraftStore.getState().reset();
     useDraftStore.setState({ currentUser: userAlice });
   });
 
   afterEach(() => {
-    localStorage.clear();
     useDraftStore.getState().reset();
     useDraftStore.setState({ currentUser: null });
   });

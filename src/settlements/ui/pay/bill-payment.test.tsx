@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   loadExpense: vi.fn(),
 }));
 
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
+vi.mock("react-hot-toast");
 vi.mock("@/settlements/application/save-payment", () => ({ recordSettlement: mocks.recordSettlement }));
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -28,13 +28,6 @@ vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
 }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
 vi.mock("@/shared/ui/animated-checkmark", () => ({ AnimatedCheckmark: () => null }));
 vi.mock("@/shared/ui/celebration", () => ({ Celebration: () => null, preloadCelebration: () => undefined }));
 
@@ -176,7 +169,6 @@ async function openPayment(openCents = 10000) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   mocks.recordSettlement.mockResolvedValue({ eventId: 1 });
   mocks.openPixCode.mockResolvedValue((cents: number) => `br-code-${cents}`);

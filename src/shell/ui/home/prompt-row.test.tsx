@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import toast from "react-hot-toast";
 import type { UsePushNotificationsReturn } from "@/notifications/ui/use-push-notifications";
 import { InstallPrompt } from "@/shell/ui/frame/install-prompt";
 import type { Me } from "@/people/domain/person";
@@ -8,12 +9,12 @@ import { PushFailure } from "@/shared/kernel/push-failure";
 import { useAppStore } from "@/store/app-store";
 import { PromptRow } from "./prompt-row";
 
-const mocks = vi.hoisted(() => ({ push: vi.fn(), toastSuccess: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("@/notifications/ui/use-push-notifications", () => ({
   usePushNotifications: mocks.push,
   isPushUnasked: () => true,
 }));
-vi.mock("react-hot-toast", () => ({ default: { success: mocks.toastSuccess, error: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const subscribe = vi.fn<() => Promise<void>>();
 const NOT_ASKED: UsePushNotificationsReturn = {
@@ -65,8 +66,6 @@ const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   signIn("u1");
   window.__pwaInstallPrompt = null;
   mocks.push.mockReturnValue(NOT_ASKED);
@@ -100,7 +99,7 @@ describe("PromptRow", () => {
     mocks.push.mockReturnValue(SUBSCRIBED);
     rerender(<PromptRow />);
 
-    expect(mocks.toastSuccess).toHaveBeenCalledExactlyOnceWith("Notificações ativadas");
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Notificações ativadas");
     expect(screen.queryByText("Saiba na hora quando entrar conta nova")).not.toBeInTheDocument();
   });
 

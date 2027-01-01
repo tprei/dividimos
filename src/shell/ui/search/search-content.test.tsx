@@ -110,7 +110,6 @@ describe("SearchContent", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
     useAppStore.setState({ bootstrapStatus: "ready" });
-    vi.clearAllMocks();
   });
 
   it("keeps recent groups reachable before typing and after clearing", () => {

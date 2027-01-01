@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   clearAllClaimTokens,
   clearClaimToken,
@@ -25,10 +25,6 @@ describe("claim-token-cache", () => {
   const guestId = "guest-1";
   const owner = "user-a";
   const tokenOf = (id: string, ownerId = owner) => readClaimTokenEntry(id, ownerId)?.token ?? null;
-
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
 
   it("round-trips a token per guest", () => {
     expect(tokenOf(guestId)).toBeNull();

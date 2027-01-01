@@ -24,8 +24,6 @@ const ROOM_ID = "00000000-0000-4000-8000-0000000000AA";
 beforeEach(() => {
   mocks.gate.mockReset();
   mocks.gate.mockReturnValue({ compatible: true });
-  mocks.notFound.mockClear();
-  mocks.redirect.mockClear();
 });
 
 describe("/room/[roomId]", () => {

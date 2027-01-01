@@ -20,15 +20,9 @@ import { rpc } from "@/shared/backend/rpc";
 import type { SealedGroupLedgerMetadata } from "@/groups/infrastructure/group-metadata-wire";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { GroupDetailContent } from "./group-detail-content";
-
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => router,
-  usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
-}));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const GROUP_ID = uuid(2, 1);
 const PATIENCE = { timeout: 15_000 };

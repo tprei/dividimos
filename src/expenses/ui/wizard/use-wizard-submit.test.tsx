@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import toast from "react-hot-toast";
 import { useDraftStore } from "@/expenses/application/draft-store";
+import { useKeyStore } from "@/keys/application/keys-store";
 import { useAppStore } from "@/store/app-store";
 import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import { planGroup, useWizardSubmit, type SavedBill } from "./use-wizard-submit";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { startNewSession } from "@/shared/backend/session";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 const { mockCreateExpense, mockCreateFirstGroupExpense, mockEditExpense } = vi.hoisted(() => ({
   mockCreateExpense: vi.fn(),
@@ -27,31 +29,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   isExpenseRecorded: mockIsExpenseRecorded,
 }));
 
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newEditIntent: ({
-    groupId,
-    expenseId,
-    expectedVersionNo,
-    header,
-    payload,
-    corrections,
-  }: {
-    groupId: string;
-    expenseId: string;
-    expectedVersionNo: number;
-    header: unknown;
-    payload: unknown;
-    corrections?: unknown;
-  }) => ({
-    kind: "edit_expense",
-    groupId,
-    targetId: expenseId,
-    snapshot: { expectedVersionNo, header, payload },
-    corrections,
-  }),
-}));
-
 vi.mock("@/groups/application/start-direct-message", () => ({
   startDirectMessage: mockGetOrCreateDm,
 }));
@@ -63,18 +40,7 @@ vi.mock("@/expenses/application/create-expense-with-group", () => ({
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
 
-const mockToast = vi.hoisted(() =>
-  Object.assign(vi.fn(), {
-    error: vi.fn(),
-    custom: vi.fn(),
-    dismiss: vi.fn(),
-    success: vi.fn(),
-  }),
-);
-
-vi.mock("react-hot-toast", () => ({
-  default: mockToast,
-}));
+vi.mock("react-hot-toast");
 
 const meAlice: Me = {
   id: userAlice.id,
@@ -99,16 +65,38 @@ function setupValidSingleExpense(expenseId?: string) {
   store.setOccurredOn("2026-09-06");
 }
 
+type Plan = Parameters<ReturnType<typeof useWizardSubmit>["submit"]>[0];
+const toGroup: Plan = async () => ({ kind: "existing", groupId: "group-1" });
+
 describe("useWizardSubmit", () => {
   const router = { replace: vi.fn() };
   const onStaleVersion = vi.fn();
   const onSaved = vi.fn<(bill: SavedBill) => void>();
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
+  type Edit = { expenseId: string; expectedVersionNo: number | null };
+
+  function renderSubmit(edit?: Edit) {
+    const { result } = renderHook(() =>
+      useWizardSubmit({
+        router,
+        editExpenseId: edit?.expenseId ?? null,
+        expectedVersionNo: edit?.expectedVersionNo ?? null,
+        onStaleVersion,
+        onSaved,
+      }),
+    );
+    return result;
+  }
+
+  function openSubmit(edit?: Edit) {
+    const result = renderSubmit(edit);
+    return (plan: Plan = toGroup) => act(() => result.current.submit(plan));
+  }
+
+  beforeEach(async () => {
     useDraftStore.getState().reset();
     useAppStore.setState({ me: meAlice });
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(userAlice.id));
   });
 
   it("create path calls createExpense with payload from buildExpensePayload and resets store", async () => {
@@ -121,20 +109,8 @@ describe("useWizardSubmit", () => {
       expenseId: "exp-created-1",
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = false;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    const ok = await submit();
 
     expect(ok).toBe(true);
     expect(mockCreateExpense).toHaveBeenCalledOnce();
@@ -178,18 +154,8 @@ describe("useWizardSubmit", () => {
       expenseId: "exp-guest",
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-    await act(async () => {
-      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    await submit();
 
     expect(mockCreateExpense.mock.calls[0][0].payload.participants).toEqual([
       { kind: "user", userId: "user-alice" },
@@ -214,20 +180,8 @@ describe("useWizardSubmit", () => {
       expenseId: "exp-edit-1",
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: 2,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = false;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    const ok = await submit();
 
     expect(ok).toBe(true);
     expect(mockCreateExpense).not.toHaveBeenCalled();
@@ -251,20 +205,8 @@ describe("useWizardSubmit", () => {
       expenseId,
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: expenseId,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = false;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId, expectedVersionNo: null });
+    const ok = await submit();
 
     expect(ok).toBe(true);
     expect(mockEditExpense).toHaveBeenCalledOnce();
@@ -277,45 +219,29 @@ describe("useWizardSubmit", () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockRejectedValueOnce(new RequestError("stale_version"));
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: 2,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(onStaleVersion).toHaveBeenCalledOnce();
-    expect(mockToast.custom).not.toHaveBeenCalled();
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.custom).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(playSound).not.toHaveBeenCalled();
   });
 
   it("leaves it to whoever showed the refund to ask again when it changed", async () => {
     setupValidSingleExpense("exp-edit-1");
     mockEditExpense.mockRejectedValueOnce(new RequestError("refund_changed"));
-    const { result } = renderHook(() =>
-      useWizardSubmit({ router, editExpenseId: "exp-edit-1", expectedVersionNo: 2, onStaleVersion, onSaved }),
-    );
+    const result = renderSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
     const corrections = { changes: [{ paymentId: "p1", keptCents: 3000 }], shown: "João R$ 20,00", holdOn: () => true };
 
     await act(async () => {
-      await expect(
-        result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }), corrections),
-      ).rejects.toMatchObject({ code: "refund_changed" });
+      await expect(result.current.submit(toGroup, corrections)).rejects.toMatchObject({ code: "refund_changed" });
     });
 
     expect(mockEditExpense.mock.calls[0][0].corrections).toBe(corrections);
     expect(result.current.submitting).toBe(false);
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(onStaleVersion).not.toHaveBeenCalled();
     expect(useDraftStore.getState().expense).not.toBeNull();
   });
@@ -323,20 +249,8 @@ describe("useWizardSubmit", () => {
   it("edit path with no recorded base calls onStaleVersion and does not save", async () => {
     setupValidSingleExpense("exp-edit-1");
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: null });
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(mockEditExpense).not.toHaveBeenCalled();
@@ -346,20 +260,8 @@ describe("useWizardSubmit", () => {
   it("edit path does not save a draft that holds another expense", async () => {
     setupValidSingleExpense("exp-other");
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: 2,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(mockEditExpense).not.toHaveBeenCalled();
@@ -373,20 +275,8 @@ describe("useWizardSubmit", () => {
       return { groupId: "group-1", ledgerVersion: 3, eventId: 43, expenseId: "exp-edit-1" };
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: 2,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
@@ -400,20 +290,8 @@ describe("useWizardSubmit", () => {
       throw new RequestError("stale_version");
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: 2,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(onStaleVersion).not.toHaveBeenCalled();
@@ -426,20 +304,8 @@ describe("useWizardSubmit", () => {
       return { groupId: "group-1", ledgerVersion: 3, eventId: 43, expenseId: "exp-edit-1" };
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: 2,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
@@ -453,20 +319,8 @@ describe("useWizardSubmit", () => {
       throw new RequestError("stale_version");
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: "exp-edit-1",
-        expectedVersionNo: 2,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit({ expenseId: "exp-edit-1", expectedVersionNo: 2 });
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(onStaleVersion).not.toHaveBeenCalled();
@@ -482,23 +336,11 @@ describe("useWizardSubmit", () => {
     store.splitBillEqually(["user-alice", "user-bob"]);
     // deliberately omit setPayerFull so payer total (0) !== total (10000)
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    const ok = await submit();
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith("O pagamento não bate com o total da conta.");
+    expect(toast.error).toHaveBeenCalledWith("O pagamento não bate com o total da conta.");
     expect(mockCreateExpense).not.toHaveBeenCalled();
     expect(mockEditExpense).not.toHaveBeenCalled();
     expect(useDraftStore.getState().expense).not.toBeNull();
@@ -507,23 +349,11 @@ describe("useWizardSubmit", () => {
   it("toasts when submitting a new expense with no group", async () => {
     setupValidSingleExpense();
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "none" }));
-    });
+    const submit = openSubmit();
+    const ok = await submit(async () => ({ kind: "none" }));
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith("Falta escolher o grupo da conta.");
+    expect(toast.error).toHaveBeenCalledWith("Falta escolher o grupo da conta.");
     expect(mockCreateExpense).not.toHaveBeenCalled();
   });
 
@@ -538,22 +368,14 @@ describe("useWizardSubmit", () => {
       return { groupId: "group-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
+    const result = renderSubmit();
 
     const results: boolean[] = [];
     await act(async () => {
       const attempts = [
-        result.current.submit(async () => ({ kind: "existing", groupId: "group-1" })),
-        result.current.submit(async () => ({ kind: "existing", groupId: "group-1" })),
-        result.current.submit(async () => ({ kind: "existing", groupId: "group-1" })),
+        result.current.submit(() => toGroup()),
+        result.current.submit(() => toGroup()),
+        result.current.submit(() => toGroup()),
       ];
       release?.();
       results.push(...(await Promise.all(attempts)));
@@ -574,22 +396,10 @@ describe("useWizardSubmit", () => {
       expenseId: "exp-1",
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
+    const submit = openSubmit();
 
-    await act(async () => {
-      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
-    await act(async () => {
-      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    await submit();
+    await submit();
 
     expect(draftKey).toBeTruthy();
     expect(mockCreateExpense.mock.calls[0][0].clientId).toBe(draftKey);
@@ -608,20 +418,10 @@ describe("useWizardSubmit", () => {
       expenseId: "exp-1",
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-    await act(async () => {
-      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    await submit();
 
-    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
     expect(onSaved).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
     expect(useDraftStore.getState().expense).toBeNull();
@@ -640,22 +440,12 @@ describe("useWizardSubmit", () => {
     mockCreateFirstGroupExpense.mockRejectedValueOnce(refusal);
     mockIsExpenseRecorded.mockResolvedValueOnce(true);
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-    await act(async () => {
-      await result.current.submit(async () => ({ kind: "create", name: "Viagem", memberIds: ["user-bob"] }));
-    });
+    const submit = openSubmit();
+    await submit(async () => ({ kind: "create", name: "Viagem", memberIds: ["user-bob"] }));
 
     expect(mockIsExpenseRecorded).toHaveBeenCalledWith(draftKey);
-    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(toast.error).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith(`/app/bill/${draftKey}`);
     expect(useDraftStore.getState().expense).toBeNull();
   });
@@ -666,20 +456,10 @@ describe("useWizardSubmit", () => {
     mockCreateExpense.mockRejectedValueOnce(new RequestError("invalid_argument"));
     mockIsExpenseRecorded.mockRejectedValueOnce(new RequestError("write_unconfirmed"));
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-    await act(async () => {
-      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    await submit();
 
-    expect(mockToast.error).toHaveBeenCalledWith(
+    expect(toast.error).toHaveBeenCalledWith(
       "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.",
     );
     expect(router.replace).not.toHaveBeenCalled();
@@ -693,21 +473,11 @@ describe("useWizardSubmit", () => {
     mockCreateExpense.mockRejectedValueOnce(refusal);
     mockIsExpenseRecorded.mockResolvedValueOnce(false);
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-    await act(async () => {
-      await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    await submit();
 
     expect(mockIsExpenseRecorded).toHaveBeenCalledWith(draftKey);
-    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
+    expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
     expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
     expect(useDraftStore.getState().expense?.title).toBe("Jantar");
@@ -715,19 +485,12 @@ describe("useWizardSubmit", () => {
 
   describe("when the retry of a bill sent without an answer is refused", () => {
     const refusal = new RequestError("invalid_argument");
-    const toGroup = async () => ({ kind: "existing" as const, groupId: "group-1" });
 
     async function loseThenRefuse(retry: RequestError, first: RequestError = new RequestError("network")) {
       setupValidSingleExpense();
       mockCreateExpense.mockRejectedValueOnce(first).mockRejectedValueOnce(retry);
       mockIsExpenseRecorded.mockResolvedValueOnce(false);
-      const { result } = renderHook(() =>
-        useWizardSubmit({ router, editExpenseId: null, expectedVersionNo: null, onStaleVersion, onSaved }),
-      );
-      const save = () =>
-        act(async () => {
-          await result.current.submit(toGroup);
-        });
+      const save = openSubmit();
       await save();
       await save();
       return save;
@@ -735,7 +498,7 @@ describe("useWizardSubmit", () => {
 
     it("keeps its id for what is saved next, so the first request cannot be stored next to it", async () => {
       const save = await loseThenRefuse(refusal);
-      expect(mockToast.error).toHaveBeenLastCalledWith(requestErrorMessage(refusal));
+      expect(toast.error).toHaveBeenLastCalledWith(requestErrorMessage(refusal));
       useDraftStore.getState().updateExpense({ title: "Almoço" });
 
       mockCreateExpense.mockResolvedValueOnce({
@@ -749,7 +512,7 @@ describe("useWizardSubmit", () => {
       const [[first], , [last]] = mockCreateExpense.mock.calls;
       expect(last.header.title).toBe("Almoço");
       expect(last.clientId).toBe(first.clientId);
-      expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+      expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
       expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
     });
 
@@ -779,22 +542,12 @@ describe("useWizardSubmit", () => {
       expenseId: "exp-1",
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
+    const submit = openSubmit();
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      await act(async () => {
-        await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-      });
+      await submit();
     }
 
-    expect(mockToast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
+    expect(toast).toHaveBeenCalledWith("Essa conta já estava salva. Confira os valores.");
     expect(onSaved).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1");
   });
@@ -804,24 +557,12 @@ describe("useWizardSubmit", () => {
     const { draftKey, createGroupId } = useDraftStore.getState();
     mockCreateFirstGroupExpense.mockResolvedValue({ expenseId: "exp-1", groupId: "g-new", eventId: 1 });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = false;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({
-        kind: "create",
-        name: "Viagem",
-        memberIds: ["user-bob"],
-      }));
-    });
+    const submit = openSubmit();
+    const ok = await submit(async () => ({
+      kind: "create",
+      name: "Viagem",
+      memberIds: ["user-bob"],
+    }));
 
     expect(ok).toBe(true);
     expect(mockCreateExpense).not.toHaveBeenCalled();
@@ -841,24 +582,12 @@ describe("useWizardSubmit", () => {
     const draftKey = useDraftStore.getState().draftKey;
     mockCreateFirstGroupExpense.mockRejectedValue(new RequestError("unknown"));
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({
-        kind: "create",
-        name: "Viagem",
-        memberIds: ["user-bob"],
-      }));
-    });
+    const submit = openSubmit();
+    const ok = await submit(async () => ({
+      kind: "create",
+      name: "Viagem",
+      memberIds: ["user-bob"],
+    }));
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
@@ -877,24 +606,10 @@ describe("useWizardSubmit", () => {
       memberIds: ["user-bob"],
     }));
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
+    const submit = openSubmit();
 
-    let first = true;
-    let second = false;
-    await act(async () => {
-      first = await result.current.submit(planNewGroup);
-    });
-    await act(async () => {
-      second = await result.current.submit(planNewGroup);
-    });
+    const first = await submit(planNewGroup);
+    const second = await submit(planNewGroup);
 
     expect(first).toBe(false);
     expect(second).toBe(true);
@@ -914,27 +629,15 @@ describe("useWizardSubmit", () => {
     mockCreateFirstGroupExpense.mockRejectedValueOnce(refusal);
     mockCreateExpense.mockResolvedValueOnce({ expenseId: "exp-2", groupId: "g-new" });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({
-        kind: "create",
-        name: "Viagem",
-        memberIds: ["user-bob"],
-      }));
-    });
+    const submit = openSubmit();
+    let ok = await submit(async () => ({
+      kind: "create",
+      name: "Viagem",
+      memberIds: ["user-bob"],
+    }));
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
+    expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
     expect(useDraftStore.getState().pendingCreate).toBeNull();
     expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
@@ -942,14 +645,12 @@ describe("useWizardSubmit", () => {
     expect(useDraftStore.getState().expense?.groupId).toBe(groupId);
 
     // The refused group now exists, so the retry plans onto it instead of creating another.
-    await act(async () => {
-      ok = await result.current.submit(() =>
-        planGroup({
-          meId: userAlice.id,
-          defaultGroupName: "",
-        }),
-      );
-    });
+    ok = await submit(() =>
+      planGroup({
+        meId: userAlice.id,
+        defaultGroupName: "",
+      }),
+    );
 
     expect(ok).toBe(true);
     expect(mockCreateFirstGroupExpense).toHaveBeenCalledOnce();
@@ -962,23 +663,11 @@ describe("useWizardSubmit", () => {
     const draftKey = useDraftStore.getState().draftKey;
     mockCreateExpense.mockRejectedValueOnce(new RequestError("network"));
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    const ok = await submit();
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(
+    expect(toast.error).toHaveBeenCalledWith(
       "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.",
     );
     expect(router.replace).not.toHaveBeenCalled();
@@ -997,26 +686,13 @@ describe("useWizardSubmit", () => {
     });
     const resolveGroup = vi.fn(async () => ({ kind: "existing" as const, groupId: "group-1" }));
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
+    const submit = openSubmit();
 
-    await act(async () => {
-      await result.current.submit(resolveGroup);
-    });
+    await submit(resolveGroup);
     useDraftStore.getState().updateExpense({ title: "Outro título" });
     expect(useDraftStore.getState().expense?.title).toBe("Jantar");
 
-    let ok = false;
-    await act(async () => {
-      ok = await result.current.submit(resolveGroup);
-    });
+    const ok = await submit(resolveGroup);
 
     expect(ok).toBe(true);
     expect(resolveGroup).toHaveBeenCalledOnce();
@@ -1033,23 +709,11 @@ describe("useWizardSubmit", () => {
     const refusal = new RequestError("invalid_payload");
     mockCreateExpense.mockRejectedValueOnce(refusal);
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    const ok = await submit();
 
     expect(ok).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
+    expect(toast.error).toHaveBeenCalledWith(requestErrorMessage(refusal));
     expect(router.replace).not.toHaveBeenCalled();
     expect(useDraftStore.getState().pendingCreate).toBeNull();
     expect(useDraftStore.getState().draftKey).not.toBe(draftKey);
@@ -1059,20 +723,8 @@ describe("useWizardSubmit", () => {
   it("a create refused before it is saved leaves nothing frozen", async () => {
     setupValidSingleExpense();
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "invalid" }));
-    });
+    const submit = openSubmit();
+    const ok = await submit(async () => ({ kind: "invalid" }));
 
     expect(ok).toBe(false);
     expect(mockCreateExpense).not.toHaveBeenCalled();
@@ -1086,20 +738,8 @@ describe("useWizardSubmit", () => {
       return { groupId: "group-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
     });
 
-    const { result } = renderHook(() =>
-      useWizardSubmit({
-        router,
-        editExpenseId: null,
-        expectedVersionNo: null,
-        onStaleVersion,
-        onSaved,
-      }),
-    );
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit(async () => ({ kind: "existing", groupId: "group-1" }));
-    });
+    const submit = openSubmit();
+    const ok = await submit();
 
     expect(ok).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
@@ -1149,7 +789,7 @@ describe("useWizardSubmit", () => {
     useDraftStore.getState().addGuest("Caio");
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id] });
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
   });
 
@@ -1159,7 +799,7 @@ describe("useWizardSubmit", () => {
     useDraftStore.getState().addParticipant(userCarlos);
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
     expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id, userCarlos.id] });
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
   });
 });

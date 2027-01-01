@@ -64,7 +64,6 @@ vi.mock("@/shared/backend/supabase-admin", () => ({ createAdminClient: vi.fn(() 
 vi.mock("@/shared/backend/rate-limit", () => ({ enforceRateLimit: vi.fn() }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.stubGlobal("fetch", telegram);
   vi.stubEnv("ALERT_TELEGRAM_BOT_TOKEN", TEST_TOKEN);
   vi.stubEnv("ALERT_TELEGRAM_CHAT_ID", TEST_CHAT);

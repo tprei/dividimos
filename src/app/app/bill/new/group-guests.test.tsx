@@ -7,18 +7,9 @@ import { useAppStore } from "@/store/app-store";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
+import { router } from "@/test/next-navigation";
 
-const mocks = vi.hoisted(() => ({
-  replace: vi.fn(),
-  search: new URLSearchParams(),
-  createExpense: vi.fn(),
-  loadGroup: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: mocks.replace }),
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), loadGroup: vi.fn() }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
@@ -29,7 +20,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
 vi.mock("@/groups/application/start-direct-message", () => ({ dmErrorMessage: String, startDirectMessage: vi.fn() }));
 vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const JOAO = "10000000-0000-4000-8000-000000000001";
 const BIA = "10000000-0000-4000-8000-000000000002";
@@ -43,9 +33,7 @@ const UNREAD = "Não deu pra carregar os convidados";
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
-  mocks.search = new URLSearchParams("groupId=g1");
+  window.history.replaceState(null, "", "?groupId=g1");
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
   useDraftStore.getState().reset();
   useAppStore.getState().reset();
@@ -107,7 +95,7 @@ describe("a new bill in a group with guests", () => {
       ],
       shares: [3000, 3000, 3000],
     });
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/app/bill/exp-1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/app/bill/exp-1"));
   });
 
   it("waits to know who was on the last one before it can be saved", async () => {

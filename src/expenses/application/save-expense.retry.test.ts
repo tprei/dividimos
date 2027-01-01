@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { importAeadKey, generateSymmetricKeyBytes } from "@/keys/infrastructure/encryption";
-import { randomBytes } from "@/keys/infrastructure/hash";
-import { generateEncryptionKeyPair, importDecryptionKey } from "@/keys/infrastructure/key-wrapping";
-import { generateIdentityKeyPair, importSigningKey } from "@/keys/infrastructure/signing";
-import type { UnlockedAccount } from "@/keys/infrastructure/key-storage";
 import { emptyGroupLedgerState, type GroupLedgerState, type CachedGroupLedger } from "@/ledger/domain/fold";
 import { rpc } from "@/shared/backend/rpc";
 import { createExpense } from "@/expenses/application/save-expense";
@@ -15,6 +11,7 @@ import { loadLedger, loadLedgerThrough } from "@/ledger/application/load-ledger"
 import { currentEpochKey } from "@/keys/application/load-group-keys";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn(),
@@ -143,21 +140,7 @@ describe("encrypted retry preflight", () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     useKeyStore.getState().reset();
-
-    const identity = await generateIdentityKeyPair();
-    const encryption = await generateEncryptionKeyPair();
-    const account: UnlockedAccount = {
-      userId: ME,
-      generation: 1,
-      identityPublicRaw: identity.publicRaw,
-      encryptionPublicRaw: encryption.publicRaw,
-      signingKey: await importSigningKey(identity.privatePkcs8),
-      decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
-      selfDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-      receiptDigestKey: randomBytes(32),
-      vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
-    };
-    useKeyStore.getState().setAccount(account);
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(ME));
 
     const epochKey = await importAeadKey(generateSymmetricKeyBytes());
     vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: epochKey });

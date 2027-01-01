@@ -47,16 +47,6 @@ const mutationsGroup = vi.hoisted(() => ({
 }));
 vi.mock("@/groups/application/archive-group", () => mutationsGroup);
 
-vi.mock("react-hot-toast", () => ({
-  default: { error: vi.fn(), success: vi.fn() },
-}));
-
-const mockPush = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ back: vi.fn(), push: mockPush }),
-  useParams: () => ({ id: "group-1" }),
-}));
-
 const mockAccept = vi.fn().mockResolvedValue(undefined);
 const mockDecline = vi.fn();
 const invitations = vi.hoisted((): { pendingGroupId: string | null } => ({ pendingGroupId: null }));
@@ -66,14 +56,6 @@ vi.mock("@/groups/ui/list/use-invitation-actions", () => ({
     decline: mockDecline,
     pendingGroupId: invitations.pendingGroupId,
   }),
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
 const me: Me = {
@@ -217,7 +199,6 @@ describe("GroupChatClient", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
-    vi.clearAllMocks();
     invitations.pendingGroupId = null;
     clearAttemptIds();
     Object.defineProperty(document, "visibilityState", {

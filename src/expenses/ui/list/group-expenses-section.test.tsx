@@ -6,25 +6,13 @@ import { useAppStore } from "@/store/app-store";
 import toast from "react-hot-toast";
 import { GroupExpensesSection } from "./group-expenses-section";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
-
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  prefetch: vi.fn(),
-  back: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-}));
+import { router } from "@/test/next-navigation";
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMoreExpenses: vi.fn(),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 const groupId = "g1";
 
@@ -63,7 +51,6 @@ function seed(expenses: ExpenseSummary[], complete: boolean) {
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  vi.clearAllMocks();
 });
 
 describe("GroupExpensesSection", () => {
@@ -153,6 +140,6 @@ describe("GroupExpensesSection", () => {
     expect(screen.getByText("Nenhuma conta ainda")).toBeInTheDocument();
 
     await userEvent.click(screen.getAllByRole("button", { name: /Nova conta/ })[0]);
-    expect(routerMock.push).toHaveBeenCalledWith(`/app/bill/new?groupId=${groupId}`);
+    expect(router.push).toHaveBeenCalledWith(`/app/bill/new?groupId=${groupId}`);
   });
 });

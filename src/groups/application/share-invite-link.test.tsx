@@ -55,8 +55,6 @@ const make = (hours: number) => createInviteLink("g1", new Date(Date.now() + hou
 const asked = () => vi.mocked(rpc).mock.calls.map(([name]) => name);
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  window.localStorage.clear();
   liveToken = null;
   signIn(ME.id);
   useKeyStore.setState({ groupEpochs: { g1: 1 } });

@@ -28,6 +28,7 @@ export default defineConfig({
         },
       },
     ],
+    clearMocks: true,
     testTimeout: 120_000,
   },
 });

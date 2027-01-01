@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import toast from "react-hot-toast";
 import { ExpenseDetail } from "./expense-detail";
 import { RequestError } from "@/shared/kernel/request-error";
 import { createGuestClaimToken } from "@/groups/application/claim-guest";
@@ -11,23 +12,11 @@ import { useKeyStore } from "@/keys/application/keys-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail as ExpenseDetailType } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { restoreExpense } from "@/expenses/application/save-expense";
+import { router } from "@/test/next-navigation";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  back: vi.fn(),
-  prefetch: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-}));
-
-const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
-
-vi.mock("react-hot-toast", () => ({ default: toastMock }));
+vi.mock("react-hot-toast");
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn().mockResolvedValue(undefined),
@@ -40,15 +29,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
     eventId: 1,
   }),
   expenseGroupId: vi.fn(async () => "g1"),
-}));
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newRestoreIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
-    kind: "restore_expense",
-    groupId,
-    targetId: expenseId,
-  }),
 }));
 
 vi.mock("@/groups/application/claim-guest", () => ({ createGuestClaimToken: vi.fn() }));
@@ -258,10 +238,9 @@ function seedStore(status: "active" | "deleted" = "active", assignmentRoom?: { i
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   useAppStore.getState().reset();
-  useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
-  vi.clearAllMocks();
+  useKeyStore.setState({ status: "ready", account: await makeUnlockedAccount(me.id), groupEpochs: { g1: 1 } });
   vi.mocked(loadExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue({
     token: "gst1_token",
@@ -460,8 +439,8 @@ describe("ExpenseDetail", () => {
       useAppStore.setState({ expenseDetails: { e1: deleted } });
     });
 
-    expect(toastMock).toHaveBeenCalledTimes(1);
-    expect(toastMock).toHaveBeenCalledWith("Carol Souza excluiu essa conta");
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith("Carol Souza excluiu essa conta");
   });
 
   it("resolves a former member's name for the deletion toast", () => {
@@ -487,8 +466,8 @@ describe("ExpenseDetail", () => {
       useAppStore.setState({ expenseDetails: { e1: deleted } });
     });
 
-    expect(toastMock).toHaveBeenCalledTimes(1);
-    expect(toastMock).toHaveBeenCalledWith("Duda Lima excluiu essa conta");
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith("Duda Lima excluiu essa conta");
   });
 
   it("does not toast when the first ready read delivers the cached bill as deleted", () => {
@@ -505,7 +484,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("does not toast the transition when the viewer deleted the bill", () => {
@@ -523,7 +502,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("does not toast when opening an already-deleted bill", () => {
@@ -537,7 +516,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("does not toast again when a failed restore republishes the same deletion", () => {
@@ -566,7 +545,7 @@ describe("ExpenseDetail", () => {
     });
 
     expect(screen.getByText("Conta excluída")).toBeInTheDocument();
-    expect(toastMock).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("marks the deletion as yours with Restaurar enabled", () => {
@@ -617,7 +596,7 @@ describe("ExpenseDetail", () => {
 
     await user.click(screen.getByRole("button", { name: "Mais opções" }));
     await user.click(screen.getByRole("button", { name: "Ver sala" }));
-    expect(routerMock.push).toHaveBeenCalledWith("/room/room-1");
+    expect(router.push).toHaveBeenCalledWith("/room/room-1");
     expect(screen.getByRole("button", { name: "Editar conta" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Excluir conta" })).toBeInTheDocument();
   });
@@ -696,7 +675,7 @@ describe("ExpenseDetail", () => {
     expect(screen.getByText("Total da conta")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(routerMock.back).toHaveBeenCalledOnce();
+    expect(router.back).toHaveBeenCalledOnce();
   });
 
   it("shows Restaurando… on Restaurar while the restore is in flight", async () => {

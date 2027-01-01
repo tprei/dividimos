@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import toast from "react-hot-toast";
 import { ActivityContent } from "./activity-content";
 import { voidSettlement } from "@/settlements/application/save-payment";
 import { loadActivity } from "@/shell/application/load-activity";
 import { useAppStore } from "@/store/app-store";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import type { Me, Person } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 vi.mock("@/shell/application/load-activity", () => ({
   loadActivity: vi.fn().mockResolvedValue(undefined),
@@ -24,25 +27,7 @@ vi.mock("@/settlements/application/save-payment", () => ({
     eventId: 99,
   }),
 }));
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newVoidIntent: ({ groupId, settlementId }: { groupId: string; settlementId: string }) => ({
-    kind: "void_settlement",
-    groupId,
-    targetId: settlementId,
-  }),
-}));
-
-const toastMocks = vi.hoisted(() => ({
-  success: vi.fn(),
-  error: vi.fn(),
-}));
-vi.mock("react-hot-toast", () => ({ default: toastMocks }));
-
-vi.mock("next/link", () => ({
-  default: (props: React.ComponentProps<"a">) => <a {...props} />,
-}));
+vi.mock("react-hot-toast");
 
 const me: Me = {
   id: "me-id",
@@ -263,8 +248,7 @@ const activeSettlement: Settlement = {
 };
 
 describe("ActivityContent", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  beforeEach(async () => {
     useAppStore.setState({
       hydrated: true,
       me,
@@ -281,6 +265,7 @@ describe("ActivityContent", () => {
       },
       reads: { activity: { status: "ready" } },
     });
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
   });
 
   it("shows a retry instead of an empty history when the first read failed", () => {
@@ -522,11 +507,14 @@ describe("ActivityContent", () => {
     await waitFor(() => {
       expect(voidSettlement).toHaveBeenCalledWith({
         kind: "void_settlement",
+        intentId: expect.any(String),
+        accountId: me.id,
+        session: currentSession(),
         groupId: "group-dm",
         targetId: "sett-789",
       });
     });
-    expect(toastMocks.success).toHaveBeenCalledWith("Pagamento desfeito");
+    expect(toast.success).toHaveBeenCalledWith("Pagamento desfeito");
   });
 
   it("handles error gracefully when voidSettlement fails from activity dialog", async () => {
@@ -544,12 +532,15 @@ describe("ActivityContent", () => {
     await waitFor(() => {
       expect(voidSettlement).toHaveBeenCalledWith({
         kind: "void_settlement",
+        intentId: expect.any(String),
+        accountId: me.id,
+        session: currentSession(),
         groupId: "group-dm",
         targetId: "sett-789",
       });
     });
     await waitFor(() => {
-      expect(toastMocks.error).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
     });
     expect(
       within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),

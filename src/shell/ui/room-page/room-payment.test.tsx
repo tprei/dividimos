@@ -33,7 +33,6 @@ const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), loadGroup: vi.fn() }));
 
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: mocks.loadExpense }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 
 function answer(name: string) {
   const reply = (data: unknown) => ({ data, error: null, status: 200 });
@@ -128,7 +127,6 @@ async function sealedCopyFrom(creatorId: string) {
 }
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   startNewSession();
   useKeyStore.getState().reset();
   await wipeKeystore(ME);

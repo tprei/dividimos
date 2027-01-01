@@ -4,7 +4,6 @@ import { THEME_STORAGE_KEY } from "@/shared/device/theme";
 import { ThemeSync } from "./theme-sync";
 
 afterEach(() => {
-  localStorage.clear();
   document.documentElement.className = "";
 });
 

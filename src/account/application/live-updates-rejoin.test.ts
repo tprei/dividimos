@@ -48,7 +48,6 @@ describe("live topics that close without the app leaving them", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.clearAllMocks();
     server = new RealtimeServer();
     client = createClient<Database>("http://localhost:54321", "test-anon-key", {
       accessToken: async () => "session-token",

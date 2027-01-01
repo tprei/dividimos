@@ -1,14 +1,10 @@
 import { fireEvent, render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Celebration } from "./celebration";
 import { Miniature } from "./miniature";
 
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
-
-beforeEach(() => {
-  playSound.mockClear();
-});
 
 async function impactOf(container: HTMLElement): Promise<Element> {
   return vi.waitFor(() => {

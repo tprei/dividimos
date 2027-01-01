@@ -3,16 +3,8 @@ import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ShareLinkControls, SharePanel, type ShareLinkState } from "./share-panel";
-import type * as QrModule from "@/shared/ui/qr-shape";
 
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<typeof QrModule>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
-
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 const URL_ONE = "https://dividimos.test/join/one";
 const URL_TWO = "https://dividimos.test/join/two";
@@ -36,7 +28,6 @@ function panel(link: ShareLinkState, onWhatsApp = vi.fn()) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   setNavigator("share", undefined);
 });
 

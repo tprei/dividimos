@@ -1,18 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { archiveGroup, unarchiveGroup } from "@/groups/application/archive-group";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { ConversationArchiveButton } from "./conversation-archive-button";
 
 vi.mock("@/groups/application/archive-group", () => ({ archiveGroup: vi.fn(), unarchiveGroup: vi.fn() }));
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
-}));
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 const ME = "user-1";
 const onDone = vi.fn();
@@ -63,8 +58,6 @@ function conversation(overrides: { netCents?: number; archivedAt?: string } = {}
     formerMembers: [],
   };
 }
-
-beforeEach(() => vi.clearAllMocks());
 
 describe("ConversationArchiveButton", () => {
   it("archives a settled conversation", async () => {

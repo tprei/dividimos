@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import type { QuickSplitForm } from "@/conversations/domain/quick-expense";
 import { createExpense, isExpenseRecorded } from "@/expenses/application/save-expense";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
@@ -10,10 +11,9 @@ import { ledgerWithExpense } from "@/test/landed-ledger";
 import { me } from "@/test/store-fixtures";
 import { useQuickDraft, useQuickExpenses } from "./use-quick-expenses";
 
-const { playSound, toast } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>(), toast: vi.fn() }));
+const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
-vi.mock("react-hot-toast", () => ({ default: toast }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("react-hot-toast");
 vi.mock("@/expenses/application/save-expense", () => ({ createExpense: vi.fn(), isExpenseRecorded: vi.fn() }));
 
 const taina: Person = { id: "user-taina", handle: "taina", name: "Tainá Brandão", avatarUrl: null, isBot: false };
@@ -36,7 +36,6 @@ function splitPizza(groupId: string) {
 
 describe("the sound of a bill split from the chat", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     clearAttemptIds();
   });
 
@@ -76,7 +75,6 @@ describe("a bill whose first request can still arrive after its retry was refuse
   });
 
   beforeEach(() => {
-    vi.clearAllMocks();
     clearAttemptIds();
     vi.mocked(createExpense)
       .mockReset()

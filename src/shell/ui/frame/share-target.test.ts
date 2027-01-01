@@ -71,7 +71,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
 });
 
 describe("an image shared with the installed app", () => {

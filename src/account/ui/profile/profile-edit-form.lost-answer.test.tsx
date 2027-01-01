@@ -7,11 +7,10 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { ProfileEditForm } from "./profile-edit-form";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), findPersonByHandle: vi.fn(), toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), findPersonByHandle: vi.fn() }));
 vi.mock("@/shared/backend/rpc", () => ({ rpc: mocks.rpc }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: mocks.findPersonByHandle }));
-vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
 
 const me: Me = {
   id: "u1",

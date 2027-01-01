@@ -3,8 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/shared/device/haptics", () => ({ haptics: { selectionChanged: vi.fn() } }));
-
 import { AmountChoice } from "./amount-choice";
 
 const NBSP = "\u00a0";

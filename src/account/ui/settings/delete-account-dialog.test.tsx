@@ -1,23 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DeleteAccountDialog, type DeleteAccountDialogState } from "./delete-account-dialog";
-
-vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    href: string;
-    "aria-label"?: string;
-    className?: string;
-  }) => (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  ),
-}));
 
 const base = {
   open: true,
@@ -28,10 +11,6 @@ const base = {
   onClose: vi.fn(),
   onConfirm: vi.fn(),
 };
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("DeleteAccountDialog", () => {
   it("requires the explicit checkbox before enabling the destructive action", () => {

@@ -1,18 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { haptics } from "@/shared/device/haptics";
 import { SplitEditor, type SplitPerson } from "./split-editor";
 import { useSplitDraft, type SplitDraft } from "./use-split-draft";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
+vi.mock("@/shared/device/haptics");
 
 const PEOPLE: SplitPerson[] = [
   { id: "a", label: "Ana", name: "Ana", avatarUrl: null, isGuest: false },
@@ -93,10 +85,6 @@ function tap(target: HTMLElement, percent: number) {
   fireEvent.change(target, { target: { value: String(percent) } });
   fireEvent.pointerUp(target);
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("SplitEditor percent sliders", () => {
   it("keeps the shares on exactly 100% and the centavos on the total while dragging", () => {

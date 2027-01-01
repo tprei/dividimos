@@ -1,13 +1,8 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { router } from "@/test/next-navigation";
 import { useNotificationNavigation } from "./use-notification-navigation";
-
-const mockPush = vi.fn();
 const BILL_PATH = "/app/bill/0b6f3a1e-5c2d-4f8a-9e7b-1d2c3b4a5f60";
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: (url: string) => mockPush(url) }),
-}));
 
 type PostMessageSpy = Mock<(message: unknown) => void>;
 
@@ -38,7 +33,6 @@ function settle(): Promise<void> {
 
 describe("useNotificationNavigation", () => {
   beforeEach(() => {
-    mockPush.mockClear();
     serviceWorker = new FakeServiceWorkerContainer();
     Object.defineProperty(globalThis, "navigator", {
       value: { ...originalNavigator, serviceWorker },
@@ -66,9 +60,9 @@ describe("useNotificationNavigation", () => {
     serviceWorker.receive({ type: "notification-navigate", url: "/app" });
     serviceWorker.receive({ type: "notification-navigate", url: BILL_PATH });
 
-    expect(mockPush).toHaveBeenCalledTimes(2);
-    expect(mockPush).toHaveBeenNthCalledWith(1, "/app");
-    expect(mockPush).toHaveBeenNthCalledWith(2, BILL_PATH);
+    expect(router.push).toHaveBeenCalledTimes(2);
+    expect(router.push).toHaveBeenNthCalledWith(1, "/app");
+    expect(router.push).toHaveBeenNthCalledWith(2, BILL_PATH);
   });
 
   it("acks the relay over the transferred port", async () => {
@@ -84,7 +78,7 @@ describe("useNotificationNavigation", () => {
     serviceWorker.receive({ type: "notification-navigate", url: BILL_PATH }, [port]);
 
     expect(postMessage).toHaveBeenCalledWith("ack");
-    expect(mockPush).toHaveBeenCalledWith(BILL_PATH);
+    expect(router.push).toHaveBeenCalledWith(BILL_PATH);
   });
 
   it("ignores urls that are not in-app notification paths", async () => {
@@ -106,7 +100,7 @@ describe("useNotificationNavigation", () => {
     serviceWorker.receive({ type: "something-else", url: BILL_PATH });
     await settle();
 
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -126,7 +120,7 @@ describe("useNotificationNavigation", () => {
     serviceWorker.receive(data);
     await settle();
 
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("navigates on a notification message that carries extra fields", async () => {
@@ -139,7 +133,7 @@ describe("useNotificationNavigation", () => {
 
     serviceWorker.receive({ type: "notification-navigate", url: BILL_PATH, extra: true });
 
-    expect(mockPush).toHaveBeenCalledWith(BILL_PATH);
+    expect(router.push).toHaveBeenCalledWith(BILL_PATH);
   });
 
   it("announces readiness to the controlling worker once", async () => {
@@ -162,6 +156,6 @@ describe("useNotificationNavigation", () => {
     });
 
     expect(() => renderHook(() => useNotificationNavigation())).not.toThrow();
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

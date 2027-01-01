@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAutosave } from "./use-autosave";
 
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const write = vi.fn<(value: string) => Promise<void>>();
 
@@ -15,7 +15,6 @@ function leavingIsBlocked(): boolean {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.useFakeTimers();
   write.mockResolvedValue(undefined);
 });

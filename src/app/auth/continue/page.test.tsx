@@ -17,7 +17,6 @@ vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 import ContinuePage from "./page";
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.createClient.mockResolvedValue({ auth: { getUser: mocks.getUser } });
   mocks.getUser.mockResolvedValue({ data: { user: { id: "user-a" } }, error: null });
   mocks.resolveAuthProfile.mockResolvedValue({

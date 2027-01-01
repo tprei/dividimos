@@ -3,16 +3,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SwipeableExpenseCard } from "./swipeable-expense-card";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
-
 describe("SwipeableExpenseCard", () => {
   const defaultProps = {
     enabled: true,

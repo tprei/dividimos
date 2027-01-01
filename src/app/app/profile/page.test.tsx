@@ -1,12 +1,13 @@
-import React from "react";
 import { Capacitor } from "@capacitor/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import toast from "react-hot-toast";
 import type { Me } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
 import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
+import { router } from "@/test/next-navigation";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -15,13 +16,6 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-
-const mockRouterReplace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    replace: mockRouterReplace,
-  }),
-}));
 
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 vi.mock("@/shared/backend/rpc", () => ({
@@ -56,16 +50,7 @@ vi.mock("@/account/ui/profile/profile-share-modal", () => ({
       </div>
     ) : null,
 }));
-
-const { toastSuccessMock } = vi.hoisted(() => ({
-  toastSuccessMock: vi.fn(),
-}));
-vi.mock("react-hot-toast", () => ({
-  default: {
-    success: toastSuccessMock,
-    error: vi.fn(),
-  },
-}));
+vi.mock("react-hot-toast");
 
 const { saveVaultProfilePixMock } = vi.hoisted(() => ({
   saveVaultProfilePixMock: vi.fn(),
@@ -345,7 +330,7 @@ describe("ProfilePage Pix key row", () => {
     expect(saveVaultProfilePixMock).toHaveBeenCalledWith("u1", { v: 1, type: "phone", key: "+5511999998888" });
 
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledWith("Chave Pix atualizada");
+      expect(toast.success).toHaveBeenCalledWith("Chave Pix atualizada");
     });
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
   });
@@ -362,7 +347,7 @@ describe("ProfilePage Pix key row", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Alguns dados estão inválidos.");
     expect(screen.getByLabelText("Chave")).toHaveValue("529.982.247-25");
-    expect(toastSuccessMock).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
 
@@ -407,7 +392,7 @@ describe("ProfilePage identity-keyed state", () => {
     setTimeout(flush, 0);
     await flushed;
 
-    expect(toastSuccessMock).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("signs out only after the confirmation, then goes to /auth", async () => {
@@ -421,7 +406,7 @@ describe("ProfilePage identity-keyed state", () => {
 
     await waitFor(() => {
       expect(mockSignOut).toHaveBeenCalledTimes(1);
-      expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
+      expect(router.replace).toHaveBeenCalledWith("/auth");
     });
   });
 
@@ -446,7 +431,7 @@ describe("ProfilePage identity-keyed state", () => {
     await user.click(question.getByRole("button", { name: "Sair" }));
     await user.click(await screen.findByRole("button", { name: "Tentar sair de novo" }));
     await waitFor(() => {
-      expect(mockRouterReplace).toHaveBeenCalledWith("/auth");
+      expect(router.replace).toHaveBeenCalledWith("/auth");
     });
   });
 });

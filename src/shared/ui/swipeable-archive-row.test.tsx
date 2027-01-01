@@ -1,9 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { SwipeableArchiveRow, type SwipeableArchiveRowProps } from "./swipeable-archive-row";
-
-const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: toast }));
+vi.mock("react-hot-toast");
 
 type ArchiveAction = SwipeableArchiveRowProps["action"];
 
@@ -21,10 +20,6 @@ function renderRow(action: ArchiveAction) {
 function revealActions() {
   fireEvent.click(screen.getByRole("button", { name: "Mostrar ações" }));
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("SwipeableArchiveRow", () => {
   it("renders the child without any archive control when action is null", () => {

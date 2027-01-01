@@ -2,42 +2,23 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import { useAppStore } from "@/store/app-store";
 import { RequestError } from "@/shared/kernel/request-error";
+import { router } from "@/test/next-navigation";
 import { HistoryContent } from "./history-content";
 import { panHandlersOf } from "@/test/pan-handlers";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
 const mutations = vi.hoisted(() => ({ deleteExpense: vi.fn() }));
 vi.mock("@/expenses/application/save-expense", () => mutations);
 
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newDeleteIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
-    kind: "delete_expense",
-    groupId,
-    targetId: expenseId,
-  }),
-}));
-
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
   refreshMyExpenses: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
-
-const navigation = vi.hoisted(() => ({
-  push: vi.fn(),
-}));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: navigation.push, prefetch: vi.fn(), replace: vi.fn() }),
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const me: Me = {
@@ -189,9 +170,9 @@ function rowLinks(container: HTMLElement): Array<string | null> {
 }
 
 describe("HistoryContent", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  beforeEach(async () => {
     useAppStore.getState().reset();
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
   });
 
   it("renders the skeleton before hydration", () => {
@@ -250,7 +231,7 @@ describe("HistoryContent", () => {
 
     await user.click(screen.getByRole("button", { name: "Nova conta" }));
 
-    expect(navigation.push).toHaveBeenCalledWith("/app/bill/new");
+    expect(router.push).toHaveBeenCalledWith("/app/bill/new");
   });
 
   it("shows the counterparty name for DM rows and the group name for groups", () => {
@@ -354,8 +335,12 @@ describe("HistoryContent", () => {
     await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
     expect(mutations.deleteExpense).toHaveBeenCalledWith({
       kind: "delete_expense",
+      intentId: expect.any(String),
+      accountId: me.id,
+      session: currentSession(),
       groupId: "dm1",
       targetId: "e-dm",
+      corrections: null,
     });
 
     await waitFor(() => {

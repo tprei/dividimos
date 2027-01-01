@@ -24,7 +24,6 @@ vi.mock("@/keys/application/rotate-group-key", () => ({
   withCurrentEpoch: async <T,>(_groupId: string, write: () => Promise<T>) => write(),
 }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 
 const groupId = "0f1e2d3c-4b5a-4968-8778-6a5b4c3d2e1f";
 

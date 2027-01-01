@@ -93,7 +93,6 @@ async function replaceAccountKeys(generation = 2): Promise<void> {
 
 beforeEach(async () => {
   vi.stubGlobal("window", { localStorage });
-  localStorage.clear();
   await resetKeysTest();
   await useLocalAccount();
   const sealed = await sealedRoomKeys();

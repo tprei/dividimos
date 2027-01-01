@@ -56,7 +56,6 @@ describe("InstallPrompt", () => {
   const originalUA = navigator.userAgent;
 
   beforeEach(() => {
-    vi.clearAllMocks();
     setStandaloneMode(false);
     window.__pwaInstallPrompt = null;
     window.__pwaInstalled = false;

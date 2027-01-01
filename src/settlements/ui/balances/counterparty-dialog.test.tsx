@@ -11,9 +11,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn(),
@@ -25,10 +23,6 @@ vi.mock("@/expenses/ui/detail/guest-invite-dialog", () => ({
     inviteProps.current = props;
     return <div data-testid="guest-invite-stub" />;
   },
-}));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const me: Me = {
@@ -189,7 +183,6 @@ function renderDialog(row: DebtRow, nudgeState: "idle" | "sending" | "sent" = "i
 
 describe("CounterpartyDialog", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     inviteProps.current = null;
     useAppStore.getState().reset();
     useAppStore.setState({

@@ -6,6 +6,7 @@ import type { Me } from "@/people/domain/person";
 import { completeOnboarding } from "@/account/application/finish-onboarding";
 import { RequestError } from "@/shared/kernel/request-error";
 import { findPersonByHandle } from "@/groups/application/find-person";
+import { router } from "@/test/next-navigation";
 
 vi.mock("@/account/application/finish-onboarding", () => ({
   completeOnboarding: vi.fn(),
@@ -16,9 +17,6 @@ vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
 }));
 const lookup = vi.mocked(findPersonByHandle);
-
-const nav = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: nav.replace }) }));
 const authMocks = vi.hoisted(() => ({ attachAuthListener: vi.fn(() => () => {}) }));
 vi.mock("@/account/application/sign-in-listener", () => authMocks);
 const deletionMocks = vi.hoisted(() => {
@@ -31,7 +29,6 @@ vi.mock("@/account/application/delete-account", () => deletionMocks);
 beforeEach(() => {
   keyed.mockReset().mockResolvedValue({ kind: "completed" });
   lookup.mockReset().mockResolvedValue(null);
-  nav.replace.mockReset();
 });
 
 const me: Me = {
@@ -64,7 +61,7 @@ describe("OnboardVaultForm", () => {
 
     await submitEmailKey(user);
 
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/app"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/app"));
     expect(keyed).toHaveBeenCalledWith({
       expectedUserId: "user-a",
       handle: "ana_costa",
@@ -80,7 +77,7 @@ describe("OnboardVaultForm", () => {
 
     await submitEmailKey(user);
 
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/app"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/app"));
   });
 
   it("skips the Pix key through keyed onboarding", async () => {
@@ -90,7 +87,7 @@ describe("OnboardVaultForm", () => {
     await advanceToPixStep(user);
     await user.click(screen.getByRole("button", { name: "Pular por agora" }));
 
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/invite?token=abc"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/invite?token=abc"));
     expect(keyed).toHaveBeenCalledWith({
       expectedUserId: "user-a",
       handle: "ana_costa",
@@ -109,10 +106,10 @@ describe("OnboardVaultForm", () => {
     expect(
       await screen.findByText("Desbloqueie sua conta neste aparelho para salvar a chave Pix, ou pule esta etapa."),
     ).toBeInTheDocument();
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Pular por agora" }));
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/app"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/app"));
   });
 
   it("routes a taken handle back to the profile step", async () => {
@@ -124,7 +121,7 @@ describe("OnboardVaultForm", () => {
 
     expect(await screen.findByText("Handle já em uso. Escolha outro.")).toBeInTheDocument();
     expect(screen.getByLabelText("Handle")).toHaveValue("ana_costa");
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("reports an expired session without leaving", async () => {
@@ -135,7 +132,7 @@ describe("OnboardVaultForm", () => {
     await submitEmailKey(user);
 
     expect(await screen.findByText("Sessão expirada")).toBeInTheDocument();
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid Pix key before calling keyed onboarding", async () => {
@@ -149,7 +146,7 @@ describe("OnboardVaultForm", () => {
 
     expect(await screen.findByText("Chave Pix inválida para o tipo selecionado")).toBeInTheDocument();
     expect(keyed).not.toHaveBeenCalled();
-    expect(nav.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
 

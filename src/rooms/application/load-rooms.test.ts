@@ -118,7 +118,6 @@ function memberSnapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
 
 describe("loadGroup", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     invalidateSyncReads();
     useAppStore.getState().reset();
     vi.mocked(readGroup).mockResolvedValue(undefined);
@@ -217,7 +216,6 @@ describe("loadGroup", () => {
 
 describe("loadOpenRooms", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     invalidateSyncReads();
     useAppStore.getState().reset();
   });
@@ -322,7 +320,6 @@ describe("loadHostedRooms", () => {
   }
 
   beforeEach(() => {
-    vi.clearAllMocks();
     invalidateSyncReads();
     useAppStore.getState().reset();
   });
@@ -365,7 +362,6 @@ describe("loadHostedRooms", () => {
 
 describe("loadMyOpenRooms", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     invalidateSyncReads();
     useAppStore.getState().reset();
   });
@@ -482,7 +478,6 @@ describe("loadCharges", () => {
   };
 
   beforeEach(() => {
-    vi.clearAllMocks();
     invalidateSyncReads();
     useAppStore.getState().reset();
     vi.mocked(vendorAccount).mockResolvedValue(ACCOUNT);

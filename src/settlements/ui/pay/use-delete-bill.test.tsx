@@ -3,10 +3,14 @@ import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroupSnapshot } from "@/groups/domain/group";
+import { useKeyStore } from "@/keys/application/keys-store";
 import type { PaymentRecord } from "@/ledger/domain/settlement-record";
+import { currentSession } from "@/shared/backend/session";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import { useDeleteBill } from "./use-delete-bill";
 
 const mocks = vi.hoisted(() => ({
@@ -14,21 +18,13 @@ const mocks = vi.hoisted(() => ({
   correct: vi.fn(),
   deleteExpense: vi.fn(),
   loadGroup: vi.fn(),
-  push: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
-
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
+vi.mock("react-hot-toast");
 vi.mock("@/settlements/application/save-payment", () => ({ voidSettlement: mocks.voidSettlement }));
 vi.mock("@/settlements/application/correct-payments", () => ({ correctPayments: mocks.correct }));
 vi.mock("@/expenses/application/save-expense", () => ({ deleteExpense: mocks.deleteExpense }));
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.loadGroup }));
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  newVoidIntent: (input: { groupId: string; settlementId: string }) => ({ kind: "void_settlement", ...input }),
-  newDeleteIntent: (input: { groupId: string; expenseId: string }) => ({ kind: "delete_expense", ...input }),
-}));
 
 const members = [
   member(me.id, "accepted"),
@@ -74,10 +70,10 @@ async function askToDelete() {
   return { user, unmount, dialog: within(await screen.findByRole("alertdialog", { name: "Excluir “Teste”?" })) };
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
+beforeEach(async () => {
   mocks.loadGroup.mockResolvedValue(undefined);
   useAppStore.getState().reset();
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
 });
 
 describe("useDeleteBill", () => {
@@ -94,8 +90,11 @@ describe("useDeleteBill", () => {
     publish([biaPaidMe]);
     expect(mocks.voidSettlement).toHaveBeenCalledExactlyOnceWith({
       kind: "void_settlement",
+      intentId: expect.any(String),
+      accountId: me.id,
+      session: currentSession(),
       groupId: "g1",
-      settlementId: "caio-user-1",
+      targetId: "caio-user-1",
     });
     expect(dialog.getByRole("button", { name: "Desfazendo… Caio pagou você" })).toHaveAttribute("aria-busy", "true");
     expect(dialog.getByRole("status")).toHaveTextContent("Falta desfazer 2 pagamentos pra excluir.");
@@ -121,8 +120,11 @@ describe("useDeleteBill", () => {
     await user.click(dialog.getByRole("button", { name: "Excluir conta" }));
     expect(mocks.deleteExpense).toHaveBeenCalledExactlyOnceWith({
       kind: "delete_expense",
+      intentId: expect.any(String),
+      accountId: me.id,
+      session: currentSession(),
       groupId: "g1",
-      expenseId: "teste",
+      targetId: "teste",
       corrections: null,
     });
     expect(dialog.getByRole("button", { name: "Excluindo…" })).toHaveAttribute("aria-busy", "true");
@@ -347,7 +349,7 @@ describe("useDeleteBill", () => {
       const dialog = within(await screen.findByRole("alertdialog", { name: /^João já pagou/ }));
 
       await user.click(dialog.getByRole("button", { name: "Falar com Bia" }));
-      expect(mocks.push).toHaveBeenCalledWith("/app/conversations/bia");
+      expect(router.push).toHaveBeenCalledWith("/app/conversations/bia");
       expect(mocks.correct).not.toHaveBeenCalled();
       expect(mocks.deleteExpense).not.toHaveBeenCalled();
     });

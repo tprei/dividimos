@@ -4,24 +4,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
+import { useKeyStore } from "@/keys/application/keys-store";
 import { runBackHandlers } from "@/shared/device/back-handler";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
 
 const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
   createExpense: vi.fn(),
   editExpense: vi.fn(),
   inviteMember: vi.fn(),
   startDirectMessage: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
@@ -29,19 +24,12 @@ vi.mock("@/expenses/application/save-expense", () => ({
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "g1"),
 }));
-vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({
-    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
-  }),
-  newEditIntent: (input: unknown) => input,
-}));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
 vi.mock("@/groups/application/start-direct-message", () => ({
   dmErrorMessage: (error: unknown) => String(error),
   startDirectMessage: mocks.startDirectMessage,
 }));
 vi.mock("@/groups/application/invite-member", () => ({ inviteMember: mocks.inviteMember }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const nina = namedMember("user-2", "accepted", "Nina Prado");
@@ -62,10 +50,7 @@ function answer<Value>() {
   };
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
-  mocks.search = new URLSearchParams();
+beforeEach(async () => {
   mocks.createExpense.mockResolvedValue({ groupId: "dm-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
   useDraftStore.getState().reset();
@@ -81,6 +66,7 @@ beforeEach(() => {
     ledgerRead: readyReads("g1", "g2"),
   });
   setDraftOwner(me.id);
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
 });
 
 async function changeTotalUnlessInert(user: UserEvent, title: string, amount: string) {
@@ -129,7 +115,7 @@ function recordedFeijoada() {
       },
     },
   });
-  mocks.search = new URLSearchParams("edit=exp-1");
+  window.history.replaceState(null, "", "?edit=exp-1");
 }
 
 function draftWithNina() {
@@ -138,7 +124,7 @@ function draftWithNina() {
   draft.createExpense("Uber", "single_amount");
   draft.updateExpense({ totalAmountInput: 5278 });
   draft.addParticipant(nina.user);
-  mocks.search = new URLSearchParams("resume=1");
+  window.history.replaceState(null, "", "?resume=1");
 }
 
 async function saveAndWaitForConversation(user: UserEvent) {
@@ -163,7 +149,7 @@ describe("a bill that is being saved", () => {
 
     await changeTotalUnlessInert(user, "Feijoada", "278,53");
 
-    expect(mocks.editExpense.mock.calls[0][0]).toMatchObject({
+    expect(mocks.editExpense.mock.calls[0][0].snapshot).toMatchObject({
       header: { totalCents: 25_327 },
       payload: { shares: [8443, 8442, 8442] },
     });
@@ -216,7 +202,7 @@ describe("a bill that is being saved", () => {
     const { openConversation } = await saveAndWaitForConversation(user);
     first.unmount();
 
-    mocks.search = new URLSearchParams("groupId=g1");
+    window.history.replaceState(null, "", "?groupId=g1");
     render(<NewBillPage />);
     await user.type(await screen.findByRole("textbox", { name: "Nome da conta" }), "Mercado");
     await user.type(textbox("Valor total"), "185,32");
@@ -295,7 +281,7 @@ describe("a bill that is being saved", () => {
     draft.addParticipant(nina.user);
     draft.addItem({ description: "Porção", quantity: 1000, unitPriceCents: 4570, totalPriceCents: 4570 });
     draft.assignItemsEqually([useDraftStore.getState().items[0].id], [me.id, "user-2"]);
-    mocks.search = new URLSearchParams("resume=1");
+    window.history.replaceState(null, "", "?resume=1");
     const user = userEvent.setup();
     const first = render(<NewBillPage />);
     const { openConversation } = await saveAndWaitForConversation(user);

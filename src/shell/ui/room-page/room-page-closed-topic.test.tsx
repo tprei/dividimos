@@ -31,8 +31,6 @@ async function answer(name: string, args: Record<string, unknown>) {
   }
   return { data: server.view(args.p_member_token ? "participant" : "host"), error: null, status: 200 };
 }
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => {
     const client = createClient("http://localhost:54321", "test-anon-key", {
@@ -156,7 +154,6 @@ function setVisibility(value: DocumentVisibilityState) {
 describe("a room whose live topic the server closed when the session token expired", () => {
   beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
-    localStorage.clear();
     rememberRoomGuide("host");
     resetRoomRuntime();
     realtime.joins = [];
@@ -178,7 +175,6 @@ describe("a room whose live topic the server closed when the session token expir
   });
 
   afterEach(() => {
-    cleanup();
     setVisibility("visible");
   });
 

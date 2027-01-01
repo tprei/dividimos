@@ -10,19 +10,7 @@ import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import { RequestError } from "@/shared/kernel/request-error";
 
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  prefetch: vi.fn(),
-  back: vi.fn(),
-}));
-
 const loadGroup = vi.hoisted(() => vi.fn());
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-  useSearchParams: () => new URLSearchParams(),
-}));
 
 vi.mock("@/groups/application/answer-invitation", () => ({
   acceptInvitation: vi.fn(),
@@ -41,9 +29,7 @@ vi.mock("@/groups/application/load-group", () => ({
   loadGroup: loadGroup,
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 import toast from "react-hot-toast";
 import {
@@ -53,6 +39,7 @@ import {
 } from "@/groups/application/answer-invitation";
 import { createGroup } from "@/groups/application/create-group";
 import { archiveGroup } from "@/groups/application/archive-group";
+import { router } from "@/test/next-navigation";
 
 const me: Me = {
   id: "user-1",
@@ -162,7 +149,6 @@ function owedTrip(): GroupSnapshot {
 beforeEach(() => {
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
-  vi.clearAllMocks();
 });
 
 describe("GroupsListContent", () => {
@@ -572,7 +558,7 @@ describe("GroupsListContent", () => {
 
     await waitFor(() => {
       expect(createGroup).toHaveBeenCalledWith("Viagem pra praia", expect.any(String));
-      expect(routerMock.push).toHaveBeenCalledWith("/app/groups/g-new");
+      expect(router.push).toHaveBeenCalledWith("/app/groups/g-new");
       expect(useKeyStore.getState().backupOfferGroupId).toBe("g-new");
     });
   });
@@ -592,7 +578,7 @@ describe("GroupsListContent", () => {
     await userEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
 
     expect(await screen.findByRole("button", { name: "Criando…" })).toBeDisabled();
-    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("shows the working mark on the group row while it is archived", async () => {

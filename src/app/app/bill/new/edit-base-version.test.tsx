@@ -10,23 +10,13 @@ import { makeExpenseDetail, makeUserParticipant, userAlice, userBob } from "@/te
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { ExpenseReadHealth, ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { Me } from "@/people/domain/person";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
 import NewBillPage from "./page";
 import "@/expenses/ui/wizard/type-step";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { router } from "@/test/next-navigation";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 
-const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  search: new URLSearchParams("edit=exp-edit-1"),
-  loadExpense: vi.fn(),
-  editExpense: vi.fn(),
-  createExpense: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ loadExpense: vi.fn(), editExpense: vi.fn(), createExpense: vi.fn() }));
 
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: mocks.loadExpense,
@@ -36,28 +26,6 @@ vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "group-1"),
-}));
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newEditIntent: ({
-    groupId,
-    expenseId,
-    expectedVersionNo,
-    header,
-    payload,
-  }: {
-    groupId: string;
-    expenseId: string;
-    expectedVersionNo: number;
-    header: unknown;
-    payload: unknown;
-  }) => ({
-    kind: "edit_expense",
-    groupId,
-    targetId: expenseId,
-    snapshot: { expectedVersionNo, header, payload },
-  }),
 }));
 
 vi.mock("@/groups/application/start-direct-message", () => ({
@@ -70,10 +38,6 @@ vi.mock("@/groups/application/invite-member", () => ({
 
 vi.mock("@/expenses/application/create-expense-with-group", () => ({
   createExpenseWithGroup: vi.fn(),
-}));
-
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
 }));
 
 const EDIT_ID = "exp-edit-1";
@@ -227,9 +191,8 @@ function editDetail(
 }
 
 describe("edit base version", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.search = new URLSearchParams("edit=exp-edit-1");
+  beforeEach(async () => {
+    window.history.replaceState(null, "", "?edit=exp-edit-1");
     localStorage.clear();
     useDraftStore.getState().reset();
     useAppStore.setState({
@@ -241,6 +204,7 @@ describe("edit base version", () => {
       reads: {},
       bootstrapStatus: "ready",
     });
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
   });
 
   it("opens the bill, not a new one, when the retry of a failed read works", async () => {
@@ -285,7 +249,7 @@ describe("edit base version", () => {
     const edit = render(<NewBillPage />);
     await screen.findByRole("button", { name: /^Mudar Almoço de Trabalho,/ });
     edit.unmount();
-    mocks.search = new URLSearchParams(query);
+    window.history.replaceState(null, "", `?${query}`);
     render(<NewBillPage />);
   }
 
@@ -432,7 +396,7 @@ describe("edit base version", () => {
       targetId: EDIT_ID,
       snapshot: { expectedVersionNo: 6 },
     });
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/app/bill/${EDIT_ID}`));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/app/bill/${EDIT_ID}`));
     expect(useDraftStore.getState().expense).toBeNull();
   });
 
@@ -551,7 +515,7 @@ describe("edit base version", () => {
       expense: { ...arrivedDetail.expense, id: otherId },
       current: { ...arrivedDetail.current, expenseId: otherId },
     };
-    mocks.search = new URLSearchParams(`edit=${otherId}`);
+    window.history.replaceState(null, "", `?edit=${otherId}`);
     act(() => {
       useAppStore.setState({
         expenseDetails: { [EDIT_ID]: arrivedDetail, [otherId]: otherDetail },
@@ -609,7 +573,7 @@ describe("edit base version", () => {
       expense: { ...arrivedDetail.expense, id: otherId },
       current: { ...arrivedDetail.current, expenseId: otherId },
     };
-    mocks.search = new URLSearchParams(`edit=${otherId}`);
+    window.history.replaceState(null, "", `?edit=${otherId}`);
     act(() => {
       useAppStore.setState((state) => ({
         expenseDetails: { ...state.expenseDetails, [otherId]: otherDetail },
@@ -624,7 +588,7 @@ describe("edit base version", () => {
     expect(screen.queryByText(/enquanto você editava/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Carregando…" })).not.toBeInTheDocument();
 
-    mocks.search = new URLSearchParams(`edit=${EDIT_ID}`);
+    window.history.replaceState(null, "", `?edit=${EDIT_ID}`);
     rerender(<NewBillPage />);
 
     expect(screen.queryByText(/enquanto você editava/)).not.toBeInTheDocument();

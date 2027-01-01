@@ -130,7 +130,6 @@ function viewerGroup(status: "accepted" | "invited"): GroupSnapshot {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   resetChatCatchUp();
   useAppStore.getState().reset();
   useAppStore.setState({ me: ME, groups: { g1: viewerGroup("accepted") } });

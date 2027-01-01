@@ -20,7 +20,6 @@ import {
 } from "@/groups/application/claim-guest";
 import { loadExpense } from "@/expenses/application/load-expenses";
 import type { ExpenseDetail, GuestParticipant } from "@/ledger/domain/expense-record";
-import type * as Qr from "@/shared/ui/qr-shape";
 import { namedMember, snapshot } from "@/test/store-fixtures";
 
 async function disableLink(user: UserEvent) {
@@ -29,9 +28,7 @@ async function disableLink(user: UserEvent) {
   await user.click(within(question).getByRole("button", { name: "Desativar link" }));
 }
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/groups/application/claim-guest", () => ({
   createGuestClaimToken: vi.fn(),
@@ -43,10 +40,7 @@ vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<typeof Qr>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
+vi.mock("@/shared/ui/qr-shape", { spy: true });
 
 vi.mock("@/shared/device/share", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -138,10 +132,8 @@ function stubClipboard(writeText: () => Promise<void>) {
 }
 
 beforeEach(() => {
-  window.localStorage.clear();
   useAppStore.setState({ me: ME, groups: {} });
   useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
-  vi.clearAllMocks();
   vi.mocked(loadExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue(ISSUED);
   vi.mocked(revokeGuestClaimToken).mockResolvedValue(undefined);

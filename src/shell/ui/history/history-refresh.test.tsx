@@ -29,11 +29,6 @@ import { useAppStore } from "@/store/app-store";
 import { MY_EXPENSES_READ_KEY } from "@/store/read-keys";
 import { HistoryContent } from "./history-content";
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/app/bills",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-}));
-
 const GASOLINE = "31000000-0000-4000-8000-000000000999";
 const WEEKEND = groupId(2);
 const titles = new Map<string, string>();
@@ -180,6 +175,7 @@ function BillsWithPull() {
 
 beforeEach(async () => {
   await resetLedgerRefreshTest();
+  window.history.replaceState(null, "", "/app/bills");
   titles.clear();
   facts = [];
   online = true;

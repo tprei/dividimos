@@ -126,7 +126,6 @@ function emit(event: AuthEvent, userId: string | null) {
 }
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   sessionUserId = "user-a";
   handlers.length = 0;
   useAppStore.getState().reset();

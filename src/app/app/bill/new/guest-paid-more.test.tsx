@@ -27,18 +27,9 @@ import type { ParticipantRef } from "@/ledger/domain/expense-record";
 import { balancesOf } from "@/ledger/domain/group-balances";
 import { receiveFromGuest } from "@/settlements/application/receive-from-guest";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import NewBillPage from "./page";
-
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("react-hot-toast");
 
 const GROUP = uuid(2, 254);
 const BILL = uuid(3, 497);
@@ -49,7 +40,7 @@ beforeEach(async () => {
   localStorage.clear();
   useDraftStore.getState().reset();
   setDraftOwner(ME_ID);
-  mocks.search = new URLSearchParams(`edit=${BILL}`);
+  window.history.replaceState(null, "", `?edit=${BILL}`);
 });
 afterEach(cleanupMutationRace);
 
@@ -150,7 +141,7 @@ it("gives a guest back what a lowered bill no longer asks, and saves it with the
   expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/20,00/);
 
   await user.click(dialog.getByRole("button", { name: "Salvar" }));
-  await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`), { timeout: 15_000 });
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`), { timeout: 15_000 });
   await awaitProjectionRefreshes();
 
   expect(toast.error).not.toHaveBeenCalled();
@@ -172,7 +163,7 @@ it("leaves the bill and the payment as they were when the answer is no", async (
 
   await waitFor(() => expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeEnabled());
   expect(toast.error).not.toHaveBeenCalled();
-  expect(mocks.router.replace).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
   expect(await paymentsIn(server)).toEqual([[5_000, false]]);
   expect(server.expenses.get(BILL)?.versions).toHaveLength(1);
 });
@@ -192,7 +183,7 @@ it("asks again, and writes nothing, when a claim changes the bill behind the que
 
   expect(dialog.getByText("Você devolve").closest("div")).toHaveTextContent(/20,00/);
   await user.click(dialog.getByRole("button", { name: "Salvar" }));
-  await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`), { timeout: 15_000 });
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/app/bill/${BILL}`), { timeout: 15_000 });
   await awaitProjectionRefreshes();
   expect(await paymentsIn(server)).toEqual([
     [4_000, true],

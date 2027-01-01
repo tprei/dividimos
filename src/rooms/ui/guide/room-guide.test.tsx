@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RoomGuide, type RoomGuideProps } from "@/rooms/ui/guide/room-guide";
 import { REDUCED_MOTION_QUERY } from "@/shared/device/use-media-query";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
-
 const HOST_TITLES = [
   "Toque no que você consumiu",
   "Chame a galera",

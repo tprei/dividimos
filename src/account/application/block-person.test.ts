@@ -56,7 +56,6 @@ beforeEach(() => {
   useAppStore.getState().reset();
   rpcMock.mockReset();
   catchUpBootstrapMock.mockReset().mockResolvedValue(undefined);
-  advanceEpochMock.mockClear();
   readUserBlocksMock.mockReset();
   loadConversationMock.mockReset().mockResolvedValue(null);
 });

@@ -1,14 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace";
 import { readConfirmationPreferences, updateConfirmationPreferences } from "./confirmation-preferences";
 
 const prefsKey = (userId: string): string => `dividimos-prefs:${getSupabaseStorageNamespace()}:${userId}`;
 
 describe("confirmation-preferences", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
   it("returns defaults when nothing is stored", () => {
     const prefs = readConfirmationPreferences("user-1");
     expect(prefs).toEqual({

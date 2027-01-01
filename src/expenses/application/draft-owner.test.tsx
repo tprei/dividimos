@@ -65,10 +65,6 @@ describe("openAccountDraft", () => {
 });
 
 describe("removeAccountDraft", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
   it("drops a live draft written before owners were tracked", () => {
     window.localStorage.setItem(liveKey, '{"state":{}}');
     window.localStorage.setItem(`${liveKey}:user-a`, '{"state":{}}');

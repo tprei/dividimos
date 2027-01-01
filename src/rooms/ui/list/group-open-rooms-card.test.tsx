@@ -5,16 +5,6 @@ import { OpenRoomsCard } from "./group-open-rooms-card";
 import type * as FramerMotion from "framer-motion";
 import type { RoomClaimer, RoomStatus, OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
-
 vi.mock("framer-motion", async (importOriginal) => ({
   ...(await importOriginal<typeof FramerMotion>()),
   useReducedMotion: () => true,

@@ -8,10 +8,6 @@ import { useAppStore } from "@/store/app-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me } from "@/people/domain/person";
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
-
 const pixModalProps: Array<Record<string, unknown>> = [];
 
 vi.mock("@/settlements/ui/pay/pix-qr-modal", () => ({

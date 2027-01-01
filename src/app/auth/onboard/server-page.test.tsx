@@ -31,7 +31,6 @@ const profile = (overrides: Partial<Me> = {}): Me => ({
 });
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.createClient.mockResolvedValue({
     auth: { getUser: mocks.getUser },
   });

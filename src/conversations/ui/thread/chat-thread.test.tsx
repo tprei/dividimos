@@ -10,10 +10,6 @@ import type { Person } from "@/people/domain/person";
 
 process.env.TZ = "UTC";
 
-vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-}));
-
 const meId = "user-1";
 const bob: Person = {
   id: "user-2",

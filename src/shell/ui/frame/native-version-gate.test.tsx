@@ -51,7 +51,6 @@ function renderGate(label: string) {
 
 describe("NativeVersionGate", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     minimums.android = 0;
     minimums.ios = 0;
   });

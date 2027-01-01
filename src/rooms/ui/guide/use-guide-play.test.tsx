@@ -6,8 +6,6 @@ import { stubWebAnimations } from "@/test/web-animations";
 
 stubWebAnimations();
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
-
 const SEVERAL_LOOPS_MS = 40_000;
 
 function watchAbortListeners() {

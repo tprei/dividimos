@@ -8,8 +8,6 @@ import { splitPaymentEqually, type RoomPayerDraft } from "@/rooms/domain/room-pa
 import { snapshot } from "@/test/store-fixtures";
 import { RoomReview, type RoomDestination } from "./room-review";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
-
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 
 const DEFAULT_ROUTES: readonly RoomFinalizationParticipant[] = [

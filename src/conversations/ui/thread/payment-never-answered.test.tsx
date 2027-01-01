@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import "@/account/application/connect-contexts";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { handleLedgerBroadcast } from "@/account/application/live-broadcasts";
 import NewBillPage from "@/app/app/bill/new/page";
 import { resetChatCatchUp } from "@/conversations/application/catch-up-chat";
@@ -43,6 +44,7 @@ import {
   signedProofRow,
   VENDOR_SEED,
 } from "@/test/keys-test-fixtures";
+import { router } from "@/test/next-navigation";
 import { GroupChatClient } from "./group-chat-client";
 
 const AT = "2026-12-27T20:00:00.000000Z";
@@ -283,24 +285,11 @@ vi.mock("@supabase/ssr", () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: ME } } }, error: null }) },
   }),
 }));
-const nav = vi.hoisted(() => ({
-  router: { push: vi.fn<(url: string) => void>(), replace: vi.fn<(url: string) => void>(), back: vi.fn() },
-  search: new URLSearchParams(),
-}));
-vi.mock("next/navigation", () => ({
-  useRouter: () => nav.router,
-  usePathname: () => `/app/groups/${GROUP}/chat`,
-  useSearchParams: () => nav.search,
-}));
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof PixKeysModule>()),
   openPixCode: async () => (cents: number) => `pix-${cents}`,
 }));
-const toastSuccess = vi.hoisted(() => vi.fn());
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { error: toastError, success: toastSuccess, dismiss: vi.fn() }),
-}));
+vi.mock("react-hot-toast");
 
 async function osvaldoPays(
   title: string,
@@ -408,10 +397,7 @@ async function storedAndBroadcast(): Promise<void> {
 
 beforeEach(async () => {
   Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-  toastSuccess.mockReset();
-  toastError.mockReset();
-  nav.router.push.mockReset();
-  nav.router.replace.mockReset();
+  window.history.replaceState(null, "", `/app/groups/${GROUP}/chat`);
   chargeAttempts.setState({ entries: {} });
   clearAttemptIds();
   useDraftStore.getState().reset();
@@ -499,7 +485,7 @@ describe("a payment whose request never gets an answer", () => {
     await jandiraOwes(/R\$\s129,42$/);
     expect(stored("settlement")).toBe(0);
     await sendHalfFromTheSheet();
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Pagamento registrado"), SOON);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento registrado"), SOON);
     await jandiraOwes(/R\$\s64,71$/);
     await server.arrivesLate?.();
     expect(stored("settlement")).toBe(1);
@@ -525,7 +511,7 @@ describe("a payment whose request never gets an answer", () => {
 
   it("offers to undo a payment again when the first request never reached the server", async () => {
     await sendHalfFromTheSheet();
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Pagamento registrado"), SOON);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento registrado"), SOON);
     fireEvent.click(await screen.findByTestId("event-settlement-card", {}, SOON));
     fireEvent.click(await enabled(/^Desfazer pagamento$/));
     const dialog = await screen.findByRole("alertdialog", {}, SOON);
@@ -536,7 +522,7 @@ describe("a payment whose request never gets an answer", () => {
     await wait(60_000);
 
     fireEvent.click(await enabled(/^Desfazer$/, dialog));
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Pagamento desfeito"), SOON);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento desfeito"), SOON);
     await jandiraOwes(/R\$\s129,42$/);
     expect(stored("settlement_void")).toBe(1);
   });
@@ -566,7 +552,7 @@ describe("a bill whose request never gets an answer", () => {
   it("lets the full bill screen save again, and stores the bill once", async () => {
     await fillCharge("83,06");
     fireEvent.click(await enabled(/^Mais opções$/));
-    nav.search = new URL(nav.router.push.mock.lastCall?.[0] ?? "", "https://dividimos.test").searchParams;
+    window.history.replaceState(null, "", router.push.mock.lastCall?.[0]);
     cleanup();
     useAppStore.setState({ bootstrapStatus: "ready" });
     render(<NewBillPage />);
@@ -578,11 +564,8 @@ describe("a bill whose request never gets an answer", () => {
     await wait(60_000);
     fireEvent.click(await enabled(/^Salvar conta$/));
 
-    await waitFor(
-      () => expect(nav.router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/app\/bill\/.+/)),
-      SOON,
-    );
-    expect(toastError.mock.calls).toEqual([
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/app\/bill\/.+/)), SOON);
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
       ["Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar."],
     ]);
     await server.arrivesLate?.();

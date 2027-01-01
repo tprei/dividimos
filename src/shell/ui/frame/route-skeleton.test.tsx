@@ -1,10 +1,8 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { routeSkeletonFor } from "@/shell/ui/frame/route-skeleton";
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 
 const APP = join(process.cwd(), "src/app");
 
@@ -13,8 +11,6 @@ const routes = readdirSync(join(APP, "app"), { recursive: true, withFileTypes: t
   .map((entry) => `/${relative(APP, entry.parentPath)}`.replace(/\[[^\]]+\]/g, "0b7c"));
 
 describe("routeSkeletonFor", () => {
-  afterEach(cleanup);
-
   it("finds every screen of the app", () => {
     expect(routes.length).toBeGreaterThan(10);
   });

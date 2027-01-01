@@ -21,16 +21,10 @@ import {
   shareKeyedLinkToWhatsApp,
   type KeyedWhatsAppOutcome,
 } from "@/shared/device/share";
-import type * as QrModule from "@/shared/ui/qr-shape";
 
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<typeof QrModule>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
+vi.mock("@/shared/ui/qr-shape", { spy: true });
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/groups/application/share-invite-link", () => ({
   createInviteLink: vi.fn(),
@@ -56,7 +50,6 @@ const groupId = "g1";
 const groupName = "Viagem";
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.setState({ me: ME });
   useKeyStore.setState({ groupEpochs: { [groupId]: 1 } });
   Object.defineProperty(navigator, "clipboard", {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockIsNative = vi.fn(() => true);
 const setSwipeBack = vi.hoisted(() => vi.fn(async (options: { enabled: boolean }) => void options));
@@ -57,10 +57,6 @@ describe("cold-start deep links", () => {
     sessionStorage.clear();
     mockIsNative.mockReturnValue(true);
     mockGetLaunchUrl.mockReset();
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
   });
 
   it("lands a force-stopped launch on the invite page exactly once", async () => {

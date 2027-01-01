@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { haptics } from "@/shared/device/haptics";
 import { useAppStore } from "@/store/app-store";
+import { pull } from "@/test/pull";
 import { clearHeldNotificationDestination } from "@/notifications/domain/notification-destination";
 import { RequestError } from "@/shared/kernel/request-error";
 import { unlockAccountKeys } from "@/keys/application/unlock-account";
@@ -82,15 +83,7 @@ vi.mock("@/shared/device/use-app-viewport", () => ({
   useAppViewport: () => ({ keyboardOpen: mockKeyboardVisible() }),
 }));
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
+vi.mock("@/shared/device/haptics");
 
 const mockRunBootstrap = vi.fn(() => Promise.resolve());
 const mockAttachVisibilityRefresh = vi.fn<(onError: (error: unknown) => void) => () => void>(() => vi.fn());
@@ -203,19 +196,47 @@ beforeEach(() => {
   localStorage.setItem("dividimos_tour_completed_user-1", "true");
 });
 
+function signedIn() {
+  useAppStore.setState({
+    hydrated: true,
+    me: mockMe,
+    bootstrapStatus: "ready",
+    lastBootstrappedAccountId: mockMe.id,
+  });
+}
+
+function notHydrated() {
+  useAppStore.setState({
+    hydrated: false,
+    me: null,
+    groups: {},
+    groupOrder: [],
+    bootstrapStatus: "idle",
+    bootstrapErrorCode: null,
+    lastBootstrappedAccountId: null,
+  });
+}
+
+const shell = () => (
+  <AppShell>
+    <div>content</div>
+  </AppShell>
+);
+
+const openShell = () => render(shell());
+
+/** Lets the shell's own first load finish, so only what the test does counts. */
+async function openSettledShell() {
+  openShell();
+  await act(async () => {});
+  mockRunBootstrap.mockClear();
+  return document.querySelector("main")!;
+}
+
 describe("AppShell hydration & auth lifecycle", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
-    useAppStore.setState({
-      hydrated: false,
-      me: null,
-      groups: {},
-      groupOrder: [],
-      bootstrapStatus: "idle",
-      bootstrapErrorCode: null,
-      lastBootstrappedAccountId: null,
-    });
+    notHydrated();
   });
 
   afterEach(() => {
@@ -224,11 +245,7 @@ describe("AppShell hydration & auth lifecycle", () => {
 
   it("shows the opened screen's skeleton and the tabs before hydration, and omits children", () => {
     mockPathname.mockReturnValue("/app/groups/g1");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.getByTestId("route-skeleton")).toHaveTextContent("/app/groups/g1");
     expect(screen.queryByText("content")).toBeNull();
@@ -237,18 +254,9 @@ describe("AppShell hydration & auth lifecycle", () => {
   });
 
   it("renders children when hydrated with an onboarded user", () => {
-    useAppStore.setState({
-      hydrated: true,
-      me: mockMe,
-      bootstrapStatus: "ready",
-      lastBootstrappedAccountId: mockMe.id,
-    });
+    signedIn();
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.getByText("content")).toBeDefined();
     expect(screen.queryByTestId("route-skeleton")).toBeNull();
@@ -263,11 +271,7 @@ describe("AppShell hydration & auth lifecycle", () => {
       lastBootstrappedAccountId: "someone-else",
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.getByTestId("route-skeleton")).toBeDefined();
     expect(screen.queryByText("content")).toBeNull();
@@ -282,11 +286,7 @@ describe("AppShell hydration & auth lifecycle", () => {
       lastBootstrappedAccountId: null,
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.queryByText("content")).toBeNull();
     expect(screen.getByRole("button", { name: /Tentar novamente/ })).toBeDefined();
@@ -302,11 +302,7 @@ describe("AppShell hydration & auth lifecycle", () => {
       lastBootstrappedAccountId: mockMe.id,
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     // The cached account stays on screen once the live session confirms it.
     await act(async () => {});
 
@@ -323,11 +319,7 @@ describe("AppShell hydration & auth lifecycle", () => {
       lastBootstrappedAccountId: null,
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(mockRouter.replace).not.toHaveBeenCalledWith(expect.stringContaining("/auth/onboard"));
   });
@@ -340,11 +332,7 @@ describe("AppShell hydration & auth lifecycle", () => {
       lastBootstrappedAccountId: mockMe.id,
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     // The destination rides along so onboarding can return them to it.
     expect(mockRouter.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/auth\/onboard\?next=/));
@@ -353,11 +341,7 @@ describe("AppShell hydration & auth lifecycle", () => {
   it("starts the cache paint, bootstrap and visibility refresh only once the store has hydrated", async () => {
     const rehydrate = vi.spyOn(useAppStore.persist, "rehydrate").mockReturnValue(new Promise<void>(() => {}));
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     expect(mockRunBootstrap).not.toHaveBeenCalled();
     expect(mockAttachVisibilityRefresh).not.toHaveBeenCalled();
     expect(mockPaintCachedLedgers).not.toHaveBeenCalled();
@@ -377,11 +361,7 @@ describe("AppShell hydration & auth lifecycle", () => {
 
   it("starts account keys when cold bootstrap commits the first profile", async () => {
     useAppStore.setState({ hydrated: true });
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     // The mount bootstrap runs without a profile; the session read decides it.
     await act(async () => {});
     expect(unlockAccountKeys).not.toHaveBeenCalled();
@@ -406,11 +386,7 @@ describe("AppShell hydration & auth lifecycle", () => {
     mockAttachVisibilityRefresh.mockReturnValue(unsubVisibility);
     mockAttachAuthListener.mockReturnValue(unsubAuth);
 
-    const { unmount } = render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    const { unmount } = openShell();
     await act(async () => {});
     unmount();
 
@@ -425,11 +401,7 @@ describe("AppShell hydration & auth lifecycle", () => {
     ["leaves the ledgers to the start-up under way", "idle", 0],
     ["leaves the ledgers to the start-up under way", "loading", 0],
   ] as const)("%s when the keys arrive with the start-up %s", (_outcome, bootstrapStatus, reads) => {
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     act(() => {
       useAppStore.setState({ bootstrapStatus });
@@ -441,11 +413,7 @@ describe("AppShell hydration & auth lifecycle", () => {
 
   it("does not sync keyrings after bootstrap", async () => {
     useAppStore.setState({ hydrated: true });
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     await act(async () => {});
 
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
@@ -453,11 +421,7 @@ describe("AppShell hydration & auth lifecycle", () => {
   });
 
   it("attaches the pix vault sync once on mount and detaches it on unmount", () => {
-    const { unmount } = render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    const { unmount } = openShell();
 
     expect(mockAttachPixVaultSync).toHaveBeenCalledTimes(1);
     expect(mockDetachPixVaultSync).not.toHaveBeenCalled();
@@ -470,14 +434,8 @@ describe("AppShell hydration & auth lifecycle", () => {
 
 describe("AppShell header", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
-    useAppStore.setState({
-      hydrated: true,
-      me: mockMe,
-      bootstrapStatus: "ready",
-      lastBootstrappedAccountId: mockMe.id,
-    });
+    signedIn();
   });
 
   it("provides notifications through a main tab's header without duplicate utilities", () => {
@@ -531,11 +489,7 @@ describe("AppShell header", () => {
     it("offers Instalar while the opened tab is still loading", () => {
       useAppStore.setState({ hydrated: false, me: null });
       mockPathname.mockReturnValue("/app/groups");
-      render(
-        <AppShell>
-          <div>content</div>
-        </AppShell>,
-      );
+      openShell();
       expect(screen.getByTestId("route-skeleton")).toHaveTextContent("Instalar");
     });
 
@@ -631,22 +585,12 @@ describe("AppShell header", () => {
 
 describe("AppShell navigation", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
-    useAppStore.setState({
-      hydrated: true,
-      me: mockMe,
-      bootstrapStatus: "ready",
-      lastBootstrappedAccountId: mockMe.id,
-    });
+    signedIn();
   });
 
   it("renders Conversas tab linking to /app/conversations", () => {
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     const conversasLink = screen.getByText("Conversas").closest("a")!;
     expect(conversasLink).toBeTruthy();
@@ -654,33 +598,21 @@ describe("AppShell navigation", () => {
   });
 
   it("does not render Contas tab", () => {
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.queryByText("Contas")).toBeNull();
   });
 
   it("highlights Conversas tab when on conversations page", () => {
     mockPathname.mockReturnValue("/app/conversations");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     const tab = screen.getByRole("link", { name: /Conversas/ });
     expect(tab).toHaveAttribute("aria-current", "page");
   });
 
   it("names the center action Nova conta with a visible Nova label", () => {
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     const action = screen.getByRole("link", { name: "Nova conta" });
     expect(action).toBeInTheDocument();
@@ -689,22 +621,14 @@ describe("AppShell navigation", () => {
 
   it("hides navigation bar inside the expense wizard", () => {
     mockPathname.mockReturnValue("/app/bill/new");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("renders navigation bar on group screens", () => {
     mockPathname.mockReturnValue("/app/groups/x");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.getByRole("navigation")).toBeInTheDocument();
   });
@@ -712,14 +636,8 @@ describe("AppShell navigation", () => {
 
 describe("AppShell pending navigation", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/groups");
-    useAppStore.setState({
-      hydrated: true,
-      me: mockMe,
-      bootstrapStatus: "ready",
-      lastBootstrappedAccountId: mockMe.id,
-    });
+    signedIn();
   });
 
   afterEach(() => {
@@ -798,17 +716,11 @@ const groupAt = (lastActivityAt: string): GroupSnapshot => ({
 
 describe("AppShell navigation safety", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.useFakeTimers();
     mockPathname.mockReturnValue("/app/groups");
     window.history.replaceState(null, "", "/app/groups?arquivados=1");
     HTMLElement.prototype.animate = vi.fn();
-    useAppStore.setState({
-      hydrated: true,
-      me: mockMe,
-      bootstrapStatus: "ready",
-      lastBootstrappedAccountId: mockMe.id,
-    });
+    signedIn();
   });
 
   afterEach(() => {
@@ -884,7 +796,6 @@ describe("AppShell navigation safety", () => {
 
 describe("AppShell haptics", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
     useAppStore.setState({
       hydrated: true,
@@ -899,11 +810,7 @@ describe("AppShell haptics", () => {
   });
 
   it("triggers tap haptic when a nav tab is clicked", () => {
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     const homeLink = screen.getByText("Início").closest("a")!;
     fireEvent.click(homeLink);
@@ -912,11 +819,7 @@ describe("AppShell haptics", () => {
   });
 
   it("triggers tap haptic when the primary nav button is clicked", () => {
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     const primaryLink = document.querySelector('a[href="/app/bill/new"]')!;
     fireEvent.click(primaryLink);
@@ -926,21 +829,13 @@ describe("AppShell haptics", () => {
 
   it("triggers impact and success haptics on pull-to-refresh", async () => {
     mockPathname.mockReturnValue("/app");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     const main = document.querySelector("main")!;
 
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-    });
+    fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
 
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 250 }] });
-    });
+    fireEvent.touchMove(main, { touches: [{ clientY: 250 }] });
     expect(haptics.selectionChanged).toHaveBeenCalledOnce();
 
     await act(async () => {
@@ -959,18 +854,9 @@ describe("AppShell haptics", () => {
       </AppShell>,
     );
 
-    const main = document.querySelector("main")!;
     const slider = screen.getByRole("slider", { name: "Parcela" });
 
-    act(() => {
-      fireEvent.touchStart(slider, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 250 }] });
-    });
-    await act(async () => {
-      fireEvent.touchEnd(main);
-    });
+    await pull(slider, 250);
 
     expect(haptics.impact).not.toHaveBeenCalled();
     expect(haptics.success).not.toHaveBeenCalled();
@@ -985,18 +871,9 @@ describe("AppShell haptics", () => {
       </AppShell>,
     );
 
-    const main = document.querySelector("main")!;
     const handle = screen.getByText("alça do controle");
 
-    act(() => {
-      fireEvent.touchStart(handle, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 250 }] });
-    });
-    await act(async () => {
-      fireEvent.touchEnd(main);
-    });
+    await pull(handle, 250);
 
     expect(haptics.impact).not.toHaveBeenCalled();
     expect(haptics.success).not.toHaveBeenCalled();
@@ -1004,11 +881,7 @@ describe("AppShell haptics", () => {
 
   it("withholds success feedback when the refresh failed", async () => {
     mockPathname.mockReturnValue("/app");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     // Flush the mount's ensure-then-bootstrap chain so only the pull consumes
     // the queued failure.
     await act(async () => {});
@@ -1017,15 +890,7 @@ describe("AppShell haptics", () => {
 
     const main = document.querySelector("main")!;
 
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 250 }] });
-    });
-    await act(async () => {
-      fireEvent.touchEnd(main);
-    });
+    await pull(main, 250);
 
     // Telling the user their data is current when the read failed is worse
     // than no feedback at all.
@@ -1035,26 +900,9 @@ describe("AppShell haptics", () => {
 
   it("never refreshes from a pull on an ineligible route", async () => {
     mockPathname.mockReturnValue("/app/settings");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
-    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
-    await act(async () => {});
-    mockRunBootstrap.mockClear();
+    const main = await openSettledShell();
 
-    const main = document.querySelector("main")!;
-
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 250 }] });
-    });
-    await act(async () => {
-      fireEvent.touchEnd(main);
-    });
+    await pull(main, 250);
 
     expect(haptics.impact).not.toHaveBeenCalled();
     expect(mockRunBootstrap).not.toHaveBeenCalled();
@@ -1062,11 +910,7 @@ describe("AppShell haptics", () => {
 
   it("does not refresh from a pull while a tab navigation is pending", async () => {
     mockPathname.mockReturnValue("/app");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
     await act(async () => {});
     mockRunBootstrap.mockClear();
@@ -1075,15 +919,7 @@ describe("AppShell haptics", () => {
 
     const main = document.querySelector("main")!;
 
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 300 }] });
-    });
-    await act(async () => {
-      fireEvent.touchEnd(main);
-    });
+    await pull(main, 300);
 
     expect(haptics.impact).not.toHaveBeenCalled();
     expect(mockRunBootstrap).not.toHaveBeenCalled();
@@ -1091,23 +927,10 @@ describe("AppShell haptics", () => {
 
   it("abandons a pull that turns horizontal", async () => {
     mockPathname.mockReturnValue("/app");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
-    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
-    await act(async () => {});
-    mockRunBootstrap.mockClear();
+    const main = await openSettledShell();
 
-    const main = document.querySelector("main")!;
-
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientX: 10, clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientX: 300, clientY: 250 }] });
-    });
+    fireEvent.touchStart(main, { touches: [{ clientX: 10, clientY: 0 }] });
+    fireEvent.touchMove(main, { touches: [{ clientX: 300, clientY: 250 }] });
     await act(async () => {
       fireEvent.touchEnd(main);
     });
@@ -1118,27 +941,10 @@ describe("AppShell haptics", () => {
 
   it("does not refresh from a pull that stops short of the threshold", async () => {
     mockPathname.mockReturnValue("/app");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
-    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
-    await act(async () => {});
-    mockRunBootstrap.mockClear();
-
-    const main = document.querySelector("main")!;
+    const main = await openSettledShell();
 
     // 200px of finger travel used to be enough; resistance now keeps it short.
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 200 }] });
-    });
-    await act(async () => {
-      fireEvent.touchEnd(main);
-    });
+    await pull(main, 200);
 
     expect(haptics.selectionChanged).not.toHaveBeenCalled();
     expect(haptics.impact).not.toHaveBeenCalled();
@@ -1147,26 +953,11 @@ describe("AppShell haptics", () => {
 
   it("cancels a pull that is eased back under the threshold before release", async () => {
     mockPathname.mockReturnValue("/app");
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
-    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
-    await act(async () => {});
-    mockRunBootstrap.mockClear();
+    const main = await openSettledShell();
 
-    const main = document.querySelector("main")!;
-
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 300 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 120 }] });
-    });
+    fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
+    fireEvent.touchMove(main, { touches: [{ clientY: 300 }] });
+    fireEvent.touchMove(main, { touches: [{ clientY: 120 }] });
     await act(async () => {
       fireEvent.touchEnd(main);
     });
@@ -1190,29 +981,9 @@ describe("AppShell haptics", () => {
       clock.mockRestore();
     });
 
-    const pullPastThreshold = async (main: HTMLElement) => {
-      act(() => {
-        fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-      });
-      act(() => {
-        fireEvent.touchMove(main, { touches: [{ clientY: 300 }] });
-      });
-      await act(async () => {
-        fireEvent.touchEnd(main);
-      });
-    };
-
     it("ignores a pull that begins right after a fling reached the top", async () => {
       mockPathname.mockReturnValue("/app");
-      render(
-        <AppShell>
-          <div>content</div>
-        </AppShell>,
-      );
-      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
-      await act(async () => {});
-      mockRunBootstrap.mockClear();
-      const main = document.querySelector("main")!;
+      const main = await openSettledShell();
 
       main.scrollTop = 24;
       fireEvent.scroll(main);
@@ -1220,7 +991,7 @@ describe("AppShell haptics", () => {
       main.scrollTop = 0;
       fireEvent.scroll(main);
       now += 120;
-      await pullPastThreshold(main);
+      await pull(main, 300);
 
       expect(haptics.impact).not.toHaveBeenCalled();
       expect(mockRunBootstrap).not.toHaveBeenCalled();
@@ -1228,21 +999,13 @@ describe("AppShell haptics", () => {
 
     it("refreshes once when the list had settled at the top before the pull", async () => {
       mockPathname.mockReturnValue("/app");
-      render(
-        <AppShell>
-          <div>content</div>
-        </AppShell>,
-      );
-      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
-      await act(async () => {});
-      mockRunBootstrap.mockClear();
-      const main = document.querySelector("main")!;
+      const main = await openSettledShell();
 
       main.scrollTop = 24;
       fireEvent.scroll(main);
       main.scrollTop = 0;
       now += 400;
-      await pullPastThreshold(main);
+      await pull(main, 300);
 
       expect(haptics.impact).toHaveBeenCalledOnce();
       expect(mockRunBootstrap).toHaveBeenCalledOnce();
@@ -1251,15 +1014,7 @@ describe("AppShell haptics", () => {
 
     it("refreshes after a scroll back to the top even while the edge is still bouncing", async () => {
       mockPathname.mockReturnValue("/app");
-      render(
-        <AppShell>
-          <div>content</div>
-        </AppShell>,
-      );
-      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
-      await act(async () => {});
-      mockRunBootstrap.mockClear();
-      const main = document.querySelector("main")!;
+      const main = await openSettledShell();
 
       main.scrollTop = 24;
       fireEvent.scroll(main);
@@ -1267,7 +1022,7 @@ describe("AppShell haptics", () => {
       main.scrollTop = 0;
       fireEvent.scroll(main);
       now += 50;
-      await pullPastThreshold(main);
+      await pull(main, 300);
 
       expect(haptics.impact).toHaveBeenCalledOnce();
       expect(mockRunBootstrap).toHaveBeenCalledOnce();
@@ -1277,7 +1032,6 @@ describe("AppShell haptics", () => {
 
 describe("AppShell activity bell", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
     useAppStore.setState({
       hydrated: true,
@@ -1374,11 +1128,7 @@ describe("AppShell activity bell", () => {
     mockPathname.mockReturnValue("/app/activity");
     useAppStore.setState({ groups: { g1: groupAt("2026-02-01T10:00:00.000Z") } });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     // Only a successful activity read inside the screen records the view.
     expect(useAppStore.getState().activityViewedAt[mockMe.id]).toBeUndefined();
@@ -1387,37 +1137,19 @@ describe("AppShell activity bell", () => {
 
 describe("AppShell keyboard padding", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
-    useAppStore.setState({
-      hydrated: true,
-      me: mockMe,
-      bootstrapStatus: "ready",
-      lastBootstrappedAccountId: mockMe.id,
-    });
+    signedIn();
   });
 
   it("hides navigation while the keyboard is open and restores it on close", () => {
     mockKeyboardVisible.mockReturnValue(false);
-    const { rerender } = render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    const { rerender } = openShell();
     expect(screen.getByRole("navigation")).toBeInTheDocument();
     mockKeyboardVisible.mockReturnValue(true);
-    rerender(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    rerender(shell());
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
     mockKeyboardVisible.mockReturnValue(false);
-    rerender(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    rerender(shell());
     expect(screen.getByRole("navigation")).toBeInTheDocument();
   });
 });
@@ -1426,39 +1158,17 @@ describe("AppShell notification taps", () => {
   const BILL_ID = "123e4567-e89b-12d3-a456-426614174000";
   const GROUP_ID = "223e4567-e89b-42d3-a456-426614174001";
 
-  function commitBootstrap(): void {
-    useAppStore.setState({
-      hydrated: true,
-      me: mockMe,
-      bootstrapStatus: "ready",
-      lastBootstrappedAccountId: mockMe.id,
-    });
-  }
-
   async function renderWithTapListener(): Promise<void> {
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     await vi.waitFor(() => expect(tapHandler).not.toBeNull());
   }
 
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
     mockNativePlatform = true;
     tapHandler = null;
     clearHeldNotificationDestination();
-    useAppStore.setState({
-      hydrated: false,
-      me: null,
-      groups: {},
-      groupOrder: [],
-      bootstrapStatus: "idle",
-      bootstrapErrorCode: null,
-      lastBootstrappedAccountId: null,
-    });
+    notHydrated();
   });
 
   afterEach(() => {
@@ -1475,7 +1185,7 @@ describe("AppShell notification taps", () => {
     expect(mockRouter.push).not.toHaveBeenCalled();
 
     act(() => {
-      commitBootstrap();
+      signedIn();
     });
 
     await vi.waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(`/app/bill/${BILL_ID}`));
@@ -1491,7 +1201,7 @@ describe("AppShell notification taps", () => {
     });
 
     act(() => {
-      commitBootstrap();
+      signedIn();
     });
 
     await vi.waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
@@ -1508,7 +1218,7 @@ describe("AppShell notification taps", () => {
     });
 
     act(() => {
-      commitBootstrap();
+      signedIn();
     });
 
     await vi.waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
@@ -1526,7 +1236,7 @@ describe("AppShell notification taps", () => {
     });
 
     act(() => {
-      commitBootstrap();
+      signedIn();
     });
 
     expect(mockRouter.push).not.toHaveBeenCalled();
@@ -1534,7 +1244,7 @@ describe("AppShell notification taps", () => {
 
   it("navigates immediately when the tap lands after the bootstrap", async () => {
     act(() => {
-      commitBootstrap();
+      signedIn();
     });
     await renderWithTapListener();
 
@@ -1617,7 +1327,7 @@ describe("AppShell notification taps", () => {
     });
 
     act(() => {
-      commitBootstrap();
+      signedIn();
       tapHandler!({ notification: { data: { url: `/app/groups/${GROUP_ID}` } } });
     });
 
@@ -1636,15 +1346,7 @@ describe("AppShell notification taps", () => {
 
     mockRunBootstrap.mockRejectedValueOnce(new RequestError("unauthenticated"));
     const main = document.querySelector("main")!;
-    act(() => {
-      fireEvent.touchStart(main, { touches: [{ clientY: 0 }] });
-    });
-    act(() => {
-      fireEvent.touchMove(main, { touches: [{ clientY: 250 }] });
-    });
-    await act(async () => {
-      fireEvent.touchEnd(main);
-    });
+    await pull(main, 250);
 
     expect(mockRouter.replace).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`/app/bill/${BILL_ID}`)}`);
   });
@@ -1652,17 +1354,8 @@ describe("AppShell notification taps", () => {
 
 describe("AppShell account deletion finish", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
-    useAppStore.setState({
-      hydrated: false,
-      me: null,
-      groups: {},
-      groupOrder: [],
-      bootstrapStatus: "idle",
-      bootstrapErrorCode: null,
-      lastBootstrappedAccountId: null,
-    });
+    notHydrated();
     deletionMocks.deleteAccount.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
   });
 
@@ -1682,11 +1375,7 @@ describe("AppShell account deletion finish", () => {
 
   it("finishes the deletion for the account the live session names", async () => {
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(await screen.findByText("Falta encerrar o acesso")).toBeDefined();
     expect(screen.queryByText("content")).toBeNull();
@@ -1701,11 +1390,7 @@ describe("AppShell account deletion finish", () => {
     mockIsDeletionEpoch.mockReturnValue(true);
     mockCurrentSessionUserId.mockResolvedValueOnce(null);
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     await waitFor(() => expect(mockIsDeletionEpoch).toHaveBeenCalled());
 
@@ -1717,11 +1402,7 @@ describe("AppShell account deletion finish", () => {
     const pending = Promise.withResolvers<string | null>();
     mockCurrentSessionUserId.mockReturnValueOnce(pending.promise);
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     expect(screen.getByText("Não conseguimos carregar sua conta")).toBeDefined();
     expect(screen.queryByText("Falta encerrar o acesso")).toBeNull();
@@ -1732,11 +1413,7 @@ describe("AppShell account deletion finish", () => {
 
   it("never finishes a deletion for a subject from an older epoch", async () => {
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     await screen.findByText("Falta encerrar o acesso");
 
     const stale = Promise.withResolvers<string | null>();
@@ -1758,11 +1435,7 @@ describe("AppShell account deletion finish", () => {
   it("explains a refused finish without routing anywhere", async () => {
     deletionMocks.deleteAccount.mockResolvedValue({ ok: false, code: "deletion_failed", retryable: true });
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
 
@@ -1774,11 +1447,7 @@ describe("AppShell account deletion finish", () => {
   it("explains a session that ended before the finish", async () => {
     deletionMocks.deleteAccount.mockResolvedValue({ ok: false, code: "unauthenticated" });
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
 
@@ -1791,11 +1460,7 @@ describe("AppShell account deletion finish", () => {
     const flight = Promise.withResolvers<{ ok: boolean; userId: string }>();
     deletionMocks.deleteAccount.mockReturnValueOnce(flight.promise);
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
 
     fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
     expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-1", expect.any(Function));
@@ -1813,11 +1478,7 @@ describe("AppShell account deletion finish", () => {
     const owned = Promise.withResolvers<never>();
     deletionMocks.deleteAccount.mockReturnValueOnce(owned.promise);
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
 
     owned.reject(new deletionMocks.AccountLocalWipeError([new Error("indexeddb busy")]));
@@ -1828,11 +1489,7 @@ describe("AppShell account deletion finish", () => {
 
   it("logs a partial wipe it no longer owns", async () => {
     seedDeletedBootstrap();
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     const stale = Promise.withResolvers<never>();
     deletionMocks.deleteAccount.mockReturnValueOnce(stale.promise);
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1853,7 +1510,6 @@ describe("AppShell session capture deadline", () => {
   const SESSION_COPY = "Não conseguimos confirmar sua sessão agora. Tente de novo em instantes.";
 
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.useFakeTimers();
     mockPathname.mockReturnValue("/app");
     useAppStore.setState({
@@ -1875,11 +1531,7 @@ describe("AppShell session capture deadline", () => {
   function renderWithHungCapture(): PromiseWithResolvers<string | null> {
     const hung = Promise.withResolvers<string | null>();
     mockCurrentSessionUserId.mockReturnValueOnce(hung.promise);
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     return hung;
   }
 
@@ -1952,17 +1604,8 @@ describe("AppShell session capture deadline", () => {
 
 describe("AppShell persisted cache against the live session", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockPathname.mockReturnValue("/app");
-    useAppStore.setState({
-      hydrated: false,
-      me: null,
-      groups: {},
-      groupOrder: [],
-      bootstrapStatus: "idle",
-      bootstrapErrorCode: null,
-      lastBootstrappedAccountId: null,
-    });
+    notHydrated();
   });
 
   afterEach(() => {
@@ -1978,11 +1621,7 @@ describe("AppShell persisted cache against the live session", () => {
       lastBootstrappedAccountId: mockMe.id,
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     await act(async () => {});
 
     // The persisted profile names another account: nothing of it renders and
@@ -2007,11 +1646,7 @@ describe("AppShell persisted cache against the live session", () => {
       lastBootstrappedAccountId: mockMe.id,
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     await act(async () => {});
 
     expect(screen.getByText("content")).toBeDefined();
@@ -2033,11 +1668,7 @@ describe("AppShell persisted cache against the live session", () => {
       lastBootstrappedAccountId: mockMe.id,
     });
 
-    render(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
+    openShell();
     await act(async () => {});
 
     expect(unlockAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);

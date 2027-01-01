@@ -4,34 +4,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import "@/expenses/ui/wizard/type-step";
+import { useKeyStore } from "@/keys/application/keys-store";
 import type { DivisionMethod } from "@/ledger/domain/expense-record";
 import { useAppStore } from "@/store/app-store";
 import { makeExpenseDetail, makeUserParticipant } from "@/test/fixtures";
+import { router } from "@/test/next-navigation";
 import { dmSnapshotWith, me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import NewBillPage from "./page";
 
-const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  router: { push: vi.fn(), replace: vi.fn() },
-  createExpense: vi.fn(),
-  editExpense: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  useSearchParams: () => mocks.search,
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn(), editExpense: vi.fn() }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: mocks.editExpense,
   expenseGroupId: vi.fn(async () => "g1"),
-}));
-vi.mock("@/ledger/application/write-intent", () => ({
-  createWriteSlot: () => ({
-    run: (_key: string, make: () => Promise<unknown>, send: (intent: unknown) => unknown) => make().then(send),
-  }),
-  newEditIntent: (input: unknown) => input,
 }));
 vi.mock("@/expenses/application/create-expense-with-group", () => ({ createExpenseWithGroup: vi.fn() }));
 vi.mock("@/groups/application/start-direct-message", () => ({
@@ -39,7 +26,6 @@ vi.mock("@/groups/application/start-direct-message", () => ({
   startDirectMessage: vi.fn(),
 }));
 vi.mock("@/groups/application/invite-member", () => ({ inviteMember: vi.fn() }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const noemia = namedMember("user-2", "accepted", "Noêmia Arruda");
@@ -52,10 +38,7 @@ const openAnswer = (title: string) => screen.findByRole("button", { name: new Re
 const tile = (grid: string, name: string) =>
   within(screen.getByRole("list", { name: grid })).getByRole("button", { name });
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
-  mocks.search = new URLSearchParams();
+beforeEach(async () => {
   mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-new" });
   mocks.editExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 2, expenseId: "exp-1" });
   useDraftStore.getState().reset();
@@ -76,6 +59,7 @@ beforeEach(() => {
     ledgerRead: readyReads("g1", "g2", "g3", "dm1"),
   });
   setDraftOwner(me.id);
+  useKeyStore.getState().setAccount(await makeUnlockedAccount(me.id));
 });
 
 function recordedMoqueca(bill: { shares: number[]; paid: number[]; method: DivisionMethod }) {
@@ -115,7 +99,7 @@ function recordedMoqueca(bill: { shares: number[]; paid: number[]; method: Divis
       },
     },
   });
-  mocks.search = new URLSearchParams("edit=exp-1");
+  window.history.replaceState(null, "", "?edit=exp-1");
 }
 
 async function newMoquecaPaidByNoemia(user: UserEvent) {
@@ -162,7 +146,7 @@ async function reopenEditAndType(user: UserEvent, page: RenderResult, amount: st
   await user.click(button("OK"));
   await user.click(button("Salvar alterações"));
   await waitFor(() => expect(mocks.editExpense).toHaveBeenCalledTimes(1));
-  return mocks.editExpense.mock.calls[0][0];
+  return mocks.editExpense.mock.calls[0][0].snapshot;
 }
 
 describe("a bill left while it had no amount", () => {
@@ -332,7 +316,7 @@ describe("a draft opened again somewhere else", () => {
     await user.type(textbox("Valor total"), "312,23");
     await user.click(button("OK"));
     expect(screen.getByRole("heading", { name: "Com quem?" })).toBeInTheDocument();
-    mocks.search = new URLSearchParams("groupId=g2");
+    window.history.replaceState(null, "", "?groupId=g2");
     await leaveAndReload(user, page);
 
     await user.click(await screen.findByRole("button", { name: "Continuar" }));
@@ -352,7 +336,7 @@ describe("a draft opened again somewhere else", () => {
   });
 
   it("asks nothing about a bill for one person whose amount was typed and erased", async () => {
-    mocks.search = new URLSearchParams("dm=user-2&groupId=dm1&type=single_amount");
+    window.history.replaceState(null, "", "?dm=user-2&groupId=dm1&type=single_amount");
     const user = userEvent.setup();
     render(<NewBillPage />);
     const amount = await screen.findByRole("textbox", { name: "Valor total" });
@@ -361,6 +345,6 @@ describe("a draft opened again somewhere else", () => {
     await user.click(button("Fechar"));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(mocks.router.push).toHaveBeenCalledWith("/app/conversations/user-2");
+    expect(router.push).toHaveBeenCalledWith("/app/conversations/user-2");
   });
 });

@@ -8,7 +8,7 @@ import { SwipeTabs } from "./swipe-tabs";
 
 // The shared setup swaps motion elements for plain ones, which have no pan recognizer.
 vi.unmock("framer-motion");
-vi.mock("@/shared/device/haptics", () => ({ haptics: { selectionChanged: vi.fn() } }));
+vi.mock("@/shared/device/haptics");
 
 const OPTIONS = [
   { value: "saldos", label: "Saldos" },
@@ -31,7 +31,6 @@ function Host() {
 
 describe("SwipeTabs", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     render(<Host />);
   });
 

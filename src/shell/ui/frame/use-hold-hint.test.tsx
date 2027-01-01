@@ -13,7 +13,6 @@ const renderHint = (chance: Partial<Chance> = {}) =>
 
 describe("useHoldHint", () => {
   beforeEach(() => {
-    localStorage.clear();
     localStorage.setItem(TOUR_DONE, "true");
   });
 

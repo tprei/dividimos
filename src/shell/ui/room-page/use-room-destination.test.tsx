@@ -62,7 +62,6 @@ const group = snapshot("g1", {
 const READ = { status: "read", place: { kind: "group", snapshot: group }, joiningIds: ["p-rafa", "p-duda"] };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   useAppStore.setState({ me });
 });

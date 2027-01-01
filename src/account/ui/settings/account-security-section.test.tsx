@@ -36,11 +36,10 @@ vi.mock("@/keys/application/back-up-account", () => ({
   removePasskeyBackup: (id: string) => mocks.remove(id),
   createPasskeyBackup: () => mocks.create(),
 }));
-vi.mock("@/shared/device/haptics", () => ({ haptics: { tap: vi.fn(), impact: vi.fn(), error: vi.fn() } }));
 vi.mock("@/account/application/sign-in-listener", () => ({
   removeLocalAccountKeys: (expectedUserId: string) => mocks.removeLocal(expectedUserId),
 }));
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
+vi.mock("react-hot-toast");
 
 const ME = { id: "11111111-1111-4111-8111-111111111111", handle: "ana" };
 const SEEN = "2026-11-26T12:00:00.000Z";
@@ -58,7 +57,6 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.supported.mockReturnValue(true);
   mocks.load.mockResolvedValue({ backups: [BACKUP], devices: [THIS_PHONE, OTHER_PHONE] });
   mocks.removeLocal.mockResolvedValue(undefined);

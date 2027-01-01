@@ -7,9 +7,6 @@ vi.mock("@/shared/ui/miniature", () => ({
   Miniature: ({ kind }: { kind: string }) => <i data-testid={`miniature-${kind}`} />,
   preloadMiniature,
 }));
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
 
 function renderScreen(overrides: Partial<UnlockAccountsScreenProps> = {}) {
   const props: UnlockAccountsScreenProps = {

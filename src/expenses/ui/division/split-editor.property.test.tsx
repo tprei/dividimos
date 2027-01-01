@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import fc from "fast-check";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { formatBRL } from "@/shared/kernel/cents";
 import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
 import { percentText } from "@/expenses/domain/item-division";
@@ -8,16 +8,6 @@ import { propertyConfig } from "@/test/property";
 import { SplitEditor, type SplitPerson } from "./split-editor";
 import { useSplitDraft } from "./use-split-draft";
 import { type DivisionMethod } from "@/ledger/domain/expense-record";
-
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
 
 const FULL = 10_000;
 const PEOPLE: SplitPerson[] = [

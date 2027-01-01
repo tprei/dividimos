@@ -1,25 +1,10 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { runBackHandlers } from "@/shared/device/back-handler";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ProfileShareModal } from "./profile-share-modal";
-import type * as QrModule from "@/shared/ui/qr-shape";
 import { qrShape } from "@/shared/ui/qr-shape";
 
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<typeof QrModule>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
-
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
-
-vi.mock("next/image", () => ({
-  default: (props: Record<string, unknown>) => {
-    const { fill, ...rest } = props;
-    return <img alt="" {...rest} data-fill={fill ? "true" : undefined} />;
-  },
-}));
+vi.mock("@/shared/ui/qr-shape", { spy: true });
 
 const defaultProps = {
   id: "maria-id",
@@ -31,10 +16,6 @@ const defaultProps = {
 };
 
 describe("ProfileShareModal", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("renders nothing when closed", () => {
     const { container } = render(<ProfileShareModal {...defaultProps} open={false} />);
     expect(container.innerHTML).toBe("");

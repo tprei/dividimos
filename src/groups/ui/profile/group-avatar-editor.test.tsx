@@ -2,20 +2,17 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import toast from "react-hot-toast";
 import type { GroupAvatar } from "@/groups/domain/group";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { GroupAvatarEditor } from "./group-avatar-editor";
 
-const mocks = vi.hoisted(() => ({
-  changeGroupPhoto: vi.fn(),
-  renameGroup: vi.fn(),
-  toastError: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ changeGroupPhoto: vi.fn(), renameGroup: vi.fn() }));
 
 vi.mock("@/groups/application/change-group-photo", () => ({ changeGroupPhoto: mocks.changeGroupPhoto }));
 vi.mock("@/groups/application/rename-group", () => ({ renameGroup: mocks.renameGroup }));
-vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
+vi.mock("react-hot-toast");
 
 const groupId = "group-1";
 
@@ -77,7 +74,6 @@ const nameField = () => screen.getByRole("textbox", { name: "Nome" });
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  vi.clearAllMocks();
   seedGroup("Viagem");
   mocks.changeGroupPhoto.mockResolvedValue(undefined);
   mocks.renameGroup.mockImplementation(async (_id: string, name: string) => seedGroup(name));
@@ -188,7 +184,7 @@ describe("GroupAvatarEditor", () => {
     await user.keyboard("{Escape}");
 
     expect(mocks.renameGroup).toHaveBeenCalledExactlyOnceWith(groupId, "Paraty");
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledOnce());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "Abrir" }));
     expect(nameField()).toHaveValue("Paraty");

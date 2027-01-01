@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { chargeAttempts, draftAttempts, splitAttempts } from "@/conversations/application/quick-expense-attempts";
 import { useAppStore } from "@/store/app-store";
@@ -18,6 +17,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
 import type * as StartDirectMessage from "@/groups/application/start-direct-message";
+import { syncHistoryWithSearchParams } from "@/test/history-navigation";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
@@ -72,41 +72,7 @@ vi.mock("@/expenses/ui/use-ai-expense-parse", () => ({
   }),
 }));
 
-const URL_CHANGE = "test:urlchange";
-
-function subscribeToUrl(notify: () => void) {
-  window.addEventListener("popstate", notify);
-  window.addEventListener(URL_CHANGE, notify);
-  return () => {
-    window.removeEventListener("popstate", notify);
-    window.removeEventListener(URL_CHANGE, notify);
-  };
-}
-
-function useLocationSearchParams() {
-  return new URLSearchParams(useSyncExternalStore(subscribeToUrl, () => window.location.search));
-}
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => useLocationSearchParams(),
-}));
-
-/** Next syncs history.pushState/replaceState into useSearchParams; so does this. */
-function syncHistoryWithSearchParams() {
-  for (const method of ["pushState", "replaceState"] as const) {
-    if (vi.isMockFunction(window.history[method])) continue;
-    const original = window.history[method].bind(window.history);
-    vi.spyOn(window.history, method).mockImplementation((data, unused, url) => {
-      original(data, unused, url);
-      window.dispatchEvent(new Event(URL_CHANGE));
-    });
-  }
-}
-
-vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-}));
+vi.mock("next/navigation", () => import("@/test/history-navigation"));
 
 const me: Me = {
   id: "user-me",
@@ -233,7 +199,6 @@ function openCharge() {
 
 describe("ConversationPageClient", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useKeyStore.getState().reset();
     aiParse.result = null;
     clearAttemptIds();

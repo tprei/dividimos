@@ -6,8 +6,6 @@ import type { RoomCompletion, RoomView } from "@/rooms/domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useRoomCompletion } from "./use-room-completion";
 import type { RoomEntry } from "./use-room-entry";
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/rooms/application/load-room-completion", () => ({ loadRoomCompletion: vi.fn() }));
 
 const FINISHED = {

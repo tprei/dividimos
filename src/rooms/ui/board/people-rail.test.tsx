@@ -6,8 +6,6 @@ import { PeopleRail, type PeopleRailProps, type RailPerson } from "@/rooms/ui/bo
 import { useRoomPeople } from "@/rooms/ui/board/use-room-people";
 import { fixtureItem, fixturePerson, fixtureRoom } from "@/test/room-domain-fixtures";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
-
 const room = fixtureRoom({
   items: [fixtureItem("pizza", 0)],
   participants: [

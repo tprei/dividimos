@@ -1,12 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
-
-const mockReplace = vi.fn();
-const mockRefresh = vi.fn();
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace, refresh: mockRefresh }),
-}));
+import { router } from "@/test/next-navigation";
 
 vi.mock("@/shared/backend/supabase-browser", () => ({
   createClient: () => ({ auth: {} }),
@@ -20,16 +14,12 @@ vi.mock("@/account/infrastructure/native-sign-in", () => ({
 import AuthPopupPage from "./page";
 
 describe("google redirect return page", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("continues to the onboarding decision with the destination it stored", async () => {
     mockCompleteGoogleRedirect.mockResolvedValue({ signedIn: true, next: "/join/abc123" });
     render(<AuthPopupPage />);
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith(`/auth/continue?next=${encodeURIComponent("/join/abc123")}`);
+      expect(router.replace).toHaveBeenCalledWith(`/auth/continue?next=${encodeURIComponent("/join/abc123")}`);
     });
   });
 
@@ -38,9 +28,9 @@ describe("google redirect return page", () => {
     render(<AuthPopupPage />);
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith("/auth?error=callback_failed&next=%2Fjoin%2Fabc123%3Fhandoff%3D1");
+      expect(router.replace).toHaveBeenCalledWith("/auth?error=callback_failed&next=%2Fjoin%2Fabc123%3Fhandoff%3D1");
     });
-    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 
   it("sends a thrown exchange back to the sign-in screen", async () => {
@@ -48,7 +38,7 @@ describe("google redirect return page", () => {
     render(<AuthPopupPage />);
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith("/auth?error=callback_failed");
+      expect(router.replace).toHaveBeenCalledWith("/auth?error=callback_failed");
     });
   });
 });

@@ -9,8 +9,6 @@ import { ensureDraftOwnedBy, useWizardInit } from "./use-wizard-init";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { setDraftOwner } from "@/expenses/application/draft-owner";
 import { loadExpense } from "@/expenses/application/load-expenses";
-
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 vi.mock("@/expenses/application/load-expenses", () => ({
   loadExpense: vi.fn(),
 }));
@@ -179,7 +177,6 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
 
 describe("useWizardInit chat actors", () => {
   beforeEach(() => {
-    localStorage.clear();
     useDraftStore.getState().reset();
     useAppStore.setState({
       me,
@@ -461,7 +458,6 @@ describe("a draft another screen just filled", () => {
   };
 
   beforeEach(() => {
-    localStorage.clear();
     useDraftStore.getState().reset();
     useDraftStore.getState().setCurrentUser(me);
   });

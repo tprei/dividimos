@@ -2,6 +2,7 @@ import { resetKeysTest, useLocalAccount as openLocalAccount } from "@/test/keys-
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { correctOnboarding } from "@/account/application/correct-onboarding";
 import { useKeyStore } from "@/keys/application/keys-store";
 import type { Me } from "@/people/domain/person";
@@ -12,11 +13,9 @@ import { startNewSession } from "@/shared/backend/session";
 import { fromPgBytea, toPgBytea } from "@/shared/kernel/bytes";
 import { RequestError } from "@/shared/kernel/request-error";
 import { ME } from "@/test/keys-test-fixtures";
+import { router } from "@/test/next-navigation";
 import { OnboardVaultForm } from "./onboard-form-vault";
-
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), toastError: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
-vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
+vi.mock("react-hot-toast");
 vi.mock("@/account/application/sign-in-listener", () => ({ attachAuthListener: () => () => {} }));
 vi.mock("@/account/application/delete-account", () => ({ deleteAccount: vi.fn() }));
 vi.mock("@/groups/application/find-person", () => ({ findPersonByHandle: async () => null }));
@@ -91,8 +90,6 @@ async function storedPix(): Promise<PixVaultV1 | null> {
 
 beforeEach(async () => {
   await resetKeysTest();
-  mocks.replace.mockReset();
-  mocks.toastError.mockReset();
   stored = { name: me.name, handle: me.handle, pixCt: null, onboarded: false };
   answersToLose = ["complete_onboarding"];
   pixRead = null;
@@ -152,7 +149,7 @@ describe("signing up from an invite after a save was stored but its answer was l
     await typePhone(user, "11981234567");
     await user.click(start());
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5511981234567" });
   });
 
@@ -169,10 +166,10 @@ describe("signing up from an invite after a save was stored but its answer was l
     await waitFor(() => expect(sent.filter((name) => name === "complete_onboarding")).toHaveLength(2));
     expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
     expect(skip()).toBeDisabled();
-    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
 
     write.resolve();
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5511981234567" });
   });
 
@@ -189,9 +186,9 @@ describe("signing up from an invite after a save was stored but its answer was l
     await typePhone(user, "11981234567");
     await user.click(start());
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5521998765432" });
-    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
     );
   });
@@ -215,9 +212,9 @@ describe("signing up from an invite after a save was stored but its answer was l
     stored = { ...stored, pixCt: toPgBytea(await sealOwnPix(account, { v: 1, type: "phone", key: landing })) };
     write.resolve();
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: kept });
-    expect(mocks.toastError.mock.calls).toEqual(
+    expect(vi.mocked(toast.error).mock.calls).toEqual(
       isToldSo ? [["Sua chave Pix mudou em outro aparelho. Confira no seu perfil."]] : [],
     );
   });
@@ -230,7 +227,7 @@ describe("signing up from an invite after a save was stored but its answer was l
     await typePhone(user, "11981234567");
     await user.click(start());
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5511981234567" });
   });
 
@@ -243,7 +240,7 @@ describe("signing up from an invite after a save was stored but its answer was l
     await changeProfile(user, { name: "Iracema Duarte Lima", handle: "iracema_lima" });
     await user.click(skip());
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(stored).toMatchObject({ name: "Iracema Duarte Lima", handle: "iracema_lima" });
     expect(await storedPix()).toEqual({ v: 1, type: "phone", key: "+5511981234567" });
   });
@@ -260,7 +257,7 @@ describe("signing up from an invite after a save was stored but its answer was l
     await changeProfile(user, { name: "Iracema Duarte", handle: "iracema_d" });
     await user.click(skip());
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(stored).toMatchObject({ name: "Iracema Duarte", handle: "iracema_d" });
   });
 
@@ -273,7 +270,7 @@ describe("signing up from an invite after a save was stored but its answer was l
     await changeProfile(user, { name: "Iracema Lima", handle: "iracema_d" });
     await user.click(skip());
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(stored).toMatchObject({ name: "Iracema Lima", handle: "iracema_outro" });
   });
 
@@ -286,7 +283,7 @@ describe("signing up from an invite after a save was stored but its answer was l
     await user.click(skip());
 
     expect(await screen.findByText("Handle já em uso. Escolha outro.")).toBeInTheDocument();
-    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
     expect(stored.handle).toBe("iracema_d");
   });
 
@@ -296,7 +293,7 @@ describe("signing up from an invite after a save was stored but its answer was l
     await screen.findByText(SAVE_FAILED);
     await user.click(skip());
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
     expect(sent).toEqual(["complete_onboarding", "complete_onboarding"]);
   });
 });
@@ -322,7 +319,7 @@ it("leaves an account finished on another phone as it is", async () => {
   const user = await openPixStep();
   await user.click(skip());
 
-  await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith(INVITE));
   expect(stored).toMatchObject({ name: "Iracema Lima", handle: "iracema_lima" });
   expect(sent).toEqual(["complete_onboarding"]);
 });

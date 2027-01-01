@@ -1,23 +1,16 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import type { ExpenseHeader } from "@/ledger/domain/expense-record";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { balance, me, member, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import { useGuestCorrection } from "./use-guest-correction";
 
-const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
-  correct: vi.fn(),
-  save: vi.fn(),
-  read: vi.fn(),
-  toast: vi.fn(),
-  otherVersion: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock("react-hot-toast", () => ({ default: { error: mocks.toast } }));
+const mocks = vi.hoisted(() => ({ correct: vi.fn(), save: vi.fn(), read: vi.fn(), otherVersion: vi.fn() }));
+vi.mock("react-hot-toast");
 vi.mock("@/groups/application/load-group", () => ({ loadGroup: mocks.read }));
 vi.mock("@/settlements/application/correct-payments", () => ({ correctPayments: mocks.correct }));
 
@@ -186,7 +179,7 @@ describe("saving a bill that guests already paid", () => {
     await user.click((await dialogNamed(/^João já pagou/)).getByRole("button", { name: "Salvar" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith("As contas mudaram agora. Confira de novo.");
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("As contas mudaram agora. Confira de novo.");
     expect(mocks.save).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
     expect(mocks.save).toHaveBeenCalledTimes(2);
@@ -321,7 +314,7 @@ describe("saving a bill that guests already paid", () => {
     expect(dialog.getByText("Caio devolve").closest("div")).toHaveTextContent(/20,00/);
 
     await user.click(dialog.getByRole("button", { name: "Falar com Caio" }));
-    expect(mocks.push).toHaveBeenCalledWith("/app/conversations/caio");
+    expect(router.push).toHaveBeenCalledWith("/app/conversations/caio");
     expect(mocks.correct).not.toHaveBeenCalled();
     expect(mocks.save).not.toHaveBeenCalled();
   });

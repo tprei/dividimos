@@ -47,7 +47,6 @@ async function enterAiMode(user: UserEvent) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.setState({ me: makeMe("user-a") });
   grantAiConsent("user-a");
   vi.stubGlobal("fetch", vi.fn());

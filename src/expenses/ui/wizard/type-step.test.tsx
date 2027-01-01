@@ -21,7 +21,6 @@ vi.mock("@/expenses/application/scan-receipt", async (importOriginal) => ({
   ...(await importOriginal<typeof ScanReceiptModule>()),
   scanReceipt: processReceiptScanMock,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 vi.mock("@/expenses/ui/voice/use-voice-input", () => ({
   useVoiceInput: () => voiceInputMock,
 }));
@@ -34,16 +33,6 @@ import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import type * as ScanReceiptModule from "@/expenses/application/scan-receipt";
 import { RequestError } from "@/shared/kernel/request-error";
-
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
-}));
 
 const stopTracks = vi.fn();
 function stubCamera(): Mock<() => Promise<MediaStream>> {

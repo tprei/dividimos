@@ -15,25 +15,13 @@ import { deleteGroup } from "@/groups/application/delete-group";
 import { removeMember } from "@/groups/application/remove-member";
 import { leaveGroup } from "@/groups/application/leave-group";
 import { inviteMember } from "@/groups/application/invite-member";
-
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  prefetch: vi.fn(),
-  back: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-}));
+import { router } from "@/test/next-navigation";
 
 vi.mock("qrcode", () => ({
   default: { toCanvas: vi.fn() },
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
@@ -119,7 +107,6 @@ const ME: Me = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.setState({ me: ME });
 });
 
@@ -310,7 +297,7 @@ describe("GroupMembersSection", () => {
     await waitFor(() => {
       expect(leaveGroup).toHaveBeenCalledWith(groupId);
       expect(onDepart).toHaveBeenCalled();
-      expect(routerMock.replace).toHaveBeenCalledWith("/app/groups");
+      expect(router.replace).toHaveBeenCalledWith("/app/groups");
     });
   });
 
@@ -336,7 +323,7 @@ describe("GroupMembersSection", () => {
       "Você saiu ou removeu pessoas de muitos grupos hoje. Tente mais tarde.",
     );
     expect(onDepart).not.toHaveBeenCalled();
-    expect(routerMock.replace).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("warns before leaving or removing someone whose balance is still open", async () => {
@@ -397,7 +384,7 @@ describe("GroupMembersSection", () => {
     await waitFor(() => {
       expect(deleteGroup).toHaveBeenCalledWith(groupId);
       expect(onDepart).toHaveBeenCalled();
-      expect(routerMock.replace).toHaveBeenCalledWith("/app/groups");
+      expect(router.replace).toHaveBeenCalledWith("/app/groups");
     });
   });
 

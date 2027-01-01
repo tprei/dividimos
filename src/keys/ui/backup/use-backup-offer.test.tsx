@@ -28,8 +28,6 @@ async function declineOffer(user: User) {
 
 describe("useBackupOffer", () => {
   beforeEach(() => {
-    localStorage.clear();
-    vi.clearAllMocks();
     accountBackups.listPasskeyBackups.mockResolvedValue([]);
   });
 

@@ -1,47 +1,28 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import type { GroupEvent } from "@/conversations/domain/message";
 import {
   readConfirmationPreferences,
   updateConfirmationPreferences,
 } from "@/expenses/infrastructure/confirmation-preferences";
 import type { GroupPerson } from "@/groups/domain/event-names";
-import type * as LedgerWriteIntent from "@/ledger/application/write-intent";
+import { useKeyStore } from "@/keys/application/keys-store";
+import { currentSession } from "@/shared/backend/session";
 import type { BillMoney } from "@/ledger/domain/event-money";
 import type { Settlement } from "@/ledger/domain/settlement-record";
 import { useAppStore } from "@/store/app-store";
+import { makeUnlockedAccount } from "@/test/unlocked-account";
 import { EventCard, type EventCardProps } from "./event-card";
 
 const mutations = vi.hoisted(() => ({
   voidSettlement: vi.fn().mockResolvedValue({ eventId: 2 }),
 }));
 vi.mock("@/settlements/application/save-payment", () => mutations);
-
-vi.mock("@/ledger/application/write-intent", async (importOriginal) => ({
-  ...(await importOriginal<typeof LedgerWriteIntent>()),
-  newVoidIntent: ({ groupId, settlementId }: { groupId: string; settlementId: string }) => ({
-    kind: "void_settlement",
-    groupId,
-    targetId: settlementId,
-  }),
-}));
-
-const toastMocks = vi.hoisted(() => ({
-  success: vi.fn(),
-  error: vi.fn(),
-}));
-vi.mock("react-hot-toast", () => ({ default: toastMocks }));
+vi.mock("react-hot-toast");
 
 const loadSettlement = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/settlements/application/load-payment", () => ({ loadSettlement }));
-
-vi.mock("next/link", () => ({
-  default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
 
 const meId = "ana";
 const names: Record<string, string> = { ana: "você", bia: "Bia", caio: "Caio", beto: "Beto" };
@@ -147,17 +128,23 @@ describe("EventCard bills", () => {
 });
 
 describe("EventCard payments", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
+  beforeEach(async () => {
     useAppStore.getState().reset();
+    useKeyStore.getState().setAccount(await makeUnlockedAccount(meId));
   });
 
   const openUndo = () => {
     fireEvent.click(screen.getByTestId("event-settlement-card"));
     fireEvent.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
   };
-  const sentVoid = { kind: "void_settlement", groupId: "g1", targetId: "set-1" };
+  const sentVoid = {
+    kind: "void_settlement",
+    intentId: expect.any(String),
+    accountId: meId,
+    session: currentSession(),
+    groupId: "g1",
+    targetId: "set-1",
+  };
 
   it("says who paid whom, and that two people are even once nothing is left", () => {
     const { unmount } = renderCard(makeEvent());
@@ -209,7 +196,7 @@ describe("EventCard payments", () => {
     const dialog = screen.getByRole("alertdialog", { name: /Desfazer/ });
     fireEvent.click(within(dialog).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(mutations.voidSettlement).toHaveBeenCalledExactlyOnceWith(sentVoid));
-    await waitFor(() => expect(toastMocks.success).toHaveBeenCalledWith("Pagamento desfeito"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Pagamento desfeito"));
   });
 
   it("remembers the choice not to be asked again", async () => {
@@ -246,7 +233,7 @@ describe("EventCard payments", () => {
     fireEvent.click(
       within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),
     );
-    await waitFor(() => expect(toastMocks.error).toHaveBeenCalled());
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(
       within(screen.getByRole("alertdialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" }),
     ).toBeEnabled();

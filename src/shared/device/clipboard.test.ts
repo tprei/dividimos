@@ -10,7 +10,6 @@ function stubClipboard(clipboard: unknown): void {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
 });
 
 describe("copyText", () => {

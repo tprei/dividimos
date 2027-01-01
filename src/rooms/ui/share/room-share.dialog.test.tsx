@@ -4,8 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RoomShare } from "@/rooms/ui/share/room-share";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
-
 const shareProps = {
   url: "https://dividimos.test/room/room-id#secret",
   rotating: false,

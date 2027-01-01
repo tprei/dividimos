@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("server-only", () => ({}));
-
 const mockRpc = vi.fn();
 
 vi.mock("@/shared/backend/supabase-admin", () => ({

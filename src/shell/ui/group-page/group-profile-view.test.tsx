@@ -12,24 +12,9 @@ vi.mock("@/groups/application/group-profile", () => ({
   loadGroupPhoto: mockReadGroupPhoto,
 }));
 
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  prefetch: vi.fn(),
-  back: vi.fn(),
-}));
-
 const saves = vi.hoisted(() => ({ changeGroupPhoto: vi.fn(), renameGroup: vi.fn() }));
 vi.mock("@/groups/application/change-group-photo", () => ({ changeGroupPhoto: saves.changeGroupPhoto }));
 vi.mock("@/groups/application/rename-group", () => ({ renameGroup: saves.renameGroup }));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-}));
-
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
 
 vi.mock("@/groups/application/find-person", () => ({
   findPersonByHandle: vi.fn(),
@@ -150,7 +135,6 @@ function renderProfile(avatar: GroupAvatar = { kind: "initials" }, shownGroupId 
 beforeEach(() => {
   useAppStore.getState().reset();
   useAppStore.setState({ hydrated: true, me });
-  vi.clearAllMocks();
   objectUrlCounter = 0;
   createObjectURL.mockReset();
   createObjectURL.mockImplementation(() => `blob:http://localhost/group-photo-${++objectUrlCounter}`);

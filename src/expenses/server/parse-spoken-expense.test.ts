@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { SpokenExpense, MemberContext } from "../domain/parsed-expense";
 
 // Mock the @google/genai module
@@ -16,10 +16,6 @@ const { parseVoiceExpense, buildSystemPrompt } = await import("./parse-spoken-ex
 
 describe("parseVoiceExpense", () => {
   const fakeApiKey = "test-api-key";
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it("parses a simple single_amount expense", async () => {
     const geminiResult: SpokenExpense = {
@@ -551,10 +547,6 @@ describe("parseVoiceExpense", () => {
 });
 
 describe("prompt-injection hardening", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("keeps the system instruction identical no matter who is in the group", async () => {
     mockGenerateContent.mockResolvedValue({
       text: JSON.stringify({

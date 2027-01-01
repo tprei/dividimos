@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { namedMember, snapshot } from "@/test/store-fixtures";
 import { RoomCompany, type RoomCompanyProps } from "./room-company";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
-
 const NOTICE = "O grupo recebe um aviso na hora.";
 
 const names = ["Truco", "Vizinhos", "Floripa", "Firma", "Banda", "Futebol"];

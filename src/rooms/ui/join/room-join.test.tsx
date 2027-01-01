@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { RoomJoin } from "@/rooms/ui/join/room-join";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
-
 describe("RoomJoin", () => {
   it("validates and trims the no-login display name", async () => {
     const user = userEvent.setup();

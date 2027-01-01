@@ -5,8 +5,6 @@ vi.mock("@/shared/backend/supabase-admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("server-only", () => ({}));
-
 vi.mock("@/shared/backend/server-secrets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/backend/server-secrets")>()),
   openServerSecret: vi.fn(),
@@ -49,8 +47,6 @@ describe("notifyUser", () => {
   const mockIn = vi.fn();
 
   beforeEach(() => {
-    vi.clearAllMocks();
-
     // Chain: admin.from("push_subscriptions").delete().in(...)
     mockIn.mockResolvedValue({ error: null });
     mockDelete.mockReturnValue({ in: mockIn });

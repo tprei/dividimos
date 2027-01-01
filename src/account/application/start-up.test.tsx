@@ -222,7 +222,6 @@ function becomeVisible(): void {
 
 describe("startUpWhenVisible", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.setState({ lastBootstrapAt: null });
   });
 
@@ -250,7 +249,6 @@ describe("startUpWhenVisible", () => {
 
 describe("catchUpStartUp", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     useAppStore.setState({ lastBootstrapAt: null });
   });
 
@@ -398,7 +396,6 @@ describe("startUp and the block list", () => {
 
 describe("startUp and the ledger", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     rpcMock.mockReset();
     actualRefresh.invalidateSyncReads();
     useAppStore.getState().reset();
@@ -747,7 +744,6 @@ describe("startUp and the ledger", () => {
 
 describe("startUp and the open rooms list", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     actualRefresh.invalidateSyncReads();
     vi.mocked(loadMyOpenRooms).mockImplementation(actualRefresh.loadMyOpenRooms);
     useAppStore.getState().reset();

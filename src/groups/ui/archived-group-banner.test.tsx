@@ -8,14 +8,6 @@ vi.mock("@/groups/application/archive-group", () => ({
   unarchiveGroup: vi.fn(),
 }));
 
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), error: vi.fn() },
-}));
-
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
-
 describe("ArchivedGroupBanner", () => {
   it("shows Desarquivando… on the unarchive button while the group is restored", async () => {
     vi.mocked(unarchiveGroup).mockReturnValueOnce(new Promise<never>(() => {}));

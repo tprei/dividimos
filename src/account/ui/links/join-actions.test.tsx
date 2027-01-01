@@ -9,16 +9,11 @@ import { openInviteCapsule } from "@/groups/application/group-profile";
 import type { InviteProfileV1 } from "@/groups/domain/group-profile";
 import { credentialsFromInviteSecret } from "@/keys/infrastructure/invite-secret";
 import { startNewSession } from "@/shared/backend/session";
-
-const pushMock = vi.fn();
+import { router } from "@/test/next-navigation";
 const session = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
 vi.mock("@/account/application/sign-in-listener", () => ({
   currentSessionUserId: session,
   attachAuthListener: () => () => {},
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
 }));
 
 vi.mock("@/groups/application/join-by-link", () => ({
@@ -34,7 +29,6 @@ const PATH = `/join/${TOKEN}`;
 
 const LINK_KEY = "B".repeat(43);
 beforeEach(() => {
-  pushMock.mockClear();
   joinMock.mockReset();
   joinMock.mockResolvedValue({ groupId: "group-1", ledgerVersion: 2, eventId: 7 });
   vi.mocked(openInviteCapsule).mockReset();
@@ -153,7 +147,7 @@ describe("JoinActions", () => {
     render(<JoinActions {...defaultProps} userId={null} />);
 
     await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
-    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
+    expect(router.push).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
   });
 
   it("shows the sign-in tap as pending until the auth redirect leaves the page", async () => {
@@ -162,7 +156,7 @@ describe("JoinActions", () => {
     render(<JoinActions {...defaultProps} userId={null} />);
 
     await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
-    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
+    expect(router.push).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
     expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
   });
 
@@ -177,7 +171,7 @@ describe("JoinActions", () => {
       preview: PREVIEW,
       isCurrent: expect.any(Function),
     });
-    expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
+    expect(router.push).toHaveBeenCalledWith("/app/groups/group-1");
   });
 
   it("offers the existing group when the invitation belongs to a current member", async () => {
@@ -188,7 +182,7 @@ describe("JoinActions", () => {
     await user.click(await screen.findByText("Entrar no grupo"));
     expect(screen.getByRole("status")).toHaveTextContent("Você já faz parte deste grupo.");
     await user.click(screen.getByRole("button", { name: "Abrir grupo" }));
-    expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
+    expect(router.push).toHaveBeenCalledWith("/app/groups/group-1");
   });
 
   it("turns into a dead invite when the link stopped working before the tap", async () => {
@@ -198,7 +192,7 @@ describe("JoinActions", () => {
 
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(pushMock).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Esse convite não vale mais");
     expect(screen.queryByRole("button", { name: "Entrar no grupo" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir pro início" })).toBeVisible();
@@ -274,7 +268,7 @@ describe("JoinActions", () => {
     const user = userEvent.setup();
     const { unmount } = render(<JoinActions {...defaultProps} userId={null} />);
     await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
-    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
+    expect(router.push).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
     unmount();
 
     session.mockResolvedValue("account");

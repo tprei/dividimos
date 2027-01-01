@@ -14,13 +14,6 @@ vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   openPixCode: mocks.openPixCode,
 }));
 vi.mock("@/shared/device/clipboard", () => ({ copyText: mocks.copyText }));
-vi.mock("@/shared/ui/qr-shape", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
-}));
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
 
 const onMarkPaid = vi.fn();
 
@@ -40,7 +33,6 @@ function dialog(billCents: number) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAppStore.getState().reset();
   useAppStore.setState({
     me,

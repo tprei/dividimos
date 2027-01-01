@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { GroupDetailContent } from "./group-detail-content";
 import { panHandlersOf } from "@/test/pan-handlers";
+import { pull } from "@/test/pull";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/groups/ui/money-read-state";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
@@ -20,65 +21,16 @@ import type { OpenRoom, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { Me } from "@/people/domain/person";
+import { router, syncHistoryWithSearchParams } from "@/test/history-navigation";
 
-const routerMock = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  prefetch: vi.fn(),
-  back: vi.fn(),
-}));
-
-const URL_CHANGE = "test:urlchange";
-
-function subscribeToUrl(notify: () => void) {
-  window.addEventListener("popstate", notify);
-  window.addEventListener(URL_CHANGE, notify);
-  return () => {
-    window.removeEventListener("popstate", notify);
-    window.removeEventListener(URL_CHANGE, notify);
-  };
-}
-
-function useLocationSearchParams() {
-  return new URLSearchParams(useSyncExternalStore(subscribeToUrl, () => window.location.search));
-}
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => routerMock,
-  useSearchParams: () => useLocationSearchParams(),
-}));
-
-/** Next syncs history.pushState/replaceState into useSearchParams; so does this. */
-function syncHistoryWithSearchParams() {
-  for (const method of ["pushState", "replaceState"] as const) {
-    const original = window.history[method].bind(window.history);
-    vi.spyOn(window.history, method).mockImplementation((data, unused, url) => {
-      original(data, unused, url);
-      window.dispatchEvent(new Event(URL_CHANGE));
-    });
-  }
-}
-
-function pullDown(target: HTMLElement, travel: number) {
-  act(() => {
-    fireEvent.touchStart(target, { touches: [{ identifier: 1, clientX: 100, clientY: 100 }] });
-  });
-  act(() => {
-    fireEvent.touchMove(target, { touches: [{ identifier: 1, clientX: 100, clientY: 100 + travel }] });
-  });
-  act(() => {
-    fireEvent.touchEnd(target);
-  });
-}
+vi.mock("next/navigation", () => import("@/test/history-navigation"));
 
 const { mockAccept, mockDecline } = vi.hoisted(() => ({
   mockAccept: vi.fn(),
   mockDecline: vi.fn(),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("react-hot-toast");
 
 vi.mock("@/groups/application/load-group", () => ({
   loadGroup: vi.fn(),
@@ -130,16 +82,6 @@ const enterRoomMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/rooms/application/enter-group-room", () => ({
   enterGroupRoom: enterRoomMock,
-}));
-
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: {
-    tap: vi.fn(),
-    impact: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    selectionChanged: vi.fn(),
-  },
 }));
 
 vi.mock("@/settlements/ui/balances/group-settlement-view", () => ({
@@ -476,7 +418,7 @@ describe("GroupDetailContent", () => {
     expect(loadGroup).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(routerMock.push).toHaveBeenCalledWith("/app/groups");
+    expect(router.push).toHaveBeenCalledWith("/app/groups");
   });
 
   it("renders a cached group without a skeleton or a refetch", async () => {
@@ -577,33 +519,33 @@ describe("GroupDetailContent", () => {
     expect(window.location.search).toBe("?view=info");
     expect(screen.getByRole("heading", { name: "Viagem", level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Seções do grupo" })).not.toBeInTheDocument();
-    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("opens the group profile from a deliberate pull down the top of the screen", () => {
+  it("opens the group profile from a deliberate pull down the top of the screen", async () => {
     seedLoaded();
     render(<GroupDetailContent groupId={groupId} />);
 
-    pullDown(screen.getByTestId("settlement-stub"), 90);
+    await pull(screen.getByTestId("settlement-stub"), 90);
     expect(window.location.search).toBe("");
 
-    pullDown(screen.getByTestId("settlement-stub"), 320);
+    await pull(screen.getByTestId("settlement-stub"), 320);
     expect(window.location.search).toBe("?view=info");
     expect(screen.getByRole("button", { name: /3 pessoas/ })).toBeInTheDocument();
   });
 
-  it("closes a deep-linked profile with a pull and stays on the group", () => {
+  it("closes a deep-linked profile with a pull and stays on the group", async () => {
     seedLoaded();
     window.history.replaceState(null, "", `/app/groups/${groupId}?view=info`);
     render(<GroupDetailContent groupId={groupId} />);
 
     const heading = screen.getByRole("heading", { name: "Viagem", level: 1 });
-    pullDown(heading, 320);
+    await pull(heading, 320);
 
     expect(window.location.pathname).toBe(`/app/groups/${groupId}`);
     expect(window.location.search).toBe("");
     expect(screen.getByRole("radio", { name: "Saldos" })).toBeInTheDocument();
-    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("toggles between the group and its profile on back-to-back pulls", async () => {
@@ -611,10 +553,10 @@ describe("GroupDetailContent", () => {
     render(<GroupDetailContent groupId={groupId} />);
 
     for (let round = 0; round < 3; round++) {
-      pullDown(screen.getByTestId("settlement-stub"), 320);
+      await pull(screen.getByTestId("settlement-stub"), 320);
       expect(window.location.search).toBe("?view=info");
 
-      pullDown(screen.getByRole("heading", { name: "Viagem", level: 1 }), 320);
+      await pull(screen.getByRole("heading", { name: "Viagem", level: 1 }), 320);
       await waitFor(() => expect(window.location.search).toBe(""));
     }
   });
@@ -643,7 +585,7 @@ describe("GroupDetailContent", () => {
     await user.click(screen.getByRole("button", { name: "Convidar" }));
     await user.click(screen.getByRole("radio", { name: "Saldos" }));
 
-    pullDown(screen.getByRole("radio", { name: "Saldos" }), 320);
+    await pull(screen.getByRole("radio", { name: "Saldos" }), 320);
 
     expect(window.location.search).toBe("?view=info");
   });
@@ -690,11 +632,11 @@ describe("GroupDetailContent", () => {
 
     expect(enterRoomMock).toHaveBeenCalledTimes(1);
     expect(enterRoomMock).toHaveBeenCalledWith({ groupId, roomId: "room-1" });
-    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
 
     entered.resolve();
     await waitFor(() => {
-      expect(routerMock.push).toHaveBeenCalledWith("/room/room-1");
+      expect(router.push).toHaveBeenCalledWith("/room/room-1");
     });
     expect(enterRoomMock).toHaveBeenCalledTimes(1);
   });
@@ -716,7 +658,7 @@ describe("GroupDetailContent", () => {
 
     await user.click(screen.getByRole("button", { name: /Conta room-2/ }));
 
-    expect(routerMock.push).toHaveBeenCalledWith("/room/room-2");
+    expect(router.push).toHaveBeenCalledWith("/room/room-2");
     expect(enterRoomMock).not.toHaveBeenCalled();
   });
 
@@ -738,7 +680,7 @@ describe("GroupDetailContent", () => {
     entered.resolve();
     await entered.promise;
 
-    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("toasts and re-enables the row when entering a room fails", async () => {
@@ -754,7 +696,7 @@ describe("GroupDetailContent", () => {
     await user.click(screen.getByRole("button", { name: /Conta room-1/ }));
 
     expect(toast.error).toHaveBeenCalledWith("A escolha de itens já foi encerrada.");
-    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Conta room-1/ })).toBeEnabled();
     });
@@ -1010,7 +952,7 @@ describe("GroupDetailContent", () => {
 
     expect(mockDecline).toHaveBeenCalledWith(groupId);
     await waitFor(() => {
-      expect(routerMock.replace).toHaveBeenCalledWith("/app/groups");
+      expect(router.replace).toHaveBeenCalledWith("/app/groups");
     });
   });
 

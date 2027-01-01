@@ -5,7 +5,6 @@ import { RoomBreakdown } from "./room-breakdown";
 
 const { playSound } = vi.hoisted(() => ({ playSound: vi.fn<(name: string) => void>() }));
 vi.mock("@/shared/device/sounds", () => ({ playSound }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
 const bill: AssignmentBillBreakdown = {
   status: "active",

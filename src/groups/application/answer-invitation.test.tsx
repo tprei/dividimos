@@ -19,7 +19,7 @@ import { startNewSession } from "@/shared/backend/session";
 import { RequestError, type RequestErrorCode } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("react-hot-toast");
 vi.mock("@/notifications/application/announce-event", () => ({ notify: vi.fn() }));
 
 const NAME = "Sítio em Cunha";

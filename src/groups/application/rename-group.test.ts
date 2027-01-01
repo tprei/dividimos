@@ -23,7 +23,6 @@ vi.mock("./group-profile", () => ({
 const PHOTO = { photoId: "photo-1", jpeg: new Uint8Array([0xff, 0xd8, 0xff]) };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mocks.groupProfileAtCurrentEpoch.mockResolvedValue({
     wire: { epoch: 2, revision: 7, ct: "\\x0102" },
     value: { v: 1, name: "Viagem", avatar: { kind: "photo", photoId: "photo-1" } },

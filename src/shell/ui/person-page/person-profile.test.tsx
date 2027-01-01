@@ -19,6 +19,7 @@ import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
 import type { LedgerReadStatus } from "@/ledger/domain/read-status";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import type { Me } from "@/people/domain/person";
+import { router } from "@/test/next-navigation";
 
 vi.mock("@/groups/application/load-group", () => ({
   loadGroup: vi.fn(),
@@ -27,16 +28,7 @@ vi.mock("@/groups/application/load-shared-spending", () => ({
   loadSharedSpending: vi.fn(),
 }));
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
-}));
-
-vi.mock("@/shared/device/haptics", () => ({
-  haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
-}));
-
-const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("react-hot-toast");
 
 const startDirectMessage = vi.hoisted(() => vi.fn());
 vi.mock("@/groups/application/start-direct-message", () => ({ startDirectMessage, dmErrorMessage: String }));
@@ -193,7 +185,6 @@ function renderProfile() {
 
 beforeEach(() => {
   useAppStore.getState().reset();
-  vi.clearAllMocks();
   pix.current = null;
   vi.mocked(recordSettlement).mockResolvedValue({ groupId: "g1", ledgerVersion: 2, eventId: 1, settlementId: "s1" });
   startDirectMessage.mockResolvedValue({ groupId: "dm1", created: false });
@@ -568,7 +559,7 @@ describe("PersonProfile actions", () => {
     expect(screen.getByRole("button", { name: "Abrindo…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Dividir" })).toBeDisabled();
     await act(async () => answer.resolve({ groupId: "dm1", created: false }));
-    expect(push).toHaveBeenCalledWith(`/app/conversations/${CAROL}`);
+    expect(router.push).toHaveBeenCalledWith(`/app/conversations/${CAROL}`);
   });
 
   it("keeps the money but offers only unblocking for someone you blocked", () => {

@@ -1,14 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ChatInput } from "./chat-input";
 
 const mutations = vi.hoisted(() => ({ abandonChatDraft: vi.fn(), isChatDraftRevoked: vi.fn(() => false) }));
 vi.mock("@/conversations/application/send-message", () => mutations);
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("ChatInput", () => {
   it("renders textarea and send button", () => {

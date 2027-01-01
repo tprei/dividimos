@@ -11,26 +11,18 @@ import "@/expenses/ui/wizard/type-step";
 import { clearAttemptIds } from "@/ledger/infrastructure/attempt-storage";
 import { ConversationComposer } from "@/shell/ui/conversation-page/conversation-composer";
 import { useAppStore } from "@/store/app-store";
+import { router } from "@/test/next-navigation";
 import { me, namedMember, readyReads, snapshot } from "@/test/store-fixtures";
 import NewBillPage from "./page";
 
-const mocks = vi.hoisted(() => ({
-  push: vi.fn<(url: string) => void>(),
-  search: new URLSearchParams(),
-  createExpense: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ createExpense: vi.fn() }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
-  useSearchParams: () => mocks.search,
-}));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn(async () => undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({
   createExpense: mocks.createExpense,
   editExpense: vi.fn(),
   expenseGroupId: vi.fn(async () => "g1"),
 }));
-vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const alice = namedMember(me.id, "accepted", me.name);
 const iracema = namedMember("user-iracema", "accepted", "Iracema Teles");
@@ -61,8 +53,8 @@ function Conversation() {
 
 async function saveInWizard(user: UserEvent, leaveChat: () => void) {
   expect(mocks.createExpense).not.toHaveBeenCalled();
-  expect(mocks.push).toHaveBeenCalledTimes(1);
-  mocks.search = new URL(mocks.push.mock.calls[0][0], "https://dividimos.test").searchParams;
+  expect(router.push).toHaveBeenCalledTimes(1);
+  window.history.replaceState(null, "", router.push.mock.calls[0][0]);
   leaveChat();
   render(<NewBillPage />);
   await user.click(await screen.findByRole("button", { name: "Salvar conta" }));
@@ -79,11 +71,9 @@ describe("a bill split from the group chat and one from the wizard", () => {
   const guest = (guestId: string, displayName: string) => ({ kind: "guest", guestId, displayName });
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     clearAttemptIds();
     splitAttempts.setState({ entries: {} });
-    mocks.search = new URLSearchParams("groupId=g1");
+    window.history.replaceState(null, "", "?groupId=g1");
     mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
     useDraftStore.getState().reset();
     useAppStore.getState().reset();
@@ -151,12 +141,9 @@ describe("a bill split from the group chat and one from the wizard", () => {
 
 describe("a bill taken from a chat form to the wizard", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    localStorage.clear();
     clearAttemptIds();
     chargeAttempts.setState({ entries: {} });
     draftAttempts.setState({ entries: {} });
-    mocks.search = new URLSearchParams();
     mocks.createExpense.mockResolvedValue({ groupId: "g1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" });
     useDraftStore.getState().reset();
     useAppStore.getState().reset();

@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSupabase, type MockSupabase } from "@/test/mock-supabase";
 import { AppError } from "@/shared/backend/api-error";
 
-vi.mock("server-only", () => ({}));
-
 vi.mock("@/shared/backend/supabase-server", () => ({ createClient: vi.fn() }));
 vi.mock("@/shared/backend/supabase-admin", () => ({ createAdminClient: vi.fn() }));
 

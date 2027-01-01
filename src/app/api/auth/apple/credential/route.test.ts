@@ -95,7 +95,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
 });
 
 describe("POST /api/auth/apple/credential", () => {

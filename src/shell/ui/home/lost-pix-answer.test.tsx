@@ -13,24 +13,17 @@ import {
 } from "@/test/encrypted-mutations-race-test-support";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import toast from "react-hot-toast";
 import { balancesOf } from "@/ledger/domain/group-balances";
 import type * as PixKeysModule from "@/settlements/application/pix-keys";
 import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { DashboardContent } from "./dashboard-content";
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => "/app",
-}));
 vi.mock("@/settlements/application/pix-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof PixKeysModule>()),
   openPixCode: async () => (cents: number) => `pix-${cents}`,
 }));
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { error: toastError, success: vi.fn(), dismiss: vi.fn() }),
-}));
+vi.mock("react-hot-toast");
 
 const PATIENCE = { timeout: 15_000 };
 
@@ -44,7 +37,7 @@ const enabled = (name: RegExp, container: HTMLElement = document.body) =>
 beforeAll(setupMutationRaceKeys);
 beforeEach(async () => {
   await resetMutationRace();
-  toastError.mockReset();
+  window.history.replaceState(null, "", "/app");
   vi.stubGlobal("navigator", {
     ...navigator,
     onLine: true,
@@ -81,7 +74,7 @@ it("stores one half when Início asks again about a Pix whose answer was lost", 
   fireEvent.click(await enabled(/^Já paguei$/, screen.getByRole("dialog")));
   await waitFor(
     () =>
-      expect(toastError).toHaveBeenCalledWith("Não deu para falar com o servidor. Tente de novo.", expect.anything()),
+      expect(toast.error).toHaveBeenCalledWith("Não deu para falar com o servidor. Tente de novo.", expect.anything()),
     PATIENCE,
   );
   expect(server.settlements.size).toBe(1);

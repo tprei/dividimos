@@ -129,7 +129,6 @@ function isReadable(title: string): boolean {
 describe("a success screen that closes by itself, on a phone drawing one frame per second", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
-    playSound.mockClear();
     vi.mocked(recordCharge).mockResolvedValue(charge);
     vi.mocked(confirmCharge).mockResolvedValue({ ...charge, status: "received", confirmedAt: "2026-12-20T12:05:00Z" });
   });

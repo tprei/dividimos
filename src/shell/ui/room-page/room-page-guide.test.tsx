@@ -10,8 +10,6 @@ import { RoomPageClient } from "./room-page-client";
 stubWebAnimations();
 
 const mocks = vi.hoisted(() => ({ load: vi.fn(), shareMember: vi.fn() }));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/store/app-store", () => {
   const store = (selector: (state: { me: null }) => unknown) => selector({ me: null });
   store.persist = { rehydrate: () => Promise.resolve() };

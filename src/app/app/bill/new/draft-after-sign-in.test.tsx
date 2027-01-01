@@ -10,6 +10,7 @@ import { RequestError } from "@/shared/kernel/request-error";
 import { useAppStore } from "@/store/app-store";
 import { me as alice } from "@/test/store-fixtures";
 import { AppShell } from "@/shell/ui/frame/app-shell";
+import { router } from "@/test/next-navigation";
 import NewBillPage from "./page";
 
 type AuthEvent = "INITIAL_SESSION" | "SIGNED_IN" | "SIGNED_OUT";
@@ -17,8 +18,6 @@ type AuthSession = { user: { id: string } } | null;
 type AuthHandler = (event: AuthEvent, session: AuthSession) => void;
 
 const mocks = vi.hoisted(() => ({
-  router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
-  search: new URLSearchParams(),
   createExpenseWithGroup: vi.fn(),
   bootstrap: vi.fn(),
   auth: { userId: null as string | null, handlers: new Set<unknown>() },
@@ -30,12 +29,6 @@ function changeSession(event: AuthEvent, userId: string | null) {
   mocks.auth.userId = userId;
   for (const handler of [...mocks.auth.handlers]) (handler as AuthHandler)(event, authSession());
 }
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => mocks.router,
-  usePathname: () => "/app/bill/new",
-  useSearchParams: () => mocks.search,
-}));
 vi.mock("@/shared/backend/rpc", () => ({
   rpc: vi.fn((name: string) => {
     if (name === "bootstrap_ledger") return mocks.bootstrap();
@@ -87,7 +80,7 @@ function signInOnAuthPage(account: Me) {
 
 async function leaveAccount(app: RenderResult) {
   expect(await signOut()).toEqual({ ok: true });
-  expect(mocks.router.replace).toHaveBeenCalledWith("/auth");
+  expect(router.replace).toHaveBeenCalledWith("/auth");
   app.unmount();
   expect(mocks.auth.handlers.size).toBe(0);
 }
@@ -98,9 +91,8 @@ async function answerWhat(user: UserEvent, title: string, amount: string) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  localStorage.clear();
   localStorage.setItem(`dividimos_tour_completed_${alice.id}`, "true");
+  window.history.replaceState(null, "", "/app/bill/new");
   mocks.auth.userId = null;
   mocks.auth.handlers.clear();
   useDraftStore.getState().reset();
