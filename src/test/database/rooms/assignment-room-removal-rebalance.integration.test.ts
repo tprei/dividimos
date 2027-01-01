@@ -19,24 +19,11 @@ import type { SealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { CreateRoomInput } from "@/rooms/domain/room";
 import { keyedRoomArgs } from "@/rooms/infrastructure/room-write-args";
 import { openSealedRoomView } from "@/rooms/infrastructure/open-room-view";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const HEADER = {
-  title: "Conta compartilhada",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
+const HEADER = roomHeader("Conta compartilhada");
 
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-];
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000)];
 
 interface OpenRoom {
   actor: E2eeActor;

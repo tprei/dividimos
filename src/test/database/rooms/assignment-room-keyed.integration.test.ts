@@ -19,33 +19,17 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { cancelRoomCall, removeParticipantCall } from "@/test/room-rpc";
+import { roomHeader, roomLine, roomBill } from "@/test/room-domain-fixtures";
 
-const header = {
-  title: "Almoço",
-  occurredOn: "2026-11-27",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 100,
-  discountCents: 0,
-};
+const header = roomHeader("Almoço", { occurredOn: "2026-11-27", serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 });
 
-const items: CreateRoomInput["items"] = [
-  {
-    description: "Prato feito",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 2_500,
-    totalPriceCents: 2_500,
-    splitMode: "per_unit",
-  },
-];
+const items: CreateRoomInput["items"] = [roomLine("Prato feito", 2_500)];
 
 function accountSlot(user: TestUser) {
   return { id: crypto.randomUUID(), displayName: user.name, userId: user.id };
 }
 
-const BILL: AssignmentBillBreakdown = {
-  status: "active",
-  versionNo: 1,
-  title: "Almoço",
+const BILL: AssignmentBillBreakdown = roomBill({
   occurredOn: "2026-11-27",
   items: [{ description: "Prato feito", quantityMilliunits: 1_000, unitPriceCents: 2_500, totalPriceCents: 2_500 }],
   itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 2_600 }],
@@ -58,8 +42,7 @@ const BILL: AssignmentBillBreakdown = {
   totalCents: 2_600,
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
-  discountCents: 0,
-};
+});
 
 describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
   it("serves the room key to the host and accepted members, and seals bills under it", async () => {

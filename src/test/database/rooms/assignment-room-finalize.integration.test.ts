@@ -23,23 +23,10 @@ import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom, roomRetitle } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { itemClaimsCall, joinToken, removeParticipantCall, sealedRoomView } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const HEADER = {
-  title: "Conta em terços",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 1,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Prato compartilhado",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 100,
-    totalPriceCents: 100,
-    splitMode: "per_unit",
-  },
-];
+const HEADER = roomHeader("Conta em terços", { serviceFeeBasisPoints: 1_000, fixedFeeCents: 1 });
+const ITEMS: CreateRoomInput["items"] = [roomLine("Prato compartilhado", 100)];
 
 const NEW_TARGET: AssignmentGroupTarget = { kind: "new", name: "Conta compartilhada" };
 const HOST_PAYS = [{ participantIndex: 0, amountCents: 111 }];

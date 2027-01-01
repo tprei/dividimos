@@ -21,26 +21,15 @@ import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { decodeSealedRoomView } from "@/rooms/infrastructure/sealed-room-wire";
 import type { CreateRoomInput } from "@/rooms/domain/room";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 type Participants = CreateRoomInput["participants"];
 
-const header = {
-  title: "Almoço",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 100,
-  discountCents: 0,
-};
+const header = roomHeader("Almoço", { serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 });
 
 const items: CreateRoomInput["items"] = [
-  {
-    description: "Prato",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 2_500,
-    totalPriceCents: 2_500,
-    splitMode: "per_unit",
-  },
+  roomLine("Prato", 2_500, { quantityMilliunits: 1_000, splitMode: "per_unit" }),
 ];
 
 function participants(host: TestUser, extra: Participants = []): Participants {
@@ -168,16 +157,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("keeps each line's icon in the sealed draft and the draft immutable", async () => {
-    const iconItems: CreateRoomInput["items"] = [
-      { ...items[0], icon: "pizza" },
-      {
-        description: "Guaraná",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 700,
-        totalPriceCents: 700,
-        splitMode: "per_unit",
-      },
-    ];
+    const iconItems: CreateRoomInput["items"] = [{ ...items[0], icon: "pizza" }, roomLine("Guaraná", 700)];
     const room = await prepareRoom(hostActor, host, { items: iconItems });
     const { view } = await room.send();
     expect(view.room.items.map((item) => item.icon)).toEqual(["pizza", undefined]);

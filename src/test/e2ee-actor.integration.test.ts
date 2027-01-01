@@ -25,6 +25,7 @@ import {
   withPg,
 } from "./integration-helpers";
 import { isIntegrationTestReady } from "./integration-setup";
+import { expenseHeader } from "@/test/fixtures";
 
 const seed = new Uint8Array(32).fill(42);
 
@@ -123,16 +124,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
       clientId: crypto.randomUUID(),
       assignmentRoomId: null,
       receiptAccessKey: "1".repeat(44),
-      header: {
-        title: "Almoço",
-        occurredOn: "2026-11-26",
-        expenseType: "single_amount" as const,
-        merchantName: null,
-        totalCents: 1600,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: expenseHeader({ title: "Almoço", totalCents: 1600 }),
       payload: equalSplitPayload([ana.id, bruno.id], 1600),
     };
     const model: ExpenseFact = {
@@ -222,16 +214,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
       clientId: crypto.randomUUID(),
       receiptAccessKey: null,
       assignmentRoomId: null,
-      header: {
-        title: "Pizza",
-        occurredOn: "2026-11-26",
-        expenseType: "single_amount",
-        merchantName: null,
-        totalCents: 900,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
+      header: expenseHeader({ title: "Pizza", totalCents: 900 }),
       payload: equalSplitPayload([ana.id, bruno.id], 900),
     });
     await expect(peer.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });

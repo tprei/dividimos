@@ -13,18 +13,10 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import { expenseHeader as sharedExpenseHeader } from "@/test/fixtures";
 
 function expenseHeader(title: string, totalCents: number): ExpenseHeader {
-  return {
-    occurredOn: "2026-11-26",
-    title,
-    merchantName: null,
-    expenseType: "single_amount",
-    totalCents,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-  };
+  return sharedExpenseHeader({ title, totalCents });
 }
 
 function newExpense(

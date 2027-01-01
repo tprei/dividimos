@@ -16,18 +16,11 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { joinToken } from "@/test/room-rpc";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-];
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000)];
 
 function randomBytea(length: number): string {
   return toPgBytea(crypto.getRandomValues(new Uint8Array(length)));

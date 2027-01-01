@@ -28,26 +28,13 @@ import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { hostPays, openActorRoom } from "@/test/e2ee-actor-room";
 import { joinToken, readRoomCall, sealedRoomView } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
-const header = {
-  title: "Almoço",
-  occurredOn: "2026-09-26",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 100,
-  discountCents: 0,
-};
+const header = roomHeader("Almoço", { occurredOn: "2026-09-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 });
 
-const items: CreateRoomInput["items"] = [
-  {
-    description: "Prato",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 2_500,
-    totalPriceCents: 2_500,
-    splitMode: "per_unit",
-  },
-];
+const items: CreateRoomInput["items"] = [roomLine("Prato", 2_500)];
 
 type Participant = CreateRoomInput["participants"][number];
 type CreateArgs = Database["public"]["Functions"]["create_assignment_room"]["Args"];

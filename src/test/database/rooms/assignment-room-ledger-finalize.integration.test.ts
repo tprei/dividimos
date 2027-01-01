@@ -21,6 +21,7 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { itemClaimsCall, sealedRoomView } from "@/test/room-rpc";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 const HOST_PAYS = [{ participantIndex: 0, amountCents: 6_000 }];
 
@@ -189,15 +190,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     const open = await prepareHostRoom(ana, {
       groupTarget: { kind: "existing", groupId },
       header: { title: "Café", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-      items: [
-        {
-          description: "Pão",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 500,
-          totalPriceCents: 500,
-          splitMode: "per_unit",
-        },
-      ],
+      items: [roomLine("Pão", 500)],
     });
     const openRoutes = { p_room_id: open.roomId, p_expected_revision: (await open.send()).view.room.revision };
     expect(await expectRpcError(host.client.rpc("get_room_finalization_participants", openRoutes))).toBe(

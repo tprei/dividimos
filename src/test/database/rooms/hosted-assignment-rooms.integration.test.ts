@@ -31,32 +31,12 @@ import {
   sealedRoomView,
   type CreateRoomArgs,
 } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
-const HEADER = {
-  title: "Bar do Zé",
-  occurredOn: "2026-09-27",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 100,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-  {
-    description: "Suco",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 1_000,
-    totalPriceCents: 1_000,
-    splitMode: "per_unit",
-  },
-];
+const HEADER = roomHeader("Bar do Zé", { occurredOn: "2026-09-27", serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 });
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000), roomLine("Suco", 1_000)];
 const ROOM_TOTAL_CENTS = 5_600;
 
 async function roomArgs(host: TestUser, groupTarget: AssignmentGroupTarget): Promise<CreateRoomArgs> {

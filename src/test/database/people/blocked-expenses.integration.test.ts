@@ -19,6 +19,8 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
+import { expenseHeader } from "@/test/fixtures";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 const preview = {
   displayName: "Convidada",
@@ -27,16 +29,7 @@ const preview = {
 };
 
 function header(title: string, totalCents: number): ExpenseHeader {
-  return {
-    title,
-    occurredOn: "2026-11-26",
-    expenseType: "single_amount",
-    merchantName: null,
-    totalCents,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    discountCents: 0,
-  };
+  return expenseHeader({ title, totalCents });
 }
 
 function newExpense(
@@ -306,22 +299,8 @@ async function blockedRoomSetup() {
   const room = await openActorRoom(host, {
     hostName: ana.name,
     groupTarget: { kind: "existing", groupId },
-    header: {
-      title: "Rodízio",
-      occurredOn: "2026-11-27",
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
-    items: [
-      {
-        description: "Rodízio",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 3_000,
-        totalPriceCents: 3_000,
-        splitMode: "per_unit",
-      },
-    ],
+    header: roomHeader("Rodízio", { occurredOn: "2026-11-27" }),
+    items: [roomLine("Rodízio", 3_000)],
   });
   const entered = await room.enter(seated.client);
   const guest = await room.join(anon, "Convidada");

@@ -32,6 +32,8 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import { startNewSession } from "@/shared/backend/session";
+import { expenseHeader } from "@/test/fixtures";
+import { balance } from "@/test/store-fixtures";
 
 vi.mock("@/shared/backend/rpc", async () => (await import("@/test/actor-browser")).browserRpc);
 
@@ -63,16 +65,7 @@ function bill(input: { groupId: string; title: string; payload: ExpensePayload }
     assignmentRoomId: null,
     receiptAccessKey: null,
     payload: input.payload,
-    header: {
-      title: input.title,
-      occurredOn: DAY,
-      expenseType: "single_amount",
-      merchantName: null,
-      totalCents,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
+    header: expenseHeader({ title: input.title, occurredOn: DAY, totalCents }),
   };
 }
 
@@ -175,10 +168,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     const [ana, bruno, carla] = users;
     const trip = await encryptedTrip(users);
     const [anaActor, carlaActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(carla)]);
-    const balances = [
-      { kind: "user", participantId: ana.id, netCents: 600 },
-      { kind: "user", participantId: carla.id, netCents: -600 },
-    ];
+    const balances = [balance(ana.id, 600), balance(carla.id, -600)];
     const pairwiseEdges = [{ fromKind: "user", fromId: carla.id, toId: ana.id, amountCents: 600 }];
     const confirmedSettlements = [
       expect.objectContaining({

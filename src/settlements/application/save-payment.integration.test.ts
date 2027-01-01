@@ -22,6 +22,7 @@ import type { Database } from "@/shared/backend/database";
 import type { GroupEvent } from "@/conversations/domain/message";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import { startNewSession } from "@/shared/backend/session";
+import { balance } from "@/test/store-fixtures";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
@@ -148,10 +149,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
       [ordered[2], { groupId, kind: "settlement_voided" }],
       [ordered[3], { groupId, kind: "settlement_voided" }],
     ]);
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: ana.id, netCents: 2100 },
-      { kind: "user", participantId: bruno.id, netCents: -2100 },
-    ];
+    const balances: BalanceRow[] = [balance(ana.id, 2100), balance(bruno.id, -2100)];
     balances.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
     await expectActorsAgree([anaActor, brunoActor], groupId, {
       balances,

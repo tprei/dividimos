@@ -27,27 +27,14 @@ import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { hostPays, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { enterRoomCall, joinRoomCall, randomMemberToken, sealedRoomView, type CreateRoomArgs } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 type Participant = CreateRoomInput["participants"][number];
 
-const header = {
-  title: "Conta da dupla",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 1_000,
-  fixedFeeCents: 100,
-  discountCents: 0,
-};
+const header = roomHeader("Conta da dupla", { serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 });
 
-const items: CreateRoomInput["items"] = [
-  {
-    description: "Prato",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 2_500,
-    totalPriceCents: 2_500,
-    splitMode: "per_unit",
-  },
-];
+const items: CreateRoomInput["items"] = [roomLine("Prato", 2_500)];
 
 function participants(host: TestUser, extra: Participant[] = []): Participant[] {
   return [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }, ...extra];

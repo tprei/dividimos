@@ -21,6 +21,7 @@ import {
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import type { Database } from "@/shared/backend/database";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 type Phone = { client: SupabaseClient<Database>; deviceId: string };
 
@@ -31,15 +32,7 @@ function openRoom(groupTarget: AssignmentGroupTarget = { kind: "new", name: "Bar
     hostName: "Ana",
     groupTarget,
     header: { title: "Bar", occurredOn: "2026-12-30", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [
-      {
-        description: "Porção",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 4_200,
-        totalPriceCents: 4_200,
-        splitMode: "per_unit",
-      },
-    ],
+    items: [roomLine("Porção", 4_200)],
   });
 }
 

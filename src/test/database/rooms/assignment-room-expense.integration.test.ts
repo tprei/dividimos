@@ -22,21 +22,10 @@ import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import { hostPays, openActorRoom, roomDeletion } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const LEDGER_HEADER = {
-  title: "Prato compartilhado",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
-const LEDGER_ITEM: CreateRoomInput["items"][number] = {
-  description: "Prato",
-  quantityMilliunits: 1_000,
-  unitPriceCents: 100,
-  totalPriceCents: 100,
-  splitMode: "per_unit",
-};
+const LEDGER_HEADER = roomHeader("Prato compartilhado");
+const LEDGER_ITEM: CreateRoomInput["items"][number] = roomLine("Prato", 100);
 
 async function finalizedLedgerRoom() {
   const [ana, bruno] = await createTestUsers(2);

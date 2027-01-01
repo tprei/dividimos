@@ -10,6 +10,7 @@ import { type ActorRoom, type ActorRoomSlot, openActorRoom } from "@/test/e2ee-a
 import { anonymousVisitor, createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { closeRoomCall, memberToken, readRoomCall, sealedRoomView } from "@/test/room-rpc";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
@@ -26,13 +27,7 @@ async function beers() {
     hostName: "Ana",
     groupTarget: { kind: "new", name: "Bar" },
     header: { title: "Bar", occurredOn: "2026-12-30", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: ["1", "2", "3"].map((unit) => ({
-      description: `Chopp ${unit}`,
-      quantityMilliunits: 1_000,
-      unitPriceCents: 1_200,
-      totalPriceCents: 1_200,
-      splitMode: "shared",
-    })),
+    items: ["1", "2", "3"].map((unit) => roomLine(`Chopp ${unit}`, 1_200, { splitMode: "shared" })),
   });
   const bia = await room.join(anon, "Bia");
   const units = room.snapshot().items.map(({ id }) => id);

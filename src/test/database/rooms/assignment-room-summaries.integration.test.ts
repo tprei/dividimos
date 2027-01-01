@@ -34,6 +34,7 @@ import {
   sealedRoomView,
   type CreateRoomArgs,
 } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
@@ -57,29 +58,12 @@ const SUMMARY_KEYS = [
   "summaryCt",
 ];
 
-const HEADER = {
-  title: "Conta com progresso",
+const HEADER = roomHeader("Conta com progresso", {
   occurredOn: "2026-09-26",
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-  {
-    description: "Refrigerante",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 2_000,
-    totalPriceCents: 2_000,
-    splitMode: "per_unit",
-  },
-];
+});
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000), roomLine("Refrigerante", 2_000)];
 const ROOM_TOTAL_CENTS = 6_700;
 
 function existingTarget(groupId: string): AssignmentGroupTarget {

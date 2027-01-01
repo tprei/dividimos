@@ -15,6 +15,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 const BLOB = (bytes: number) => `\\x${"ab".repeat(bytes)}`;
 
@@ -27,15 +28,7 @@ function hostedRoom(): Promise<ActorRoom> {
     hostName: "Ana",
     groupTarget: { kind: "new", name: "Bar" },
     header: { title: "Bar", occurredOn: "2026-12-30", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [
-      {
-        description: "Porção",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 4_200,
-        totalPriceCents: 4_200,
-        splitMode: "shared",
-      },
-    ],
+    items: [roomLine("Porção", 4_200, { splitMode: "shared" })],
   });
 }
 

@@ -9,6 +9,7 @@ import { SeedHelper, type SeededUser } from "../../e2e/seed-helper";
 import { actorRpcValue } from "./e2ee-actor-rpc";
 import { acceptInvitation, authenticateAs } from "./integration-helpers";
 import { adminClient, isIntegrationTestReady } from "./integration-setup";
+import { balance } from "@/test/store-fixtures";
 
 const ANA_PIX = { v: 1, type: "email", key: "ana.cifra@example.com" } as const;
 const helpers: SeedHelper[] = [];
@@ -159,10 +160,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
       key: "bia.dm@example.com",
     });
     await seed.createExpense(dm.id, bia.id, [ana.id, bia.id], { title: "Almoço", totalCents: 5000 });
-    const owed = [
-      { kind: "user", participantId: ana.id, netCents: -2500 },
-      { kind: "user", participantId: bia.id, netCents: 2500 },
-    ];
+    const owed = [balance(ana.id, -2500), balance(bia.id, 2500)];
     expect(await seed.getBalances(ana.id, dm.id)).toEqual(expect.arrayContaining(owed));
 
     const settlementId = crypto.randomUUID();

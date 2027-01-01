@@ -10,23 +10,10 @@ import { expectActorsAgree, netsOf } from "@/test/e2ee-actor-assertions";
 import { hostPays, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { memberToken, readRoomCall, sealedRoomView } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
-const HEADER = {
-  title: "Conta de conclusão",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-];
+const HEADER = roomHeader("Conta de conclusão");
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000)];
 
 async function billIndexOf(roomKey: Uint8Array, completion: RoomLedgerCompletion, participantId: string) {
   const { participantIndexes } = await openRoomBill({

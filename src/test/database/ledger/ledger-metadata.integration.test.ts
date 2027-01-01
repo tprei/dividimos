@@ -23,6 +23,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 const clientOf = async (user: TestUser) => (await createE2eeActor(user)).client;
 
@@ -189,22 +190,8 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
 
     const room = await prepareActorKeyedRoom(owner, {
       groupTarget: { kind: "existing", groupId },
-      header: {
-        title: "Almoço",
-        occurredOn: "2026-11-27",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
-      items: [
-        {
-          description: "Prato",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 2_500,
-          totalPriceCents: 2_500,
-          splitMode: "per_unit",
-        },
-      ],
+      header: roomHeader("Almoço", { occurredOn: "2026-11-27" }),
+      items: [roomLine("Prato", 2_500)],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     });
     await room.send();

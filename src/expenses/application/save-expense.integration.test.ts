@@ -18,6 +18,7 @@ import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/t
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { BalanceRow } from "@/ledger/domain/balances";
 import { startNewSession } from "@/shared/backend/session";
+import { balance } from "@/test/store-fixtures";
 
 vi.mock("@/shared/backend/rpc", async () => (await import("@/test/actor-browser")).browserRpc);
 
@@ -124,10 +125,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
       [eventIds[3], { groupId, kind: "expense_restored" }],
     ]);
     expect(acks.every(({ eventId }) => eventId !== null)).toBe(true);
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: bruno.id, netCents: 2100 },
-      { kind: "user", participantId: ana.id, netCents: -2100 },
-    ];
+    const balances: BalanceRow[] = [balance(bruno.id, 2100), balance(ana.id, -2100)];
     balances.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
     await expectActorsAgree([anaActor, brunoActor], groupId, {
       balances,

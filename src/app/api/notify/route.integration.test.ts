@@ -26,6 +26,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { actAs } from "@/test/request-session";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 const notifyUserMock = vi.hoisted(() => vi.fn());
 vi.mock("@/notifications/server/notify-user", () => ({
@@ -311,22 +312,12 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
     notifyUserMock.mockClear();
     const room = await prepareActorKeyedRoom(owner, {
       groupTarget: { kind: "existing", groupId },
-      header: {
-        title: "Jantar Confidencial",
+      header: roomHeader("Jantar Confidencial", {
         occurredOn: "2026-11-26",
         serviceFeeBasisPoints: 1_000,
         fixedFeeCents: 100,
-        discountCents: 0,
-      },
-      items: [
-        {
-          description: "Picanha",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 9_500,
-          totalPriceCents: 9_500,
-          splitMode: "per_unit",
-        },
-      ],
+      }),
+      items: [roomLine("Picanha", 9_500)],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     });
     await room.send();

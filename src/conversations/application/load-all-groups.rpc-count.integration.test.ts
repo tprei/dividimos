@@ -24,6 +24,7 @@ import type { Database } from "@/shared/backend/database";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 import type { WireIssue } from "@/shared/kernel/wire";
 import { startNewSession } from "@/shared/backend/session";
+import { expenseHeader } from "@/test/fixtures";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
@@ -103,16 +104,7 @@ function bill(input: { groupId: string; title: string; payload: ExpensePayload }
     assignmentRoomId: null,
     receiptAccessKey: null,
     payload: input.payload,
-    header: {
-      title: input.title,
-      occurredOn: DAY,
-      expenseType: "single_amount",
-      merchantName: null,
-      totalCents,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      discountCents: 0,
-    },
+    header: expenseHeader({ title: input.title, occurredOn: DAY, totalCents }),
   };
 }
 

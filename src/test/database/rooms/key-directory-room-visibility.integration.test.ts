@@ -6,6 +6,7 @@ import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
 import { joinRoomCall, randomMemberToken, removeParticipantCall, sealedRoomView } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
   it("lets a room host read the keys of account joiners holding a live slot in its room", async () => {
@@ -17,22 +18,8 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
       );
     const room = await prepareHostRoom(ana, {
       groupTarget: { kind: "new", name: "Jantar" },
-      header: {
-        title: "Jantar",
-        occurredOn: "2026-11-27",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
-      items: [
-        {
-          description: "Pizza",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 3_000,
-          totalPriceCents: 3_000,
-          splitMode: "per_unit",
-        },
-      ],
+      header: roomHeader("Jantar", { occurredOn: "2026-11-27" }),
+      items: [roomLine("Pizza", 3_000)],
     });
     await room.send();
     expect(await keysOf(host, bruno.id)).toEqual([]);

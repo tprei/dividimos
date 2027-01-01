@@ -47,6 +47,8 @@ import {
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { AssignmentGroupTarget } from "@/rooms/domain/room";
 import { startNewSession } from "@/shared/backend/session";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
+import { expenseHeader, expensePayload } from "@/test/fixtures";
 
 vi.mock("@/shared/backend/rpc", async () => (await import("@/test/actor-browser")).browserRpc);
 
@@ -75,22 +77,8 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const draft = await createRoom(
       {
         groupTarget,
-        header: {
-          title: "Pizza",
-          occurredOn: "2026-11-27",
-          serviceFeeBasisPoints: 0,
-          fixedFeeCents: 2,
-          discountCents: 0,
-        },
-        items: [
-          {
-            description: "Pizza",
-            quantityMilliunits: 1_000,
-            unitPriceCents: 6_000,
-            totalPriceCents: 6_000,
-            splitMode: "per_unit",
-          },
-        ],
+        header: roomHeader("Pizza", { occurredOn: "2026-11-27", fixedFeeCents: 2 }),
+        items: [roomLine("Pizza", 6_000)],
         participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
       },
       "receipt-1",
@@ -213,22 +201,8 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       const draft = await createRoom(
         {
           groupTarget,
-          header: {
-            title: "Hot pot",
-            occurredOn: "2026-12-21",
-            serviceFeeBasisPoints: 0,
-            fixedFeeCents: 0,
-            discountCents: 0,
-          },
-          items: [
-            {
-              description: "Hot pot",
-              quantityMilliunits: 1_000,
-              unitPriceCents: 15_352,
-              totalPriceCents: 15_352,
-              splitMode: "shared",
-            },
-          ],
+          header: roomHeader("Hot pot", { occurredOn: "2026-12-21" }),
+          items: [roomLine("Hot pot", 15_352, { splitMode: "shared" })],
           participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
         },
         "receipt-1",
@@ -288,22 +262,8 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const room = await openActorRoom(host, {
       hostName: ana.name,
       groupTarget: { kind: "existing", groupId },
-      header: {
-        title: "Pizza",
-        occurredOn: "2026-12-25",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
-      items: [
-        {
-          description: "Pizza",
-          quantityMilliunits: 1_000,
-          unitPriceCents: 6_000,
-          totalPriceCents: 6_000,
-          splitMode: "per_unit",
-        },
-      ],
+      header: roomHeader("Pizza", { occurredOn: "2026-12-25" }),
+      items: [roomLine("Pizza", 6_000)],
     });
     const joined = await room.join(joiner.client, bruno.name);
     await room.claim(
@@ -336,26 +296,15 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     await createExpense({
       groupId,
       clientId: crypto.randomUUID(),
-      header: {
-        title: "Barco",
-        merchantName: null,
-        occurredOn: "2026-12-26",
-        expenseType: "single_amount",
-        totalCents: 10_000,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        discountCents: 0,
-      },
-      payload: {
-        items: [],
-        itemAssignments: null,
+      header: expenseHeader({ title: "Barco", occurredOn: "2026-12-26", totalCents: 10_000 }),
+      payload: expensePayload({
         shares: [5_000, 5_000],
         payers: [{ participantIndex: 0, amountCents: 10_000 }],
         participants: [
           { kind: "user", userId: ana.id },
           { kind: "guest", guestId: null, displayName: "João" },
         ],
-      },
+      }),
     });
     const [joao] = guestsOf((await loadLedger(groupId)).state);
     const { roomId, roomKey, view } = await closedActorRoom(host, {

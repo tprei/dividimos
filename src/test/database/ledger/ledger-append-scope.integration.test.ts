@@ -5,20 +5,13 @@ import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { anonymousVisitor, createE2eeActor, createTestUsers, expectRpcError, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { roomLine } from "@/test/room-domain-fixtures";
 
 async function openRoom(host: E2eeActor, displayName: string): Promise<string> {
   const room = await prepareActorKeyedRoom(host, {
     groupTarget: { kind: "new", name: "Jantar" },
     header: { title: "Jantar", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0, discountCents: 0 },
-    items: [
-      {
-        description: "Pizza",
-        quantityMilliunits: 1_000,
-        unitPriceCents: 3_000,
-        totalPriceCents: 3_000,
-        splitMode: "per_unit",
-      },
-    ],
+    items: [roomLine("Pizza", 3_000)],
     participants: [{ id: crypto.randomUUID(), displayName, userId: host.userId }],
   });
   await room.send();

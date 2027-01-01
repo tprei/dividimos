@@ -21,25 +21,16 @@ import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { rpcOk } from "@/test/e2ee-rpc-test-support";
 import { anonymousVisitor } from "@/test/integration-helpers";
 import { cancelRoomCall, claimCall, closeRoomCall, sealedRoomView, type CreateRoomArgs } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
-const HEADER = {
-  title: "Conta do grupo",
+const HEADER = roomHeader("Conta do grupo", {
   occurredOn: "2026-09-26",
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-];
+});
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000)];
 const ROOM_TOTAL_CENTS = 4_500;
 
 function existingTarget(groupId: string): AssignmentGroupTarget {

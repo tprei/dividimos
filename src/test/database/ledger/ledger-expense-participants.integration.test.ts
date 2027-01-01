@@ -19,6 +19,7 @@ import { createAcceptedGroupBySql, createKeyedGroup } from "@/test/e2ee-actor-fi
 import { acceptInvitation, createE2eeActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
 import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { moneyV1, contentV1, expenseMetadata } from "@/test/fact-fixtures";
 
 describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
   let alice: TestUser;
@@ -114,26 +115,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const epochKey = await importAeadKey(epoch.key);
       const participantUserIds = sortedIds(users.map((user) => user.id));
       const expenseId = randomUUID();
-      const money: MoneyV1 = {
-        v: 1,
-        expenseType: "single_amount",
+      const money: MoneyV1 = moneyV1({
         totalCents: 100,
-        assignmentRoomId: null,
         shares: [50, 50],
         participants: participantUserIds.map((userId) => ({ kind: "user", userId })),
         payers: [{ participantIndex: participantUserIds.indexOf(creator.actor.userId), amountCents: 100 }],
-      };
-      const content: ContentV1 = {
-        v: 1,
-        title: "Café",
-        merchantName: null,
-        occurredOn: "2026-11-26",
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        items: [],
-        itemAssignments: null,
-        splitMethod: null,
-      };
+      });
+      const content: ContentV1 = contentV1("Café", { occurredOn: "2026-11-26", splitMethod: null });
       const seal = (input: {
         versionNo: number;
         author: typeof creator;
@@ -141,21 +129,17 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         participantUserIds: string[];
       }) =>
         sealExpenseVersion({
-          metadata: {
-            kind: "expense_version",
+          metadata: expenseMetadata({
             seq: 0,
             groupId,
             expenseId,
-            lifecycle: "active",
             versionNo: input.versionNo,
             authorId: input.author.actor.userId,
             authorGeneration: input.author.account.generation,
             epoch: epoch.epoch,
-            schemaVersion: 1,
             participantUserIds: input.participantUserIds,
-            guestIds: [],
             createdAt: new Date().toISOString(),
-          },
+          }),
           epochKey,
           signingKey: input.author.account.signingKey,
           money,

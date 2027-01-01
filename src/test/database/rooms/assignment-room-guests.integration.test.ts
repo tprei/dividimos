@@ -33,25 +33,12 @@ import {
   sealedRoomView,
   type CreateRoomArgs,
 } from "@/test/room-rpc";
+import { roomHeader, roomLine } from "@/test/room-domain-fixtures";
 
 type Client = SupabaseClient<Database>;
 
-const HEADER = {
-  title: "Conta compartilhada",
-  occurredOn: "2026-09-19",
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-  discountCents: 0,
-};
-const ITEMS: CreateRoomInput["items"] = [
-  {
-    description: "Pizza",
-    quantityMilliunits: 1_000,
-    unitPriceCents: 4_000,
-    totalPriceCents: 4_000,
-    splitMode: "per_unit",
-  },
-];
+const HEADER = roomHeader("Conta compartilhada");
+const ITEMS: CreateRoomInput["items"] = [roomLine("Pizza", 4_000)];
 
 function createArgs(
   host: TestUser,
