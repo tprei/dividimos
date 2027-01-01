@@ -190,7 +190,7 @@ describe("useWizardSubmit", () => {
 
     expect(mockCreateExpense.mock.calls[0][0].payload.participants).toEqual([
       { kind: "user", userId: "user-alice" },
-      { kind: "guest", guestId: null, displayName: "Mari" },
+      { kind: "guest", guestId: expect.any(String), displayName: "Mari" },
     ]);
     expect(onSaved).toHaveBeenCalledWith(
       expect.objectContaining({

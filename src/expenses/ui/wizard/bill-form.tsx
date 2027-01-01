@@ -32,6 +32,8 @@ export interface BillFormProps {
   pendingSave: boolean;
   /** Why nothing can be saved for now, when the reason is outside the form. */
   blockedReason: string | null;
+  /** The guests of the bill's group are still being read. */
+  awaitsGuests: boolean;
   hasContactPicker: boolean;
   /** Tells whether somebody came in. */
   onPickContacts: () => Promise<boolean>;
@@ -59,6 +61,7 @@ export function BillForm({
   submitting,
   pendingSave,
   blockedReason,
+  awaitsGuests,
   hasContactPicker,
   onPickContacts,
   onGo,
@@ -70,7 +73,7 @@ export function BillForm({
   onDiscardRequest,
   onSave,
 }: BillFormProps) {
-  const form = useBillForm({ meId: me.id, outsideReason: blockedReason });
+  const form = useBillForm({ meId: me.id, outsideReason: blockedReason, awaitsGuests });
   const whom = useWithWhom({ me, billGroup, onRestartDivision, onAnswered });
   const company = billCompany(form, me.id, billGroup);
 

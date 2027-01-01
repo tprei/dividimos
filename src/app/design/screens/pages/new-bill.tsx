@@ -1,11 +1,13 @@
+import "@/account/application/connect-contexts";
 import NewBillPage from "@/app/app/bill/new/page";
+import { takeBillToGroup } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { ScannedItemsReview } from "@/expenses/ui/receipt/scanned-items-review";
 import { WizardFrame } from "@/expenses/ui/wizard/wizard-frame";
 import { allowSampleAi } from "../sample/account";
 import { deliveryItems } from "../sample/bills";
-import { truco } from "../sample/groups";
+import { groupsState, truco } from "../sample/groups";
 import { bia, caio, marina, rafa } from "../sample/people";
 import { discountedReceipt, leftOverReceipt, missingItemReceipt, receipt } from "../sample/receipts";
 import { exampleOrder, shareSample } from "../sample/shared-images";
@@ -28,10 +30,7 @@ function shareOrder(): void {
 
 function shareBill(): void {
   startBill();
-  const draft = useDraftStore.getState();
-  draft.replacePeople(truco.group.id, [marina, caio, bia, rafa]);
-  draft.splitBillEqually([marina.id, caio.id, bia.id, rafa.id]);
-  draft.setPayerFull(marina.id);
+  takeBillToGroup(truco.group.id, marina);
 }
 
 function shareDiscountedBill(): void {
@@ -39,7 +38,7 @@ function shareDiscountedBill(): void {
   draft.setCurrentUser(marina);
   draft.createExpense("Almoço do escritório", "itemized", "Cantina da Praça");
   draft.updateExpense({ serviceFeeBasisPoints: 0, fixedFees: 199, discountCents: 2_500 });
-  draft.replacePeople(truco.group.id, [marina, caio, bia, rafa]);
+  draft.replacePeople(truco.group.id, { participants: [marina, caio, bia, rafa] });
   for (const { quantityMilliunits, ...item } of deliveryItems) draft.addItem({ ...item, quantity: quantityMilliunits });
   const { items } = useDraftStore.getState();
   for (const [index, person] of [marina, caio, bia].entries()) draft.assignItemsEqually([items[index].id], [person.id]);
@@ -67,6 +66,14 @@ export const screens: Screens = {
   "receipt-missing-item": reviewReceipt(missingItemReceipt),
   "receipt-left-over": reviewReceipt(leftOverReceipt),
   discount: { path, search: "resume=1", shell: "app", prepare: shareDiscountedBill, render: () => <NewBillPage /> },
+  "guests-loading": {
+    path,
+    search: "resume=1",
+    shell: "app",
+    state: { ...groupsState({ ...truco, guests: [] }), ledgerRead: {} },
+    prepare: shareBill,
+    render: () => <NewBillPage />,
+  },
   "shared-reading": { path, search: "shared=true", shell: "app", prepare: shareOrder, render: () => <NewBillPage /> },
   "with-whom": { path, search: "resume=1", shell: "app", prepare: startBill, render: () => <NewBillPage /> },
   "room-with-whom": { path, search: "room=true", shell: "app", render: () => <NewBillPage /> },

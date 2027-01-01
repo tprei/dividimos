@@ -72,7 +72,7 @@ export interface Guest {
   phone?: string;
   /** Persisted guest UUID when loaded from server; null for locally-created guests. */
   remoteId: string | null;
-  /** The id an edit records its new guest under, the same in every save of that edit. */
+  /** The id a new guest is recorded under, the same in every save. Missing in drafts from before it was kept. */
   mintedId?: string;
 }
 
@@ -107,6 +107,8 @@ export interface ExpenseDraft extends GroupChoice {
   participants: Person[];
   /** Guest participants who don't have Dividimos accounts yet. */
   guests: Guest[];
+  /** The bill went to a group whose bills were not read yet, so nobody knows who its guests are. */
+  awaitsGroupGuests: boolean;
   items: DraftItem[];
   payers: DraftPayer[];
   /** Per-item split assignments (itemized wizard). */
@@ -141,6 +143,7 @@ export function emptyDraft(): ExpenseDraft {
     totalAmountInput: 0,
     participants: [],
     guests: [],
+    awaitsGroupGuests: false,
     items: [],
     payers: [],
     splits: [],
@@ -164,6 +167,7 @@ export function groupIdOfSelection(selection: string | null): string | null {
 export function withGroupSelection(draft: ExpenseDraft, selection: string | null): DraftChange {
   return {
     groupPick: isGroupPick(selection) ? selection : null,
+    awaitsGroupGuests: false,
     expense: draft.expense ? { ...draft.expense, groupId: groupIdOfSelection(selection) ?? "" } : null,
   };
 }

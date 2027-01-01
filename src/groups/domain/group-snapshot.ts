@@ -8,6 +8,7 @@ export type GroupMoney = Pick<
   GroupSnapshot,
   | "balances"
   | "guests"
+  | "lastBillPeople"
   | "formerGuests"
   | "settlements"
   | "voidedSettlementIds"
@@ -64,6 +65,7 @@ export function groupSnapshotOf(input: {
     members: meta.members,
     balances: money.balances,
     guests: money.guests,
+    lastBillPeople: money.lastBillPeople,
     formerGuests: money.formerGuests,
     settlements: money.settlements,
     voidedSettlementIds: money.voidedSettlementIds,
@@ -94,6 +96,7 @@ export function moneylessSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
     ...snapshot,
     balances: [],
     guests: [],
+    lastBillPeople: [],
     formerGuests: [],
     settlements: [],
     payments: [],

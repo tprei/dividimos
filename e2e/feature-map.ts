@@ -708,6 +708,8 @@ export const features: Feature[] = [
     area: "guests",
     reach: [{ route: "/app/bill/new", controls: ["Nova", "Outra pessoa", "Adicionar pessoas", "Adicionar <nome> como convidado", "Continuar com <nome>"] }],
     proofs: [
+      vitest("src/app/app/bill/new/group-guests.test.tsx", "comes with who was on the last one, as the same guest, who needs no new link"),
+      vitest("src/app/app/bill/new/group-guests.test.tsx", "waits to know who was on the last one before it can be saved"),
       synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
       synthetic("expense-payer-cleanup", "removing a guest deletes guest/share references and preserves the valid registered payer when total is unchanged (#495 item 25)"),
     ],
@@ -723,6 +725,7 @@ export const features: Feature[] = [
     ],
     proofs: [
       vitest("src/people/domain/guest-look.test.ts", "follows from the id alone, so it is the same on every device"),
+      vitest("src/expenses/application/draft-store.test.ts", "gives each new guest an animal that nobody on the bill or in its group has"),
       vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "shows two guests as different animals, even when both came in with the same one"),
       vitest("src/rooms/ui/board/claimer-avatars.test.tsx", "shows a guest's initials, because the room may have given them another animal"),
     ],

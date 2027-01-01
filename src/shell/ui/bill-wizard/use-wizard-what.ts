@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { joinEntryGroup } from "@/expenses/application/bill-company";
+import { joinEntryGroup, switchBillType } from "@/expenses/application/bill-company";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import { nextScreen } from "@/expenses/domain/bill-progress";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
@@ -94,8 +94,8 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
   }
 
   function switchType(billType: ExpenseType) {
-    if (refuseWhileSavePending()) return;
-    if (me && hasLeftover) {
+    if (!me || refuseWhileSavePending()) return;
+    if (hasLeftover) {
       askBeforeReplacingDraft(dispatch, me.id, () => replaceLeftover(billType));
       return;
     }
@@ -104,11 +104,11 @@ export function useWizardWhat({ modes, me, store, flow }: UseWizardWhatInput) {
       return;
     }
     if (billType === "single_amount" && store.items.length > 0) {
-      const onDiscard = () => useDraftStore.getState().setExpenseType("single_amount");
+      const onDiscard = () => switchBillType("single_amount", me);
       dispatch({ type: "ask", dialog: { kind: "discard", reason: "type-switch", onDiscard } });
       return;
     }
-    useDraftStore.getState().setExpenseType(billType);
+    switchBillType(billType, me);
   }
 
   /** The leftover draft gives way to what was typed. */

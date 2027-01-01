@@ -47,6 +47,8 @@ export interface GroupSnapshot {
   members: GroupMember[];
   balances: BalanceRow[];
   guests: GroupGuest[];
+  /** Who shared the newest active bill, by account or guest id. */
+  lastBillPeople?: string[];
   settlements: Settlement[];
   voidedSettlementIds?: string[];
   payments?: PaymentRecord[];
