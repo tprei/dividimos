@@ -104,13 +104,17 @@ export function defaultGroupName(names: string[]): string {
     : `${firstNames.slice(0, 2).join(", ")} +${firstNames.length - 2}`;
 }
 
-export function avatarToneIndex(id: string): number {
+export function idHash(id: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) {
     hash ^= id.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0) % 8;
+  return hash >>> 0;
+}
+
+export function avatarToneIndex(id: string): number {
+  return idHash(id) % 8;
 }
 
 export function sentenceStart(label: string): string {
@@ -126,13 +130,14 @@ export const DELETED_TOMBSTONE_NAME = "Conta excluída";
 
 function disambiguateCollidingFullNames(colliding: readonly PersonRef[]): Map<string, string> {
   const assigned = new Map<string, string>();
+  const areAllGuests = colliding.every((person) => person.isGuest);
   let ordinal = 1;
 
   for (const person of colliding) {
     const base = person.name.trim();
     if (person.handle && person.handle.trim().length > 0) {
       assigned.set(person.id, base + " (@" + person.handle.trim() + ")");
-    } else if (person.isGuest) {
+    } else if (person.isGuest && !areAllGuests) {
       assigned.set(person.id, base + " (convidado)");
     } else {
       if (ordinal === 1) {

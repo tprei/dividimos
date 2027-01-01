@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
+  <g transform="rotate(-32 22 22)">
+    <path fill="none" stroke="#6A5689" stroke-width="2.200" stroke-linecap="round" d="M17 6c-.3-2-1.500-3.300-3.500-3.500M27 6c.3-2 1.500-3.300 3.500-3.500"/>
+    <path fill="#6A5689" d="M10 19C9.500 9.500 14 4.500 22 4.500S34.500 9.500 34 19z"/>
+    <path fill="#DD3A30" d="M22 15.500c10 0 15.500 5 15.500 13S31 42 22 42 6.500 36.500 6.500 28.500s5.500-13 15.500-13z"/>
+    <path fill="none" stroke="#4A3A63" stroke-width="2.400" d="M22 15.500V42"/>
+    <g fill="#4A3A63"><circle cx="14.700" cy="23" r="3.300"/><circle cx="29.300" cy="23" r="3.300"/><circle cx="12.500" cy="32" r="3"/><circle cx="31.500" cy="32" r="3"/><circle cx="18" cy="38" r="2.200"/><circle cx="26" cy="38" r="2.200"/></g>
+    <g fill="#FFF3DC"><circle cx="16.500" cy="10.500" r="4"/><circle cx="27.500" cy="10.500" r="4"/></g>
+    <g fill="#2B1A14"><circle cx="16.800" cy="10.300" r="2.500"/><circle cx="27.200" cy="10.300" r="2.500"/></g>
+    <g fill="#FFF3DC"><circle cx="16.200" cy="9.400" r=".8"/><circle cx="26.600" cy="9.400" r=".8"/></g>
+  </g>
+</svg>

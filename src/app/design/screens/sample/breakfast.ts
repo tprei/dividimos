@@ -42,9 +42,10 @@ interface BreakfastRoom {
   people: readonly Person[];
   receipt: readonly ExpenseItemPayload[];
   takers?: readonly (readonly Person[])[];
+  guests?: readonly Person[];
 }
 
-function breakfastRoom({ people, receipt, takers = [] }: BreakfastRoom): HostView {
+function breakfastRoom({ people, receipt, takers = [], guests = [] }: BreakfastRoom): HostView {
   const items: RoomItem[] = roomItemsFromReceipt(receipt).map((item, ordinal) => ({
     ...item,
     id: `item-${ordinal}`,
@@ -54,7 +55,12 @@ function breakfastRoom({ people, receipt, takers = [] }: BreakfastRoom): HostVie
   return {
     role: "host",
     groupTarget: { kind: "existing", groupId: truco.group.id },
-    participantRefs: people.map(({ id }) => ({ participantId: id, ref: { kind: "user", userId: id } })),
+    participantRefs: people.map((person) => ({
+      participantId: person.id,
+      ref: guests.includes(person)
+        ? { kind: "guest", guestId: null, displayName: person.name }
+        : { kind: "user", userId: person.id },
+    })),
     room: {
       id: ROOM_ID,
       revision: 1,
@@ -72,7 +78,7 @@ function breakfastRoom({ people, receipt, takers = [] }: BreakfastRoom): HostVie
         ordinal,
         displayName: person.name,
         avatarUrl: null,
-        isGuest: false,
+        isGuest: guests.includes(person),
         removed: false,
         erased: false,
         done: false,
@@ -109,4 +115,5 @@ export const unitsCrowd = breakfastRoom({
   people: everyone,
   receipt: brunch,
   takers: [everyone, [bia, rafa], [duda, nina, leo], [caio]],
+  guests: [bia, duda, leo],
 });

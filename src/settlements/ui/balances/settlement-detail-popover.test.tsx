@@ -202,7 +202,7 @@ describe("SettlementDetailPopover", () => {
     expect(screen.getByTestId("settlement-detail-payer")).toHaveTextContent("Caio Antigo");
   });
 
-  it("outlines a guest payer, who has no account", () => {
+  it("shows a guest payer as an animal, and not by initials", () => {
     seedStore({ settlement: settlement({ fromKind: "guest", fromId: "guest-ana" }) });
     useAppStore.setState({
       groups: {
@@ -215,7 +215,8 @@ describe("SettlementDetailPopover", () => {
 
     renderPopover();
 
-    expect(screen.getByText("AC")).toHaveClass("border-dashed");
+    expect(screen.queryByText("AC")).not.toBeInTheDocument();
+    expect(document.querySelector('img[src^="/guest-animals/"]')).toBeInTheDocument();
     expect(screen.getByText("Ana Convidada")).toBeInTheDocument();
   });
 });

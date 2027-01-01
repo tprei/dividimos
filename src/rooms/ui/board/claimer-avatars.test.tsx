@@ -40,6 +40,13 @@ describe("ClaimerAvatars", () => {
     expect(screen.queryByText(/^\+/)).not.toBeInTheDocument();
   });
 
+  it("shows a guest's initials, because the room may have given them another animal", () => {
+    const { container } = render(<ClaimerAvatars claimers={[claimer("p1", "Bia Convidada")]} />);
+
+    expect(screen.getByText("BC")).toBeInTheDocument();
+    expect(container.querySelector('img[src^="/guest-animals/"]')).toBeNull();
+  });
+
   it("honors a tighter max", () => {
     render(
       <ClaimerAvatars

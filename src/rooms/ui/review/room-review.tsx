@@ -178,6 +178,9 @@ export function RoomReview({
             {previewBill && !loading ? (
               <RoomFinalBoard
                 bill={previewBill}
+                seats={
+                  preview?.roomParticipantIds.map((roomParticipantId, index) => ({ roomParticipantId, index })) ?? []
+                }
                 selfParticipantIndex={preview?.roomParticipantIds.indexOf(view.room.selfParticipantId) ?? null}
                 joining={
                   destination.status === "read" && preview && joiningIds.length > 0

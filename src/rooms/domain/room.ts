@@ -110,6 +110,8 @@ export type RoomCompletionAction =
 export interface RoomCompletion {
   roomId: string;
   bill: AssignmentBillBreakdown;
+  /** Which place of the room each person of the bill had. */
+  seats: readonly RoomBillIndex[];
   selfParticipantIndex: number | null;
   action: RoomCompletionAction;
 }

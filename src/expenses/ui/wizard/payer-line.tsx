@@ -12,6 +12,7 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { namesInLine } from "@/people/domain/display-name";
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { AddPersonTile, PersonTile, PersonTileGrid } from "@/people/ui/person-tile";
+import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { UserAvatar } from "@/people/ui/user-avatar";
 
 export interface PayerLineProps {
@@ -95,5 +96,6 @@ function payerNote(
 
 function PayerAvatar({ payer }: { payer: SplitPerson | undefined }) {
   if (!payer) return null;
+  if (payer.isGuest) return <GuestAvatar id={payer.id} name={payer.name} size="sm" />;
   return <UserAvatar id={payer.id} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" />;
 }

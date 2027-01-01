@@ -143,6 +143,7 @@ Os caminhos são relativos a `src/`.
 |---|---|
 | Divisão do valor de uma conta | `expenses/domain/division.ts` |
 | Total com taxa de serviço, couvert e desconto | `expenses/domain/expense-total.ts` |
+| Bicho e cor de cada convidado | `people/domain/guest-look.ts` |
 | Permissão para editar, excluir ou restaurar uma conta | `expenses/domain/expense-policy.ts` |
 | Salvar uma conta | `expenses/application/save-expense.ts` |
 | Wizard de nova conta | `shell/ui/bill-wizard/` e `expenses/ui/wizard/` |

@@ -91,7 +91,7 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
-        source: "/:folder(images|item-icons)/:path*",
+        source: "/:folder(images|item-icons|guest-animals)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
       },
       {

@@ -713,6 +713,21 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "guests.animal",
+    name: "Reconhecer cada convidado pelo seu bicho",
+    area: "guests",
+    reach: [
+      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos"] },
+      { route: "/claim", controls: ["Confirmar minha parte"] },
+    ],
+    proofs: [
+      vitest("src/people/domain/guest-look.test.ts", "follows from the id alone, so it is the same on every device"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "shows two guests as different animals, even when both came in with the same one"),
+      vitest("src/rooms/ui/board/claimer-avatars.test.tsx", "shows a guest's initials, because the room may have given them another animal"),
+    ],
+  },
+  {
     id: "guests.invite",
     name: "Mandar ao convidado o link da parte dele",
     area: "guests",

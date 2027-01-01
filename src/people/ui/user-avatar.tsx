@@ -11,7 +11,7 @@ interface UserAvatarProps {
   id: string;
   name: string;
   avatarUrl?: string | null;
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: AvatarSize;
   className?: string;
   priority?: boolean;
   isBot?: boolean;
@@ -21,16 +21,18 @@ interface UserAvatarProps {
 
 export type AvatarMark = "joining" | "info";
 
+export type AvatarSize = "xs" | "sm" | "md" | "lg";
+
 export const JOINING_TEXT = "entra no grupo";
 
-const sizeClasses = {
+export const AVATAR_SIZE_CLASSES: Record<AvatarSize, string> = {
   xs: "h-6 w-6 text-2xs",
   sm: "h-8 w-8 text-xs",
   md: "h-11 w-11 text-sm",
   lg: "h-14 w-14 text-lg",
 };
 
-const sizePx = {
+export const AVATAR_SIZE_PX: Record<AvatarSize, number> = {
   xs: 24,
   sm: 32,
   md: 44,
@@ -69,8 +71,8 @@ export function UserAvatar({
   standalone = false,
 }: UserAvatarProps) {
   const { photoState, photoClassName, attachPhoto, handleLoad, handleError } = useAvatarPhoto(avatarUrl);
-  const sizeClass = sizeClasses[size];
-  const px = sizePx[size];
+  const sizeClass = AVATAR_SIZE_CLASSES[size];
+  const px = AVATAR_SIZE_PX[size];
 
   const photoUrl = avatarUrl && photoState !== "error" ? avatarUrl : undefined;
 

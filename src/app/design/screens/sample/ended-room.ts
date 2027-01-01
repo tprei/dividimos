@@ -50,6 +50,7 @@ export function completionOf(bill: ExpenseDetail): RoomCompletionState {
       selfParticipantIndex: 0,
       action: { kind: "view_expense", expenseId: bill.expense.id, groupId: bill.group.id },
       bill: roomBillOf(bill),
+      seats: [],
     },
     error: null,
     pending: false,
