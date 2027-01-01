@@ -26,7 +26,7 @@ import type {
   RoomView,
   OpenedRoomSummary,
 } from "@/rooms/domain/room";
-import { DELETED_TOMBSTONE_NAME } from "@/people/domain/display-name";
+import { DELETED_TOMBSTONE_NAME, UNREADABLE_PERSON_NAME } from "@/people/domain/display-name";
 import type { ParticipantRef } from "@/ledger/domain/expense-record";
 import { RequestError } from "@/shared/kernel/request-error";
 
@@ -64,8 +64,13 @@ async function openPerson(
   ct: Uint8Array | null,
 ): Promise<OpenedPerson> {
   if (ct === null) return { displayName: DELETED_TOMBSTONE_NAME, avatarUrl: null };
-  const person = await openRoomPerson({ roomId, slotId, key, ct });
-  return { displayName: person.displayName, avatarUrl: person.avatarUrl };
+  try {
+    const person = await openRoomPerson({ roomId, slotId, key, ct });
+    return { displayName: person.displayName, avatarUrl: person.avatarUrl };
+  } catch (error) {
+    if (error instanceof CryptoError) return { displayName: UNREADABLE_PERSON_NAME, avatarUrl: null };
+    throw error;
+  }
 }
 
 async function openItem(

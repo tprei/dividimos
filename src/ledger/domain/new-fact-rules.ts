@@ -64,10 +64,10 @@ function peopleRefusal(
  */
 export function checkNewExpenseVersion(state: GroupLedgerState, fact: DecryptedExpenseVersion): FactValidation {
   const verdict = validateExpenseVersion(state, fact);
-  if (!verdict.ok) return verdict;
+  if (!verdict.ok && verdict.reason !== "departed_member_net_change") return verdict;
   const refusal = peopleRefusal(state, fact, state.expenses.get(fact.expenseId)?.current ?? null);
   if (refusal !== null) return refusal;
-  return leavesGuestOwed(state, fact) ? invalid("guest_would_be_owed") : verdict;
+  return verdict.ok && leavesGuestOwed(state, fact) ? invalid("guest_would_be_owed") : verdict;
 }
 
 /** Whether this device may write a payment. `allowOverpay` lifts the limit between members, never for a guest. */

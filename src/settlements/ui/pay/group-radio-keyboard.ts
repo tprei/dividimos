@@ -19,7 +19,7 @@ export function handleRadioNav(event: KeyboardEvent<HTMLButtonElement>, onPick: 
   if (!move) return;
   const group = event.currentTarget.closest<HTMLElement>('[role="radiogroup"]');
   if (!group) return;
-  const radios = Array.from(group.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const radios = Array.from(group.querySelectorAll<HTMLButtonElement>('[role="radio"]:not([aria-disabled="true"])'));
   const current = radios.indexOf(event.currentTarget);
   if (current < 0) return;
   event.preventDefault();
