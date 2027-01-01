@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { useUnsavedWarning } from "@/shared/device/use-unsaved-warning";
-import type { QuickSplitForm } from "@/conversations/domain/quick-expense";
+import type { QuickGuest, QuickSplitForm } from "@/conversations/domain/quick-expense";
 import { SplitEditor } from "@/expenses/ui/division/split-editor";
 import { type SplitDraftControls, useSplitDraft } from "@/expenses/ui/division/use-split-draft";
 import { AmountField } from "@/expenses/ui/wizard/amount-field";
@@ -17,10 +17,16 @@ import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 
 export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
+const NO_GUESTS: readonly QuickGuest[] = [];
+
 export interface QuickSplitSheetProps {
   viewerId: string;
-  /** Everyone who can be in the bill, the viewer included. Keep the same array between renders. */
+  /** Everyone with an account who can be in the bill, the viewer included. Keep the same array between renders. */
   people: readonly Person[];
+  /** The guests of the group, who can be in the bill but never pay it. Keep the same array between renders. */
+  guests?: readonly QuickGuest[];
+  /** Who the split starts with, everyone when absent. */
+  includedIds?: readonly string[];
   onClose: () => void;
   onConfirm: (form: QuickSplitForm) => void;
   status?: QuickSplitStatus;
@@ -32,6 +38,7 @@ export interface QuickSplitSheetProps {
 function PeopleFields({
   viewerId,
   people,
+  guests,
   payerId,
   onPickPayer,
   split,
@@ -39,6 +46,7 @@ function PeopleFields({
 }: {
   viewerId: string;
   people: readonly Person[];
+  guests: readonly QuickGuest[];
   payerId: string;
   onPickPayer: (id: string) => void;
   split: SplitDraftControls;
@@ -46,7 +54,11 @@ function PeopleFields({
 }) {
   const consumedId = useId();
   const { draft } = split;
-  const shortNames = displayNames(people, { style: "short", viewerId });
+  const consumers = [
+    ...people.map(({ id, name, avatarUrl, handle }) => ({ id, name, avatarUrl, handle, isGuest: false })),
+    ...guests.map(({ id, name }) => ({ id, name, avatarUrl: null, isGuest: true })),
+  ];
+  const shortNames = displayNames(consumers, { style: "short", viewerId });
   return (
     <>
       <div className="split-typing:hidden">
@@ -66,12 +78,12 @@ function PeopleFields({
         </h3>
         <SplitEditor
           label="Quem consumiu"
-          people={people.map(({ id, name, avatarUrl }) => ({
+          people={consumers.map(({ id, name, avatarUrl, isGuest }) => ({
             id,
             name,
             label: shortNames.get(id) ?? name,
             avatarUrl,
-            isGuest: false,
+            isGuest,
           }))}
           mode={draft.mode}
           onModeChange={split.setMode}
@@ -101,6 +113,8 @@ function PeopleFields({
 export function QuickSplitSheet({
   viewerId,
   people,
+  guests = NO_GUESTS,
+  includedIds,
   onClose,
   onConfirm,
   status = "idle",
@@ -111,11 +125,11 @@ export function QuickSplitSheet({
   const [totalCents, setTotalCents] = useState(frozen?.totalCents ?? 0);
   const [isAmountValid, setIsAmountValid] = useState(true);
   const [payerId, setPayerId] = useState(frozen?.payerId ?? viewerId);
-  const peopleIds = useMemo(() => people.map(({ id }) => id), [people]);
+  const peopleIds = useMemo(() => [...people, ...guests].map(({ id }) => id), [people, guests]);
   const split = useSplitDraft({
     peopleIds,
     totalCents,
-    seed: () => frozen ?? { mode: "equal", included: peopleIds },
+    seed: () => frozen ?? { mode: "equal", included: includedIds ?? peopleIds },
     includeNewcomers: false,
   });
   const { draft, centsById, remainderCents } = split;
@@ -188,6 +202,7 @@ export function QuickSplitSheet({
             <PeopleFields
               viewerId={viewerId}
               people={people}
+              guests={guests}
               payerId={payerId}
               onPickPayer={setPayerId}
               split={split}

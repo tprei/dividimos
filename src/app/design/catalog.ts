@@ -46,8 +46,9 @@ import { miniatureExamples } from "@/shared/ui/miniature.examples";
 import { moneyExamples } from "@/shared/ui/money.examples";
 import { myPartExamples } from "@/shared/ui/my-part.examples";
 import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
-import { personToggleExamples } from "@/expenses/ui/wizard/person-toggle.examples";
 import { groupPeopleExamples } from "@/expenses/ui/wizard/group-people.examples";
+import { voiceReviewExamples } from "@/expenses/ui/voice/voice-review.examples";
+import { personToggleExamples } from "@/expenses/ui/wizard/person-toggle.examples";
 import { whoIsInExamples } from "@/expenses/ui/wizard/who-is-in.examples";
 import { quantityPriceExamples } from "@/expenses/ui/quantity-price.examples";
 import { quantityStepperExamples } from "@/expenses/ui/quantity-stepper.examples";
@@ -180,6 +181,7 @@ export const CATALOG: readonly ExampleSet[] = [
   unreadBadgeExamples,
   userAvatarExamples,
   viewLayerExamples,
+  voiceReviewExamples,
   whoIsInExamples,
 ];
 

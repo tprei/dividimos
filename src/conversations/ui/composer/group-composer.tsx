@@ -7,6 +7,7 @@ import { QuickExpenseForms, quickExpenseItems } from "@/conversations/ui/quick-a
 import { useQuickExpenses } from "@/conversations/ui/quick-actions/use-quick-expenses";
 import { useGroupChatActions } from "@/conversations/ui/thread/use-group-chat-actions";
 import { useGroupPayment } from "@/conversations/ui/thread/use-group-payment";
+import { peopleOfGroup } from "@/expenses/domain/group-people";
 import type { DebtRow } from "@/groups/domain/debts";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
@@ -32,7 +33,12 @@ export function GroupComposer({ me, group, debts, locked, moneyReady }: GroupCom
     [group.members, me.id],
   );
   const { handleSend, handleSendError } = useGroupChatActions(groupId);
-  const quick = useQuickExpenses({ me, groupId, others });
+  const { members, guests, lastBillPeople } = group;
+  const company = useMemo(
+    () => peopleOfGroup({ members, guests, lastBillPeople }, me),
+    [members, guests, lastBillPeople, me],
+  );
+  const quick = useQuickExpenses({ me, groupId, others, company });
   const payment = useGroupPayment({ groupId, me });
   const spends = !locked && others.length > 0;
   const pays = spends && moneyReady;

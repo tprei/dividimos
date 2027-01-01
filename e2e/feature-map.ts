@@ -711,8 +711,13 @@ export const features: Feature[] = [
       { route: "/app/bill/new", controls: ["Nova", "<grupo>", "Novo convidado", "Adicionar", "Continuar com <número> pessoas"] },
       { route: "/app/bill/new", controls: ["Nova", "<grupo>", "<convidado>", "Continuar com <número> pessoas"] },
       { route: "/app/bill/new", controls: ["Nova", "<grupo>", "Adicionar pessoa", "Adicionar pessoas", "Adicionar <convidado>, convidado existente"] },
+      { route: "/app/groups/[id]", controls: ["Adicionar conta por voz", "Gravar conta", "Atribuir <nome>", "Confirmar"] },
+      { route: "/app/groups/[id]/chat", controls: ["Adicionar", "Dividir conta", "<convidado>", "Dividir conta"] },
     ],
     proofs: [
+      vitest("src/app/app/bill/new/voice-from-group.test.tsx", "uses the guest the group already has instead of creating another one"),
+      vitest("src/conversations/ui/quick-actions/quick-split-sheet.test.tsx", "starts with who it is told to, offers the others, and never lets a guest pay"),
+      vitest("src/app/app/bill/new/from-chat.test.tsx", "start with the same people when the last bill $last"),
       vitest("src/app/app/bill/new/group-guests.test.tsx", "comes with who was on the last one, as the same guest, who needs no new link"),
       vitest("src/app/app/bill/new/group-guests.test.tsx", "waits to know who was on the last one before it can be saved"),
       vitest("src/app/app/bill/new/group-guests.test.tsx", "hands a link only to the guest who is new in the group"),

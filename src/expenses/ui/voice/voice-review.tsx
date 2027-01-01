@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle } from "lucide-react";
 import { useCallback, useState } from "react";
+import type { VoiceCandidate } from "@/expenses/application/voice-people";
 import { Row, VoiceTicket } from "@/expenses/ui/voice/voice-preview";
 import { VoiceReviewParticipants } from "@/expenses/ui/voice/voice-review-participants";
 import { useVoiceParticipantMatches } from "@/expenses/ui/voice/use-voice-participant-matches";
@@ -23,12 +24,12 @@ import type { Person } from "@/people/domain/person";
 
 export type ResolvedParticipant =
   | { type: "member"; userId: string; handle: string; name: string; avatarUrl?: string | null }
-  | { type: "guest"; name: string };
+  | { type: "guest"; name: string; /** Absent when they are new. */ guestId?: string };
 
 export interface VoiceReviewProps {
   result: SpokenExpense;
   me: Person;
-  people?: Person[];
+  people?: VoiceCandidate[];
   inGroup?: boolean;
   onConfirm: (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => void;
   onCancel: () => void;
@@ -40,9 +41,10 @@ const editableValue =
 function onePerPerson(participants: ResolvedParticipant[]): ResolvedParticipant[] {
   const seen = new Set<string>();
   return participants.filter((participant) => {
-    if (participant.type === "guest") return true;
-    if (seen.has(participant.userId)) return false;
-    seen.add(participant.userId);
+    const id = participant.type === "guest" ? participant.guestId : participant.userId;
+    if (id === undefined) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
     return true;
   });
 }

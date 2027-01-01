@@ -48,6 +48,22 @@ describe("voicePeople", () => {
     expect(people.map((person) => person.name)).toEqual(["Ana Souza", "Berg Lopes"]);
   });
 
+  it("adds the guests of the selected group, with two of the same name told apart", () => {
+    const guest = (id: string, displayName: string) => ({ id, displayName, expenseId: "e1", billCount: 1 });
+    const casa = {
+      ...snapshot("g-casa", [makeGroupMember("user-ana", "Ana Souza")]),
+      guests: [guest("guest-1", "João"), guest("guest-2", "João")],
+    };
+
+    const people = voicePeople(casa, { "g-casa": casa }, ["g-casa"], "user-me", []);
+
+    expect(people.map(({ id, name, guestLabel }) => [id, name, guestLabel])).toEqual([
+      ["user-ana", "Ana Souza", undefined],
+      ["guest-1", "João", "João"],
+      ["guest-2", "João", "João 2"],
+    ]);
+  });
+
   it("lists people from shared groups without you or blocked users when no group is selected", () => {
     const casa = snapshot("g-casa", [
       makeGroupMember("user-me", "Marina Neves"),

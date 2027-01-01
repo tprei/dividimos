@@ -1,8 +1,10 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { VoiceCandidate } from "@/expenses/application/voice-people";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
+import { NewPersonCircle } from "@/people/ui/person-tile";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
@@ -15,13 +17,13 @@ import type { Person } from "@/people/domain/person";
 
 export interface VoiceAssignPickerProps {
   spokenName: string;
-  people: readonly Person[];
+  people: readonly VoiceCandidate[];
   suggestedCount: number;
   inGroup: boolean;
   me: Person;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPickPerson: (person: Person) => void;
+  onPickPerson: (person: VoiceCandidate) => void;
   onPickMe: () => void;
   onAddGuest: () => void;
 }
@@ -85,12 +87,15 @@ function PersonOption({
   prominent,
   onPick,
 }: {
-  person: Person;
+  person: VoiceCandidate;
   query: string;
   prominent: boolean;
-  onPick: (person: Person) => void;
+  onPick: (person: VoiceCandidate) => void;
 }) {
-  const nameSpan = spanOf(person.name, query);
+  const isGuest = person.guestLabel !== undefined;
+  const name = person.guestLabel ?? person.name;
+  const size = prominent ? "md" : "sm";
+  const nameSpan = spanOf(name, query);
   const handleSpan = nameSpan === null ? spanOf(person.handle, query) : null;
   return (
     <Button
@@ -102,18 +107,26 @@ function PersonOption({
         prominent ? "min-h-14 py-2 hover:bg-primary/15 dark:hover:bg-primary/15" : "min-h-12 py-1.5",
       )}
     >
-      <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size={prominent ? "md" : "sm"} />
+      {isGuest ? (
+        <GuestAvatar id={person.id} name={person.name} size={size} />
+      ) : (
+        <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size={size} />
+      )}
       <OptionText
         prominent={prominent}
         title={
-          <span title={person.name}>
-            <Marked text={person.name} span={nameSpan} />
+          <span title={name}>
+            <Marked text={name} span={nameSpan} />
           </span>
         }
         subtitle={
-          <span title={`@${person.handle}`}>
-            @<Marked text={person.handle} span={handleSpan} />
-          </span>
+          isGuest ? (
+            "Convidado existente"
+          ) : (
+            <span title={`@${person.handle}`}>
+              @<Marked text={person.handle} span={handleSpan} />
+            </span>
+          )
         }
       />
     </Button>
@@ -128,10 +141,10 @@ function PeopleSection({
   onPick,
 }: {
   label: string;
-  people: readonly Person[];
+  people: readonly VoiceCandidate[];
   query: string;
   prominent: boolean;
-  onPick: (person: Person) => void;
+  onPick: (person: VoiceCandidate) => void;
 }) {
   const labelId = useId();
   return (
@@ -187,7 +200,7 @@ export function VoiceAssignPicker({
     onOpenChange(next);
   };
 
-  const pickPerson = (person: Person) => {
+  const pickPerson = (person: VoiceCandidate) => {
     haptics.selectionChanged();
     setFilter("");
     onPickPerson(person);
@@ -258,10 +271,10 @@ export function VoiceAssignPicker({
           onClick={addGuest}
           className={cn(optionClass, "min-h-12 py-1.5")}
         >
-          <GuestAvatar id={`guest:${spokenName}`} name={spokenName} size="sm" className="text-muted-foreground" />
+          <NewPersonCircle size="sm" icon={<UserPlus />} />
           <OptionText
             title={<span title={spokenName}>Adicionar &ldquo;{spokenName}&rdquo;</span>}
-            subtitle="como convidado"
+            subtitle="Novo convidado"
           />
         </Button>
       </div>

@@ -50,7 +50,7 @@ export const PAGES: readonly PageScreens[] = [
     title: "Group chat",
     page: "src/app/app/groups/[id]/chat/page.tsx",
     states: { filled: "Messages, a bill and a payment", empty: "Nobody said anything yet", loading: OPENING },
-    more: { invite: "Invited, not in the group yet" },
+    more: { invite: "Invited, not in the group yet", split: "Splitting a bill from the chat, with the group's guests" },
     load: () => import("./pages/group-chat"),
   },
   NEW_BILL_PAGE,
