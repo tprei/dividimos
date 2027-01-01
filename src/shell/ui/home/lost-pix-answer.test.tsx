@@ -37,6 +37,7 @@ const enabled = (name: RegExp, container: HTMLElement = document.body) =>
 beforeAll(setupMutationRaceKeys);
 beforeEach(async () => {
   await resetMutationRace();
+  window.history.replaceState(null, "", "/app");
   vi.stubGlobal("navigator", {
     ...navigator,
     onLine: true,

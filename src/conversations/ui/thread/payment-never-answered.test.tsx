@@ -397,6 +397,7 @@ async function storedAndBroadcast(): Promise<void> {
 
 beforeEach(async () => {
   Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  window.history.replaceState(null, "", `/app/groups/${GROUP}/chat`);
   chargeAttempts.setState({ entries: {} });
   clearAttemptIds();
   useDraftStore.getState().reset();

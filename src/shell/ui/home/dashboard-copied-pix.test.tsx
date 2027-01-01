@@ -82,6 +82,7 @@ async function confirmCopy() {
 
 beforeEach(() => {
   useAppStore.getState().reset();
+  window.history.replaceState(null, "", "/app");
   mocks.recordSettlement.mockResolvedValue({ eventId: 1 });
   mocks.openPixCode.mockResolvedValue((cents: number) => `br-code-${cents}`);
   publish();

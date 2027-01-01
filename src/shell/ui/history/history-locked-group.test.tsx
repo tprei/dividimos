@@ -294,6 +294,7 @@ async function startOnTheNewPhone(): Promise<void> {
 
 beforeEach(async () => {
   await resetKeysTest();
+  window.history.replaceState(null, "", "/app/bills");
   await wipeLedgerCache();
   invalidateReadAttempts();
   useAppStore.getState().reset();

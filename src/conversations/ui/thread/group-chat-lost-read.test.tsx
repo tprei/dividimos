@@ -329,6 +329,7 @@ async function openTheChat(): Promise<void> {
 
 beforeEach(async () => {
   Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  window.history.replaceState(null, "", `/app/groups/${GROUP}/chat`);
   startNewSession();
   invalidateReadAttempts();
   resetChatCatchUp();

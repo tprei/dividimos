@@ -182,6 +182,7 @@ function billsOnServer(groups = [GROUP]): string[] {
 
 beforeEach(async () => {
   await resetLedgerRefreshTest();
+  window.history.replaceState(null, "", "/app/activity");
   vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
   server = { events: [], facts: [], olderGate: Promise.resolve(), archived: [] };
   vi.mocked(loadLedger).mockImplementation(async (id: string) =>

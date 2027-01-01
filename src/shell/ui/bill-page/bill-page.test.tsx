@@ -11,9 +11,9 @@ import { BillPage } from "./bill-page";
 
 const mocks = vi.hoisted(() => ({ deleteExpense: vi.fn() }));
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  ...(await import("@/test/next-navigation")),
   useParams: () => ({ id: "e1" }),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
 }));
 vi.mock("@/expenses/application/load-expenses", () => ({ loadExpense: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/expenses/application/save-expense", () => ({ deleteExpense: mocks.deleteExpense }));

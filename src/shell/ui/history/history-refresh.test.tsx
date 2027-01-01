@@ -175,6 +175,7 @@ function BillsWithPull() {
 
 beforeEach(async () => {
   await resetLedgerRefreshTest();
+  window.history.replaceState(null, "", "/app/bills");
   titles.clear();
   facts = [];
   online = true;

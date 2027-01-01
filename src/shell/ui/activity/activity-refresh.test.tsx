@@ -135,6 +135,7 @@ function Bell() {
 
 beforeEach(async () => {
   await resetLedgerRefreshTest();
+  window.history.replaceState(null, "", "/app");
   vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
   server = {
     events: [billAdded],

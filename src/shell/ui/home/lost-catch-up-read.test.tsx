@@ -297,6 +297,7 @@ beforeEach(async () => {
     toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     shouldAdvanceTime: true,
   });
+  window.history.replaceState(null, "", "/app");
   startNewSession();
   invalidateReadAttempts();
   useAppStore.getState().reset();

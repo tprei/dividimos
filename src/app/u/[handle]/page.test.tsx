@@ -16,7 +16,10 @@ vi.mock("@/people/server/find-person", () => ({ lookupProfile: mocks.lookupProfi
 vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: async () => ({ auth: { getClaims: mocks.getClaims } }),
 }));
-vi.mock("next/navigation", () => ({ notFound: mocks.notFound, useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", async () => ({
+  ...(await import("@/test/next-navigation")),
+  notFound: mocks.notFound,
+}));
 
 vi.mock("@/shell/ui/frame/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/shell/ui/person-page/person-profile", () => ({

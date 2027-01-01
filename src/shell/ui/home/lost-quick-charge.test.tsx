@@ -159,6 +159,7 @@ async function retryWhileTheFirstAnswerIsLost(user: UserEvent): Promise<void> {
 
 beforeEach(async () => {
   await resetKeysTest();
+  window.history.replaceState(null, "", "/app");
   await openLocalAccount();
   await holdAccount(useKeyStore.getState().account);
   stored = new Map();

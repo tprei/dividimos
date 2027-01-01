@@ -240,6 +240,7 @@ function showGroupBeforeItsKey(): void {
 
 beforeEach(async () => {
   await resetKeysTest();
+  window.history.replaceState(null, "", `/app/groups/${G1}`);
   await wipeLedgerCache();
   invalidateSyncReads();
   useAppStore.getState().reset();

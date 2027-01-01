@@ -285,6 +285,7 @@ const sharedBill = {
 describe("DashboardContent", () => {
   beforeEach(() => {
     pixProps.current = null;
+    window.history.replaceState(null, "", "/app");
     quickProps.current = null;
     passkeySupport.mockReturnValue(true);
     accountBackups.listPasskeyBackups.mockResolvedValue([]);

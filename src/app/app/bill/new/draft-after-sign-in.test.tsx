@@ -92,6 +92,7 @@ async function answerWhat(user: UserEvent, title: string, amount: string) {
 
 beforeEach(() => {
   localStorage.setItem(`dividimos_tour_completed_${alice.id}`, "true");
+  window.history.replaceState(null, "", "/app/bill/new");
   mocks.auth.userId = null;
   mocks.auth.handlers.clear();
   useDraftStore.getState().reset();
