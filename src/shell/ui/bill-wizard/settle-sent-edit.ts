@@ -10,15 +10,16 @@ import { todayIsoDate } from "@/shared/kernel/dates";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 
 /**
- * `send`: the save goes on. `stay`: nothing is sent. `leave`: the draft was already saved and the bill is opening.
- * `superseded`: somebody saved another version instead, and nothing is sent.
+ * `send`: no unanswered save is stored. `continue`: one is, the draft changed since, and it now starts from that
+ * version. `stay`: nothing is sent. `leave`: the draft was already saved and the bill is opening. `superseded`:
+ * somebody saved another version instead.
  */
-export type SettledEdit = "send" | "stay" | "leave" | "superseded";
+export type SettledEdit = "send" | "continue" | "stay" | "leave" | "superseded";
 
 /**
  * A save was sent from this draft and its answer never came. Reads whether it landed before the person is asked
- * anything, so the numbers on screen count it. Once the person left the wizard, the draft and the screen stay as
- * they are.
+ * anything, so the numbers on screen count it, and again before a late write is called somebody else's. Once the
+ * person left the wizard, the draft and the screen stay as they are.
  */
 export async function settleSentEdit(
   router: { replace: (url: string) => void },
@@ -60,5 +61,5 @@ export async function settleSentEdit(
     return "leave";
   }
   draft.updateExpense({ recordedVersionNo: outcome.versionNo, sentEdit: undefined });
-  return "send";
+  return "continue";
 }

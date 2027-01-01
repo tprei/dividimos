@@ -16,7 +16,7 @@ import type { WizardFlow } from "./use-wizard-flow";
 import type { WizardSelection } from "./use-wizard-selection";
 import type { WizardGroupContext } from "./use-wizard-group-context";
 import type { WizardConflict } from "./use-wizard-conflict";
-import { settleSentEdit } from "./settle-sent-edit";
+import { settleSentEdit, type SettledEdit } from "./settle-sent-edit";
 
 interface UseWizardSubmitCloseInput {
   router: ReturnType<typeof useRouter>;
@@ -50,7 +50,7 @@ export function useWizardSubmitClose({
     router,
     editExpenseId: activeEditId,
     expectedVersionNo: effectiveBaseVersionNo,
-    onStaleVersion: handleStaleVersion,
+    onStaleVersion: () => void onStaleSave(),
     onSaved: useCallback((bill: SavedBill) => dispatch({ type: "saved", bill }), [dispatch]),
   });
 
@@ -66,7 +66,29 @@ export function useWizardSubmitClose({
     [],
   );
   const busy = submitting || checking;
-  const save = async () => {
+  /** Reads what became of an unanswered save, with the button busy. */
+  async function checkSentEdit(): Promise<SettledEdit> {
+    checkingRef.current = true;
+    setChecking(true);
+    const departed = departures.current;
+    const settled = await settleSentEdit(router, () => departures.current !== departed);
+    // The bill is opening, so the button stays busy.
+    if (settled !== "leave") {
+      checkingRef.current = false;
+      setChecking(false);
+    }
+    return settled;
+  }
+
+  /** The server refused the save as late. The version that got there first may be this person's own unanswered one. */
+  async function onStaleSave() {
+    if (useDraftStore.getState().expense?.sentEdit === undefined) return handleStaleVersion();
+    const settled = await checkSentEdit();
+    if (settled === "continue") await save();
+    else if (settled === "send" || settled === "superseded") await handleStaleVersion();
+  }
+
+  async function save() {
     if (!me || checkingRef.current) return;
     const send = (corrections?: AgreedCorrections) =>
       submit(() => planGroup({ meId: me.id, defaultGroupName }), corrections);
@@ -82,23 +104,16 @@ export function useWizardSubmitClose({
         versionNo: recordedVersionNo ?? effectiveBaseVersionNo ?? undefined,
         ...built.value,
         save: send,
-        onOtherVersion: () => void handleStaleVersion(),
+        onOtherVersion: () => void onStaleSave(),
       };
     };
     if (activeEditId !== null && useDraftStore.getState().expense?.sentEdit !== undefined) {
-      checkingRef.current = true;
-      setChecking(true);
-      const departed = departures.current;
-      const settled = await settleSentEdit(router, () => departures.current !== departed);
-      // The bill is opening, so the button stays busy.
-      if (settled === "leave") return;
-      checkingRef.current = false;
-      setChecking(false);
+      const settled = await checkSentEdit();
       if (settled === "superseded") void handleStaleVersion();
-      if (settled !== "send") return;
+      if (settled !== "send" && settled !== "continue") return;
     }
     if (!askToCorrect(readBill)) void send();
-  };
+  }
 
   let closeHref = "/app";
   if (isDmMode && modes.dm) closeHref = `/app/conversations/${modes.dm.userId}`;
