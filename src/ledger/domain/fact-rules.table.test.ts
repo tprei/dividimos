@@ -306,12 +306,27 @@ describe("guests", () => {
     ];
     const restored = version(expense(1), 3, A, half);
     const gone = checkNewExpenseVersion(foldGroupLedger(GROUP, [...deleted, member(M, "departed")]), restored);
-    expect(gone).toEqual({ ok: false, reason: "departed_member_net_change" });
+    expect(gone).toEqual({ ok: false, reason: "restore_participant_not_accepted" });
     expect(checkNewExpenseVersion(foldGroupLedger(GROUP, deleted), restored)).toEqual({ ok: true });
 
     const left = [...deleted, restored, member(M, "departed")];
     const byAccount = version(expense(1), 4, A, money([{ u: A }, { u: M }], [500, 500], [[0, 1000]]));
     expect(refusalToWrite(left, byAccount)).toBeNull();
+  });
+
+  it("gives the same reason for an account that left as for somebody who claimed a guest and left", () => {
+    const byAccount = money([{ u: A }, { u: M }], [500, 500], [[0, 1000]]);
+    const gone = foldGroupLedger(GROUP, [
+      member(A, "accepted"),
+      member(M, "accepted"),
+      version(expense(1), 1, A, byAccount),
+      version(expense(1), 2, A, byAccount, { lifecycle: "deleted" }),
+      member(M, "departed"),
+    ]);
+    expect(checkNewExpenseVersion(gone, version(expense(1), 3, A, byAccount))).toEqual({
+      ok: false,
+      reason: "restore_participant_not_accepted",
+    });
   });
 
   it("never writes somebody twice, as an account and as the guest they claimed", () => {
