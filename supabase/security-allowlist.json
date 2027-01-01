@@ -916,6 +916,11 @@
       "authenticated": true,
       "note": "Accepted members retire the guest capability and clear sealed material."
     },
+    "guest_credentials.redeem_locked_guest_claim(p_token text)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal bearer redemption behind both public signatures; unclaimed capabilities are rechecked under the group lock, and the claimant replays the stored acknowledgement without a lock."
+    },
     "public.redeem_ledger_guest_claim(p_token text)": {
       "anon": false,
       "authenticated": true,

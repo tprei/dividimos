@@ -1,5 +1,10 @@
 import * as z from "zod/mini";
-import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/rooms/domain/room-bill";
+import {
+  planRoomFinalize,
+  type GroupGuestsOfRoom,
+  type HostRoomView,
+  type RoomFinalizePlan,
+} from "@/rooms/domain/room-bill";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/keys/infrastructure/encryption";
 import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/shared/kernel/bytes";
 import type { EpochProof } from "@/keys/infrastructure/epoch-proof";
@@ -167,6 +172,7 @@ export interface E2eeActor {
     view: HostRoomView;
     roomKey: Uint8Array;
     payers: readonly ExpensePayerPayload[];
+    groupGuests?: GroupGuestsOfRoom;
   }): Promise<PreparedRoomFinalize>;
   prepareRoomVersion(input: RoomVersionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
   roomLedgerCompletion(input: { roomId: string; memberToken?: string }): Promise<RoomLedgerCompletion>;
@@ -567,7 +573,7 @@ export async function openE2eeActor(
       if (key === null) throw new RequestError("group_locked");
       return openGroupPix({ groupId, userId: payeeId, epoch: row.epoch, key, ct: fromPgBytea(row.ct) });
     },
-    async prepareRoomFinalize({ view, roomKey, payers }) {
+    async prepareRoomFinalize({ view, roomKey, payers, groupGuests }) {
       const roomId = view.room.id;
       const routes = actorRpcValue(
         await client.rpc("get_room_finalization_participants", {
@@ -576,7 +582,7 @@ export async function openE2eeActor(
         }),
         decodeRoomFinalizationParticipants,
       );
-      const plan = planRoomFinalize(view, routes, payers);
+      const plan = planRoomFinalize(view, routes, payers, groupGuests);
       const target = view.groupTarget;
       const groupId = target.kind === "existing" ? target.groupId : crypto.randomUUID();
       const self = { userId, generation: account.generation, encryptionPublicRaw: account.encryptionPublicRaw };

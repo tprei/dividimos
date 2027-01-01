@@ -466,6 +466,39 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     ).toMatch(/permission denied/i);
   });
 
+  it.each([
+    ["a link from before", prepareOneBillClaim],
+    ["a link for every bill", prepareActorClaim],
+  ])("lets an app that only shows one bill claim %s while that is the guest's only bill", async (_name, prepare) => {
+    const { owner, claimant, issue } = await guestExpense();
+    const { groupId, guestId } = issue;
+    const { token } = await (await prepare(owner, issue)).send();
+    const redeem = () => claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token });
+
+    const dinner = lunchExpenseWithGuest({ groupId, guestId, payerId: owner.userId });
+    await owner.createExpense(dinner);
+    expect(await expectRpcError(redeem())).toBe("stale_version");
+    expect((await owner.sync(groupId)).guestClaims.size).toBe(0);
+    const read = { p_group_id: groupId, p_chat_version: 1 };
+    expect(await expectRpcError(claimant.client.rpc("get_group_ledger_metadata", read))).toBe("not_a_member");
+
+    await owner.deleteExpense(dinner);
+    const ack = actorRpcValue(await redeem(), decodeMutationAck);
+    expect((await owner.sync(groupId)).guestClaims.get(guestId)).toBe(claimant.userId);
+    await owner.createExpense(lunchExpense(groupId, [owner.userId, claimant.userId]));
+    expect(actorRpcValue(await redeem(), decodeMutationAck)).toEqual(ack);
+  });
+
+  it("refuses that app once the bill it showed changed, and lets the page that shows the new one claim", async () => {
+    const { owner, claimant, expense, issue } = await guestExpense();
+    const { token } = await (await prepareActorClaim(owner, issue)).send();
+    const edited = await owner.editExpense({ ...expense, expectedVersionNo: 1 });
+    const redeem = (shown = {}) => claimant.client.rpc("redeem_ledger_guest_claim", { p_token: token, ...shown });
+    expect(await expectRpcError(redeem())).toBe("stale_version");
+    const ack = actorRpcValue(await redeem({ p_shown_at_seq: edited.ledgerVersion }), decodeMutationAck);
+    expect(actorRpcValue(await redeem(), decodeMutationAck)).toEqual(ack);
+  });
+
   it("only lets accepted members who hold a live link renew it", async () => {
     const { owner, claimant, issue } = await guestExpense();
     const other = await guestExpense();

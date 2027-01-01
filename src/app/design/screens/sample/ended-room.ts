@@ -2,6 +2,7 @@ import type { ExpenseDetail } from "@/ledger/domain/expense-record";
 import type { RoomCompletion, RoomView } from "@/rooms/domain/room";
 import type { RoomCompletionState } from "@/shell/ui/room-page/use-room-completion";
 import { itemizedBill } from "./bills";
+import { bia } from "./people";
 import { closedRoom, ROOM_ID } from "./rooms";
 
 const CAIO_INDEX = 1;
@@ -57,6 +58,22 @@ export function completionOf(bill: ExpenseDetail): RoomCompletionState {
     actionPending: false,
     retry: () => undefined,
     runAction: () => Promise.resolve(),
+  };
+}
+
+/** The same bill on the phone of Léo, who came into the room without an account. */
+export function guestCompletionOf(bill: ExpenseDetail, kind: "claim_guest" | "unavailable"): RoomCompletionState {
+  const recorded = roomBillOf(bill);
+  const [first, ...others] = recorded.participants;
+  return {
+    ...completionOf(bill),
+    completion: {
+      roomId: ROOM_ID,
+      selfParticipantIndex: first.participantIndex,
+      action: { kind },
+      bill: { ...recorded, participants: [{ ...first, displayName: "Léo Andrade", isGuest: true }, ...others] },
+      seats: [{ roomParticipantId: bia.id, index: first.participantIndex }],
+    },
   };
 }
 
