@@ -6,21 +6,6 @@ SET lock_timeout = '5s';
 
 CREATE INDEX ledger_expense_versions_group_guests_idx ON public.ledger_expense_versions USING btree (group_id) WHERE (cardinality(guest_ids) > 0);
 
-CREATE FUNCTION guest_credentials.ledger_shares_guests(p_group_id uuid) RETURNS boolean
-    LANGUAGE sql STABLE
-    SET search_path TO ''
-    AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.ledger_expense_versions v
-    JOIN public.ledger_guests g ON g.id = ANY (v.guest_ids)
-    WHERE v.group_id = p_group_id AND cardinality(v.guest_ids) > 0 AND g.created_in_expense_id <> v.expense_id
-  )
-$$;
-
-ALTER FUNCTION guest_credentials.ledger_shares_guests(uuid) OWNER TO postgres;
-REVOKE ALL ON FUNCTION guest_credentials.ledger_shares_guests(uuid) FROM PUBLIC;
-
 CREATE OR REPLACE FUNCTION public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer, p_fact_version smallint) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
@@ -40,7 +25,12 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'invalid_argument';
   END IF;
   PERFORM public.assert_member_or_invited(p_group_id, v_actor);
-  IF p_fact_version < 3 AND guest_credentials.ledger_shares_guests(p_group_id) THEN
+  IF p_fact_version < 3 AND EXISTS (
+    SELECT 1
+    FROM public.ledger_expense_versions v
+    JOIN public.ledger_guests g ON g.id = ANY (v.guest_ids)
+    WHERE v.group_id = p_group_id AND cardinality(v.guest_ids) > 0 AND g.created_in_expense_id <> v.expense_id
+  ) THEN
     RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'unsupported_schema';
   END IF;
 
@@ -235,7 +225,12 @@ BEGIN
       LEFT JOIN jsonb_array_elements(p_known) AS k(v) ON (k.v ->> 'groupId')::uuid = gm.group_id
       -- An app reads a group that is missing here by itself, and get_ledger_since tells it why it can't.
       WHERE gm.user_id = v_viewer AND gm.status = 'accepted'
-        AND (p_fact_version >= 3 OR NOT guest_credentials.ledger_shares_guests(gm.group_id))
+        AND (p_fact_version >= 3 OR NOT EXISTS (
+          SELECT 1
+          FROM public.ledger_expense_versions v
+          JOIN public.ledger_guests guest ON guest.id = ANY (v.guest_ids)
+          WHERE v.group_id = gm.group_id AND cardinality(v.guest_ids) > 0 AND guest.created_in_expense_id <> v.expense_id
+        ))
     ) s
   ), '[]'::jsonb));
 END;
