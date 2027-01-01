@@ -92,14 +92,14 @@ const guest: GuestParticipant = {
   claimLinkGeneration: 1,
 };
 
-function renderDialog(overrides: Partial<GuestParticipant> = {}) {
+function renderDialog(overrides: Partial<GuestParticipant> = {}, expenseId = "e1") {
   const props = {
     open: true,
     onOpenChange: vi.fn(),
     guest: { ...guest, ...overrides },
     shareCents: 6000,
     expenseTitle: "Jantar",
-    expenseId: "e1",
+    expenseId,
     groupId: "g1",
   };
   const view = render(<GuestInviteDialog {...props} />);
@@ -544,6 +544,31 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("dialog", { name: "Convidar Bruno" })).toHaveTextContent(detail);
     await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
     expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith(expect.objectContaining({ message }));
+  });
+
+  it("does not ask for money that was given back to the guest", async () => {
+    const user = userEvent.setup();
+    const refundBill = "11111111-1111-8111-8111-111111111111";
+    const group = snapshot("g1");
+    useAppStore.setState({
+      groups: {
+        g1: {
+          ...group,
+          group: { ...group.group, name: "Praia" },
+          guests: [{ id: guest.id, displayName: "Bruno", expenseId: refundBill, billCount: 1 }],
+          balances: [],
+        },
+      },
+    });
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("dismissed");
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog({}, refundBill);
+
+    expect(screen.getByRole("dialog", { name: "Convidar Bruno" })).toHaveTextContent("Tudo acertado");
+    await user.click(screen.getByRole("button", { name: "Mandar no WhatsApp" }));
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Você está em 1 conta de "Praia". Confirma aqui:' }),
+    );
   });
 
   it("renews a saved link when its invite opens, and the link stays the same", async () => {

@@ -6,6 +6,7 @@ import { claimerOf } from "@/groups/domain/membership";
 import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
 import type { GuestParticipant } from "@/ledger/domain/expense-record";
 import { guestOwedCents } from "@/ledger/domain/group-balances";
+import { isRefundBill } from "@/ledger/domain/refund-bill";
 import { GuestAvatar } from "@/people/ui/guest-avatar";
 import { formatBRL } from "@/shared/kernel/cents";
 import { fullDate } from "@/shared/kernel/dates";
@@ -42,15 +43,22 @@ function linkState(link: ClaimLink, guest: GuestParticipant): ShareLinkState {
   };
 }
 
-/** Speaks for all the guest's bills once there are several, because the link does. */
-function severalBills(group: GroupSnapshot | null, guestId: string): { detail: ReactNode; message: string } | null {
+/**
+ * Speaks for everything the guest has in the group once they are on several bills, because the link does. So does a
+ * bill of money given back to them, which is no part to pay.
+ */
+function everythingIn(
+  group: GroupSnapshot | null,
+  guestId: string,
+  expenseId: string,
+): { detail: ReactNode; message: string } | null {
   const billCount = group?.guests.find(({ id }) => id === guestId)?.billCount ?? 1;
-  if (group === null || billCount === 1) return null;
+  if (group === null || (billCount === 1 && !isRefundBill(expenseId))) return null;
   const owedCents = guestOwedCents(group.balances, guestId);
   if (owedCents === 0) {
     return {
       detail: "Tudo acertado",
-      message: `Você está em ${billCount} contas de "${group.group.name}". Confirma aqui:`,
+      message: `Você está em ${billCount === 1 ? "1 conta" : `${billCount} contas`} de "${group.group.name}". Confirma aqui:`,
     };
   }
   return {
@@ -92,7 +100,7 @@ export function GuestInviteDialog({
   const shareKeyed = useKeyedWhatsAppShare(open);
   const group = useAppStore((state) => state.groups[groupId]) ?? null;
   const claimed = claimerOf(group, guest.id) !== undefined;
-  const all = severalBills(group, guest.id);
+  const all = everythingIn(group, guest.id, expenseId);
   const link = useClaimLink({ open, guest, claimed, groupId, expenseId });
   const issued = useRef(false);
   const { issue } = link;
