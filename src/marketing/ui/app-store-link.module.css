@@ -1,0 +1,13 @@
+.link {
+  padding: calc(var(--badge, 48px) / 4);
+  border-radius: 20px;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--badge-focus, var(--primary-foreground));
+}
+
+.link img {
+  width: auto;
+  height: var(--badge, 48px);
+}

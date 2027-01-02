@@ -94,10 +94,28 @@
   line-height: 1.42;
 }
 
+.copy .appStore {
+  --badge-focus: var(--sand-ink);
+  display: none;
+  margin-inline-start: -12px;
+}
+
+@supports (-webkit-touch-callout: none) {
+  .copy .appStore {
+    display: block;
+    width: fit-content;
+    margin-block: 8px 6px;
+  }
+}
+
 @media (max-width: 479px) {
   .copy .cta {
     display: flex;
     width: fit-content;
+    margin-inline: auto;
+  }
+
+  .copy .appStore {
     margin-inline: auto;
   }
 }
