@@ -97,6 +97,7 @@
 .copy .appStore {
   --badge-focus: var(--sand-ink);
   display: none;
+  margin-inline-start: -12px;
 }
 
 @supports (-webkit-touch-callout: none) {
