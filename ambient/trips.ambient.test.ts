@@ -303,15 +303,15 @@ describe("trip replay paging", () => {
 });
 
 describe("bot group classification", () => {
-  const troupe = { groupId: "house", bots: [{ id: "ana" }, { id: "bruno" }, { id: "carla" }] };
-  const group = (id: string, creatorId: string, kind = "group") => ({ id, creator_id: creatorId, kind });
+  const troupe = { bots: [{ id: "ana" }, { id: "bruno" }, { id: "carla" }, { id: "diego" }] };
+  const group = (creatorId: string, kind = "group") => ({ creator_id: creatorId, kind });
 
-  it("tells trips, journeys, the house and other groups apart by creator and id", () => {
-    expect(botGroupKind(group("trip", "ana"), troupe)).toBe("trip");
-    expect(botGroupKind(group("journey", "bruno"), troupe)).toBe("journey");
-    expect(botGroupKind(group("house", "ana"), troupe)).toBeNull();
-    expect(botGroupKind(group("direct", "ana", "dm"), troupe)).toBeNull();
-    expect(botGroupKind(group("other", "carla"), troupe)).toBeNull();
+  it("tells trips, journeys, the house and other groups apart by creator", () => {
+    expect(botGroupKind(group("ana"), troupe)).toBe("trip");
+    expect(botGroupKind(group("bruno"), troupe)).toBe("journey");
+    expect(botGroupKind(group("diego"), troupe)).toBeNull();
+    expect(botGroupKind(group("ana", "dm"), troupe)).toBeNull();
+    expect(botGroupKind(group("carla"), troupe)).toBeNull();
   });
 });
 
