@@ -1,3 +1,4 @@
+import { AppStoreLink } from "./app-store-link";
 import { HeroReceipt } from "./hero-receipt";
 import { HeroSea } from "./hero-sea";
 import { BrandWord, CheapWord, FallingWord } from "./hero-words";
@@ -19,6 +20,7 @@ export function Hero() {
           <LandingLink href="/app" size="lg" className={styles.cta}>
             Bora rachar
           </LandingLink>
+          <AppStoreLink className={styles.appStore} />
         </div>
         <div className={table.scene}>
           <div className={table.art} />

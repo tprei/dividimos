@@ -63,21 +63,6 @@
   font-size: 40px;
 }
 
-.appStore {
-  --badge: 48px;
-  padding: calc(var(--badge) / 4);
-  border-radius: 20px;
-}
-
-.appStore:focus-visible {
-  outline: 3px solid var(--primary-foreground);
-}
-
-.appStore img {
-  width: auto;
-  height: var(--badge);
-}
-
 .litrao {
   top: -78px;
   left: -22px;
