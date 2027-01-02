@@ -4,6 +4,7 @@ import { PublicLink, PublicPage, PublicSection } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Termos de Uso",
+  alternates: { canonical: "/terms" },
 };
 
 export default function TermsPage() {

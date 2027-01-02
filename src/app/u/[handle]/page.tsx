@@ -16,8 +16,9 @@ interface PublicProfilePageProps {
 /** Names whoever the link names without looking them up, so the card never says whether they exist. */
 export async function generateMetadata({ params }: PublicProfilePageProps): Promise<Metadata> {
   const handle = (await params).handle.toLowerCase().trim();
-  if (!isValidHandle(handle)) return {};
+  if (!isValidHandle(handle)) return { robots: { index: false } };
   return {
+    robots: { index: false },
     title: { absolute: `@${handle} no Dividimos` },
     description: "Pra conversar e rachar as contas.",
   };

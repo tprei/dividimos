@@ -8,6 +8,7 @@ const ROOM_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 export const metadata: Metadata = {
   title: { absolute: "Te chamaram pra dividir uma conta" },
   description: "Não precisa baixar nada nem criar conta.",
+  robots: { index: false },
 };
 
 export default async function AssignmentRoomPage({ params }: { params: Promise<{ roomId: string }> }) {
