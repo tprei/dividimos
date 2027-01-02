@@ -191,14 +191,12 @@ describe("a guest who already paid more than a changed bill leaves them owing", 
           };
           const refunds = guestRefunds(shown, viewerId, { expenseId, shares });
           expect(refusal).toBe(refunds.length > 0 ? "guest_would_be_owed" : null);
-          for (const { guestId, paidCents, refundCents, returns } of refunds) {
+          for (const { guestId, paidCents, refundCents, beyondReceivedCents } of refunds) {
             const receivedCents = shown.payments
               .filter(({ fromId, toUserId }) => fromId === guestId && toUserId === viewerId)
               .reduce((sum, { amountCents }) => sum + amountCents, 0);
             expect(paidCents).toBeGreaterThanOrEqual(refundCents);
-            expect(returns.reduce((sum, { cents }) => sum + cents, 0)).toBe(refundCents);
-            const own = returns.find(({ receiverId }) => receiverId === viewerId);
-            expect(own?.cents ?? 0).toBe(Math.min(receivedCents, refundCents));
+            expect(beyondReceivedCents).toBe(Math.max(refundCents - receivedCents, 0));
           }
 
           const { handedBack } = agreedCorrections(

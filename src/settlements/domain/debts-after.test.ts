@@ -20,7 +20,6 @@ const refundOfJoao = (refundCents: number): GuestRefund => ({
   guestId: "joao",
   paidCents: refundCents,
   refundCents,
-  returns: [],
   correction: null,
   beyondReceivedCents: refundCents,
 });

@@ -19,8 +19,6 @@ export interface GuestRefund {
   guestId: string;
   paidCents: number;
   refundCents: number;
-  /** Who gives the refund back. Whatever the viewer received goes first, and others give only what is missing. */
-  returns: { receiverId: string; cents: number }[];
   /** How the viewer's part is corrected. Null when they received nothing from the guest. */
   correction: GuestCorrection | null;
   /** What the viewer gives back beyond what they received. Only whoever received a payment can correct it. */
@@ -53,11 +51,6 @@ export function paymentChanges(refunds: readonly GuestRefund[]): PaymentChange[]
         keptCents: place === length - 1 ? correction.keptCents : 0,
       })) ?? [],
   );
-}
-
-/** Who has to correct a payment before the bill can change. Undefined when the viewer can do it all. */
-export function receiverToAsk(refunds: readonly GuestRefund[], viewerId: string): string | undefined {
-  return refunds.flatMap(({ returns }) => returns).find(({ receiverId }) => receiverId !== viewerId)?.receiverId;
 }
 
 /** Each guest's part in a bill being saved. */
@@ -97,28 +90,6 @@ function coveringOf<Paid extends { amountCents: number }>(paid: readonly Paid[],
 
 function totalOf(paid: readonly { amountCents: number }[]): number {
   return paid.reduce((sum, { amountCents }) => sum + amountCents, 0);
-}
-
-function byReceiver(paid: readonly PaymentRecord[]): { receiverId: string; amountCents: number }[] {
-  const totals = new Map<string, number>();
-  for (const { toUserId, amountCents } of paid) totals.set(toUserId, (totals.get(toUserId) ?? 0) + amountCents);
-  return Array.from(totals, ([receiverId, amountCents]) => ({ receiverId, amountCents }));
-}
-
-/** The viewer gives back all they can, because their own payments are the only ones they can correct. */
-function returnsOf(paid: readonly PaymentRecord[], viewerId: string, refundCents: number): GuestRefund["returns"] {
-  const totals = byReceiver(paid);
-  const own = totals.filter(({ receiverId }) => receiverId === viewerId);
-  const missingCents = Math.max(refundCents - totalOf(own), 0);
-  const others = totals.filter(({ receiverId }) => receiverId !== viewerId);
-  const returns: GuestRefund["returns"] = [];
-  let leftCents = refundCents;
-  for (const { receiverId, amountCents } of [...own, ...(missingCents > 0 ? coveringOf(others, missingCents) : [])]) {
-    const cents = Math.min(amountCents, leftCents);
-    returns.push({ receiverId, cents });
-    leftCents -= cents;
-  }
-  return returns;
 }
 
 function correctionOf(received: readonly PaymentRecord[], refundCents: number): GuestCorrection | null {
@@ -178,7 +149,6 @@ export function guestRefunds(
         guestId,
         paidCents: totalOf(paid),
         refundCents,
-        returns: returnsOf(paid, viewerId, refundCents),
         correction: correctionOf(received, refundCents),
         beyondReceivedCents: Math.max(refundCents - totalOf(received), 0),
       },

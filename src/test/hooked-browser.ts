@@ -13,12 +13,7 @@ export const host: {
   onWrite: (() => Promise<Answer>) | null;
 } = { client: null, offline: false, onWrite: null };
 
-const HOOKED = [
-  "correct_payments",
-  "append_corrected_expense_version",
-  "append_refunded_expense_version",
-  "append_settlement",
-];
+const HOOKED = ["append_corrected_expense_version", "append_refunded_expense_version", "append_settlement"];
 
 /** The app's Supabase client, answered by the local database through a connection a test can break. */
 export function hookedBrowserClient() {
