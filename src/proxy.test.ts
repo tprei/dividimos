@@ -21,6 +21,8 @@ describe("proxy matcher", () => {
     "/join/opengraph-image.jpg",
     "/sw.js",
     "/sw-preview.js",
+    "/robots.txt",
+    "/sitemap.xml",
   ])("serves the static file %s without the auth session check", (url) => {
     expect(runsProxy(url)).toBe(false);
   });

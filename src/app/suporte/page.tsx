@@ -9,6 +9,7 @@ import { SectionCard } from "@/shared/ui/section-card";
 
 export const metadata: Metadata = {
   title: "Suporte do Dividimos",
+  alternates: { canonical: "/suporte" },
 };
 
 const DATA_PAGES = [

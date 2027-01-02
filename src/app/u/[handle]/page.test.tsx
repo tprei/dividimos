@@ -110,6 +110,6 @@ describe("the card a chat shows under a profile link", () => {
   });
 
   it.each(["voce%20ganhou%20r%24500", "clique-aqui", "ab"])("never repeats %s, which is no handle", async (text) => {
-    await expect(card(text)).resolves.toEqual({});
+    await expect(card(text)).resolves.toEqual({ robots: { index: false } });
   });
 });

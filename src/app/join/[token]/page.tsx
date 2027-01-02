@@ -8,6 +8,7 @@ import { InvitePage } from "@/shared/ui/invite-page";
 export const metadata: Metadata = {
   title: { absolute: "Te convidaram pra um grupo" },
   description: "Racha a conta e cada um paga sua parte no Pix.",
+  robots: { index: false },
 };
 
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {

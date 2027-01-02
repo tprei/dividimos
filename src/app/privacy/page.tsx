@@ -4,6 +4,7 @@ import { PublicLink, PublicPage, PublicSection } from "@/shared/ui/public-page";
 
 export const metadata: Metadata = {
   title: "Política de Privacidade",
+  alternates: { canonical: "/privacy" },
 };
 
 export default function PrivacyPage() {

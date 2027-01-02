@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AboutTheApp } from "@/marketing/ui/about-the-app";
 import { BrazilSection } from "@/marketing/ui/brazil-section";
 import { ClosingSection } from "@/marketing/ui/closing-section";
 import { GroupSection } from "@/marketing/ui/group-section";
@@ -15,7 +16,9 @@ import { cn } from "@/shared/ui/cn";
 import styles from "@/marketing/ui/landing.module.css";
 
 export const metadata: Metadata = {
-  title: { absolute: "Dividimos: racha a conta e paga no Pix" },
+  title: { absolute: "Dividimos: app pra dividir a conta e pagar no Pix" },
+  alternates: { canonical: "/" },
+  verification: { google: "9vkReQxpIZ_hgqSlkD4FzIfX8tiYOkP6VMixHSjhUlU" },
 };
 
 export default function LandingPage() {
@@ -34,6 +37,7 @@ export default function LandingPage() {
         <ClosingSection />
       </main>
       <LandingFooter />
+      <AboutTheApp />
       <WarmApp />
     </div>
   );

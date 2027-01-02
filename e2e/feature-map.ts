@@ -70,6 +70,7 @@ export const features: Feature[] = [
       vitest("src/marketing/ui/landing-demos.test.tsx", "changes the key when someone leaves the group"),
       vitest("src/marketing/ui/lights.test.ts", "flips the theme synchronously under reduced motion"),
       vitest("src/marketing/ui/closing-section.test.tsx", "links to the iPhone app on the App Store"),
+      vitest("src/app/found-by-search.test.tsx", "names one address for the landing page"),
     ],
   },
   {
